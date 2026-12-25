@@ -189,6 +189,37 @@ public final class NarrowLayout {
     return screenWidthDp < WIDE_MIN_DP;
   }
 
+  // ---------------------------------------------------------------- v0.0.6 info boxes / chips
+
+  /**
+   * v0.0.6: text width left inside a callout box (the weekly-allowance leak box): card content −
+   * box horizontal padding 14×2 − leading icon 20 − icon right margin 12. At 360 dp this is 228 dp,
+   * enough to wrap the longest headline ("주휴 1주 · 30,960원 · 15시간 부족 1주(더 일하면 최대 +32,100원)") over lines.
+   */
+  public static float calloutTextWidthDp(int screenWidthDp) {
+    return Math.max(0f, cardContentWidthDp(screenWidthDp) - 2f * 14f - 20f - 12f);
+  }
+
+  /**
+   * v0.0.6: max width of a calendar weekly-summary chip's reason line: the chip sits in a horizontal
+   * scroll row, but its text is capped (200 dp) and must never exceed the card content minus the
+   * chip's 12×2 dp padding.
+   */
+  public static float calendarWeekChipTextWidthDp(int screenWidthDp) {
+    return Math.max(0f, Math.min(200f, cardContentWidthDp(screenWidthDp) - 2f * 12f));
+  }
+
+  /** Inner width of the date-detail dialog (window min(520, screen−32) − 2×24 dp padding). */
+  public static float dayDialogInnerWidthDp(int screenWidthDp) {
+    float window = Math.min(520f, screenWidthDp - 32f);
+    return Math.max(0f, window - 2f * 24f);
+  }
+
+  /** Text width for a template chip in the date-detail card (dialog inner width − chip padding 14×2). */
+  public static float dayDialogChipTextWidthDp(int screenWidthDp) {
+    return Math.max(0f, dayDialogInnerWidthDp(screenWidthDp) - 2f * 14f);
+  }
+
   /**
    * Width of one cell in the floating 3-tab Liquid Glass capsule (bottomNav): the capsule is
    * min(520, screen − 40) wide minus its 8 dp row padding, split into 3 equal cells.

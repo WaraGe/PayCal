@@ -1,5 +1,46 @@
 # PayCal — Changelog
 
+## v0.0.6 — 2026-12-26
+
+`versionCode 6`. 날짜 상세의 템플릿 1탭 등록 정돈(`ShiftPlanner.addTemplate`), 백업·복원 결과 상세 요약 카드
+(`BackupValidator.Result.summaryText`), 월간 주휴 합계 배지(`WeeklyAudit.Summary.totalsLine`), 그리고 업데이트 HTML 바이트
+증분 스캐너(`AppUpdater.readHtmlTag`)·prerelease/draft 거부·윤년/급여일 경계·5인 이상 중복 가산·SAF 저장 안전성·
+대량 5,000건 백업·문서 파서 형식의 심층 감사와 회귀 테스트를 추가했습니다.
+
+### 새 기능
+- **템플릿 1탭 등록 정돈(`ShiftPlanner.addTemplate`)**: 날짜 상세 카드에 `이 날에 템플릿으로 바로 추가` 칩 줄을 넣어 고른 날짜에 템플릿을 한 번에 추가합니다.
+  같은 날·근무지·시각의 근무가 이미 있으면 `DUPLICATE`로 건너뛰어 연타로 같은 근무가 두 건 생기던 문제를 없앴고, 템플릿에 근무지가 없으면 선택 근무지 → 첫 근무지 순으로 씁니다.
+  달력 `QUICK ADD`의 템플릿 칩도 같은 규칙을 쓰고, 새 id 생성은 HashSet 기반으로 바꿔 대량 데이터에서도 빠릅니다.
+- **백업·복원 결과 상세 요약 카드(`BackupValidator.Result.summaryText`)**: 복원 완료 후 근무지·근무·템플릿 수, 건너뜀(객체 아님·날짜 잘못됨),
+  보정(중복 id 새 id·제어문자/반쪽 이모지 정리·범위 밖 시각·범위 밖 숫자·BOM 제거), 참고(등록되지 않은 근무지·기본값 추가)를
+  한 카드로 보여 줍니다. 파일 저장 후에는 바이트 수와 건수를 토스트로 알려 줍니다.
+- **월간 주휴 합계 배지(`WeeklyAudit.Summary.totalsLine`)**: `WEEKLY ALLOWANCE` 맨 위에 `받은 주휴 합계 82,560원 · 놓친 주휴 33,024원 · 더 일하면 최대 +30,960원`
+  한 줄 배지, 정산 텍스트 `[주별 주휴]` 아래 같은 줄, 달력 주별 칩에 기회와 놓친 주휴를 함께 표시합니다.
+
+### 심층 감사 — 버그 수정 (재현 + 회귀 테스트)
+- **`AppUpdater.readHtmlTag` 바이트 증분 스캐너(신규)**: 200 HTML 폴백이 2MB 상한에서 자른 뒤 태그를 찾다가
+  상한이 `/releases/tag/v0.0.9` 한가운데면 `v0.0.` 같은 잘린 태그를 돌려주던 문제 수정. 바이트를 읽는 대로
+  마커(`/releases/tag/`) 일치 상태를 이어 가며 1바이트·8KB 어떤 청크에서도 같은 결과를 내고, 상한에서 잘린 후보는 버립니다.
+  `rel="canonical"`(속성 순서 무관)을 우선하고 `tagFromHtml(html, truncatedAtEnd)`도 끝에서 잘린 후보를 건너뜁니다.
+- **prerelease·draft 거부**: `ReleaseInfo.isStable()`을 더해 API 응답이 `prerelease:true`·`draft:true`면 업데이트 안내에 쓰지 않고
+  웹 리다이렉트 대체 경로로 넘어갑니다. `fallbackRelease`도 `v0.0.7-beta.1` 같은 프리릴리스 태그와 200 HTML의 프리릴리스 canonical 태그를 거부합니다.
+- **`pendingState` 보강**: 호출자의 `validName`과 별개로 `isSafeApkName`을 다시 확인해 경로가 섞인 이름·다른 접두사는 항상 `PENDING_CLEAR`.
+- **`WeeklyAudit.Week.hint()` 선택 규칙**: `opportunity`·`forfeited`를 따로 비교해 30,960원 기회보다 100원 누수를 먼저 고를 수 있던 문제 → 두 금액의 합으로 비교(같으면 부족 시간이 적은 쪽).
+- **결근 날짜 수(`WeekWorkplace.absentDays`)**: 하루 스플릿 근무 두 건을 모두 결근 처리해도 `결근 1일`로 표시합니다.
+- **SAF 파일 저장 안전성(`MainActivity`)**: 내보낼 CSV·JSON을 상태 Bundle이 아닌 `cacheDir/pending_export.txt`에 두고 Bundle에는 종류만 남깁니다
+  (5,000건 JSON 660KB를 Bundle에 넣으면 TransactionTooLarge 위험). 대기 글을 잃으면 조용히 건너뛰지 않고 실패를 알리고, 저장 후 파일을 지웁니다.
+  파일 스트림이면 `getFD().sync()`로 마무리를 보장하고, 저장 결과(바이트·건수)를 알려 줍니다.
+- **`DocumentParser`**: `시업 09:00 종업 18:00` · `출근시간 09:00 / 퇴근시간 17:30` · `근무시작 09:00 근무종료 18:00`(자정 넘김 포함) 형식,
+  사업장명 꼬리의 파이프(`|`) 구분자, `월 급여액:` 라벨을 처리합니다.
+- `AppUpdater.USER_AGENT` `PayCal/0.0.6`, `versionCode 6` / `versionName 0.0.6`.
+
+### 품질·문서
+- JVM 단위 테스트 **1,237/1,237 통과**(v0.0.5 1,141 + v0.0.6 96개 검사): `readHtmlTag` 청크 13종·상한 잘림, prerelease/draft 거부(로컬 HTTP),
+  `pendingState`, 윤년 2월 정산·월말 31→28/29 급여일 클램프·해 넘김 주휴 경계·5인 이상 중복 가산 7종, `PayStats` 해 넘김 가중,
+  5,000건 왕복 성능·검증, 복원 요약 카운트·문구, 계약서 시각 형식·오탐 방지·10만 자 경계, 360~599dp 글자폭·WCAG 추가 쌍,
+  6개 언어 README.
+- `docs/releases/v0.0.6.md`, 6개 언어 README(v0.0.6·versionCode 6·`PayCal-0.0.6.apk`·1,237 검사·릴리스 노트 링크), 단색 배경·불투명 다이얼로그·권한 2개 규칙 유지.
+
 ## v0.0.5 — 2026-12-26
 
 `versionCode 5`. 주별 주휴수당 브레이크다운·누수 점검(`WeeklyAudit`), 달력 날짜 길게 누르기 빠른 복사,

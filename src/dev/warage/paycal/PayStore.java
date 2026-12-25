@@ -440,6 +440,8 @@ public final class PayStore {
     WeeklyAudit.Summary audit = WeeklyAudit.of(r, data == null ? null : data.workplaces);
     if (!audit.weeks.isEmpty()) {
       sb.append("\n[주별 주휴] ").append(audit.headline()).append('\n');
+      // v0.0.6: 기간 전체 주휴수당 합계 vs 놓친 주휴·더 일하면 받을 주휴 한 줄 배지
+      sb.append("- ").append(audit.totalsLine()).append('\n');
       for (WeeklyAudit.Week w : audit.weeks) {
         sb.append("- ").append(w.summaryLine()).append('\n');
       }

@@ -1,8 +1,10 @@
 // SPDX-License-Identifier: GPL-3.0-only
-// PayCal — 지난주 복사·요일 반복 근무 채우기 (순수 Java, Android 의존 없음).
+// PayCal — 지난주 복사·요일 반복 근무 채우기·템플릿 원탭 등록 (순수 Java, Android 의존 없음).
 package dev.warage.paycal;
 
 import java.time.LocalDate;
+import java.util.HashSet;
+import java.util.Set;
 
 /**
  * 반복되는 알바 근무를 빠르게 채운다.
@@ -10,11 +12,67 @@ import java.time.LocalDate;
  *   <li>{@link #copySameWeekdayLastWeek} — 고른 날짜의 7일 전(지난주 같은 요일) 근무를 복사.</li>
  *   <li>{@link #copyDay} — v0.0.5: 한 날의 근무 전부를 다른 날(내일·모레·다음 주 같은 요일 등)로 복사.</li>
  *   <li>{@link #fillTemplate} — 템플릿 하나를 고른 요일들(월~일)에 지정한 주 수만큼 채움.</li>
+ *   <li>{@link #addTemplate} — v0.0.6: 템플릿 하나를 하루(날짜 상세 카드)에 1탭으로 추가(중복이면 건너뜀).</li>
  * </ul>
  * 같은 날짜·근무지·시작·종료·결근 여부가 이미 있으면 중복 등록하지 않는다.
  */
 public final class ShiftPlanner {
   private ShiftPlanner() {}
+
+  /** 템플릿 1탭 추가 결과 코드: 새 근무를 추가했다. */
+  public static final int ADDED = 1;
+  /** 템플릿 1탭 추가 결과 코드: 같은 날·근무지·시각의 근무가 이미 있어 건너뛰었다. */
+  public static final int DUPLICATE = 0;
+  /** 템플릿 1탭 추가 결과 코드: 추가할 근무지가 없다. */
+  public static final int NO_WORKPLACE = -1;
+  /** 템플릿 1탭 추가 결과 코드: 입력(데이터·템플릿·날짜)이 없다. */
+  public static final int INVALID = -2;
+
+  /** 템플릿 1탭 등록 결과. */
+  public static final class TemplateAdd {
+    public final int code;
+    /** 추가된 근무(중복·실패면 null). */
+    public final Shift shift;
+    /** 그 근무에 쓰인 근무지(실패면 null). */
+    public final Workplace workplace;
+
+    TemplateAdd(int code, Shift shift, Workplace workplace) {
+      this.code = code;
+      this.shift = shift;
+      this.workplace = workplace;
+    }
+
+    public boolean added() {
+      return code == ADDED;
+    }
+
+    public boolean duplicate() {
+      return code == DUPLICATE;
+    }
+  }
+
+  /** 같은 id를 O(1)에 피하는 새 근무 id 생성기(5,000건 이상 대량에서도 O(n²)가 되지 않게). */
+  private static final class IdGen {
+    private final Set<String> used;
+    private int seq = 1;
+
+    IdGen(PayData data) {
+      used = new HashSet<>();
+      if (data != null) {
+        for (Shift s : data.shifts) {
+          if (s != null && s.id != null) used.add(s.id);
+        }
+      }
+    }
+
+    String next() {
+      String id;
+      do {
+        id = "s" + (seq++);
+      } while (!used.add(id));
+      return id;
+    }
+  }
 
   /** 날짜의 7일 전 근무들을 그 날짜로 복사한다. 새로 추가한 건수를 돌려준다. */
   public static int copySameWeekdayLastWeek(PayData data, LocalDate date) {
@@ -37,17 +95,51 @@ public final class ShiftPlanner {
     for (Shift s : data.shifts) {
       if (s != null && src.equals(s.date)) sources.add(s);
     }
+    IdGen ids = new IdGen(data);
     int added = 0;
     for (Shift s : sources) {
       if (data.workplace(s.workplaceId) == null) continue;
       if (hasShift(data, tgt, s.workplaceId, s.startMin, s.endMin, s.absent)) continue;
       Shift copy = s.copy();
-      copy.id = PayData.newId("s", data.shiftIds());
+      copy.id = ids.next();
       copy.date = tgt;
       data.shifts.add(copy);
       added++;
     }
     return added;
+  }
+
+  /**
+   * v0.0.6: 저장된 템플릿 하나를 {@code date} 하루에 1탭으로 추가한다(날짜 상세 카드·빠른 등록).
+   *
+   * <p>예전 {@code MainActivity.addShiftFromTemplate}는 누를 때마다 무조건 새 근무를 넣어, 같은
+   * 템플릿을 두 번 누르면 같은 날 같은 시각의 근무가 두 건 생겼다. 여기서는
+   * {@link #hasShift}로 같은 날·근무지·시각의 근무가 이미 있으면 {@link #DUPLICATE}를 돌려주고
+   * 추가하지 않는다. 템플릿에 근무지가 없거나 그 근무지가 사라졌으면
+   * {@code preferredWorkplaceId}(지금 선택한 근무지), 없으면 첫 근무지를 쓴다. 템플릿 휴게시간이
+   * 0이면 근무지 기본 휴게시간을 채운다({@link ShiftTemplate#toShift}).
+   */
+  public static TemplateAdd addTemplate(
+      PayData data, ShiftTemplate template, LocalDate date, String preferredWorkplaceId) {
+    if (data == null || template == null || date == null || data.workplaces.isEmpty()) {
+      return new TemplateAdd(INVALID, null, null);
+    }
+    String wid = template.workplaceId == null ? "" : template.workplaceId;
+    if (wid.isEmpty() || data.workplace(wid) == null) {
+      wid = preferredWorkplaceId == null ? "" : preferredWorkplaceId;
+      if (wid.isEmpty() || data.workplace(wid) == null) {
+        Workplace first = data.workplaces.get(0);
+        wid = first == null ? "" : first.id;
+      }
+    }
+    Workplace w = data.workplace(wid);
+    if (w == null) return new TemplateAdd(NO_WORKPLACE, null, null);
+    if (hasShift(data, date.toString(), wid, template.startMin, template.endMin, false)) {
+      return new TemplateAdd(DUPLICATE, null, w);
+    }
+    Shift s = template.toShift(new IdGen(data).next(), date.toString(), wid, w.breakMinutes);
+    data.shifts.add(s);
+    return new TemplateAdd(ADDED, s, w);
   }
 
   /**
@@ -74,13 +166,14 @@ public final class ShiftPlanner {
     if (w == null) return 0;
     int count = Math.max(1, Math.min(12, weeks));
     LocalDate monday = PayCycle.weekStart(anyDateInWeek);
+    IdGen ids = new IdGen(data);
     int added = 0;
     for (int wk = 0; wk < count; wk++) {
       for (int d = 0; d < 7; d++) {
         if (!weekdayMonToSun[d]) continue;
         LocalDate date = monday.plusWeeks(wk).plusDays(d);
         if (hasShift(data, date.toString(), wid, template.startMin, template.endMin, false)) continue;
-        Shift s = template.toShift(PayData.newId("s", data.shiftIds()), date.toString(), wid, w.breakMinutes);
+        Shift s = template.toShift(ids.next(), date.toString(), wid, w.breakMinutes);
         data.shifts.add(s);
         added++;
       }

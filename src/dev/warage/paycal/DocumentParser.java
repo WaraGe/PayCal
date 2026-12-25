@@ -133,7 +133,7 @@ public final class DocumentParser {
   private static final Pattern P_HOURLY = Pattern.compile(
       "(?:기본\\s*)?(?:시급|시간급|시간당\\s*시급)\\s*(?:은|는|이|가)?\\s*(?:\\([^)]*\\))?\\s*[:：]?\\s*" + AMT);
   private static final Pattern P_MONTHLY = Pattern.compile(
-      "(?:월\\s*급여|월급여|월급|소정\\s*월\\s*급여|월\\s*기본급)\\s*(?:은|는|이|가)?\\s*(?:\\([^)]*\\))?\\s*[:：]?\\s*" + AMT);
+      "(?:월\\s*급여(?:\\s*(?:액|총액|합계))?|월급여|월급|소정\\s*월\\s*급여|월\\s*기본급)\\s*(?:은|는|이|가)?\\s*(?:\\([^)]*\\))?\\s*[:：]?\\s*" + AMT);
   private static final Pattern P_BASE = Pattern.compile(
       "(?:기본급|기본\\s*급여|소정근로\\s*대가|기본급여)\\s*(?:은|는|이|가)?\\s*(?:\\([^)]*\\))?\\s*[:：]?\\s*" + AMT);
   private static final Pattern P_WEEKLY_PAY = Pattern.compile(
@@ -169,6 +169,12 @@ public final class DocumentParser {
       "\\(\\s*휴게\\s*([0-9]{1,2})\\s*시간\\s*(?:([0-9]{1,3})\\s*분)?\\s*\\)|\\(\\s*휴게\\s*([0-9]{1,3})\\s*분\\s*\\)");
   private static final Pattern P_TIME_COLON = Pattern.compile(
       "(?<![0-9])([0-2]?[0-9])\\s*[:：]\\s*([0-5][0-9])\\s*(?:~|-|–|—|∼|부터)\\s*(다음\\s*날\\s*|익일\\s*)?([0-2]?[0-9])\\s*[:：]\\s*([0-5][0-9])");
+  //
+  // v0.0.6: "시업 09:00 종업 18:00" · "출근시간 09:00 / 퇴근시간 18:00" · "근무시작 09:00 근무종료 18:00"처럼
+  // 시작·종료 라벨을 따로 쓰는 근로계약서 형식. 두 시각이 같은 줄(사이 20자 이내)에 있을 때만 읽는다.
+  private static final Pattern P_TIME_PAIR = Pattern.compile(
+      "(?:시업|출근|근무\\s*개시|근무\\s*시작|업무\\s*시작|근로\\s*개시|근로\\s*시작)\\s*(?:시각|시간)?\\s*[:：]?\\s*(오전|오후)?\\s*([0-2]?[0-9])\\s*[:：]\\s*([0-5][0-9])[^\\n]{0,20}?"
+          + "(?:종업|퇴근|근무\\s*종료|업무\\s*종료|근로\\s*종료)\\s*(?:시각|시간)?\\s*[:：]?\\s*(오전|오후)?\\s*([0-2]?[0-9])\\s*[:：]\\s*([0-5][0-9])");
   private static final Pattern P_TIME_KO = Pattern.compile(
       "(오전|오후)?\\s*([0-9]{1,2})\\s*시\\s*(?:([0-9]{1,2})\\s*분)?\\s*(?:부터|~|-)\\s*(오전|오후)?\\s*([0-9]{1,2})\\s*시\\s*(?:([0-9]{1,2})\\s*분)?\\s*(?:까지)?");
   private static final Pattern P_WORKTIME_HINT = Pattern.compile("근무\\s*시간|근로\\s*시간|소정\\s*근로\\s*시간|업무\\s*시간|근무\\s*형태|근무\\s*요일|시업|종업|출근|퇴근");
@@ -198,7 +204,7 @@ public final class DocumentParser {
       "(?:휴게\\s*(?:시간)?|점심\\s*시간|식사\\s*시간)\\s*(?:은|는|이|가)?\\s*[:：]?\\s*(?:[^\\n0-9]{0,8})?([0-2]?[0-9])\\s*[:：]\\s*([0-5][0-9])\\s*(?:~|-|–|—|∼|부터)\\s*(?:다음\\s*날\\s*|익일\\s*)?([0-2]?[0-9])\\s*[:：]\\s*([0-5][0-9])");
   private static final Pattern P_RATE_3_3 = Pattern.compile("3\\.3\\s*%|3\\.3\\s*프로|소득세\\s*3\\s*%");
 
-  private static final Pattern P_CLEAN_TAIL = Pattern.compile("(\\s{2,}|\\(|\\[|／|/|,|·)");
+  private static final Pattern P_CLEAN_TAIL = Pattern.compile("(\\s{2,}|\\(|\\[|／|/|\\||｜|,|·)");
 
   // ---------------------------------------------------------------- parse
 
@@ -343,7 +349,7 @@ public final class DocumentParser {
       if (v == null) continue;
       v = v.trim();
       // 뒤따르는 다른 항목 라벨/구분자에서 자른다.
-      String[] cutters = {"사업주", "대표자", "성명", "주소", "전화", "소재지", "근로자", "연락처", ":"};
+      String[] cutters = {"사업주", "대표자", "성명", "주소", "전화", "소재지", "근로자", "연락처", ":", "|", "｜"};
       for (String c : cutters) {
         int i = v.indexOf(c);
         if (i > 0) v = v.substring(0, i).trim();
@@ -450,6 +456,18 @@ public final class DocumentParser {
   }
 
   private static int[] firstTimeIn(String chunk) {
+    // v0.0.6: "시업 09:00 종업 18:00" · "출근 09:00 / 퇴근 18:00" 형식
+    Matcher pair = P_TIME_PAIR.matcher(chunk);
+    if (pair.find()) {
+      int sh = Integer.parseInt(pair.group(2)), sm = Integer.parseInt(pair.group(3));
+      int eh = Integer.parseInt(pair.group(5)), em = Integer.parseInt(pair.group(6));
+      if (sh <= 24 && eh <= 24 && sm <= 59 && em <= 59) {
+        int start = to24(sh, pair.group(1)) * 60 + sm;
+        int end = to24(eh, pair.group(4)) * 60 + em;
+        if (end <= start) end += 1440;
+        if (end > start && end - start <= 24 * 60) return new int[] {start, end};
+      }
+    }
     Matcher m = P_TIME_COLON.matcher(chunk);
     if (m.find()) {
       int sh = Integer.parseInt(m.group(1)), sm = Integer.parseInt(m.group(2));

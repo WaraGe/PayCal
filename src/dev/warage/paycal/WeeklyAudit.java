@@ -107,10 +107,19 @@ public final class WeeklyAudit {
     public String hint() {
       if (primary != null && primary.hint != null && !primary.hint.isEmpty()) return primary.hint;
       // 주휴를 받은 주라도 다른 근무지에 기회·누수가 있으면 그 안내를 보여 준다.
+      // v0.0.6: 비교가 "opportunity만 큰지 또는 forfeited만 큰지"로 따로 보던 탓에 30,000원 기회보다
+      // 100원 누수를 더 큰 것으로 골랐다 → 두 금액의 합(기회+누수)으로 비교하고, 같으면 부족 시간이
+      // 적은 쪽을 고른다.
       Row best = null;
       for (Row r : rows) {
         if (r.hint == null || r.hint.isEmpty()) continue;
-        if (best == null || r.opportunity > best.opportunity || r.forfeited > best.forfeited) best = r;
+        if (best == null) {
+          best = r;
+          continue;
+        }
+        long total = r.opportunity + r.forfeited;
+        long bestTotal = best.opportunity + best.forfeited;
+        if (total > bestTotal || (total == bestTotal && r.shortMinutes < best.shortMinutes)) best = r;
       }
       return best == null ? "" : best.hint;
     }
@@ -178,6 +187,21 @@ public final class WeeklyAudit {
         sb.append(" · 놓친 주휴 ").append(PayRules.won(forfeited)).append("원");
       }
       if (!hasLeak() && earned > 0) sb.append(" · 누수 없음");
+      return sb.toString();
+    }
+
+    /**
+     * v0.0.6: 기간 전체의 주휴수당 합계와 놓친 주휴·더 일하면 받을 주휴를 한 줄 배지로.
+     * 예: "받은 주휴 82,560원 · 놓친 주휴 33,024원 · 더 일하면 최대 +30,960원".
+     * 판정할 주가 없으면 빈 문자열.
+     */
+    public String totalsLine() {
+      if (weeks.isEmpty()) return "";
+      StringBuilder sb = new StringBuilder();
+      sb.append("받은 주휴 합계 ").append(PayRules.won(earned)).append("원");
+      if (forfeited > 0) sb.append(" · 놓친 주휴 ").append(PayRules.won(forfeited)).append("원");
+      if (opportunity > 0) sb.append(" · 더 일하면 최대 +").append(PayRules.won(opportunity)).append("원");
+      if (forfeited <= 0 && opportunity <= 0) sb.append(" · 누수 없음");
       return sb.toString();
     }
 
@@ -250,17 +274,19 @@ public final class WeeklyAudit {
           row.status = STATUS_EMPTY;
         } else if (ww.absentCount > 0) {
           row.status = STATUS_ABSENT;
+          // v0.0.6: 결근 건수가 아니라 결근한 날짜 수로 센다(같은 날 스플릿 두 건을 모두 결근 처리해도 1일).
+          int absentDays = ww.absentDays > 0 ? ww.absentDays : ww.absentCount;
           if (!row.weeklyAllowanceEnabled) {
-            row.reason = "결근 " + ww.absentCount + "일 · 주휴 제외 설정";
+            row.reason = "결근 " + absentDays + "일 · 주휴 제외 설정";
           } else if (ww.metMinimum) {
             row.forfeited = PayCalculator.weeklyAllowanceFor(ww.minutes, row.hourlyWage);
-            row.reason = "결근 " + ww.absentCount + "일로 주휴 제외";
+            row.reason = "결근 " + absentDays + "일로 주휴 제외";
             if (row.forfeited > 0) {
-              row.hint = "'" + row.name + "'은 결근 " + ww.absentCount + "일 때문에 주휴수당 "
+              row.hint = "'" + row.name + "'은 결근 " + absentDays + "일 때문에 주휴수당 "
                   + PayRules.won(row.forfeited) + "원을 못 받았습니다";
             }
           } else {
-            row.reason = "결근 " + ww.absentCount + "일 · 15시간까지 "
+            row.reason = "결근 " + absentDays + "일 · 15시간까지 "
                 + PayRules.hoursLabel(PayRules.WEEKLY_ALLOWANCE_MIN_MINUTES - ww.minutes) + " 부족";
           }
           if (bestAbsent == null || row.forfeited > bestAbsent.forfeited) bestAbsent = row;

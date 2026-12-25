@@ -55,8 +55,49 @@ public final class BackupValidator {
     public int shiftCount;
     public int templateCount;
     public int droppedShifts;
+    /** v0.0.6: 배열 안에 객체가 아니어서 건너뜈 항목 수. */
+    public int droppedItems;
+    /** v0.0.6: 중복 id라 새 id를 받은 항목 수. */
+    public int renamedIds;
+    /** v0.0.6: 제어문자·DEL·짝 없는 서로게이트를 정리한 글자 수. */
+    public int cleanedChars;
+    /** v0.0.6: 범위를 벗어나 보정한 시각 수(근무+템플릿). */
+    public int adjustedTimes;
+    /** v0.0.6: 허용 범위를 벗어나 보정한 숫자 수. */
+    public int clampedNumbers;
+    /** v0.0.6: 등록되지 않은 근무지를 가리키는 근무 수. */
+    public int unknownWorkplaceRefs;
+    /** v0.0.6: 근무지·템플릿이 비어 있어 기본값을 넣었는지. */
+    public boolean defaultsAdded;
     public final List<String> errors = new ArrayList<>();
     public final List<String> warnings = new ArrayList<>();
+
+    /**
+     * v0.0.6: 복원 결과를 한눈에 보는 상세 요약(근무지·근무·템플릿 수, 건너뜜·보정 건수).
+     * 복원 직후 요약 카드에 그대로 보여 준다.
+     */
+    public String summaryText() {
+      StringBuilder sb = new StringBuilder();
+      sb.append("근무지 ").append(PayRules.won(workplaceCount)).append("개 · 근무 ").append(PayRules.won(shiftCount))
+          .append("건 · 템플릿 ").append(PayRules.won(templateCount)).append("개");
+      List<String> skipped = new ArrayList<>();
+      if (droppedItems > 0) skipped.add("객체가 아닌 항목 " + PayRules.won(droppedItems) + "개");
+      if (droppedShifts > 0) skipped.add("날짜가 잘못된 근무 " + PayRules.won(droppedShifts) + "건");
+      if (!skipped.isEmpty()) sb.append("\n건너뜀: ").append(join(skipped, ", "));
+      List<String> fixed = new ArrayList<>();
+      if (bomRemoved) fixed.add("앞쪽 UTF-8 BOM 제거");
+      if (renamedIds > 0) fixed.add("중복 id " + PayRules.won(renamedIds) + "개에 새 id");
+      if (cleanedChars > 0) fixed.add("제어문자·반쪽 이모지 " + PayRules.won(cleanedChars) + "개 정리");
+      if (adjustedTimes > 0) fixed.add("범위 밖 시각 " + PayRules.won(adjustedTimes) + "건 보정");
+      if (clampedNumbers > 0) fixed.add("범위 밖 숫자 " + PayRules.won(clampedNumbers) + "건 보정");
+      if (!fixed.isEmpty()) sb.append("\n보정: ").append(join(fixed, ", "));
+      List<String> notes = new ArrayList<>();
+      if (unknownWorkplaceRefs > 0) notes.add("등록되지 않은 근무지를 가리키는 근무 " + PayRules.won(unknownWorkplaceRefs) + "건");
+      if (defaultsAdded) notes.add("기본 근무지·기본 템플릿 추가");
+      if (!notes.isEmpty()) sb.append("\n참고: ").append(join(notes, ", "));
+      if (skipped.isEmpty() && fixed.isEmpty() && notes.isEmpty()) sb.append("\n건너뛴 항목이나 보정한 값이 없습니다.");
+      return sb.toString();
+    }
 
     public boolean hasWarnings() {
       return !warnings.isEmpty();
@@ -274,6 +315,13 @@ public final class BackupValidator {
     res.shiftCount = res.data.shifts.size();
     res.templateCount = res.data.templates.size();
     res.droppedShifts = badDates;
+    res.droppedItems = badW + badS + badT;
+    res.renamedIds = dupW + dupS + dupT;
+    res.cleanedChars = unsafeChars;
+    res.adjustedTimes = shiftTimeOut + templateTimeOut;
+    res.clampedNumbers = wageOut + breakOut + startDayOut + payDayOut + allowOut + goalOut;
+    res.unknownWorkplaceRefs = unknownWorkplace;
+    res.defaultsAdded = wl.isEmpty() || tl.isEmpty();
     res.ok = res.errors.isEmpty();
     return res;
   }

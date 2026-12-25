@@ -91,6 +91,8 @@ public final class PayCalculator {
     public boolean eligible;       // 주휴수당 지급 대상
     public long allowance;
     public int absentCount;
+    /** v0.0.6: 결근한 서로 다른 날짜 수(같은 날 스플릿 두 건을 모두 결근 처리해도 1일). */
+    public int absentDays;
   }
 
   public static final class WeekSummary {
@@ -260,6 +262,7 @@ public final class PayCalculator {
     for (String id : wmap.keySet()) wIndex.put(id, wi++);
     int weekMin[][] = new int[wmap.size()][weekCount];
     int weekAbsent[][] = new int[wmap.size()][weekCount];
+    int weekAbsentDays[][] = new int[wmap.size()][weekCount];
     boolean weekHas[][] = new boolean[wmap.size()][weekCount];
 
     Map<LocalDate, DaySummary> dayMap = new LinkedHashMap<>();
@@ -389,6 +392,7 @@ public final class PayCalculator {
           }
           weekMin[idx][wk] += workedOnDay;
           weekAbsent[idx][wk] += absentOnDay;
+          if (absentOnDay > 0) weekAbsentDays[idx][wk]++;
           if (!Holiday.isHoliday(d)) {
             nonHolidayMinutes += workedOnDay;
             if (w.fivePlus) dailyOTInWeek += Math.max(0, workedOnDay - PayRules.DAILY_FULL_MINUTES);
@@ -416,6 +420,7 @@ public final class PayCalculator {
         ww.minutes = weekMin[idx][wk];
         ww.hasShift = weekHas[idx][wk];
         ww.absentCount = weekAbsent[idx][wk];
+        ww.absentDays = weekAbsentDays[idx][wk];
         ww.metMinimum = meetsWeeklyMinimum(ww.minutes);
         ww.fullAttendance = ww.absentCount == 0;
         ww.eligible = w.weeklyAllowance && ww.hasShift && ww.metMinimum && ww.fullAttendance;

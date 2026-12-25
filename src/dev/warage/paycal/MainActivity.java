@@ -52,8 +52,11 @@ import android.widget.Switch;
 import android.widget.TextView;
 import android.widget.Toast;
 
+import java.io.File;
+import java.io.FileOutputStream;
 import java.io.InputStream;
 import java.io.OutputStream;
+import java.nio.charset.StandardCharsets;
 import java.text.DateFormat;
 import java.time.LocalDate;
 import java.time.LocalTime;
@@ -82,6 +85,8 @@ public final class MainActivity extends Activity {
   private static final int REQ_JSON_OPEN = 6103;
   private static final int REQ_SCAN_CAMERA = 6104;
   private static final int REQ_SCAN_GALLERY = 6105;
+  /** v0.0.6: SAF 저장을 기다리는 글을 잠시 두는 캐시 파일 이름. */
+  private static final String PENDING_EXPORT_FILE = "pending_export.txt";
 
   private static final String[] WEEKDAY_KO = {"일", "월", "화", "수", "목", "금", "토"};
   private static final String[] WEEKDAY_MON_KO = {"월", "화", "수", "목", "금", "토", "일"};
@@ -111,6 +116,12 @@ public final class MainActivity extends Activity {
   private boolean scanMessageError;
   private String pendingCsvText;
   private String pendingJsonText;
+  /**
+   * v0.0.6: SAF(시스템 파일 저장창)를 띄운 사이 보낼 내용의 종류("csv" / "json").
+   * 내용 자체는 Bundle이 아니라 cacheDir/pending_export.txt에 둔다 — 근무 5,000건 백업 JSON은
+   * 660KB가 넘어 onSaveInstanceState Bundle에 넣으면 TransactionTooLargeException으로 죽는다.
+   */
+  private String pendingExportKind;
   private String clipboardDocText;
   private String clipboardDocSummary;
   private String pendingSharedText;
@@ -198,6 +209,8 @@ public final class MainActivity extends Activity {
       scanMessage = state.getString("scanMessage");
       scanMessageError = state.getBoolean("scanMessageError", false);
       // v0.0.3: 파일 저장 창(SAF)을 띄운 사이 화면이 재생성돼도 보낼 텍스트를 잃지 않는다.
+      // v0.0.6: 작은 종류 표시만 상태에 담고 내용은 캐시 파일에서 다시 읽는다(대용량 Bundle 방지).
+      pendingExportKind = state.getString("pendingExportKind");
       pendingCsvText = state.getString("pendingCsvText");
       pendingJsonText = state.getString("pendingJsonText");
       pendingScrollY = state.getInt("scrollY", 0);
@@ -283,8 +296,9 @@ public final class MainActivity extends Activity {
     out.putString("scanNote", scanNote);
     out.putString("scanMessage", scanMessage);
     out.putBoolean("scanMessageError", scanMessageError);
-    out.putString("pendingCsvText", pendingCsvText);
-    out.putString("pendingJsonText", pendingJsonText);
+    out.putString("pendingCsvText", pendingCsvText == null || pendingCsvText.length() > 64 * 1024 ? null : pendingCsvText);
+    out.putString("pendingJsonText", pendingJsonText == null || pendingJsonText.length() > 64 * 1024 ? null : pendingJsonText);
+    out.putString("pendingExportKind", pendingExportKind);
     out.putInt("scrollY", currentScrollY());
     // v0.0.5: 열어 둔 날짜 상세·근무 편집 입력칸 보존
     out.putString("dayDialogDate", openDayDialogDate);
@@ -1389,13 +1403,14 @@ public final class MainActivity extends Activity {
       if (status != WeeklyAudit.STATUS_EMPTY && !reason.isEmpty()) {
         int tone = status == WeeklyAudit.STATUS_ABSENT ? R.color.op_danger : R.color.op_text_muted;
         TextView reasonView = textLabel(reason, 10, tone, false);
-        reasonView.setMaxWidth(dp(200));
+        reasonView.setMaxWidth(dp((int) NarrowLayout.calendarWeekChipTextWidthDp(getResources().getConfiguration().screenWidthDp)));
         box.addView(reasonView);
       }
     }
     if (aw.opportunity > 0) {
       box.addView(textLabel("더 일하면 +" + PayRules.won(aw.opportunity) + "원", 10, R.color.op_text_secondary, true));
-    } else if (aw.forfeited > 0) {
+    }
+    if (aw.forfeited > 0) {
       box.addView(textLabel("놓친 주휴 " + PayRules.won(aw.forfeited) + "원", 10, R.color.op_danger, true));
     }
     return box;
@@ -1467,22 +1482,21 @@ public final class MainActivity extends Activity {
       row.addView(choiceChip(t.name, false, () -> addShiftFromTemplate(t, date)));
     }
     card.addView(scrollRow(row), new LinearLayout.LayoutParams(-1, -2));
-    Views.caption(card, "누르면 " + date.getMonthValue() + "월 " + date.getDayOfMonth() + "일에 근무가 추가됩니다. 시간·근무지는 상세에서 수정하세요.");
+    Views.caption(card, "누르면 " + date.getMonthValue() + "월 " + date.getDayOfMonth() + "일에 근무가 추가됩니다. 같은 시각의 근무가 이미 있으면 한 번만 추가됩니다.");
   }
 
+  /** v0.0.6: ShiftPlanner.addTemplate로 추가한다 — 같은 날·근무지·시각의 근무가 이미 있으면 건너뛴다. */
   private void addShiftFromTemplate(ShiftTemplate t, LocalDate date) {
-    String wid = activeWorkplaceId;
-    if (t.workplaceId != null && !t.workplaceId.isEmpty() && data.workplace(t.workplaceId) != null) wid = t.workplaceId;
-    Workplace w = data.workplace(wid);
-    if (w == null) {
+    ShiftPlanner.TemplateAdd added = ShiftPlanner.addTemplate(data, t, date, activeWorkplaceId);
+    if (added.added()) {
+      saveData();
+      toast(added.workplace.name + " · " + t.name + " 근무를 추가했습니다 (" + date.getMonthValue() + "/" + date.getDayOfMonth() + ")");
+      render();
+    } else if (added.duplicate()) {
+      toast(added.workplace.name + " · " + t.name + " 근무가 이미 있습니다");
+    } else {
       toast("먼저 근무지를 추가해 주세요");
-      return;
     }
-    Shift s = t.toShift(PayData.newId("s", data.shiftIds()), date.toString(), wid, w.breakMinutes);
-    data.shifts.add(s);
-    saveData();
-    toast(w.name + " · " + t.name + " 근무를 추가했습니다 (" + date.getMonthValue() + "/" + date.getDayOfMonth() + ")");
-    render();
   }
 
   /** 템플릿 하나를 고른 요일(월~일)에 1·2·4·8주 반복 등록하는 다이얼로그. */
@@ -1807,6 +1821,30 @@ public final class MainActivity extends Activity {
         if (clockedIn) clockOut();
         else clockIn();
       });
+    }
+    // v0.0.6: 날짜 상세 카드에서 저장된 템플릿을 1탭으로 이 날에 추가한다(중복이면 건너뜀).
+    if (!data.templates.isEmpty()) {
+      TextView tplLabel = textLabel("이 날에 템플릿으로 바로 추가", Views.LABEL, R.color.op_text_secondary, true);
+      LinearLayout.LayoutParams tl = new LinearLayout.LayoutParams(-1, -2);
+      tl.setMargins(0, dp(10), 0, dp(4));
+      box.addView(tplLabel, tl);
+      LinearLayout tplRow = chipRow();
+      for (final ShiftTemplate t : data.templates) {
+        tplRow.addView(choiceChip(t.name, false, () -> {
+          ShiftPlanner.TemplateAdd added = ShiftPlanner.addTemplate(data, t, date, activeWorkplaceId);
+          if (added.added()) {
+            saveData();
+            toast(added.workplace.name + " · " + t.name + " 근무를 추가했습니다 (" + date.getMonthValue() + "/" + date.getDayOfMonth() + ")");
+            dialog.dismiss();
+            render();
+          } else if (added.duplicate()) {
+            toast("이미 같은 날·같은 시각의 근무가 있습니다");
+          } else {
+            toast("먼저 근무지를 추가해 주세요");
+          }
+        }));
+      }
+      box.addView(scrollRow(tplRow), new LinearLayout.LayoutParams(-1, -2));
     }
     LinearLayout buttons = Views.actions(box);
     Views.primaryButton(buttons, "+ 근무 추가", () -> {
@@ -2423,6 +2461,12 @@ public final class MainActivity extends Activity {
     LinearLayout weekCard = Views.card(page);
     WeeklyAudit.Summary audit = WeeklyAudit.of(r, data.workplaces);
     if (!r.weeks.isEmpty()) {
+      // v0.0.6: 기간 전체 주휴수당 합계 vs 놓친 주휴·더 일하면 받을 주휴를 한 줄 배지로 보여 준다.
+      TextView totals = textLabel(audit.totalsLine(), Views.CAPTION, R.color.op_text, true);
+      totals.setLineSpacing(0, 1.15f);
+      LinearLayout.LayoutParams tlp = new LinearLayout.LayoutParams(-1, -2);
+      tlp.setMargins(dp(2), dp(2), dp(2), dp(6));
+      weekCard.addView(totals, tlp);
       Views.callout(weekCard, audit.hasLeak() ? Views.Tone.WARNING : (audit.earned > 0 ? Views.Tone.SUCCESS : Views.Tone.INFO),
           "주휴 누수 점검", audit.detail());
     }
@@ -2467,7 +2511,10 @@ public final class MainActivity extends Activity {
       toast("CSV 급여명세서를 클립보드에 복사했습니다");
     });
     Views.button(er1, "CSV 파일로 저장", () -> {
-      pendingCsvText = "\uFEFF" + PayStore.exportCsv(data, exportResult, exportTitle);
+      String csv = "\uFEFF" + PayStore.exportCsv(data, exportResult, exportTitle);
+      if (!stagePendingExport("csv", csv)) {
+        pendingCsvText = csv;
+      }
       Intent i = new Intent(Intent.ACTION_CREATE_DOCUMENT);
       i.addCategory(Intent.CATEGORY_OPENABLE);
       i.setType("text/csv");
@@ -2498,7 +2545,10 @@ public final class MainActivity extends Activity {
       toast("JSON 백업을 클립보드에 복사했습니다");
     });
     Views.button(er2, "JSON 백업 파일 저장", () -> {
-      pendingJsonText = PayStore.encode(data);
+      String json = PayStore.encode(data);
+      if (!stagePendingExport("json", json)) {
+        pendingJsonText = json;
+      }
       Intent i = new Intent(Intent.ACTION_CREATE_DOCUMENT);
       i.addCategory(Intent.CATEGORY_OPENABLE);
       i.setType("application/json");
@@ -2646,7 +2696,7 @@ public final class MainActivity extends Activity {
     }, null, false);
   }
 
-  /** v0.0.4: 검증을 통과한 백업을 데이터에 반영한다. 경고가 있으면 복원 후 확인 다이얼로그로 알린다. */
+  /** v0.0.4: 검증을 통과한 백업을 데이터에 반영한다. v0.0.6: 경고 유무와 상관없이 상세 요약 카드로 결과를 보여 준다. */
   private void applyRestoredBackup(BackupValidator.Result res) {
     data = res.data;
     saveData();
@@ -2654,26 +2704,21 @@ public final class MainActivity extends Activity {
     else if (data.workplace(activeWorkplaceId) == null) activeWorkplaceId = data.workplaces.get(0).id;
     String summary = "백업을 복원했습니다 (근무지 " + data.workplaces.size() + " · 근무 " + data.shifts.size() + "건 · 템플릿 " + data.templates.size() + "개)";
     toast(summary);
-    if (res.hasWarnings()) {
-      showGlassDialog("백업 복원 완료 · 확인할 내용", summary + "\n\n" + res.warningText(), "확인", null, null, null, false);
-    }
+    // v0.0.6: 복원 결과 상세 요약 카드 — 근무지·근무·템플릿 수와 건너뜀·보정 건수를 함께 보여 준다.
+    StringBuilder msg = new StringBuilder(res.summaryText());
+    if (res.hasWarnings()) msg.append("\n\n확인할 내용\n").append(res.warningText());
+    showGlassDialog("백업 복원 완료", msg.toString(), "확인", null, null, null, false);
   }
 
   @Override
   protected void onActivityResult(int requestCode, int resultCode, Intent result) {
     super.onActivityResult(requestCode, resultCode, result);
     if (requestCode == REQ_CSV_SAVE) {
-      if (resultCode == RESULT_OK && result != null && result.getData() != null && pendingCsvText != null) {
-        writeTextToUri(result.getData(), pendingCsvText);
-      }
-      pendingCsvText = null;
+      finishPendingExport(resultCode, result, "csv");
       return;
     }
     if (requestCode == REQ_JSON_SAVE) {
-      if (resultCode == RESULT_OK && result != null && result.getData() != null && pendingJsonText != null) {
-        writeTextToUri(result.getData(), pendingJsonText);
-      }
-      pendingJsonText = null;
+      finishPendingExport(resultCode, result, "json");
       return;
     }
     if (requestCode == REQ_JSON_OPEN) {
@@ -2696,15 +2741,107 @@ public final class MainActivity extends Activity {
     }
   }
 
+  /**
+   * v0.0.6: SAF로 내보낼 글을 캐시 파일에 먼저 둔다. 저장 수락 창이 뜸 동안 앱이 종료·재생성돼도
+   * 내용을 잃지 않게 하기 위함이며, 큰 백업을 Bundle에 담아 죽는 일도 막는다.
+   */
+  private boolean stagePendingExport(String kind, String text) {
+    pendingExportKind = kind;
+    pendingCsvText = null;
+    pendingJsonText = null;
+    File f = new File(getCacheDir(), PENDING_EXPORT_FILE);
+    try (FileOutputStream out = new FileOutputStream(f)) {
+      out.write(text.getBytes(StandardCharsets.UTF_8));
+      out.getFD().sync();
+      return true;
+    } catch (Exception e) {
+      //noinspection ResultOfMethodCallIgnored
+      f.delete();
+      return false;
+    }
+  }
+
+  private String readPendingExport() {
+    File f = new File(getCacheDir(), PENDING_EXPORT_FILE);
+    if (!f.isFile()) return null;
+    try (InputStream in = new java.io.FileInputStream(f)) {
+      java.io.ByteArrayOutputStream bos = new java.io.ByteArrayOutputStream();
+      byte[] buf = new byte[8192];
+      int n;
+      while ((n = in.read(buf)) > 0) bos.write(buf, 0, n);
+      return new String(bos.toByteArray(), StandardCharsets.UTF_8);
+    } catch (Exception e) {
+      return null;
+    }
+  }
+
+  private void clearPendingExport() {
+    pendingExportKind = null;
+    pendingCsvText = null;
+    pendingJsonText = null;
+    //noinspection ResultOfMethodCallIgnored
+    new File(getCacheDir(), PENDING_EXPORT_FILE).delete();
+  }
+
+  /**
+   * v0.0.6: 파일 선택창이 돌려준 결과를 처리한다. 예전에는 화면 재생성으로 대기 글을 잃으면
+   * 아무 안내 없이 저장이 건너뛰어졌다 → 대기 글이 없으면 사용자에게 실패를 분명히 알린다.
+   */
+  private void finishPendingExport(int resultCode, Intent result, String kind) {
+    if (resultCode != RESULT_OK || result == null || result.getData() == null) {
+      clearPendingExport();
+      return;
+    }
+    String text = readPendingExport();
+    if (text == null) text = "csv".equals(kind) ? pendingCsvText : pendingJsonText;
+    if (text == null) {
+      clearPendingExport();
+      if (alive()) {
+        toast("저장할 내용을 찾지 못했습니다. 다시 [파일로 저장]을 눌러 주세요");
+      }
+      return;
+    }
+    writeTextToUri(result.getData(), text, kind);
+    clearPendingExport();
+  }
+
   private void writeTextToUri(Uri uri, String text) {
+    writeTextToUri(uri, text, null);
+  }
+
+  /**
+   * v0.0.6: 파일 저장을 마치면 무엇이 몇 바이트·몇 건 저장됐는지 요약해 알린다(저장 결과 요약 카드).
+   */
+  private void writeTextToUri(Uri uri, String text, String kind) {
+    byte[] bytes = text.getBytes(StandardCharsets.UTF_8);
     try (OutputStream os = getContentResolver().openOutputStream(uri)) {
       if (os == null) throw new java.io.IOException("출력 스트림을 열 수 없습니다");
-      os.write(text.getBytes(java.nio.charset.StandardCharsets.UTF_8));
+      os.write(bytes);
       os.flush();
-      toast("파일을 저장했습니다");
+      if (os instanceof java.io.FileOutputStream) {
+        try {
+          ((java.io.FileOutputStream) os).getFD().sync();
+        } catch (Exception ignored) {
+          // SAF 공급자가 실제 파일이 아니면 sync를 지원하지 않을 수 있다.
+        }
+      }
+      String summary = exportSavedSummary(kind, bytes.length);
+      toast(summary);
     } catch (Exception e) {
       toast("저장 실패: " + (e.getMessage() == null ? e.getClass().getSimpleName() : e.getMessage()));
     }
+  }
+
+  /** 저장 완료 요약 문구. 종류(kind)가 없으면 예전처럼 한 줄만. */
+  private String exportSavedSummary(String kind, int bytes) {
+    if ("json".equals(kind)) {
+      return "JSON 백업을 저장했습니다 · " + PayRules.won(bytes) + "바이트 · 근무지 " + data.workplaces.size()
+          + "개 · 근무 " + data.shifts.size() + "건 · 템플릿 " + data.templates.size() + "개";
+    }
+    if ("csv".equals(kind)) {
+      return "CSV 급여명세서를 저장했습니다 · " + PayRules.won(bytes) + "바이트 · 근무 " + data.shifts.size() + "건 기준";
+    }
+    return "파일을 저장했습니다 (" + PayRules.won(bytes) + "바이트)";
   }
 
   private void restoreFromUri(Uri uri) {

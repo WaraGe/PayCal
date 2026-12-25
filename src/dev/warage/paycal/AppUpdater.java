@@ -6,6 +6,7 @@ import java.io.File;
 import java.io.FileOutputStream;
 import java.io.IOException;
 import java.io.InputStream;
+import java.nio.charset.StandardCharsets;
 import java.net.HttpURLConnection;
 import java.net.URL;
 import java.security.MessageDigest;
@@ -45,7 +46,7 @@ public final class AppUpdater {
   public static final String RELEASES_DOWNLOAD_BASE =
       "https://github.com/" + REPO + "/releases/download/";
   /** User-Agent sent with every update request. */
-  public static final String USER_AGENT = "PayCal/0.0.5";
+  public static final String USER_AGENT = "PayCal/0.0.6";
   /** Connect/read timeout for the release check. */
   public static final int TIMEOUT_MS = 8000;
   /** Download timeout for the APK (bytes can be slower than the JSON check). */
@@ -130,6 +131,15 @@ public final class AppUpdater {
     public String title() {
       if (!name.isEmpty()) return name;
       return version.isEmpty() ? tag : "v" + version;
+    }
+
+    /**
+     * v0.0.6: 정식(안정) 릴리스인지. GitHub의 /releases/latest 는 보통 draft·prerelease를 빼고
+     * 주지만, 프록시·미러나 다른 응답이 섞여 들어올 수 있으므로 앱은 이 값이 false인 릴리스를
+     * 업데이트 안내에 쓰지 않는다.
+     */
+    public boolean isStable() {
+      return !prerelease && !draft;
     }
   }
 
@@ -345,7 +355,9 @@ public final class AppUpdater {
   public static int pendingState(
       String pendingFileName, boolean validName, boolean fileExists, String currentVersion) {
     if (pendingFileName == null || pendingFileName.isEmpty()) return PENDING_NONE;
-    if (!validName || !fileExists) return PENDING_CLEAR;
+    // v0.0.6: 호출자가 넘긴 validName만 믿지 않고 파일 이름 규칙을 여기서 한 번 더 확인한다.
+    // (경로가 섞인 이름·다른 접두사는 validName이 잘못 넘어와도 절대 쓰지 않는다.)
+    if (!validName || !isSafeApkName(pendingFileName) || !fileExists) return PENDING_CLEAR;
     if (!pendingStillUseful(pendingFileName, currentVersion)) return PENDING_CLEAR;
     return PENDING_USE;
   }
@@ -760,6 +772,15 @@ public final class AppUpdater {
    * anchors. Returns null when the page has none.
    */
   public static String tagFromHtml(String html) {
+    return tagFromHtml(html, false);
+  }
+
+  /**
+   * v0.0.6: {@code truncatedAtEnd}가 true면 글 끝에서 잘린(끝 글자가 태그 글자인) 후보는 버린다.
+   * 예를 들어 읽기 상한에 걸려 "v0.0.9"가 "v0.0."로 잘린 경우 그 조각을 태그로 돌려주면
+   * 엉뚱한 다운로드 URL을 만들거나 이미 있는 버전을 새 버전으로 오인할 수 있다.
+   */
+  public static String tagFromHtml(String html, boolean truncatedAtEnd) {
     if (html == null || html.isEmpty()) return null;
     // v0.0.5: canonical 링크가 있으면 그 태그를 우선한다(본문 앞쪽의 다른 릴리스 링크에 속지 않게).
     for (String rel : new String[] {"rel=\"canonical\"", "rel='canonical'", "rel=canonical"}) {
@@ -767,22 +788,165 @@ public final class AppUpdater {
       if (at < 0) continue;
       int gt = html.indexOf('>', at);
       int end = gt < 0 ? Math.min(html.length(), at + 300) : Math.min(html.length(), gt + 1);
-      String t = firstTagIn(html.substring(at, Math.max(at + 1, end)));
-      if (t == null) t = firstTagIn(html.substring(Math.max(0, at - 300), at)); // href가 rel 앞에 있는 형식
+      boolean headCut = gt < 0 && at + 300 >= html.length() && truncatedAtEnd;
+      String t = firstTagIn(html.substring(at, Math.max(at + 1, end)), headCut);
+      if (t == null) {
+        int from = Math.max(0, at - 300);
+        t = firstTagIn(html.substring(from, at), truncatedAtEnd && at >= html.length());
+      }
       if (t != null) return t;
     }
-    return firstTagIn(html);
+    return firstTagIn(html, truncatedAtEnd);
   }
 
-  private static String firstTagIn(String html) {
+  private static String firstTagIn(String html, boolean truncatedAtEnd) {
+    final int mlen = "/releases/tag/".length();
     int from = 0;
     while (true) {
       int i = html.indexOf("/releases/tag/", from);
       if (i < 0) return null;
       String t = tagFromReleaseLocation(html.substring(i));
-      if (t != null) return t;
-      from = i + "/releases/tag/".length();
+      if (t != null) {
+        int tagEnd = i + mlen + t.length();
+        // 상한/스트림 끝에서 태그가 잘렸으면 태그 뒤 글자가 없다 → 완성된 태그가 아니다.
+        if (!(truncatedAtEnd && tagEnd >= html.length())) return t;
+      }
+      from = i + mlen;
     }
+  }
+
+  private static final byte[] TAG_MARKER = "/releases/tag/".getBytes(StandardCharsets.US_ASCII);
+
+  /**
+   * v0.0.6: github.com 릴리스 페이지 스트림에서 릴리스 태그를 <b>바이트 단위로 증분 검색</b>한다.
+   *
+   * <p>예전 {@code readText}는 스트림을 한 덩어리로 읽어 상한(MAX_HTML_BYTES)에서 자른 뒤
+   * {@link #tagFromHtml(String)}에 넘겼다. 상한에 걸린 지점이 {@code /releases/tag/v0.0.9}의
+   * 태그 한가운데면 {@code "v0.0."} 같은 <b>잘린 태그</b>를 돌려주어 엉뚱한 다운로드 URL을 만들거나
+   * 버전 비교를 어지럽혔다. 또 읽기 청크 경계가 마커(/releases/tag/)나 여러 바이트 UTF-8 글자
+   * 가운데에 걸리면 마커를 놓치거나 깨진 글자가 생겼다.
+   *
+   * <p>이 스캐너는 read()가 1바이트씩 돌려주든 8KB씩 돌려주든 같은 결과를 내도록 마커 일치
+   * 상태(matchLen)와 태그 글자를 청크 사이로 이어서 모은다. 상한에 닿아 끝이 잘린 후보는 버리고,
+   * 완성된 후보만 쓴다. canonical 링크({@code rel="canonical"}이 같은 요소 안에 있음)가 완성되면
+   * 본문 앞쪽의 옛 릴리스 링크보다 우선해 바로 돌려준다. 상한은 바이트 수이며 그 뒤 바이트가 더
+   * 있으면 '잘림'으로 본다.
+   *
+   * @return 완성된 태그(예: "v0.0.6"), 없으면 null
+   */
+  public static String readHtmlTag(InputStream in) throws IOException {
+    return readHtmlTag(in, MAX_HTML_BYTES);
+  }
+
+  public static String readHtmlTag(InputStream in, int maxBytes) throws IOException {
+    if (in == null) return null;
+    final int cap = maxBytes <= 0 ? MAX_HTML_BYTES : maxBytes;
+    ByteArrayOutputStream raw = new ByteArrayOutputStream(Math.min(cap, 64 * 1024));
+    byte[] buf = new byte[8 * 1024];
+    int total = 0;
+    int matchLen = 0;
+    boolean collecting = false;
+    int candStart = -1;
+    StringBuilder cand = new StringBuilder();
+    String canonicalTag = null;
+    String firstTag = null;
+    boolean eof = false;
+    while (total < cap) {
+      int n = in.read(buf, 0, Math.min(buf.length, cap - total));
+      if (n < 0) {
+        eof = true;
+        break;
+      }
+      if (n == 0) continue; // 0바이트 read()는 일부 스트림에서 일시적일 수 있다
+      for (int i = 0; i < n; i++) {
+        byte b = buf[i];
+        raw.write(b);
+        int pos = total;
+        total++;
+        if (collecting) {
+          if (isTagByte(b) && cand.length() < 96) {
+            cand.append((char) (b & 0xff));
+            continue;
+          }
+          // 태그가 아닌 글자가 와서 후보가 완성됐다. 이 글자는 마커 검사로 다시 넘긴다.
+          String t = cand.toString();
+          collecting = false;
+          cand.setLength(0);
+          if (!t.isEmpty()) {
+            boolean canonical = isCanonicalElement(raw.toByteArray(), candStart, pos);
+            if (canonical) {
+              canonicalTag = t;
+              return canonicalTag; // canonical은 본문의 어떤 링크보다 우선한다
+            }
+            if (firstTag == null) firstTag = t;
+          }
+        }
+        if (b == TAG_MARKER[matchLen]) {
+          matchLen++;
+          if (matchLen == TAG_MARKER.length) {
+            collecting = true;
+            candStart = pos - TAG_MARKER.length + 1;
+            cand.setLength(0);
+            matchLen = 0;
+          }
+        } else {
+          // 마커는 '/'로 시작하고 속에도 '/'가 하나 더 있다("/releases/tag/").
+          matchLen = b == TAG_MARKER[0] ? 1 : 0;
+        }
+      }
+    }
+    boolean truncated = false;
+    if (!eof && total >= cap) {
+      // 상한에 딱 닿았다. 스트림에 바이트가 더 있으면 상한에서 잘린 것이다.
+      int peek = in.read(buf, 0, 1);
+      truncated = peek > 0;
+    }
+    if (collecting) {
+      if (!truncated && cand.length() > 0) {
+        String t = cand.toString();
+        int end = raw.size();
+        if (isCanonicalElement(raw.toByteArray(), candStart, end)) canonicalTag = t;
+        else if (firstTag == null) firstTag = t;
+      }
+      // truncated면 끝에서 잘린 태그 조각이므로 버린다.
+    }
+    return canonicalTag != null ? canonicalTag : firstTag;
+  }
+
+  private static boolean isTagByte(byte b) {
+    int c = b & 0xff;
+    if (c >= 0x80) return false; // 태그는 ASCII 글자만 쓴다
+    return tagChar((char) c);
+  }
+
+  /** 마커 앞의 '<'부터 태그 뒤의 '>'까지(최대 400바이트씩)가 rel="canonical" 요소인지. */
+  private static boolean isCanonicalElement(byte[] raw, int markerStart, int tagEnd) {
+    int from = Math.max(0, markerStart - 400);
+    int elemStart = -1;
+    for (int i = markerStart - 1; i >= from; i--) {
+      if (raw[i] == '<') {
+        elemStart = i;
+        break;
+      }
+    }
+    if (elemStart < 0) return false;
+    int to = Math.min(raw.length, tagEnd + 400);
+    int elemEnd = to;
+    for (int i = tagEnd; i < to; i++) {
+      if (raw[i] == '>') {
+        elemEnd = i;
+        break;
+      }
+    }
+    StringBuilder sb = new StringBuilder(elemEnd - elemStart);
+    for (int i = elemStart; i < elemEnd; i++) {
+      int c = raw[i] & 0xff;
+      sb.append(c < 0x80 ? (char) c : ' ');
+    }
+    String element = sb.toString();
+    return element.contains("rel=\"canonical\"") || element.contains("rel='canonical'")
+        || element.contains("rel=canonical") || element.contains("rel = \"canonical\"")
+        || element.contains("rel = 'canonical'");
   }
 
   /**
@@ -796,6 +960,8 @@ public final class AppUpdater {
     String t = tag.trim();
     String version = normalizeVersion(t);
     if (version.isEmpty()) return null;
+    // v0.0.6: 프리릴리스 표시가 붙은 태그(v0.0.7-beta.1 등)는 정식 업데이트로 안내하지 않는다.
+    if (hasPrerelease(version)) return null;
     String apkName = apkFileName(version);
     String base = RELEASES_DOWNLOAD_BASE + t + "/";
     List<Asset> assets = new ArrayList<>();
@@ -1041,7 +1207,7 @@ public final class AppUpdater {
   /** Test seam for {@link #fetchLatest()}: the API URL and web redirect URL are injectable. */
   static CheckResult fetchLatestFromUrls(final String apiUrl, final String webLatestUrl) {
     CheckResult api = fetchLatestApi(apiUrl);
-    if (api.ok && api.release != null && !api.release.version.isEmpty()) return api;
+    if (api.ok && api.release != null && !api.release.version.isEmpty() && api.release.isStable()) return api;
     String apiError = api.error == null || api.error.isEmpty() ? "API failed" : api.error;
     try {
       String tag = fetchLatestTag(webLatestUrl);
@@ -1076,6 +1242,9 @@ public final class AppUpdater {
       String body = readText(conn.getInputStream());
       ReleaseInfo info = parseReleaseJson(body);
       if (info == null || info.version.isEmpty()) return CheckResult.error("invalid release JSON");
+      // v0.0.6: draft·prerelease 릴리스는 업데이트 안내에 쓰지 않는다(웹 리다이렉트 대체 경로로 넘어간다).
+      if (info.draft) return CheckResult.error("draft release");
+      if (info.prerelease) return CheckResult.error("prerelease release");
       return CheckResult.ok(info);
     } catch (Exception e) {
       String msg = e.getMessage();
@@ -1108,10 +1277,11 @@ public final class AppUpdater {
       if (code == HttpURLConnection.HTTP_OK) {
         // Some networks/proxies already resolve the redirect: look for /releases/tag/<tag> in the body.
         // v0.0.4: parse the tag out of HTML markup (quotes, tags) — see tagFromHtml.
-        String body = readText(c.getInputStream());
-        String t = tagFromHtml(body);
-        if (t != null) return t;
-        throw new IOException("latest release tag not found in page");
+        // v0.0.6: readHtmlTag streams the page byte by byte so a tag cut at the read cap or at a
+        // read() chunk boundary is never returned half-finished.
+        String t = readHtmlTag(c.getInputStream());
+        if (t != null && !hasPrerelease(normalizeVersion(t))) return t;
+        throw new IOException(t != null ? "prerelease tag in page" : "latest release tag not found in page");
       }
       throw new IOException("redirect HTTP " + code);
     } finally {
