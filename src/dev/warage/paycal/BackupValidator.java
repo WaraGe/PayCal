@@ -53,6 +53,8 @@ public final class BackupValidator {
     /** BOM을 제거한 정규화 JSON. */
     public String text = "";
     public String schema;
+    /** v0.0.9: 백업 최상위 exportedAt 원문(문자열일 때만, 없으면 빈 문자열). */
+    public String exportedAt = "";
     public boolean bomRemoved;
     public PayData data;
     public int workplaceCount;
@@ -84,6 +86,9 @@ public final class BackupValidator {
       StringBuilder sb = new StringBuilder();
       sb.append("근무지 ").append(PayRules.won(workplaceCount)).append("개 · 근무 ").append(PayRules.won(shiftCount))
           .append("건 · 템플릿 ").append(PayRules.won(templateCount)).append("개");
+      // v0.0.9: 최상위 exportedAt(있으면)을 읽기 쉬운 시각으로 보여 준다. 예전 v1 백업(날짜만·없음)도 그대로 동작한다.
+      String exportedLabel = PayStore.exportedAtLabel(exportedAt);
+      if (!exportedLabel.isEmpty()) sb.append("\n내보낸 시각: ").append(exportedLabel);
       List<String> skipped = new ArrayList<>();
       if (droppedItems > 0) skipped.add("객체가 아닌 항목 " + PayRules.won(droppedItems) + "개");
       if (droppedShifts > 0) skipped.add("날짜가 잘못된 근무 " + PayRules.won(droppedShifts) + "건");
@@ -194,6 +199,10 @@ public final class BackupValidator {
       res.errors.add("PayCal 백업이 아닙니다(app: '" + appObj + "').");
       return res;
     }
+    // v0.0.9: 최상위 exportedAt만 읽는다(다른 객체 안의 exportedAt은 보지 않는다). 해석할 수 없는 값은
+    // 경고하지 않고 표시만 생략한다 — 예전·다른 형식의 v1 백업도 그대로 복원된다.
+    Object exportedObj = root.get("exportedAt");
+    if (exportedObj instanceof String) res.exportedAt = ((String) exportedObj).trim();
 
     // ---- 배열 종류 확인
     for (String key : new String[] {"workplaces", "shifts", "templates"}) {

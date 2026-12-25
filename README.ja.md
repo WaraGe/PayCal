@@ -9,7 +9,7 @@
 PayCal は **Naver カレンダーのように見やすい月間カレンダー**に勤務を記録し、韓国の 2026・2027 年最低賃金、法定休日、
 労働基準法の週休手当（주휴수당）・時間外・深夜・休日割増、3.3% または四大保険の控除を計算して、推定手取り額まで表示します。
 
-現在のバージョン：**v0.0.8**（`versionCode 8`）· パッケージ `dev.warage.paycal` · ライセンス GPL-3.0-only
+現在のバージョン：**v0.0.9**（`versionCode 9`）· パッケージ `dev.warage.paycal` · ライセンス GPL-3.0-only
 
 ## タブとセクション
 
@@ -18,6 +18,20 @@ PayCal は **Naver カレンダーのように見やすい月間カレンダー*
 | **캘린더（カレンダー）** | 今日 · 今月サマリー · 月間カレンダー · `WEEKS` · `QUICK ADD` | 日〜土の月間グリッド。**日曜・法定休日は赤い日付**、**土曜は青**、**今日は塗りつぶしの丸**。セル内に休日名（`삼일절`、`대체·삼일절`、`추석`…）と勤務先の色バー付きシフトチップ（`6h`）、その日の推定額（`6.5만`）。サマリーカードに今月の推定手取り・総勤務時間・週休手当・勤務日数・**前月比 ±ウォン バッジ**・**次の給料日 `D-N` / `지급일!` バッジ**。週ごとのサマリーチップ（月〜日の完全な週、週休手当の判定：支給 · 15 時間までの不足分 · 欠勤 · 週休オフの理由）。**日付を長押し → その日のシフトを明日・明後日・来週の同じ曜日など別の日へコピー**。日付を押すと不透明ダイアログ（シフト編集・削除、`+ 근무 추가`、**先週の同じ曜日をコピー**、今日なら `지금 출근/퇴근`）。テンプレートのワンタップ登録、**曜日まとめて繰り返し登録（月〜金など、1・2・4・8週）**、出退勤タイマー。 |
 | **급여·통계（給与・統計）** | `SUMMARY` · `BREAKDOWN` · `BY WORKPLACE` · `WEEKLY ALLOWANCE` · `SEARCH` · `EXPORT · BACKUP` | 精算月・勤務先フィルター別の精算サマリー（税込・推定手取り・控除額・日数/時間）、項目別明細（基本給・週休手当・時間外・深夜・休日割増・食事代・欠勤控除・控除）、勤務先別集計、週別週休手当表（15 時間充足・皆勤・金額、さらに**週休の取りこぼしチェック**：15 時間までの不足分・もっと働けば得られる週休・欠勤や週休オフ設定で逃した週休）、**直近6か月比較・年間累計ミニカード**（`RecentMonths`）、**勤務地の状態バッジ**、CSV 給与明細のコピー/保存、JSON バックアップのコピー/保存/復元。 **勤務記録検索**（`ShiftSearch`：この精算期間の勤務を勤務先名・メモ・日付で探し、結果をタップしてその日の詳細を開く）。 |
 | **근무지·설정（勤務先・設定）** | `DOCUMENT SCAN` · `WORKPLACES` · `TEMPLATES` · `QUICK CLOCK` · `THEME` · `LIQUID GLASS` · `ICON` · `UPDATE` | 書類写真の添付＋貼り付け文字の自動入力（下記）、写真添付＋端末標準の文字抽出でコピーした文書のクリップボード自動検知・共有インテント・パーサー自動入力（下記）、複数勤務先の管理（色・時給・休憩・5 人以上・週休手当・税控除方式・精算開始日・**給料日**・食事代・欠勤控除）、シフトテンプレート、出退勤タイマー、テーマ（ダーク/ライト/自動）、Liquid Glass スライダー 2 本、アプリアイコン 5 種、アプリ内更新。 |
+
+## v0.0.9 の新機能
+
+- **検索結果の一行バッジ（`ShiftSearch`）**: 給与・統計 `SEARCH` カードで一致があれば件数・時間・税込推計額を一行バッジで表示し（`검색 결과 2건 · 12시간 · 세전 추정 123,840원 · 2일`）、下に一行の参考キャプション（`세전 추정 = 일치 근무의 시급×근무시간 + 5인 이상 가산(연장·야간·휴일), 주휴수당·식대·결근 차감 제외 · 최저임금 2026년 10,320원`、年をまたぐ検索では 2027 年 10,700 円も）を付けます。推計は一致した勤務だけを勤務先・日付でまとめ、`PayCalculator` の日別金額（基本給＋5 人以上割増）と同じ式で計算し、勤務先が削除された記録は 0 円として扱います。
+- **バックアップ JSON の `exportedAt` メタ（`PayStore.exportedAtNow`/`exportedAtLabel`, `BackupValidator`）**: 日付だけだった `exportedAt` をオフセット・秒付き ISO-8601（`2026-12-26T07:45:12+09:00`）にし、復元検証の要約に `내보낸 시각: 2026-12-26 07:45` を表示します。旧 v1 バックアップ（日付のみ・`exportedAt` なし）もそのまま検証・復元でき、最上位の `exportedAt` だけを読みます。
+- **最終深掘り監査 — バグ修正**
+  - `AppUpdater.tagFromHtml`: `href` の後に `rel="canonical"` があると 300 文字遡って直前の旧リリースリンク（v0.0.1 など）を canonical に選んでいた問題 → canonical `rel` が属する要素の `<` から `rel` 後 400 文字までを読みます。
+  - `AppUpdater.parseSha256Text`: 64 文字 hex で始まるのに区切りがない行（65 文字以上の hex・`0x…`・`hex:ファイル`）を黙って飛ばし別の有効行のハッシュを返していた問題 → 壊れたハッシュ行が一つでもあれば拒否します。
+  - `AppUpdater.cleanupStaleApks`: シンボリックリンクを削除していた問題 → リンクは触りません。`SingleFlight` の状態と `isDownloadInFlight()` ガードをテストで固定しました。
+  - `Json.quote` · `PayStore.cleanText`/`encode`: XML 1.0 で許されない U+FFFE·U+FFFF と DEL を整理・エスケープし、`encode` が全文字項目を `cleanText` で整理して再エンコードの冪等を保ちます。
+  - `ShiftSearch.haystack`: 検索対象まで検索語整理で先頭 80 文字に切られ、80 文字以降のメモ・名前が検索できなかった問題 → 長さ制限のない `normalizeText` に変更。
+  - `MainActivity`: SAF の種類だけ残って画面に戻ったとき（`onResume`）・終了（`isFinishing`）・再生成時に待機エクスポートファイル（`pending_export.txt`、給与データを含む）を整理し、夜/昼切替で JSON 貼り付け・文書貼り付け・クイックコピーのダイアログは入力中の文字・日付のまま再表示します。編集草稿のメモは 64KB 上限、`onDestroy` はダイアログの閉じるリスナーを先に外します。
+- **JVM 検査 1,448 件**（v0.0.8 1,380 件 + v0.0.9 68 件）: 検索税込推計（休日・時間外・深夜の 5 人以上、削除勤務先 0 円、年またぎ最低賃金）、haystack 80 文字上限の撤去、exportedAt（新形式・旧 v1・なし・数値・ネスト）、canonical の href 後 rel、`.sha256` 厳格形式、ネスト 64/65・20,000、シンボリックリンク、SingleFlight、U+FFFE/U+FFFF/DEL・12,000 件冪等、削除勤務先、月境界週（11/30~12/6）、年またぎ週（12/28~1/3）、閏年 2028、0 分月、目標 Long.MAX_VALUE、5 人以上重複加算の境界、MainActivity ソース、360~599dp、WCAG 30+7 ペア、6 言語 README 構造。
+- 実機未検証: v0.0.9 の検索バッジ・キャプション、`exportedAt` 要約、テーマ切替時のダイアログ草稿保持、SAF 残留ファイル整理は JVM 純粋 Java テストとソース接続確認のみで、実機画面では確認していません。
 
 ## v0.0.8 の新機能
 
@@ -122,8 +136,8 @@ PayCal は **Naver カレンダーのように見やすい月間カレンダー*
 
 ## ダウンロードとインストール
 
-- リリース：<https://github.com/WaraGe/PayCal/releases/latest> — `PayCal-0.0.8.apk` と `PayCal-0.0.8.apk.sha256`
-- リリースノート：[docs/releases/v0.0.8.md](docs/releases/v0.0.8.md)
+- リリース：<https://github.com/WaraGe/PayCal/releases/latest> — `PayCal-0.0.9.apk` と `PayCal-0.0.8.apk.sha256`
+- リリースノート：[docs/releases/v0.0.9.md](docs/releases/v0.0.9.md)
 - インストール前に SHA-256 を確認してください。署名：APK Signature Scheme v3 のみ（minSdk 28）。
 - アプリ内 `[근무지 · 설정] → 앱 업데이트` が GitHub `WaraGe/PayCal` を確認し、SHA-256 検証後にのみインストーラーを開きます。
 
@@ -139,7 +153,7 @@ PayCal は **Naver カレンダーのように見やすい月間カレンダー*
 
 ```bash
 ./build.sh                 # → paycal-unsigned.apk（ANDROID_HOME か /workspace/.cache/toolchain/sdk を使用）
-sh tests/run-tests.sh      # デスクトップ JVM 単体テスト（1380 チェック）
+sh tests/run-tests.sh      # デスクトップ JVM 単体テスト（1448 チェック）
 ```
 
 署名（v3 のみ）：
@@ -149,7 +163,7 @@ set -a; . /workspace/paycal-keystore/keystore.env; set +a
 apksigner sign --ks "$PAYCAL_KEYSTORE" --ks-type JKS --ks-key-alias "$PAYCAL_KEY_ALIAS" \
   --ks-pass env:PAYCAL_STORE_PASS --key-pass env:PAYCAL_KEY_PASS \
   --v1-signing-enabled false --v2-signing-enabled false --v3-signing-enabled true \
-  --min-sdk-version 28 --out PayCal-0.0.8.apk paycal-unsigned.apk
+  --min-sdk-version 28 --out PayCal-0.0.9.apk paycal-unsigned.apk
 ```
 
 リリース用キーストアはリポジトリ外 `/workspace/paycal-keystore/` にあります（`*.jks`・`keystore.env` はコミット禁止）。
@@ -179,7 +193,7 @@ src/dev/warage/paycal/
   PayStats.java            勤務先フィルター別の統計サマリー（平均時給・週休割合・最低賃金比）（pure Java, v0.0.4）
   WeeklyAudit.java         週別週休手当の内訳・取りこぼしチェック（不足分・チャンス・損失）（pure Java, v0.0.5）
   RecentMonths.java        直近6か月比較・年間累計サマリー(平均・最高月・累計) (純粋 Java, v0.0.7)
-  ShiftSearch.java        精算期間の勤務記録クイック検索（勤務先名・メモ・日付、NFC・AND）(純粋 Java, v0.0.8)
+  ShiftSearch.java        精算期間の勤務記録クイック検索（勤務先名・メモ・日付、NFC・AND・税込推計バッジ）(純粋 Java, v0.0.8/v0.0.9)
   ShiftPlanner.java        先週の同じ曜日コピー・別の日へのコピー(copyDay)・曜日繰り返し登録（pure Java）
   ScanIntake.java          クリップボード文書検知・要約（pure Java）
   CalendarGrid.java        月間グリッド（休日・今日・シフトチップ）
@@ -190,14 +204,14 @@ src/dev/warage/paycal/
   AppUpdater/UpdateCenter/UpdatePopup/UpdateProvider.java   アプリ内アップデーター（GitHub Releases + SHA-256）
   IconChoice/LauncherIcons.java  選択可能なランチャーアイコン 5 種
 res/                       values(-night) colors/styles、ベクターアイコン、5 種 mipmap アイコン
-tests/                     PayCalTest.java + run-tests.sh（1380 チェック）
+tests/                     PayCalTest.java + run-tests.sh（1448 チェック）
 tools/make_icons.py        5 種アイコン生成スクリプト（PIL）
 docs/SOURCES.md            公式出典・休日表・ベンチマーク記録
 docs/OCR_DECISION.md       OCR 検討結果と端末標準文字抽出の連携
-docs/releases/v0.0.8.md    v0.0.8 リリースノート（v0.0.7 → v0.0.7.md, v0.0.6 → v0.0.6.md, v0.0.5 → v0.0.5.md, v0.0.4 → v0.0.4.md）
+docs/releases/v0.0.9.md    v0.0.9 リリースノート（v0.0.7 → v0.0.7.md, v0.0.6 → v0.0.6.md, v0.0.5 → v0.0.5.md, v0.0.4 → v0.0.4.md）
 docs/releases/v0.0.7.md    v0.0.7 リリースノート（v0.0.6 → v0.0.6.md, v0.0.5 → v0.0.5.md, v0.0.4 → v0.0.4.md）
 docs/releases/v0.0.5.md    v0.0.5 リリースノート（v0.0.4 → v0.0.4.md）
-CHANGELOG.md               v0.0.8 変更履歴
+CHANGELOG.md               v0.0.9 変更履歴
 ```
 
 ## v0.0.7 で未検証の事項
@@ -210,7 +224,7 @@ CHANGELOG.md               v0.0.8 変更履歴
 
 - v0.0.5 の週休取りこぼし案内枠・週チップの理由、日付長押しコピー画面、ダイアログ 1 つずつ・再生成時の選択日付/編集入力欄復元、800KB HTML フォールバックは JVM 純 Java テスト・ローカル HTTP サーバー・ソース接続確認のみで、実機画面では実行検証していません。
 - v0.0.4 のバックアップ事前検証ダイアログ（貼り付け・ファイル）、勤務先フィルター別統計サマリー、破損 APK 削除、200 HTML 更新フォールバックは JVM テスト・ローカル HTTP サーバー・ソース接続確認のみで、実機画面では実行検証していません。
-- 実機（OPPO Pad Mini OPD2515 など）やエミュレーターでの画面描画・タッチ動作はこのビルド環境では検証していません（KVM なし）。1380 チェックの JVM 単体テスト、ビルド、署名のみ確認済み。
+- 実機（OPPO Pad Mini OPD2515 など）やエミュレーターでの画面描画・タッチ動作はこのビルド環境では検証していません（KVM なし）。1448 チェックの JVM 単体テスト、ビルド、署名のみ確認済み。
 - 360dp 向けカレンダー圧縮ルールは数値（セル 45.7dp・チップ文字余裕 36.7dp）とソースで確認しましたが、実際のフォント描画・タッチ領域は実機確認が必要です。長い休日名はセル内で省略され、詳細ダイアログに全体が出ます。
 - クリップボード自動検知、テキスト共有インテント（`ACTION_SEND`）、端末標準の文字抽出アプリとの組み合わせは実機で実行検証していません。
 - v0.0.3 の目標進捗バー、休憩ヘルパーの即時更新、共有シート（`ACTION_SEND`）、ファイル保存画面中の画面再生成での状態保持は JVM 計算とソースの接続確認のみで、実機画面では実行検証していません。

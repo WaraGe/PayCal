@@ -86,14 +86,22 @@ public final class ShiftSearch {
     public final int workedDays;
     /** 일치한 근무 중 결근 표시 수. */
     public final int absentCount;
+    /**
+     * v0.0.9: 일치한 근무의 세전 추정액(원). 일치한 근무만 근무지·날짜로 묶어 기본급과 5인 이상 가산
+     * (1일 8시간 초과 연장·야간·휴일)을 PayCalculator와 같은 식으로 계산한다. 주휴수당·식대·결근 차감은
+     * 빠지고, 근무지가 사라진 기록(시급 없음)은 0원으로 본다.
+     */
+    public final long estimatedGross;
 
-    Result(String query, List<Hit> hits, int periodShifts, int minutes, int workedDays, int absentCount) {
+    Result(String query, List<Hit> hits, int periodShifts, int minutes, int workedDays, int absentCount,
+        long estimatedGross) {
       this.query = query;
       this.hits = Collections.unmodifiableList(hits);
       this.periodShifts = periodShifts;
       this.minutes = minutes;
       this.workedDays = workedDays;
       this.absentCount = absentCount;
+      this.estimatedGross = estimatedGross;
     }
 
     public boolean hasQuery() {
@@ -104,14 +112,37 @@ public final class ShiftSearch {
       return !hits.isEmpty();
     }
 
-    /** "검색 결과 2건 · 12시간 · 2일 · 결근 1건"(없으면 "일치하는 근무가 없습니다"). */
+    /** "검색 결과 2건 · 12시간 · 세전 추정 123,840원 · 2일 · 결근 1건"(없으면 "일치하는 근무가 없습니다"). */
     public String summary() {
       if (!hasQuery()) return "";
       if (hits.isEmpty()) return "일치하는 근무가 없습니다";
       StringBuilder sb = new StringBuilder();
       sb.append("검색 결과 ").append(hits.size()).append("건 · ").append(PayRules.hoursLabel(minutes))
-          .append(" · ").append(workedDays).append("일");
+          .append(" · 세전 추정 ").append(PayRules.won(estimatedGross)).append("원 · ")
+          .append(workedDays).append("일");
       if (absentCount > 0) sb.append(" · 결근 ").append(absentCount).append("건");
+      return sb.toString();
+    }
+
+    /** v0.0.9: 세전 추정액 기준 설명 한 줄(결과 카드 아래 캡션). */
+    public String estimateNote() {
+      return "세전 추정 = 일치 근무의 시급×근무시간 + 5인 이상 가산(연장·야간·휴일), 주휴수당·식대·결근 차감 제외";
+    }
+
+    /** v0.0.9: 일치한 근무가 속한 해의 최저임금 한 줄 참고(결과가 없으면 ""). */
+    public String minWageNote() {
+      if (hits.isEmpty()) return "";
+      java.util.TreeSet<Integer> years = new java.util.TreeSet<>();
+      for (Hit h : hits) years.add(h.date.getYear());
+      StringBuilder sb = new StringBuilder("최저임금 ");
+      int lastBasis = Integer.MIN_VALUE;
+      for (int y : years) {
+        int basis = PayRules.minWageBasisYear(y);
+        if (basis == lastBasis) continue;
+        lastBasis = basis;
+        if (sb.length() > "최저임금 ".length()) sb.append(" · ");
+        sb.append(basis).append("년 ").append(PayRules.won(PayRules.minWageForYear(y))).append("원");
+      }
       return sb.toString();
     }
 
@@ -133,7 +164,17 @@ public final class ShiftSearch {
     if (raw == null) return "";
     String s = Normalizer.normalize(raw, Normalizer.Form.NFC).trim();
     if (s.length() > MAX_QUERY_CHARS) s = s.substring(0, MAX_QUERY_CHARS).trim();
-    s = s.toLowerCase(Locale.ROOT);
+    return normalizeText(s);
+  }
+
+  /**
+   * v0.0.9: 검색 대상 글(근무지 이름·메모) 정규화 — NFC · 소문자 · 연속 공백 하나.
+   * 검색어와 달리 길이를 자르지 않는다. 예전에는 haystack도 normalizeQuery를 거쳐 앞 80자 뒤의
+   * 메모·이름이 검색되지 않았다.
+   */
+  private static String normalizeText(String raw) {
+    if (raw == null) return "";
+    String s = Normalizer.normalize(raw, Normalizer.Form.NFC).toLowerCase(Locale.ROOT);
     StringBuilder sb = new StringBuilder(s.length());
     boolean space = false;
     for (int i = 0; i < s.length(); i++) {
@@ -151,7 +192,7 @@ public final class ShiftSearch {
     return sb.toString();
   }
 
-  /** 근무 하나의 검색 대상 글(근무지 이름 + 메모 + 날짜 + 결근). 정규화된 소문자. */
+  /** 근무 하나의 검색 대상 글(근무지 이름 + 메모 + 날짜 + 결근). 정규화된 소문자, 길이 제한 없음. */
   public static String haystack(Shift s, Workplace w) {
     if (s == null) return "";
     StringBuilder sb = new StringBuilder();
@@ -159,7 +200,7 @@ public final class ShiftSearch {
     if (s.memo != null && !s.memo.isEmpty()) sb.append(s.memo).append('\n');
     if (s.date != null) sb.append(s.date).append('\n');
     if (s.absent) sb.append("결근");
-    return normalizeQuery(sb.toString());
+    return normalizeText(sb.toString());
   }
 
   /** 정리된 검색어의 모든 낱말이 대상 글에 들어 있는지(AND). 검색어가 비면 false. */
@@ -183,7 +224,7 @@ public final class ShiftSearch {
     String query = normalizeQuery(rawQuery);
     List<Hit> hits = new ArrayList<>();
     if (data == null || from == null || toExclusive == null || !toExclusive.isAfter(from)) {
-      return new Result(query, hits, 0, 0, 0, 0);
+      return new Result(query, hits, 0, 0, 0, 0, 0L);
     }
     String filter = filterWorkplaceId == null || filterWorkplaceId.isEmpty() ? null : filterWorkplaceId;
     Map<String, Workplace> wmap = new LinkedHashMap<>();
@@ -225,7 +266,59 @@ public final class ShiftSearch {
       String ib = b.shift.id == null ? "" : b.shift.id;
       return ia.compareTo(ib);
     });
-    return new Result(query, hits, periodShifts, minutes, workedDates.size(), absent);
+    // v0.0.9: 세전 추정액 — 일치한 근무를 근무지·날짜로 묶어 PayCalculator의 하루 금액(기본급 + 5인 이상
+    // 가산)과 같은 식으로 더한다. 주휴수당·식대·결근 차감은 빠진다.
+    Map<String, List<Hit>> byDay = new LinkedHashMap<>();
+    for (Hit h : hits) {
+      if (h.shift.absent) continue;
+      String key = (h.shift.workplaceId == null ? "" : h.shift.workplaceId) + '\u0000' + h.date;
+      List<Hit> l = byDay.get(key);
+      if (l == null) {
+        l = new ArrayList<>();
+        byDay.put(key, l);
+      }
+      l.add(h);
+    }
+    long estimatedGross = 0L;
+    for (List<Hit> dayHits : byDay.values()) estimatedGross += estimateDayGross(dayHits);
+    return new Result(query, hits, periodShifts, minutes, workedDates.size(), absent, estimatedGross);
+  }
+
+  /**
+   * v0.0.9: 같은 근무지·같은 날짜의 일치 근무 묶음의 세전 추정액(기본급 + 5인 이상 가산).
+   * PayCalculator의 날짜별 금액과 같은 반올림·가산 식을 쓴다(시급 0원·삭제된 근무지는 0원).
+   */
+  private static long estimateDayGross(List<Hit> dayHits) {
+    if (dayHits == null || dayHits.isEmpty()) return 0L;
+    Workplace w = dayHits.get(0).workplace;
+    if (w == null) return 0L;
+    int worked = 0;
+    int night = 0;
+    for (Hit h : dayHits) {
+      int wm = h.shift.workedMinutes();
+      if (wm <= 0) continue;
+      worked += wm;
+      int rn = h.shift.rawNightMinutes();
+      night += Math.min(rn, wm);
+    }
+    if (worked <= 0) return 0L;
+    long wage = Math.max(0L, w.hourlyWage);
+    if (wage <= 0) return 0L;
+    boolean holiday = Holiday.isHoliday(dayHits.get(0).date);
+    long pay = Math.round(worked * (double) wage / 60.0);
+    if (w.fivePlus) {
+      if (holiday) {
+        int holBase = Math.min(worked, PayRules.DAILY_FULL_MINUTES);
+        int holOver = Math.max(0, worked - PayRules.DAILY_FULL_MINUTES);
+        pay += Math.round(holBase * (double) wage * PayRules.PREMIUM_HALIDAY / 60.0);
+        pay += Math.round(holOver * (double) wage * PayRules.PREMIUM_FULL / 60.0);
+      } else {
+        int dayOT = Math.max(0, worked - PayRules.DAILY_FULL_MINUTES);
+        pay += Math.round(dayOT * (double) wage * PayRules.PREMIUM_HALF / 60.0);
+      }
+      pay += Math.round(night * (double) wage * PayRules.PREMIUM_HALF / 60.0);
+    }
+    return pay;
   }
 
   /** 기간·필터 안의 근무 기록 목록(검색어 없을 때의 안내 문구용 개수). */

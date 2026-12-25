@@ -1,5 +1,63 @@
 # PayCal — Changelog
 
+## v0.0.9 — 2026-12-26
+
+`versionCode 9`. 급여·통계 탭 근무 기록 검색의 **결과 합계 한 줄 배지(건수·시간·세전 추정액)** 와 2026/2027 최저임금 참고 캡션,
+백업 JSON `exportedAt` 메타(ISO-8601 오프셋·초, 복원 요약 `내보낸 시각`, 기존 v1 백업 100% 호환), 그리고
+`AppUpdater` canonical 요소 경계·`.sha256` 엄격 형식·심볼릭 링크 정리·`SingleFlight`, `PayStore`/`Json` U+FFFE·U+FFFF·DEL 정리와
+`encode` 멱등, `ShiftSearch.haystack` 80자 상한 제거, `MainActivity` SAF 잔류 파일 정리·테마 전환 다이얼로그 초안 유지·
+메모 초안 64KB 상한·`onDestroy` 리스너 분리의 최종 마감 감사를 추가했습니다.
+
+### 새 기능
+- **검색 결과 합계 한 줄 배지 (`ShiftSearch`)**: 급여·통계 `SEARCH` 구역에서 결과가 있으면
+  `검색 결과 2건 · 12시간 · 세전 추정 123,840원 · 2일`처럼 **건수·시간·세전 추정액**을 배지(`tag`)로 보여 주고,
+  아래에 `세전 추정 = 일치 근무의 시급×근무시간 + 5인 이상 가산(연장·야간·휴일), 주휴수당·식대·결근 차감 제외 · 최저임금 2026년 10,320원`
+  한 줄 참고 캡션을 붙입니다(해 넘김 검색이면 `2026년 10,320원 · 2027년 10,700원`). 세전 추정액(`Result.estimatedGross`)은
+  일치한 근무만 근무지·날짜로 묶어 `PayCalculator`의 날짜별 금액(기본급 + 5인 이상 가산)과 같은 식으로 계산하며,
+  시급이 없는 삭제된 근무지 기록은 0원으로 봅니다. 결근은 0원·결근 건수로 따로 셉니다.
+- **백업 JSON `exportedAt` 메타 보강 (`PayStore.exportedAtNow`/`exportedAtLabel`, `BackupValidator`)**:
+  백업 `exportedAt`을 날짜만 적던 것을 ISO-8601 오프셋·초 형식(`2026-12-26T07:45:12+09:00`)으로 바꿨고,
+  복원 검증 요약에 `내보낸 시각: 2026-12-26 07:45`를 보여 줍니다. 예전 v1 백업(날짜만 적힌 `2026-12-26`·`exportedAt` 없음·숫자 값)도
+  그대로 검증·복원되며, `exportedAt`은 최상위 값만 읽습니다. `encode(data, exportedAt)`로 시각을 지정해 인코딩할 수 있습니다.
+
+### 심층 최종 마감 감사 — 버그 수정 (재현 + 회귀 테스트)
+- **`AppUpdater.tagFromHtml` canonical 요소 경계**: `href` 뒤에 `rel="canonical"`이 오면 `rel` 앞 300자를 되짚어
+  바로 앞의 옛 릴리스 링크를 canonical로 고르던 문제(예: `<a href="…/v0.0.1">…<link href="…/v0.0.9" rel="canonical">` → v0.0.1) →
+  canonical `rel`이 속한 요소의 `<`부터 `rel` 뒤 400자까지만 읽습니다(닫히지 않은 태그가 뒤의 링크를 끌어오지 않게 상한).
+- **`AppUpdater.parseSha256Text` 엄격 형식**: 64자 hex로 시작하는데 구분자가 없는 줄(65자 이상 hex·`0x…`·`hex:파일`)을 조용히 건너뛰고
+  다른 유효한 줄의 해시를 돌려주던 문제 → 깨진 해시 줄이 하나라도 있으면 거부합니다(파일 이름 안 64자 hex도 경계 없이 검사).
+- **`AppUpdater.cleanupStaleApks` 심볼릭 링크**: `isFile()`이 링크를 따라가 링크 파일을 지우던 문제 → `Files.isSymbolicLink`면 건드리지 않습니다.
+- **`SingleFlight` / `isDownloadInFlight()` 보호**: 한 번에 하나(`begin` 1회)·`adopt` 교체·`DELIVERING` 중 `adopt`·`take` 종료 상태를 테스트로 고정하고
+  `UpdateCenter.cleanupStaleApks`의 다운로드 중 가드를 함께 확인했습니다.
+- **`Json.quote`·`PayStore.cleanText`/`encode` U+FFFE·U+FFFF·DEL**: XML 1.0이 허용하지 않는 U+FFFE·U+FFFF와 DEL을 정리·이스케이프하고
+  `encode`가 모든 글자 항목을 `cleanText`로 정리해 재인코딩 멱등을 유지합니다(SharedPreferences XML 손상으로 전체 기록을 잃는 위험 방지).
+- **`ShiftSearch.haystack` 80자 상한 제거**: 검색 대상 글도 검색어 정리(`normalizeQuery`)를 거쳐 앞 80자 뒤의 메모·이름이 검색되지 않던 문제 →
+  길이 제한 없는 `normalizeText`(NFC·소문자·공백 정리)로 정규화합니다.
+- **`MainActivity` SAF 잔류 파일 정리**: `pending_export.txt`(급여 데이터 포함)를 `onCreate`(대기 중이 아니면)·`onResume`(대기 종류만 남고 결과가 오지 않으면 `clearPendingExport`)·
+  `onDestroy`의 `isFinishing()`에서 정리합니다. 1.에서만 지우던 예전 규칙은 상태를 되살린 재생성에서 남은 파일을 놓쳤습니다.
+- **`MainActivity.rethemeOpenDialog` 입력 초안**: 야간/주간 전환 때 JSON 붙여넣기·문서 글자 붙여넣기·빠른 복사 다이얼로그가 닫히며 입력을 잃던 문제 →
+  입력칸 글자·날짜를 그대로 다시 띄웁니다(`openPasteRestoreDialog(prefill)`, `openPasteScanDialog(prefill, allowClipboard)`, `openQuickCopyDialog(source, initialDate)`).
+- **`MainActivity` 회전 편집 초안·`onDestroy`**: 편집 입력 초안의 메모를 64KB(`MAX_DRAFT_CHARS`)로 제한해 거대 붙여넣기로 Bundle을 넘기지 않게 했고,
+  `onDestroy`는 다이얼로그 닫힘 리스너를 먼저 떼어 종료 뒤콜백을 막고 `pendingSharedText`를 비웁니다.
+- `AppUpdater.USER_AGENT` `PayCal/0.0.9`, `versionCode 9` / `versionName 0.0.9`.
+
+### 검증
+- JVM 단위 테스트 **1,448/1,448 통과** (`sh tests/run-tests.sh`, v0.0.8 1,380개 + v0.0.9 68개 검사).
+  - 검색 세전 추정(휴일 10h 171,200·평일 연장 117,700·야간 64,200, `PayCalculator` 날짜별 금액과 일치, 삭제 근무지 0원,
+    결근만 0원, 해 넘김 최저임금 `2026년 10,320원 · 2027년 10,700원`), haystack 80자 상한 제거·NFD 검색 유지,
+    exportedAt(새 형식·예전 v1 날짜만·없음·숫자·중첩·decode→재인코딩 호환), canonical `rel` 뒤 `href`·400자 경계,
+    `.sha256` 엄격 형식, 중첩 64/65·20,000, 심볼릭 링크 유지, SingleFlight 상태,
+    U+FFFE·U+FFFF·DEL·BOM·12,000건 왕복 멱등, 삭제 근무지, 월 경계 주(11/30~12/6)·해 넘김 주(12/28~1/3),
+    윤년 2028-02-29·급여일, 0분 달, 목표 Long.MAX_VALUE 포화, 5인 이상 45h·40h 경계·휴일+야간·스플릿·5인 미만,
+    WeeklyAudit 제외+결근·null, PayStats 해 넘김, MainActivity SAF·테마 전환·onDestroy·회전 키 소스,
+    360~599dp, WCAG 텍스트 30쌍·비텍스트 7쌍, 6개 언어 README 구조·전환 링크.
+- 빌드: JDK 17 + Android SDK 35 build-tools 35.0.0, 순수 `aapt2` + `javac` + `d8` + `zipalign`.
+- 서명: 기존 PayCal 릴리스 키스토어로 **APK Signature Scheme v3 전용** 서명
+  (signer cert SHA-256 `AC:E3:65:E5:D0:D6:14:DA:51:16:E4:D5:36:9A:2E:E5:63:21:D5:F6:1A:27:5A:6A:19:F7:B7:9D:67:A0:64:70`, v1/v2 비활성).
+- `zipalign -c 4` 통과 · `apksigner verify` 통과 · `aapt dump badging`: versionCode 9 / versionName 0.0.9 / minSdk 28 / targetSdk 35.
+- 릴리스 자산 `PayCal-0.0.9.apk` / `PayCal-0.0.9.apk.sha256` (GitHub Releases `Latest`).
+- 권한: `INTERNET`, `REQUEST_INSTALL_PACKAGES` **2개만** 유지.
+
 ## v0.0.8 — 2026-12-26
 
 `versionCode 8`. 급여·통계 탭의 정산 월 근무 기록 빠른 검색(`ShiftSearch`, 근무지 이름·메모·날짜, 검색어 회전·재생성 보존),

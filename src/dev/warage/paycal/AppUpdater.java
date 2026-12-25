@@ -47,7 +47,7 @@ public final class AppUpdater {
   public static final String RELEASES_DOWNLOAD_BASE =
       "https://github.com/" + REPO + "/releases/download/";
   /** User-Agent sent with every update request. */
-  public static final String USER_AGENT = "PayCal/0.0.8";
+  public static final String USER_AGENT = "PayCal/0.0.9";
   /** Connect/read timeout for the release check. */
   public static final int TIMEOUT_MS = 8000;
   /** Download timeout for the APK (bytes can be slower than the JSON check). */
@@ -67,8 +67,6 @@ public final class AppUpdater {
   /** Authority of the app-private ContentProvider that serves only cache/updates/*.apk. */
   public static final String PROVIDER_AUTHORITY = "dev.warage.paycal.updates";
   public static final String APK_MIME = "application/vnd.android.package-archive";
-
-  private static final Pattern SHA256_HEX = Pattern.compile("\\b[0-9a-fA-F]{64}\\b");
 
   // ---------------------------------------------------------------- data
 
@@ -700,14 +698,18 @@ public final class AppUpdater {
     for (String raw : body.split("\r?\n")) {
       String line = raw.trim();
       if (line.isEmpty()) continue;
-      boolean validLine = line.length() >= 64 && isSha256Hex(line.substring(0, 64))
+      boolean startsHex64 = line.length() >= 64 && isSha256Hex(line.substring(0, 64));
+      boolean validLine = startsHex64
           && (line.length() == 64 || line.charAt(64) == ' ' || line.charAt(64) == '\t' || line.charAt(64) == '*');
       if (!validLine) {
-        if (SHA256_HEX.matcher(line).find()) bad = true;
+        // v0.0.9: 64자 hex로 시작하는데 구분자가 없거나(65자 이상 hex, hex:파일 등) 64자 hex가 박힌
+        // 깨진 줄은 조용히 건너뛰지 않고 거부한다. 예전에는 앞 64자 hex + 다른 글자로 된 줄을
+        // 지나쳐 다른 유효한 줄의 해시를 돌려주어 엉뚱한 파일을 검증할 수 있었다.
+        if (startsHex64 || containsSha256HexRun(line)) bad = true;
         continue;
       }
       String rest = line.length() > 64 ? line.substring(65) : "";
-      if (SHA256_HEX.matcher(rest).find()) {
+      if (containsSha256HexRun(rest)) {
         bad = true; // 파일 이름 자리에 또 다른 해시가 들어 있음
         continue;
       }
@@ -716,6 +718,19 @@ public final class AppUpdater {
       found = hex;
     }
     return bad ? null : found;
+  }
+
+  /** v0.0.9: 문자열 어디에든 64자 연속 hex가 있는지(단어 경계 없이도 검사해 깨진 해시 줄을 잡는다). */
+  private static boolean containsSha256HexRun(String s) {
+    if (s == null || s.length() < 64) return false;
+    int run = 0;
+    for (int i = 0; i < s.length(); i++) {
+      char c = s.charAt(i);
+      boolean hex = (c >= '0' && c <= '9') || (c >= 'a' && c <= 'f') || (c >= 'A' && c <= 'F');
+      run = hex ? run + 1 : 0;
+      if (run >= 64) return true;
+    }
+    return false;
   }
 
   /** Brief/legacy name for {@link #parseSha256Text}. */
@@ -823,6 +838,8 @@ public final class AppUpdater {
     // v0.0.5: canonical 링크가 있으면 그 태그를 우선한다(본문 앞쪽의 다른 릴리스 링크에 속지 않게).
     // v0.0.8: rel 소문자만 찾던 것을 대소문자 무시(속성명·값 모두)로 바꾸고, data-rel 같은 다른 속성을
     // canonical로 오인하지 않게 속성 경계를 확인한다. 위치를 그대로 쓰기 위해 길이가 같은 소문자 사본에서 찾는다.
+    // v0.0.9: rel이 href보다 뒤에 오면 rel 위치부터가 아니라 그 rel이 속한 요소의 '<'부터 읽는다.
+    // 예전에는 rel 앞 300자로 되돌아가 찾다가 바로 앞의 옛 릴리스 링크(v0.0.1 등)를 canonical로 오인했다.
     String lower = html.toLowerCase(Locale.ROOT);
     if (lower.length() != html.length()) lower = html;
     int from = 0;
@@ -830,14 +847,15 @@ public final class AppUpdater {
       int at = findCanonicalRel(lower, from);
       if (at < 0) break;
       from = at + 3;
+      int lt = html.lastIndexOf('<', at - 1);
+      int elemStart = lt >= 0 && at - lt <= CANONICAL_WINDOW ? lt : at;
       int gt = html.indexOf('>', at);
-      int end = gt < 0 ? Math.min(html.length(), at + 300) : Math.min(html.length(), gt + 1);
-      boolean headCut = gt < 0 && at + 300 >= html.length() && truncatedAtEnd;
-      String t = firstTagIn(html.substring(at, Math.max(at + 1, end)), headCut);
-      if (t == null) {
-        int back = Math.max(0, at - 300);
-        t = firstTagIn(html.substring(back, at), truncatedAtEnd && at >= html.length());
-      }
+      // 요소의 '>'까지, 그리고 rel 위치에서 최대 CANONICAL_WINDOW(400)자까지만 본다(닫히지 않은 태그가
+      // 뒤의 다른 릴리스 링크를 canonical 요소 안으로 끌어들이지 않게).
+      int limit = Math.min(html.length(), at + CANONICAL_WINDOW);
+      int end = gt < 0 ? limit : Math.min(limit, gt + 1);
+      boolean headCut = gt < 0 && end >= html.length() && truncatedAtEnd;
+      String t = firstTagIn(html.substring(elemStart, Math.max(elemStart + 1, end)), headCut);
       if (t != null) return t;
     }
     return firstTagIn(html, truncatedAtEnd);
@@ -1327,8 +1345,10 @@ public final class AppUpdater {
       boolean staleSha = n.endsWith(SHA_SUFFIX);
       if (!stalePart && !staleApk && !staleSha) continue;
       try {
+        // v0.0.9: 심볼릭 링크는 지우지 않는다(문서대로 디렉터리·링크는 건드리지 않음).
+        if (java.nio.file.Files.isSymbolicLink(f.toPath())) continue;
         if (f.isFile() && !f.isDirectory() && f.delete()) removed++;
-      } catch (SecurityException ignored) {
+      } catch (SecurityException | java.nio.file.InvalidPathException ignored) {
       }
     }
     return removed;

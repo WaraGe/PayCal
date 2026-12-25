@@ -44,8 +44,13 @@ public final class Json {
         case '\b': sb.append("\\b"); break;
         case '\f': sb.append("\\f"); break;
         default:
-          if (c < 0x20) sb.append(String.format(java.util.Locale.ROOT, "\\u%04x", (int) c));
-          else sb.append(c);
+          // v0.0.9: DEL·U+FFFE·U+FFFF는 XML 1.0(SharedPreferences 저장)에서 쓸 수 없는 글자라
+          // JSON 유니코드 이스케이프로만 내보낸다(JSON 값은 그대로 읽고, SharedPreferences XML은 안전).
+          if (c < 0x20 || c == 0x7F || c == 0xFFFE || c == 0xFFFF) {
+            sb.append(String.format(java.util.Locale.ROOT, "\\u%04x", (int) c));
+          } else {
+            sb.append(c);
+          }
       }
     }
     sb.append('"');

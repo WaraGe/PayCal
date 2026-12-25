@@ -54,6 +54,9 @@ public final class PayStore {
    * <p>이유: SharedPreferences는 문자열을 XML로 저장하는데 NUL·제어문자가 들어가면 XML이 깨져
    * 다시 읽을 때 전체 데이터가 기본값으로 초기화될 수 있다. 백업 복원으로 들어온 제어문자도 같은
    * 위험을 막기 위해 여기서 정리한다.
+   *
+   * <p>v0.0.9: XML 1.0이 허용하지 않는 U+FFFE·U+FFFF도 제어문자처럼 지운다(이 두 글자가 이름·메모에
+   * 들어오면 SharedPreferences XML 쓰기가 실패해 전체 근무 기록을 잃을 수 있다).
    */
   public static String cleanText(String s) {
     if (s == null) return "";
@@ -68,7 +71,7 @@ public final class PayStore {
       }
       boolean changed;
       char out = c;
-      if (c == 0x7F || (c < 0x20 && c != '\n' && c != '\t')) {
+      if (c == 0x7F || c == 0xFFFE || c == 0xFFFF || (c < 0x20 && c != '\n' && c != '\t')) {
         changed = true;
         out = 0;
       } else if (Character.isHighSurrogate(c) || Character.isLowSurrogate(c)) {
@@ -90,7 +93,7 @@ public final class PayStore {
     return sb == null ? s : sb.toString();
   }
 
-  /** cleanText가 바꿀 글자 수(제어문자·DEL·짝 없는 서로게이트). BackupValidator 경고용. */
+  /** cleanText가 바꿀 글자 수(제어문자·DEL·U+FFFE·U+FFFF·짝 없는 서로게이트). BackupValidator 경고용. */
   public static int unsafeCharCount(String s) {
     if (s == null) return 0;
     int count = 0;
@@ -105,14 +108,54 @@ public final class PayStore {
         count++;
       } else if (Character.isLowSurrogate(c)) {
         count++;
-      } else if (c == 0x7F || (c < 0x20 && c != '\n' && c != '\t')) {
+      } else if (c == 0x7F || c == 0xFFFE || c == 0xFFFF || (c < 0x20 && c != '\n' && c != '\t')) {
         count++;
       }
     }
     return count;
   }
 
-  /** v0.0.5: 시작 시각을 0..1439로 정리한다(범위 밖은 끝값으로 자름). */
+  /**
+   * v0.0.9: 백업 JSON 최상위 {@code exportedAt} 값 — ISO-8601 오프셋 포함·초 단위
+   * (예: {@code 2026-12-26T07:45:12+09:00}). 예전 v1 백업의 날짜만 적힌 {@code 2026-12-26}도 그대로 읽는다.
+   */
+  public static String exportedAtNow() {
+    return java.time.OffsetDateTime.now()
+        .truncatedTo(java.time.temporal.ChronoUnit.SECONDS)
+        .format(java.time.format.DateTimeFormatter.ISO_OFFSET_DATE_TIME);
+  }
+
+  /**
+   * v0.0.9: exportedAt 값 표시(백업 복원 검증 요약용). 새 형식(오프셋 ISO-8601)은 "2026-12-26 07:45",
+   * 예전 v1 백업의 날짜만 적힌 값("2026-12-26")은 그대로 보여 준다. 해석할 수 없으면 "".
+   */
+  public static String exportedAtLabel(String raw) {
+    if (raw == null) return "";
+    String s = cleanText(raw).trim();
+    if (s.isEmpty() || s.length() > 64) return "";
+    try {
+      java.time.OffsetDateTime odt = java.time.OffsetDateTime.parse(s);
+      return String.format(java.util.Locale.ROOT, "%04d-%02d-%02d %02d:%02d",
+          odt.getYear(), odt.getMonthValue(), odt.getDayOfMonth(), odt.getHour(), odt.getMinute());
+    } catch (RuntimeException ignored) {
+    }
+    try {
+      java.time.LocalDateTime ldt = java.time.LocalDateTime.parse(s);
+      return String.format(java.util.Locale.ROOT, "%04d-%02d-%02d %02d:%02d",
+          ldt.getYear(), ldt.getMonthValue(), ldt.getDayOfMonth(), ldt.getHour(), ldt.getMinute());
+    } catch (RuntimeException ignored) {
+    }
+    try {
+      if (s.length() == 10) {
+        java.time.LocalDate d = java.time.LocalDate.parse(s);
+        return d.toString();
+      }
+    } catch (RuntimeException ignored) {
+    }
+    return "";
+  }
+
+  /** v0.0.9: 시작 시각을 0..1439로 정리한다(범위 밖은 끝값으로 자름). */
   static int normalizeStartMin(long raw) {
     return (int) Math.max(0L, Math.min(1439L, raw));
   }
@@ -155,18 +198,29 @@ public final class PayStore {
   // ---------------------------------------------------------------- encode / decode
 
   public static String encode(PayData data) {
+    return encode(data, exportedAtNow());
+  }
+
+  /**
+   * v0.0.9: exportedAt 값을 지정해 인코딩한다(테스트·재현용). null/빈 값이면 지금 시각.
+   * 모든 글자 항목은 cleanText로 정리해 U+FFFE·U+FFFF·DEL·짝 없는 서로게이트가 JSON·SharedPreferences
+   * XML에 남지 않아 다시 인코딩해도 같은 바이트가 나온다(왕복 멱등).
+   */
+  public static String encode(PayData data, String exportedAt) {
+    String at = exportedAt == null || exportedAt.trim().isEmpty()
+        ? exportedAtNow() : cleanText(exportedAt.trim());
     StringBuilder sb = new StringBuilder();
     sb.append('{');
     sb.append("\"schema\":").append(Json.quote(PayData.SCHEMA)).append(',');
     sb.append("\"app\":").append(Json.quote(APP_ID)).append(',');
-    sb.append("\"exportedAt\":").append(Json.quote(LocalDate.now().toString())).append(',');
+    sb.append("\"exportedAt\":").append(Json.quote(at)).append(',');
     sb.append("\"workplaces\":[");
     for (int i = 0; i < data.workplaces.size(); i++) {
       Workplace w = data.workplaces.get(i);
       if (i > 0) sb.append(',');
       sb.append(Json.obj(
-          "id", w.id,
-          "name", w.name,
+          "id", cleanText(w.id),
+          "name", cleanText(w.name),
           "color", w.color,
           "hourlyWage", w.hourlyWage,
           "breakMinutes", w.breakMinutes,
@@ -178,7 +232,7 @@ public final class PayStore {
           "mealAllowance", w.mealAllowance,
           "absenceDeduct", w.absenceDeduct,
           "monthlyGoal", w.monthlyGoal,
-          "memo", w.memo == null ? "" : w.memo));
+          "memo", cleanText(w.memo)));
     }
     sb.append("],\"shifts\":[");
     for (int i = 0; i < data.shifts.size(); i++) {
@@ -187,14 +241,14 @@ public final class PayStore {
       int sStart = normalizeStartMin(s.startMin);
       int sEnd = normalizeEndMin(sStart, s.endMin);
       sb.append(Json.obj(
-          "id", s.id,
-          "workplaceId", s.workplaceId,
-          "date", s.date,
+          "id", cleanText(s.id),
+          "workplaceId", cleanText(s.workplaceId),
+          "date", cleanText(s.date),
           "startMin", sStart,
           "endMin", sEnd,
           "breakMinutes", s.breakMinutes,
           "absent", s.absent,
-          "memo", s.memo == null ? "" : s.memo));
+          "memo", cleanText(s.memo)));
     }
     sb.append("],\"templates\":[");
     for (int i = 0; i < data.templates.size(); i++) {
@@ -203,9 +257,9 @@ public final class PayStore {
       int tStart = normalizeStartMin(t.startMin);
       int tEnd = normalizeEndMin(tStart, t.endMin);
       sb.append(Json.obj(
-          "id", t.id,
-          "name", t.name,
-          "workplaceId", t.workplaceId == null ? "" : t.workplaceId,
+          "id", cleanText(t.id),
+          "name", cleanText(t.name),
+          "workplaceId", cleanText(t.workplaceId),
           "startMin", tStart,
           "endMin", tEnd,
           "breakMinutes", t.breakMinutes));

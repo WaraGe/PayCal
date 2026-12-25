@@ -45,6 +45,7 @@ mkdir -p build/test-classes
   src/dev/warage/paycal/PayStats.java \
   src/dev/warage/paycal/RecentMonths.java \
   src/dev/warage/paycal/ShiftSearch.java \
+  src/dev/warage/paycal/SingleFlight.java \
   src/dev/warage/paycal/WeeklyAudit.java \
   src/dev/warage/paycal/DocumentParser.java \
   tests/dev/warage/paycal/PayCalTest.java

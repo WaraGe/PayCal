@@ -88,6 +88,8 @@ public final class MainActivity extends Activity {
   private static final int REQ_SCAN_GALLERY = 6105;
   /** v0.0.6: SAF 저장을 기다리는 글을 잠시 두는 캐시 파일 이름. */
   private static final String PENDING_EXPORT_FILE = "pending_export.txt";
+  /** v0.0.9: 재생성용 입력 초안(Bundle)에 담는 한 칸 글자 상한(메모 거대 붙여넣기로 Bundle이 커지는 것 방지). */
+  private static final int MAX_DRAFT_CHARS = 64 * 1024;
 
   private static final String[] WEEKDAY_KO = {"일", "월", "화", "수", "목", "금", "토"};
   private static final String[] WEEKDAY_MON_KO = {"월", "화", "수", "목", "금", "토", "일"};
@@ -226,11 +228,10 @@ public final class MainActivity extends Activity {
       // v0.0.5: 화면이 재생성돼도 열어 둔 날짜 상세·근무 편집 입력칸을 잃지 않는다.
       openDayDialogDate = state.getString("dayDialogDate");
       shiftEditorDraftToRestore = state.getBundle("shiftEditorDraft");
-    } else {
-      // v0.0.7: SAF 흐름 없이 새로 시작되면 지난번에 남은 대기 내보내기 파일(급여 데이터 포함)을 정리한다.
-      //noinspection ResultOfMethodCallIgnored
-      new File(getCacheDir(), PENDING_EXPORT_FILE).delete();
     }
+    // v0.0.9: SAF 흐름 없이 새로 시작(state null)했거나, 상태를 되살렸어도 대기 중인 내보내기가 없으면
+    // 지난번에 남은 대기 내보내기 파일(급여 데이터 포함)을 정리한다. 대기 중(csv/json)이면 결과를 기다린다.
+    cleanupStalePendingExport();
     data = PayStore.load(storage());
     if (!payFilter.isEmpty() && data.workplace(payFilter) == null) payFilter = "";
     lastNightMode = getResources().getConfiguration().uiMode & Configuration.UI_MODE_NIGHT_MASK;
@@ -334,6 +335,13 @@ public final class MainActivity extends Activity {
   protected void onResume() {
     super.onResume();
     resumed = true;
+    // v0.0.9: SAF 결과 콜백은 onResume보다 먼저 온다. 대기 종류만 남은 채 화면으로 돌아왔으면 결과가
+    // 오지 않은 것이므로 캐시의 대기 내보내기 파일(급여 데이터)을 지운다.
+    if (pendingExportKind != null) {
+      clearPendingExport();
+    } else {
+      cleanupStalePendingExport();
+    }
     if (UpdateCenter.waitingInstallPermission(this)
         && UpdateCenter.canInstall(this)
         && !UpdateCenter.pendingApk(this).isEmpty()) {
@@ -396,7 +404,11 @@ public final class MainActivity extends Activity {
   protected void onDestroy() {
     // v0.0.5: 워커 콜백·타이머가 종료된 화면을 붙잡지 않게 하고, 떠 있는 다이얼로그 창을 닫는다(WindowLeaked 방지).
     main.removeCallbacks(timerTick);
-    if (activeDialog != null && activeDialog.isShowing()) activeDialog.dismiss();
+    if (activeDialog != null) {
+      // v0.0.9: 닫힘 리스너가 종료 뒤 main에 flushDeferredUpdateDialog를 다시 올리지 않게 먼저 뗀다.
+      activeDialog.setOnDismissListener(null);
+      if (activeDialog.isShowing()) activeDialog.dismiss();
+    }
     activeDialog = null;
     activeDialogRebuilder = null;
     dayDialogRef = null;
@@ -404,6 +416,9 @@ public final class MainActivity extends Activity {
     shiftDraftCapture = null;
     shiftSearchEdit = null;
     shiftSearchResults = null;
+    pendingSharedText = null;
+    // v0.0.9: 액티비티가 완전히 끝나는 거면(재생성·회전이 아님) SAF 대기 내보내기 파일(급여 데이터)도 남기지 않는다.
+    if (isFinishing()) clearPendingExport();
     // v0.0.7: 다이얼로그 닫힘·삭제 확인 등으로 main에 대기 중인 다른 콜백(익명 Runnable이 Activity를 붙잡음)도
     // 모두 비운다. 예전에는 timerTick만 지워, 종료 직후 대기 중인 flushDeferredUpdateDialog·삭제 확인 등이
     // Activity 참조를 남겼다.
@@ -1481,6 +1496,11 @@ public final class MainActivity extends Activity {
    * 빠른 선택 칩과 날짜 입력칸을 주고, 같은 날·근무지·시간의 근무가 이미 있으면 건너뛴다.
    */
   private void openQuickCopyDialog(final LocalDate source) {
+    openQuickCopyDialog(source, source.plusDays(1).toString());
+  }
+
+  /** v0.0.9: initialDate를 주면 테마 전환 재그리기 때도 입력해 둔 날짜를 그대로 채운다. */
+  private void openQuickCopyDialog(final LocalDate source, final String initialDate) {
     if (!alive()) return;
     List<Shift> list = new ArrayList<>();
     for (Shift s : data.shifts) if (s != null && source.toString().equals(s.date)) list.add(s);
@@ -1494,7 +1514,7 @@ public final class MainActivity extends Activity {
         + "건을 다른 날로 복사합니다. 같은 날·근무지·시간의 근무가 이미 있으면 건너뜁니다.");
 
     content.addView(formLabel("복사할 날짜"));
-    final EditText dateEdit = field("2026-12-27", source.plusDays(1).toString(), InputType.TYPE_CLASS_DATETIME | InputType.TYPE_DATETIME_VARIATION_DATE);
+    final EditText dateEdit = field("2026-12-27", initialDate == null ? source.plusDays(1).toString() : initialDate, InputType.TYPE_CLASS_DATETIME | InputType.TYPE_DATETIME_VARIATION_DATE);
     content.addView(dateEdit);
 
     content.addView(formLabel("빠른 선택"));
@@ -1508,7 +1528,7 @@ public final class MainActivity extends Activity {
     content.addView(scrollRow(quick), new LinearLayout.LayoutParams(-1, -2));
     Views.caption(content, "빠른 칩은 날짜 입력칸만 채웁니다. 날짜를 확인한 뒤 [복사]를 누르세요.");
 
-    showFormDialog("근무 복사 · " + source.getMonthValue() + "/" + source.getDayOfMonth(), content, "복사", "취소", () -> {
+    Dialog quickCopy = showFormDialog("근무 복사 · " + source.getMonthValue() + "/" + source.getDayOfMonth(), content, "복사", "취소", () -> {
       LocalDate target = parseDateInput(dateEdit.getText().toString());
       if (target == null) {
         toast("날짜를 2026-12-27 형식으로 입력해 주세요");
@@ -1530,6 +1550,10 @@ public final class MainActivity extends Activity {
       toast(target.getMonthValue() + "/" + target.getDayOfMonth() + "에 근무 " + copied + "건을 복사했습니다");
       return true;
     }, null, false);
+    // v0.0.9: 야간/주간 모드가 바뀌어도 입력한 날짜를 그대로 다시 띄운다.
+    if (quickCopy != null) {
+      activeDialogRebuilder = () -> openQuickCopyDialog(source, dateEdit.getText().toString());
+    }
   }
 
   private void buildTemplateQuickRow(LinearLayout card, LocalDate date) {
@@ -2279,7 +2303,8 @@ public final class MainActivity extends Activity {
         b.putString("end", endEdit.getText().toString());
         b.putString("break", breakEdit.getText().toString());
         b.putBoolean("absent", absent[0]);
-        b.putString("memo", memoEdit.getText().toString());
+        // v0.0.9: 메모 거대 붙여넣기가 Bundle을 넘기지 않게 64KB로 자른다.
+        b.putString("memo", capDraft(memoEdit.getText().toString()));
         return b;
       };
     }
@@ -2749,10 +2774,24 @@ public final class MainActivity extends Activity {
     if (shiftSearchResults == null) return;
     shiftSearchResults.removeAllViews();
     ShiftSearch.Result res = ShiftSearch.search(data, from, toExclusive, payFilter, shiftSearchQuery);
-    TextView msg = textLabel(res.message(), Views.CAPTION,
-        res.hasHits() ? R.color.op_text : R.color.op_text_secondary, res.hasHits() || res.hasQuery());
-    msg.setLineSpacing(0, 1.15f);
-    shiftSearchResults.addView(msg);
+    if (res.hasHits()) {
+      // v0.0.9: 결과 합계(건수·시간·세전 추정액)를 한 줄 배지로 보여 주고, 기준·최저임금 참고 캡션을 붙인다.
+      TextView badge = tag(res.summary(), R.color.op_text, R.color.op_choice_fill);
+      badge.setSingleLine(false);
+      badge.setLineSpacing(0, 1.15f);
+      shiftSearchResults.addView(badge);
+      TextView note = textLabel(res.estimateNote() + " · " + res.minWageNote(), Views.CAPTION,
+          R.color.op_text_secondary, false);
+      note.setLineSpacing(0, 1.15f);
+      LinearLayout.LayoutParams nlp = new LinearLayout.LayoutParams(-1, -2);
+      nlp.setMargins(0, dp(4), 0, dp(2));
+      shiftSearchResults.addView(note, nlp);
+    } else {
+      TextView msg = textLabel(res.message(), Views.CAPTION,
+          R.color.op_text_secondary, res.hasQuery());
+      msg.setLineSpacing(0, 1.15f);
+      shiftSearchResults.addView(msg);
+    }
     for (final ShiftSearch.Hit hit : res.hits) {
       LinearLayout row = horizontal();
       row.setBackground(Views.rounded(this, ink(R.color.op_surface_high), 12));
@@ -2867,6 +2906,11 @@ public final class MainActivity extends Activity {
   }
 
   private void openPasteRestoreDialog() {
+    openPasteRestoreDialog(null);
+  }
+
+  /** v0.0.9: prefill을 주면 클립보드 대신 그 글자(테마 전환 재그리기용으로 입력칸에 있던 초안)로 채운다. */
+  private void openPasteRestoreDialog(String prefill) {
     LinearLayout content = new LinearLayout(this);
     content.setOrientation(LinearLayout.VERTICAL);
     Views.caption(content, "백업 JSON을 아래에 붙여넣고 [복원]을 누르세요. 지금 데이터를 덮어씁니다. 복원 전에 BOM·스키마·손상된 줄을 먼저 검사합니다.");
@@ -2880,8 +2924,12 @@ public final class MainActivity extends Activity {
     edit.setInputType(InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_FLAG_MULTI_LINE);
     edit.setMinLines(4);
     edit.setMaxLines(8);
-    String clip = readClipboard();
-    if (clip != null && clip.contains("\"workplaces\"")) edit.setText(clip);
+    if (prefill != null) {
+      edit.setText(prefill);
+    } else {
+      String clip = readClipboard();
+      if (clip != null && clip.contains("\"workplaces\"")) edit.setText(clip);
+    }
     LinearLayout.LayoutParams elp = new LinearLayout.LayoutParams(-1, -2);
     elp.setMargins(0, dp(10), 0, 0);
     content.addView(edit, elp);
@@ -2891,7 +2939,7 @@ public final class MainActivity extends Activity {
     LinearLayout.LayoutParams errlp = new LinearLayout.LayoutParams(-1, -2);
     errlp.setMargins(0, dp(8), 0, 0);
     content.addView(errorView, errlp);
-    showFormDialog("JSON 붙여넣어 복원", content, "복원", "취소", () -> {
+    Dialog dialog = showFormDialog("JSON 붙여넣어 복원", content, "복원", "취소", () -> {
       BackupValidator.Result res = BackupValidator.validate(edit.getText().toString());
       if (!res.ok) {
         errorView.setText("복원할 수 없습니다\n" + res.errorText());
@@ -2902,6 +2950,10 @@ public final class MainActivity extends Activity {
       applyRestoredBackup(res);
       return true;
     }, null, false);
+    // v0.0.9: 야간/주간 모드가 바뀌어도 붙여넣던 JSON을 잃지 않게 입력칸 초안 그대로 다시 띄운다.
+    if (dialog != null) {
+      activeDialogRebuilder = () -> openPasteRestoreDialog(edit.getText().toString());
+    }
   }
 
   /** v0.0.4: 검증을 통과한 백업을 데이터에 반영한다. v0.0.6: 경고 유무와 상관없이 상세 요약 카드로 결과를 보여 준다. */
@@ -2989,6 +3041,25 @@ public final class MainActivity extends Activity {
     pendingJsonText = null;
     //noinspection ResultOfMethodCallIgnored
     new File(getCacheDir(), PENDING_EXPORT_FILE).delete();
+  }
+
+  /**
+   * v0.0.9: SAF 대기 중이 아닐 때 cacheDir/pending_export.txt에 남은 파일(급여 데이터 포함)을 지운다.
+   * 상태를 되살린 재생성·onResume·종료 어느 경로든 남은 대기 파일이 이어지지 않게 한다.
+   */
+  private void cleanupStalePendingExport() {
+    if ("csv".equals(pendingExportKind) || "json".equals(pendingExportKind)) return;
+    File f = new File(getCacheDir(), PENDING_EXPORT_FILE);
+    if (f.exists()) {
+      //noinspection ResultOfMethodCallIgnored
+      f.delete();
+    }
+  }
+
+  /** v0.0.9: 재생성용 입력 초안 한 칸을 Bundle 안전 크기로 자른다. */
+  private static String capDraft(String s) {
+    if (s == null) return "";
+    return s.length() > MAX_DRAFT_CHARS ? s.substring(0, MAX_DRAFT_CHARS) : s;
   }
 
   /**
@@ -3149,6 +3220,14 @@ public final class MainActivity extends Activity {
 
   /** @param prefill 다른 앱에서 공유받은 글자(없으면 현재 클립보드를 읽는다). */
   private void openPasteScanDialog(String prefill) {
+    openPasteScanDialog(prefill, true);
+  }
+
+  /**
+   * v0.0.9: allowClipboard=false면 prefill이 비어 있을 때 클립보드를 다시 읽지 않는다(테마 전환으로
+   * 다시 띄울 때 사용자가 지워 둔 입력칸을 클립보드로 되살리지 않게).
+   */
+  private void openPasteScanDialog(String prefill, boolean allowClipboard) {
     LinearLayout content = new LinearLayout(this);
     content.setOrientation(LinearLayout.VERTICAL);
     Views.caption(content, "급여명세서·근로계약서에서 복사한 글자를 그대로 붙여넣으세요. 사업장명·시급·월급·수당·공제·근무시간·요일·휴게시간·지급일을 찾아냅니다.");
@@ -3163,13 +3242,14 @@ public final class MainActivity extends Activity {
     edit.setMinLines(6);
     edit.setMaxLines(12);
     edit.setGravity(Gravity.TOP);
-    String clip = prefill != null && !prefill.trim().isEmpty() ? prefill : readClipboard();
+    String clip = prefill != null && !prefill.trim().isEmpty()
+        ? prefill : (allowClipboard ? readClipboard() : prefill);
     if (clip != null && clip.trim().length() >= 4) edit.setText(clip);
     LinearLayout.LayoutParams elp = new LinearLayout.LayoutParams(-1, -2);
     elp.setMargins(0, dp(10), 0, 0);
     content.addView(edit, elp);
     Views.caption(content, "기기 기본 글자 추출로 복사한 글자를 그대로 붙여넣으세요. 문서에 없는 값은 비워 두고 추측하지 않습니다.");
-    showFormDialog("문서 글자 붙여넣기", content, "자동 분석", "취소", () -> {
+    Dialog dialog = showFormDialog("문서 글자 붙여넣기", content, "자동 분석", "취소", () -> {
       String text = edit.getText().toString();
       if (text.trim().length() < 4) {
         toast("문서 글자를 붙여넣어 주세요");
@@ -3183,6 +3263,10 @@ public final class MainActivity extends Activity {
       showScanConfirmDialog(parsed);
       return true;
     }, null, false);
+    // v0.0.9: 야간/주간 모드가 바뀌어도 붙여넣던 문서 글자를 잃지 않게 입력칸 초안 그대로 다시 띄운다.
+    if (dialog != null) {
+      activeDialogRebuilder = () -> openPasteScanDialog(edit.getText().toString(), false);
+    }
   }
 
   /** 문서에서 읽은 값을 사용자가 확인·수정한 뒤 반영하는 불투명 미리보기 다이얼로그. */
