@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- SPDX-License-Identifier: GPL-3.0-only -->
+<resources>
+  <string name="app_name">PayCal</string>
+  <string name="app_tagline">근무시간 · 시급 · 주휴수당 캘린더</string>
+</resources>

@@ -1,0 +1,263 @@
+// SPDX-License-Identifier: GPL-3.0-only
+// PayCal — JSON 백업/복원, 저장소 인터페이스, CSV 급여명세서 (순수 Java).
+package dev.warage.paycal;
+
+import java.time.LocalDate;
+import java.util.ArrayList;
+import java.util.List;
+import java.util.Map;
+
+/** 기기 저장(SharedPreferences 문자열 한 칸)과 JSON 백업·CSV 내보내기. */
+public final class PayStore {
+  public static final String KEY_DATA = "paycal_data_v1";
+  public static final String APP_ID = "PayCal";
+
+  private PayStore() {}
+
+  /** 플랫폼 저장소 추상화(테스트에서는 Map 기반). */
+  public interface Storage {
+    String get(String key);
+
+    void put(String key, String value);
+  }
+
+  public static PayData load(Storage storage) {
+    try {
+      String raw = storage == null ? null : storage.get(KEY_DATA);
+      if (raw == null || raw.trim().isEmpty()) return PayData.defaults();
+      return decode(raw);
+    } catch (RuntimeException e) {
+      return PayData.defaults();
+    }
+  }
+
+  public static void save(Storage storage, PayData data) {
+    if (storage == null || data == null) return;
+    storage.put(KEY_DATA, encode(data));
+  }
+
+  // ---------------------------------------------------------------- encode / decode
+
+  public static String encode(PayData data) {
+    StringBuilder sb = new StringBuilder();
+    sb.append('{');
+    sb.append("\"schema\":").append(Json.quote(PayData.SCHEMA)).append(',');
+    sb.append("\"app\":").append(Json.quote(APP_ID)).append(',');
+    sb.append("\"exportedAt\":").append(Json.quote(LocalDate.now().toString())).append(',');
+    sb.append("\"workplaces\":[");
+    for (int i = 0; i < data.workplaces.size(); i++) {
+      Workplace w = data.workplaces.get(i);
+      if (i > 0) sb.append(',');
+      sb.append(Json.obj(
+          "id", w.id,
+          "name", w.name,
+          "color", w.color,
+          "hourlyWage", w.hourlyWage,
+          "breakMinutes", w.breakMinutes,
+          "fivePlus", w.fivePlus,
+          "weeklyAllowance", w.weeklyAllowance,
+          "taxMode", PayRules.normalizeTaxMode(w.taxMode),
+          "payStartDay", PayCycle.normalizeStartDay(w.payStartDay),
+          "mealAllowance", w.mealAllowance,
+          "absenceDeduct", w.absenceDeduct,
+          "memo", w.memo == null ? "" : w.memo));
+    }
+    sb.append("],\"shifts\":[");
+    for (int i = 0; i < data.shifts.size(); i++) {
+      Shift s = data.shifts.get(i);
+      if (i > 0) sb.append(',');
+      sb.append(Json.obj(
+          "id", s.id,
+          "workplaceId", s.workplaceId,
+          "date", s.date,
+          "startMin", s.startMin,
+          "endMin", s.endMin,
+          "breakMinutes", s.breakMinutes,
+          "absent", s.absent,
+          "memo", s.memo == null ? "" : s.memo));
+    }
+    sb.append("],\"templates\":[");
+    for (int i = 0; i < data.templates.size(); i++) {
+      ShiftTemplate t = data.templates.get(i);
+      if (i > 0) sb.append(',');
+      sb.append(Json.obj(
+          "id", t.id,
+          "name", t.name,
+          "workplaceId", t.workplaceId == null ? "" : t.workplaceId,
+          "startMin", t.startMin,
+          "endMin", t.endMin,
+          "breakMinutes", t.breakMinutes));
+    }
+    sb.append("]}");
+    return sb.toString();
+  }
+
+  public static PayData decode(String json) {
+    Map<String, Object> root = Json.parseObject(json);
+    if (root == null) throw new IllegalArgumentException("백업 내용이 비어 있습니다");
+    PayData data = new PayData();
+    for (Object o : Json.list(root, "workplaces")) {
+      if (!(o instanceof Map)) continue;
+      @SuppressWarnings("unchecked")
+      Map<String, Object> m = (Map<String, Object>) o;
+      Workplace w = new Workplace();
+      w.id = Json.str(m, "id", "");
+      if (w.id.isEmpty()) w.id = PayData.newId("w", data.workplaceIds());
+      w.name = Json.str(m, "name", "근무지");
+      w.color = Workplace.Colors.normalize((int) Json.num(m, "color", 0));
+      w.hourlyWage = Math.max(0, Json.num(m, "hourlyWage", PayRules.MIN_WAGE_2026));
+      w.breakMinutes = (int) Math.max(0, Math.min(600, Json.num(m, "breakMinutes", 0)));
+      w.fivePlus = Json.bool(m, "fivePlus", false);
+      w.weeklyAllowance = Json.bool(m, "weeklyAllowance", true);
+      w.taxMode = PayRules.normalizeTaxMode(Json.str(m, "taxMode", PayRules.TAX_NONE));
+      w.payStartDay = PayCycle.normalizeStartDay((int) Json.num(m, "payStartDay", 1));
+      w.mealAllowance = Math.max(0, Json.num(m, "mealAllowance", 0));
+      w.absenceDeduct = Math.max(0, Json.num(m, "absenceDeduct", 0));
+      w.memo = Json.str(m, "memo", "");
+      data.workplaces.add(w);
+    }
+    for (Object o : Json.list(root, "shifts")) {
+      if (!(o instanceof Map)) continue;
+      @SuppressWarnings("unchecked")
+      Map<String, Object> m = (Map<String, Object>) o;
+      Shift s = new Shift();
+      s.id = Json.str(m, "id", "");
+      if (s.id.isEmpty()) s.id = PayData.newId("s", data.shiftIds());
+      s.workplaceId = Json.str(m, "workplaceId", "");
+      s.date = Json.str(m, "date", "");
+      if (s.day() == null) continue;
+      s.startMin = (int) Math.max(0, Math.min(1439, Json.num(m, "startMin", 540)));
+      int end = (int) Json.num(m, "endMin", 900);
+      s.endMin = Math.max(s.startMin + 1, Math.min(1439 + 1440, end));
+      s.breakMinutes = (int) Math.max(0, Math.min(600, Json.num(m, "breakMinutes", 0)));
+      s.absent = Json.bool(m, "absent", false);
+      s.memo = Json.str(m, "memo", "");
+      data.shifts.add(s);
+    }
+    for (Object o : Json.list(root, "templates")) {
+      if (!(o instanceof Map)) continue;
+      @SuppressWarnings("unchecked")
+      Map<String, Object> m = (Map<String, Object>) o;
+      ShiftTemplate t = new ShiftTemplate();
+      t.id = Json.str(m, "id", "");
+      if (t.id.isEmpty()) t.id = PayData.newId("tpl", data.templateIds());
+      t.name = Json.str(m, "name", "근무");
+      t.workplaceId = Json.str(m, "workplaceId", "");
+      t.startMin = (int) Math.max(0, Math.min(1439, Json.num(m, "startMin", 540)));
+      int end = (int) Json.num(m, "endMin", 900);
+      t.endMin = Math.max(t.startMin + 1, Math.min(1439 + 1440, end));
+      t.breakMinutes = (int) Math.max(0, Math.min(600, Json.num(m, "breakMinutes", 0)));
+      data.templates.add(t);
+    }
+    if (data.workplaces.isEmpty()) {
+      // 백업에 근무지가 없으면 기본 근무지를 만들어 최소한 기록은 남길 수 있게 한다.
+      data.workplaces.add(PayData.defaults().workplaces.get(0));
+    }
+    if (data.templates.isEmpty()) data.templates.addAll(ShiftTemplate.defaults());
+    return data;
+  }
+
+  // ---------------------------------------------------------------- CSV
+
+  private static String csv(String v) {
+    if (v == null) return "";
+    String s = v.replace("\r", " ").replace("\n", " ");
+    if (s.indexOf(',') >= 0 || s.indexOf('"') >= 0) {
+      return "\"" + s.replace("\"", "\"\"") + "\"";
+    }
+    return s;
+  }
+
+  private static void row(StringBuilder sb, Object... cells) {
+    for (int i = 0; i < cells.length; i++) {
+      if (i > 0) sb.append(',');
+      Object c = cells[i];
+      if (c instanceof Number || c instanceof Boolean) sb.append(c);
+      else sb.append(csv(String.valueOf(c)));
+    }
+    sb.append("\r\n");
+  }
+
+  /**
+   * 사람이 읽기 쉬운 CSV 급여명세서. 앞부분에 명세 요약, 가운데 근무 기록, 끝에 항목별 상세.
+   * BOM은 넣지 않는다(파일로 저장할 때 호출부에서 붙임).
+   */
+  public static String exportCsv(PayData data, PayCalculator.Result r, String title) {
+    StringBuilder sb = new StringBuilder();
+    row(sb, "PayCal 급여명세서", title == null ? "" : title);
+    row(sb, "기간", r.from == null ? "" : r.from.toString(), r.toExclusive == null ? "" : r.toExclusive.minusDays(1).toString());
+    row(sb);
+    row(sb, "근무기록");
+    row(sb, "날짜", "요일", "근무지", "시작", "종료", "휴게(분)", "근무시간", "결근", "메모");
+    if (r.from != null && data != null) {
+      List<Shift> list = new ArrayList<>();
+      for (Shift s : data.shifts) {
+        LocalDate d = s.day();
+        if (d == null) continue;
+        if (d.isBefore(r.from) || !d.isBefore(r.toExclusive)) continue;
+        if (r.filterWorkplaceId != null && !r.filterWorkplaceId.equals(s.workplaceId)) continue;
+        list.add(s);
+      }
+      list.sort((a, b) -> {
+        int c = a.date.compareTo(b.date);
+        return c != 0 ? c : Integer.compare(a.startMin, b.startMin);
+      });
+      for (Shift s : list) {
+        Workplace w = data.workplace(s.workplaceId);
+        LocalDate d = s.day();
+        row(sb, s.date, weekdayKo(d.getDayOfWeek().getValue()), w == null ? s.workplaceId : w.name,
+            PayRules.clockLabel(s.startMin), PayRules.clockLabel(s.endMin >= 1440 ? s.endMin : (s.endMin <= s.startMin ? s.endMin + 1440 : s.endMin)),
+            s.breakMinutes, PayRules.hoursLabel(s.workedMinutes()), s.absent ? "결근" : "", s.memo == null ? "" : s.memo);
+      }
+    }
+    row(sb);
+    row(sb, "항목별 상세");
+    row(sb, "항목", "금액(원)");
+    row(sb, "총 근무시간", PayRules.hoursLabel(r.minutes));
+    row(sb, "근무일수", r.workedDays);
+    row(sb, "기본급", r.basePay);
+    row(sb, "주휴수당", r.weeklyAllowance);
+    row(sb, "연장근로 가산", r.overtimeExtra);
+    row(sb, "야간근로 가산", r.nightExtra);
+    row(sb, "휴일근로 가산", r.holidayExtra);
+    row(sb, "식대·수당", r.mealAllowance);
+    row(sb, "결근 차감", -r.absenceDeduct);
+    row(sb, "세전 합계", r.gross);
+    row(sb, "소득세", r.deductions.incomeTax);
+    row(sb, "지방소득세", r.deductions.localTax);
+    row(sb, "국민연금", r.deductions.pension);
+    row(sb, "건강보험", r.deductions.health);
+    row(sb, "장기요양보험", r.deductions.longTermCare);
+    row(sb, "고용보험", r.deductions.employment);
+    row(sb, "공제 합계", r.deduction);
+    row(sb, "예상 실수령액", r.net);
+    row(sb);
+    row(sb, "근무지별 집계");
+    row(sb, "근무지", "시급", "근무시간", "기본급", "주휴수당", "가산 합계", "식대·수당", "결근 차감", "세전", "공제", "실수령");
+    for (PayCalculator.WorkplaceTotal t : r.workplaces) {
+      row(sb, t.name, t.hourlyWage, PayRules.hoursLabel(t.minutes), t.basePay, t.weeklyAllowance,
+          t.overtimeExtra + t.nightExtra + t.holidayExtra, t.mealAllowance, -t.absenceDeduct, t.gross, t.deduction, t.net);
+    }
+    row(sb);
+    row(sb, "주차별 주휴수당");
+    row(sb, "주차", "기간", "근무시간", "15시간 충족", "개근", "주휴수당(원)");
+    for (PayCalculator.WeekSummary w : r.weeks) {
+      row(sb, w.index + "주차", w.start + "~" + w.end, PayRules.hoursLabel(w.minutes),
+          w.metMinimum ? "O" : "X", w.fullAttendance ? "O" : "X", w.allowance);
+    }
+    for (String warn : r.warnings) row(sb, "안내", warn);
+    return sb.toString();
+  }
+
+  public static String weekdayKo(int isoMon1) {
+    switch (isoMon1) {
+      case 1: return "월";
+      case 2: return "화";
+      case 3: return "수";
+      case 4: return "목";
+      case 5: return "금";
+      case 6: return "토";
+      default: return "일";
+    }
+  }
+}

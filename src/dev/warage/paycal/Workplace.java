@@ -1,0 +1,105 @@
+// SPDX-License-Identifier: GPL-3.0-only
+// PayCal — 근무지 모델 (순수 Java).
+package dev.warage.paycal;
+
+/** 근무지 하나의 근로 조건. */
+public final class Workplace {
+  public String id;
+  public String name;
+  /** 근무지 색 칩 인덱스(WorkplaceColors 0..7). */
+  public int color;
+  /** 시급(원/시간). 함수 시급이 아니면 비워 두고 저장하지 않는다(0이면 미설정). */
+  public long hourlyWage;
+  /** 기본 휴게시간(분). 새 근무 추가 시 기본값으로 채워진다. */
+  public int breakMinutes;
+  /** 상시 5인 이상 사업장 — 연장·야간·휴일 가산(50%) 적용 여부. */
+  public boolean fivePlus;
+  /** 주휴수당 적용 여부(주 15시간 이상·개근 시). 근무지별로 따로 계산한다. */
+  public boolean weeklyAllowance;
+  /** 세금/공제 방식: none / freelance(3.3%) / insurance(4대보험). */
+  public String taxMode;
+  /** 월급 정산 시작일(1~28). 1이면 달력형(1일~말일). */
+  public int payStartDay;
+  /** 식대·수당(원/출근일, 비과세로 보고 공제 대상에서 뺀다). 0이면 없음. */
+  public long mealAllowance;
+  /** 결근 차감(원/결근일). 0이면 없음. */
+  public long absenceDeduct;
+  public String memo;
+
+  public Workplace() {
+    this.id = "";
+    this.name = "";
+    this.color = 0;
+    this.hourlyWage = PayRules.MIN_WAGE_2026;
+    this.breakMinutes = 0;
+    this.fivePlus = false;
+    this.weeklyAllowance = true;
+    this.taxMode = PayRules.TAX_NONE;
+    this.payStartDay = 1;
+    this.mealAllowance = 0;
+    this.absenceDeduct = 0;
+    this.memo = "";
+  }
+
+  public Workplace(String id, String name, int color, long hourlyWage) {
+    this();
+    this.id = id;
+    this.name = name;
+    this.color = color;
+    this.hourlyWage = hourlyWage;
+  }
+
+  public Workplace copy() {
+    Workplace w = new Workplace();
+    w.id = id;
+    w.name = name;
+    w.color = color;
+    w.hourlyWage = hourlyWage;
+    w.breakMinutes = breakMinutes;
+    w.fivePlus = fivePlus;
+    w.weeklyAllowance = weeklyAllowance;
+    w.taxMode = PayRules.normalizeTaxMode(taxMode);
+    w.payStartDay = PayCycle.normalizeStartDay(payStartDay);
+    w.mealAllowance = mealAllowance;
+    w.absenceDeduct = absenceDeduct;
+    w.memo = memo == null ? "" : memo;
+    return w;
+  }
+
+  /** 근무지 색 칩 팔레트(달력 칸·범례·근무지별 집계에 쓰는 8색). */
+  public static final class Colors {
+    private Colors() {}
+
+    public static final int[] FILL = {
+        0xFFE5484D, 0xFFF76B15, 0xFFF5A524, 0xFF30A46C,
+        0xFF0EA5E9, 0xFF3E63DD, 0xFF8E4EC6, 0xFFD6409F
+    };
+    public static final String[] NAMES = {
+        "레드", "오렌지", "앰버", "그린", "스카이", "블루", "퍼플", "핑크"
+    };
+
+    public static int colorOf(int index) {
+      return FILL[normalize(index)];
+    }
+
+    public static String nameOf(int index) {
+      return NAMES[normalize(index)];
+    }
+
+    public static int normalize(int index) {
+      return ((index % FILL.length) + FILL.length) % FILL.length;
+    }
+
+    /** 색 칩 위에 올릴 글자색(흰색/진한색 중 대비가 큰 쪽). */
+    public static int onColor(int argb) {
+      int r = (argb >> 16) & 0xff, g = (argb >> 8) & 0xff, b = argb & 0xff;
+      double lum = (0.299 * r + 0.587 * g + 0.114 * b);
+      return lum > 165 ? 0xFF10161D : 0xFFFFFFFF;
+    }
+
+    /** 달력 칸 안의 옅은 칩 배경(같은 색 22% + 투명). */
+    public static int softFill(int argb) {
+      return (argb & 0x00FFFFFF) | 0x38000000;
+    }
+  }
+}

@@ -1,0 +1,18 @@
+# Build artifacts
+/build/
+/paycal-unsigned.apk
+/PayCal-*.apk
+/PayCal-*.apk.idsig
+/PayCal-*.apk.sha256
+
+# Local secrets — never commit keystores or env files
+*.jks
+*.keystore
+keystore.properties
+keystore.env
+/keystore/
+
+# IDE
+/.gradle/
+/.idea/
+*.iml

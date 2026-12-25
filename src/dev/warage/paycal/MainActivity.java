@@ -1,0 +1,3206 @@
+// SPDX-License-Identifier: GPL-3.0-only
+// PayCal v0.0.1 — 근무시간 · 시급 · 주휴수당 캘린더.
+// UI: PadFont/PadCTS/NextStop 계열의 Liquid Glass 프레임(단색 무채색 배경, 플로팅 독, 불투명 다이얼로그).
+package dev.warage.paycal;
+
+import android.Manifest;
+import android.app.Activity;
+import android.app.Dialog;
+import android.content.ActivityNotFoundException;
+import android.content.ClipData;
+import android.content.ClipboardManager;
+import android.content.Context;
+import android.content.Intent;
+import android.content.SharedPreferences;
+import android.content.pm.PackageManager;
+import android.content.res.ColorStateList;
+import android.content.res.Configuration;
+import android.graphics.Bitmap;
+import android.graphics.BitmapFactory;
+import android.graphics.Color;
+import android.graphics.Typeface;
+import android.graphics.drawable.ColorDrawable;
+import android.graphics.drawable.GradientDrawable;
+import android.graphics.drawable.RippleDrawable;
+import android.net.Uri;
+import android.os.Build;
+import android.os.Bundle;
+import android.os.Handler;
+import android.os.Looper;
+import android.provider.MediaStore;
+import android.provider.Settings;
+import android.text.Editable;
+import android.text.InputType;
+import android.text.TextUtils;
+import android.text.TextWatcher;
+import android.view.Gravity;
+import android.view.View;
+import android.view.Window;
+import android.view.WindowInsets;
+import android.view.WindowInsetsController;
+import android.view.WindowManager;
+import android.widget.Button;
+import android.widget.EditText;
+import android.widget.FrameLayout;
+import android.widget.HorizontalScrollView;
+import android.widget.ImageView;
+import android.widget.LinearLayout;
+import android.widget.ProgressBar;
+import android.widget.ScrollView;
+import android.widget.SeekBar;
+import android.widget.Switch;
+import android.widget.TextView;
+import android.widget.Toast;
+
+import java.io.InputStream;
+import java.io.OutputStream;
+import java.text.DateFormat;
+import java.time.LocalDate;
+import java.time.LocalTime;
+import java.util.ArrayList;
+import java.util.Calendar;
+import java.util.Date;
+import java.util.List;
+import java.util.Locale;
+
+public final class MainActivity extends Activity {
+  private static final String TAB_CALENDAR = "calendar";
+  private static final String TAB_PAY = "pay";
+  private static final String TAB_SETTINGS = "settings";
+  private static final String[] TABS = {TAB_CALENDAR, TAB_PAY, TAB_SETTINGS};
+  private static final int[] TAB_ICONS = {
+    R.drawable.op_ic_calendar, R.drawable.op_ic_payments, R.drawable.op_ic_settings
+  };
+  private static final String[] TAB_LABELS = {"캘린더", "급여·통계", "근무지·설정"};
+
+  private static final String PREFS_APP = "paycal";
+  private static final String KEY_CLOCKIN_AT = "clockin_at";
+  private static final String KEY_CLOCKIN_WORKPLACE = "clockin_workplace";
+
+  private static final int REQ_CSV_SAVE = 6101;
+  private static final int REQ_JSON_SAVE = 6102;
+  private static final int REQ_JSON_OPEN = 6103;
+  private static final int REQ_SCAN_CAMERA = 6104;
+  private static final int REQ_SCAN_GALLERY = 6105;
+
+  private static final String[] WEEKDAY_KO = {"일", "월", "화", "수", "목", "금", "토"};
+
+  // ---- state
+  private String tab = TAB_CALENDAR;
+  private int lastRenderedTabIndex = 0;
+  private boolean animateIndicator;
+  private boolean scrollToTopNext;
+  private int pendingScrollY;
+
+  private PayData data;
+  private int year, month;          // 달력에 보이는 달
+  private int payYear, payMonth;    // 급여 탭의 정산 월
+  private String payFilter = "";    // "" = 전체
+  private String activeWorkplaceId = "";
+
+  // 타이머
+  private TextView timerClockView;
+  private TextView timerPayView;
+  private TextView timerStatusView;
+
+  // 문서 스캔
+  private Bitmap scanBitmap;
+  private String scanNote;
+  private String scanMessage;
+  private boolean scanMessageError;
+  private String pendingCsvText;
+  private String pendingJsonText;
+
+  // 아이콘
+  private String iconChoice = IconChoice.DEFAULT_ID;
+  private String iconNotice;
+  private String iconProblem;
+
+  // 업데이트
+  private boolean updateBusy;
+  private boolean updateChecking;
+  private String updateBusyText = "";
+  private String updateNotice;
+  private boolean updateNoticeError;
+
+  private final Handler main = new Handler(Looper.getMainLooper());
+  private FrameLayout frame;
+  private ScrollView scroll;
+  private boolean resumed;
+
+  // ---------------------------------------------------------------- lifecycle
+
+  @Override
+  protected void attachBaseContext(Context base) {
+    super.attachBaseContext(base);
+    applyOverrideConfiguration(ThemePreference.override(base));
+  }
+
+  @Override
+  protected void onCreate(Bundle state) {
+    super.onCreate(state);
+    if (Build.VERSION.SDK_INT >= 30) getWindow().setDecorFitsSystemWindows(false);
+    frame = new FrameLayout(this);
+    // 단색 무채색 배경만 사용한다 (#F5F6F8 라이트 / #0E1014 다크). 그라데이션·오브 없음.
+    frame.setBackgroundColor(ink(R.color.op_background));
+    if (Build.VERSION.SDK_INT >= 30) {
+      frame.setOnApplyWindowInsetsListener((v, insets) -> {
+        android.graphics.Insets b = insets.getInsets(WindowInsets.Type.systemBars() | WindowInsets.Type.displayCutout());
+        v.setPadding(b.left, b.top, b.right, b.bottom);
+        return insets;
+      });
+    }
+    setContentView(frame);
+
+    LocalDate today = LocalDate.now();
+    year = today.getYear();
+    month = today.getMonthValue();
+    payYear = year;
+    payMonth = month;
+
+    if (state != null) {
+      tab = normalizeTab(state.getString("tab"));
+      lastRenderedTabIndex = tabIndex(tab);
+      year = state.getInt("year", year);
+      month = state.getInt("month", month);
+      payYear = state.getInt("payYear", payYear);
+      payMonth = state.getInt("payMonth", payMonth);
+      payFilter = state.getString("payFilter", "");
+      activeWorkplaceId = state.getString("activeWorkplaceId", "");
+      iconNotice = state.getString("iconNotice");
+      iconProblem = state.getString("iconProblem");
+      updateNotice = state.getString("updateNotice");
+      updateNoticeError = state.getBoolean("updateNoticeError", false);
+      scanNote = state.getString("scanNote");
+      scanMessage = state.getString("scanMessage");
+      scanMessageError = state.getBoolean("scanMessageError", false);
+      pendingScrollY = state.getInt("scrollY", 0);
+    }
+    data = PayStore.load(storage());
+    if (activeWorkplaceId == null || data.workplace(activeWorkplaceId) == null) {
+      activeWorkplaceId = data.workplaces.isEmpty() ? "" : data.workplaces.get(0).id;
+    }
+    iconChoice = LauncherIcons.selected(this);
+    LauncherIcons.sync(this);
+
+    if (UpdateCenter.isDownloadInFlight()) {
+      updateBusy = true;
+      updateBusyText = "업데이트 내려받는 중…";
+      UpdateCenter.adoptDownload(this::handleUpdateDownloadResult);
+    } else if (UpdateCenter.isCheckInFlight()) {
+      updateChecking = true;
+      updateBusy = true;
+      updateBusyText = "업데이트 확인 중…";
+      UpdateCenter.adoptCheck(this::handleAdoptedCheckResult);
+    }
+    render();
+    maybeAutoUpdateCheck();
+  }
+
+  @Override
+  protected void onSaveInstanceState(Bundle out) {
+    super.onSaveInstanceState(out);
+    out.putString("tab", tab);
+    out.putInt("year", year);
+    out.putInt("month", month);
+    out.putInt("payYear", payYear);
+    out.putInt("payMonth", payMonth);
+    out.putString("payFilter", payFilter);
+    out.putString("activeWorkplaceId", activeWorkplaceId);
+    out.putString("iconNotice", iconNotice);
+    out.putString("iconProblem", iconProblem);
+    out.putString("updateNotice", updateNotice);
+    out.putBoolean("updateNoticeError", updateNoticeError);
+    out.putString("scanNote", scanNote);
+    out.putString("scanMessage", scanMessage);
+    out.putBoolean("scanMessageError", scanMessageError);
+    out.putInt("scrollY", currentScrollY());
+  }
+
+  @Override
+  protected void onResume() {
+    super.onResume();
+    resumed = true;
+    if (UpdateCenter.waitingInstallPermission(this)
+        && UpdateCenter.canInstall(this)
+        && !UpdateCenter.pendingApk(this).isEmpty()) {
+      UpdateCenter.setWaitingInstallPermission(this, false);
+      launchPendingInstall();
+    }
+    scheduleTimerTick();
+  }
+
+  @Override
+  protected void onPause() {
+    super.onPause();
+    resumed = false;
+    main.removeCallbacks(timerTick);
+  }
+
+  @Override
+  public void onConfigurationChanged(Configuration newConfig) {
+    super.onConfigurationChanged(newConfig);
+    render();
+  }
+
+  // ---------------------------------------------------------------- prefs / storage
+
+  private SharedPreferences appPrefs() {
+    return getSharedPreferences(PREFS_APP, Context.MODE_PRIVATE);
+  }
+
+  private PayStore.Storage storage() {
+    return new PayStore.Storage() {
+      @Override
+      public String get(String key) {
+        return appPrefs().getString(key, null);
+      }
+
+      @Override
+      public void put(String key, String value) {
+        appPrefs().edit().putString(key, value).apply();
+      }
+    };
+  }
+
+  private void saveData() {
+    PayStore.save(storage(), data);
+  }
+
+  private long clockInAt() {
+    return appPrefs().getLong(KEY_CLOCKIN_AT, 0L);
+  }
+
+  private String clockInWorkplace() {
+    return appPrefs().getString(KEY_CLOCKIN_WORKPLACE, "");
+  }
+
+  // ---------------------------------------------------------------- small helpers
+
+  private int ink(int res) {
+    return getColor(res);
+  }
+
+  private int dp(int n) {
+    return Views.dp(this, n);
+  }
+
+  private void toast(String msg) {
+    Toast.makeText(this, msg, Toast.LENGTH_SHORT).show();
+  }
+
+  private boolean alive() {
+    return !isDestroyed() && !isFinishing();
+  }
+
+  private void styleSystemBars() {
+    boolean dark = ThemePreference.dark(this);
+    Window w = getWindow();
+    if (Build.VERSION.SDK_INT >= 30) {
+      WindowInsetsController c = w.getInsetsController();
+      if (c != null) {
+        int mask = WindowInsetsController.APPEARANCE_LIGHT_STATUS_BARS | WindowInsetsController.APPEARANCE_LIGHT_NAVIGATION_BARS;
+        c.setSystemBarsAppearance(dark ? 0 : mask, mask);
+      }
+    } else {
+      w.setStatusBarColor(ink(R.color.op_background));
+      w.setNavigationBarColor(ink(R.color.op_background));
+      View d = w.getDecorView();
+      int flags = View.SYSTEM_UI_FLAG_LIGHT_STATUS_BAR | View.SYSTEM_UI_FLAG_LIGHT_NAVIGATION_BAR;
+      int cur = d.getSystemUiVisibility();
+      d.setSystemUiVisibility(dark ? (cur & ~flags) : (cur | flags));
+    }
+  }
+
+  private int currentScrollY() {
+    if (scroll != null && scroll.getHeight() > 0) return scroll.getScrollY();
+    return pendingScrollY;
+  }
+
+  private void copyToClipboard(String text, String label) {
+    try {
+      ClipboardManager cm = (ClipboardManager) getSystemService(Context.CLIPBOARD_SERVICE);
+      if (cm != null) cm.setPrimaryClip(ClipData.newPlainText(label, text));
+    } catch (RuntimeException ignored) {
+    }
+  }
+
+  private String readClipboard() {
+    try {
+      ClipboardManager cm = (ClipboardManager) getSystemService(Context.CLIPBOARD_SERVICE);
+      if (cm != null && cm.hasPrimaryClip() && cm.getPrimaryClip() != null && cm.getPrimaryClip().getItemCount() > 0) {
+        CharSequence cs = cm.getPrimaryClip().getItemAt(0).coerceToText(this);
+        return cs == null ? "" : cs.toString();
+      }
+    } catch (RuntimeException ignored) {
+    }
+    return "";
+  }
+
+  private static long parseMoney(String raw) {
+    if (raw == null) return 0;
+    String digits = raw.replaceAll("[^0-9]", "");
+    if (digits.isEmpty()) return 0;
+    try {
+      return Long.parseLong(digits);
+    } catch (NumberFormatException e) {
+      return 0;
+    }
+  }
+
+  private static int parseIntOr(String raw, int fallback) {
+    if (raw == null) return fallback;
+    String d = raw.replaceAll("[^0-9]", "");
+    if (d.isEmpty()) return fallback;
+    try {
+      return Integer.parseInt(d);
+    } catch (NumberFormatException e) {
+      return fallback;
+    }
+  }
+
+  /** "09:00" / "9" / "0900" / "9시" 형식의 시각 → 자정 기준 분. 못 읽으면 -1. */
+  static int parseTimeInput(String raw) {
+    if (raw == null) return -1;
+    String s = raw.trim().replace("：", ":").replace("시", ":").replace("분", "").replaceAll("\\s+", "");
+    if (s.isEmpty()) return -1;
+    String[] parts = s.split(":");
+    try {
+      int h, m = 0;
+      if (parts.length == 1) {
+        if (s.length() <= 2) {
+          h = Integer.parseInt(s);
+        } else if (s.length() == 3) {
+          h = Integer.parseInt(s.substring(0, 1));
+          m = Integer.parseInt(s.substring(1));
+        } else if (s.length() == 4) {
+          h = Integer.parseInt(s.substring(0, 2));
+          m = Integer.parseInt(s.substring(2));
+        } else {
+          return -1;
+        }
+      } else if (parts.length == 2) {
+        h = Integer.parseInt(parts[0]);
+        m = parts[1].isEmpty() ? 0 : Integer.parseInt(parts[1]);
+      } else {
+        return -1;
+      }
+      if (h < 0 || h > 24 || m < 0 || m > 59) return -1;
+      int total = (h % 24) * 60 + m;
+      return total;
+    } catch (RuntimeException e) {
+      return -1;
+    }
+  }
+
+  static String timeInputLabel(int minutes) {
+    return PayRules.clockLabel(minutes);
+  }
+
+  private static LocalDate parseDateInput(String raw) {
+    if (raw == null) return null;
+    String s = raw.trim().replace('.', '-').replace('/', '-').replaceAll("\\s+", "");
+    try {
+      return LocalDate.parse(s);
+    } catch (RuntimeException e) {
+      return null;
+    }
+  }
+
+  // ---------------------------------------------------------------- section / chips
+
+  /** 탭 안의 뚜렷하게 구분되는 섹션 머리글: 보조 라벨 + 제목 + 설명. */
+  private void section(LinearLayout page, String overline, String title, String summary) {
+    LinearLayout box = new LinearLayout(this);
+    box.setOrientation(LinearLayout.VERTICAL);
+    LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(-1, -2);
+    lp.setMargins(dp(4), dp(18), dp(4), dp(10));
+    TextView ov = new TextView(this);
+    ov.setText(overline);
+    ov.setTextSize(12);
+    ov.setTypeface(Views.medium());
+    ov.setLetterSpacing(0.12f);
+    ov.setTextColor(ink(R.color.op_primary));
+    box.addView(ov);
+    TextView tt = new TextView(this);
+    tt.setText(title);
+    tt.setTextSize(Views.HEADING);
+    tt.setTypeface(Views.medium());
+    tt.setTextColor(ink(R.color.op_text));
+    LinearLayout.LayoutParams tlp = new LinearLayout.LayoutParams(-1, -2);
+    tlp.setMargins(0, dp(2), 0, 0);
+    box.addView(tt, tlp);
+    if (summary != null && !summary.isEmpty()) {
+      TextView ss = new TextView(this);
+      ss.setText(summary);
+      ss.setTextSize(Views.CAPTION);
+      ss.setTextColor(ink(R.color.op_text_secondary));
+      ss.setLineSpacing(0, 1.15f);
+      LinearLayout.LayoutParams slp = new LinearLayout.LayoutParams(-1, -2);
+      slp.setMargins(0, dp(3), 0, 0);
+      box.addView(ss, slp);
+    }
+    page.addView(box, lp);
+  }
+
+  private HorizontalScrollView scrollRow(LinearLayout row) {
+    HorizontalScrollView h = new HorizontalScrollView(this);
+    h.setHorizontalScrollBarEnabled(false);
+    h.setClipToPadding(false);
+    h.addView(row, new FrameLayout.LayoutParams(FrameLayout.LayoutParams.WRAP_CONTENT, FrameLayout.LayoutParams.WRAP_CONTENT));
+    return h;
+  }
+
+  private LinearLayout chipRow() {
+    LinearLayout row = new LinearLayout(this);
+    row.setOrientation(LinearLayout.HORIZONTAL);
+    row.setPadding(0, dp(2), dp(4), dp(2));
+    return row;
+  }
+
+  private TextView choiceChip(String label, boolean selected, Runnable onClick) {
+    TextView t = new TextView(this);
+    t.setText(label);
+    t.setTextSize(14);
+    t.setTypeface(Views.medium());
+    t.setTextColor(ink(selected ? R.color.op_on_primary : R.color.op_text));
+    GradientDrawable bg = new GradientDrawable();
+    bg.setCornerRadius(dp(999));
+    if (selected) {
+      bg.setColor(ink(R.color.op_primary));
+      bg.setStroke(dp(1), ink(R.color.op_primary));
+    } else {
+      bg.setColor(ink(R.color.op_choice_fill));
+      bg.setStroke(Math.max(1, dp(1)), ink(R.color.op_choice_stroke));
+    }
+    t.setBackground(new RippleDrawable(ColorStateList.valueOf(0x33000000), bg, null));
+    t.setPadding(dp(14), dp(9), dp(14), dp(9));
+    t.setMinHeight(dp(42));
+    t.setGravity(Gravity.CENTER);
+    t.setSingleLine(true);
+    t.setClickable(true);
+    t.setFocusable(true);
+    t.setOnClickListener(v -> onClick.run());
+    LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(LinearLayout.LayoutParams.WRAP_CONTENT, LinearLayout.LayoutParams.WRAP_CONTENT);
+    lp.setMargins(0, 0, dp(8), 0);
+    t.setLayoutParams(lp);
+    return t;
+  }
+
+  private TextView tag(String text, int fgRes, int bgRes) {
+    TextView t = new TextView(this);
+    t.setText(text);
+    t.setTextSize(11);
+    t.setTypeface(Views.medium());
+    t.setTextColor(ink(fgRes));
+    t.setBackground(Views.rounded(this, ink(bgRes), 999));
+    t.setPadding(dp(8), dp(3), dp(8), dp(3));
+    t.setSingleLine(true);
+    return t;
+  }
+
+  private Button smallButton(String label, boolean primary, Runnable action) {
+    Button b = new Button(this);
+    b.setText(label);
+    b.setAllCaps(false);
+    b.setTextSize(13);
+    b.setTypeface(Views.medium());
+    b.setTextColor(ink(primary ? R.color.op_on_primary : R.color.op_on_primary_container));
+    b.setStateListAnimator(null);
+    b.setBackgroundTintList(null);
+    b.setBackground(new RippleDrawable(
+        ColorStateList.valueOf(0x33000000),
+        Views.rounded(this, ink(primary ? R.color.op_primary : R.color.op_primary_container), 14),
+        null));
+    b.setMinHeight(dp(44));
+    b.setMinimumHeight(dp(44));
+    b.setMinWidth(dp(56));
+    b.setPadding(dp(12), dp(6), dp(12), dp(6));
+    b.setOnClickListener(v -> action.run());
+    return b;
+  }
+
+  private EditText field(String hint, String value, int inputType) {
+    EditText e = new EditText(this);
+    e.setHint(hint);
+    e.setText(value == null ? "" : value);
+    e.setTextSize(15);
+    e.setTextColor(ink(R.color.op_text));
+    e.setHintTextColor(ink(R.color.op_text_muted));
+    e.setBackground(Views.rounded(this, ink(R.color.op_choice_fill), 12));
+    e.setPadding(dp(14), dp(12), dp(14), dp(12));
+    e.setInputType(inputType);
+    e.setSingleLine(true);
+    e.setMinHeight(dp(48));
+    return e;
+  }
+
+  private View dot(int color, int sizeDp) {
+    View v = new View(this);
+    GradientDrawable d = new GradientDrawable();
+    d.setShape(GradientDrawable.OVAL);
+    d.setColor(color);
+    v.setBackground(d);
+    v.setLayoutParams(new LinearLayout.LayoutParams(dp(sizeDp), dp(sizeDp)));
+    return v;
+  }
+
+  private View colorBar(int color, int wDp, int hDp) {
+    View v = new View(this);
+    GradientDrawable d = new GradientDrawable();
+    d.setCornerRadius(dp(3));
+    d.setColor(color);
+    v.setBackground(d);
+    LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(dp(wDp), dp(hDp));
+    v.setLayoutParams(lp);
+    return v;
+  }
+
+  /** 카드 안쪽 여백을 줄여 달력 격자를 넓게 쓰는 Liquid Glass 카드. */
+  private LinearLayout tightCard(LinearLayout parent, int padH, int padV) {
+    LinearLayout card = new LinearLayout(this);
+    card.setOrientation(LinearLayout.VERTICAL);
+    card.setBackground(LiquidGlassDrawable.card(this));
+    card.setPadding(dp(padH), dp(padV), dp(padH), dp(padV));
+    LinearLayout.LayoutParams p = new LinearLayout.LayoutParams(-1, -2);
+    p.setMargins(0, 0, 0, dp(16));
+    parent.addView(card, p);
+    return card;
+  }
+
+  private LinearLayout horizontal() {
+    LinearLayout r = new LinearLayout(this);
+    r.setOrientation(LinearLayout.HORIZONTAL);
+    r.setGravity(Gravity.CENTER_VERTICAL);
+    return r;
+  }
+
+  private TextView textLabel(String s, int sizeSp, int colorRes, boolean medium) {
+    TextView t = new TextView(this);
+    t.setText(s);
+    t.setTextSize(sizeSp);
+    t.setTextColor(ink(colorRes));
+    if (medium) t.setTypeface(Views.medium());
+    return t;
+  }
+
+  // ---------------------------------------------------------------- render shell
+
+  private void render() {
+    if (!alive()) return;
+    int oldY = scrollToTopNext ? 0 : currentScrollY();
+    scrollToTopNext = false;
+    pendingScrollY = oldY;
+    styleSystemBars();
+    frame.setBackgroundColor(ink(R.color.op_background));
+    frame.removeAllViews();
+    timerClockView = null;
+    timerPayView = null;
+    timerStatusView = null;
+
+    LinearLayout shell = new LinearLayout(this);
+    shell.setOrientation(LinearLayout.VERTICAL);
+    shell.addView(topBar());
+
+    LinearLayout page = Views.page(this);
+    buildPage(page);
+    scroll = Views.scroll(page);
+    scroll.setBackgroundColor(0x00000000);
+    shell.addView(scroll, new LinearLayout.LayoutParams(-1, 0, 1f));
+    frame.addView(shell, new FrameLayout.LayoutParams(-1, -1));
+
+    int navWidth = Math.min(dp(520), getResources().getDisplayMetrics().widthPixels - dp(40));
+    FrameLayout.LayoutParams navLp = new FrameLayout.LayoutParams(navWidth, dp(Views.NAV_BAR_HEIGHT_DP));
+    navLp.gravity = Gravity.BOTTOM | Gravity.CENTER_HORIZONTAL;
+    navLp.bottomMargin = dp(Views.NAV_BAR_MARGIN_DP);
+    frame.addView(GlassDock.wrap(scroll, bottomNav(), 7), navLp);
+    lastRenderedTabIndex = tabIndex(tab);
+    animateIndicator = false;
+
+    final ScrollView target = scroll;
+    if (oldY > 0) {
+      target.addOnLayoutChangeListener(new View.OnLayoutChangeListener() {
+        @Override
+        public void onLayoutChange(View v, int left, int top, int right, int bottom, int oldLeft, int oldTop, int oldRight, int oldBottom) {
+          target.removeOnLayoutChangeListener(this);
+          if (target == scroll) target.scrollTo(0, oldY);
+        }
+      });
+    }
+    scheduleTimerTick();
+  }
+
+  private View topBar() {
+    LinearLayout bar = new LinearLayout(this);
+    bar.setGravity(Gravity.CENTER_VERTICAL);
+    bar.setPadding(dp(16), dp(8), dp(6), dp(2));
+    ImageView logo = new ImageView(this);
+    logo.setImageResource(logoRes(iconChoice));
+    logo.setContentDescription("PayCal");
+    LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(dp(30), dp(30));
+    lp.setMargins(0, 0, dp(10), 0);
+    bar.addView(logo, lp);
+    LinearLayout words = new LinearLayout(this);
+    words.setOrientation(LinearLayout.VERTICAL);
+    TextView brand = new TextView(this);
+    brand.setText("PayCal");
+    brand.setTextSize(Views.TITLE);
+    brand.setTypeface(Views.medium());
+    brand.setTextColor(ink(R.color.op_text));
+    words.addView(brand);
+    TextView sub = new TextView(this);
+    sub.setText("근무시간 · 시급 · 주휴수당 캘린더");
+    sub.setTextSize(11);
+    sub.setTextColor(ink(R.color.op_text_muted));
+    sub.setSingleLine(true);
+    sub.setEllipsize(TextUtils.TruncateAt.END);
+    words.addView(sub);
+    bar.addView(words, new LinearLayout.LayoutParams(0, -2, 1));
+    final boolean dark = ThemePreference.dark(this);
+    bar.addView(Views.iconButton(
+        this,
+        dark ? R.drawable.op_ic_light_mode : R.drawable.op_ic_dark_mode,
+        dark ? "라이트 모드로 전환" : "다크 모드로 전환",
+        () -> {
+          if (updateBusy || updateChecking) return;
+          ThemePreference.setDark(this, !dark);
+          recreate();
+        }));
+    return bar;
+  }
+
+  private static int logoRes(String id) {
+    switch (IconChoice.normalize(id)) {
+      case "dark": return R.mipmap.ic_launcher_dark_round;
+      case "light": return R.mipmap.ic_launcher_light_round;
+      case "calendar": return R.mipmap.ic_launcher_calendar_round;
+      case "ledger": return R.mipmap.ic_launcher_ledger_round;
+      default: return R.mipmap.ic_launcher_classic_round;
+    }
+  }
+
+  private static int iconPreviewRes(String id) {
+    switch (IconChoice.normalize(id)) {
+      case "dark": return R.drawable.ic_icon_preview_dark;
+      case "light": return R.drawable.ic_icon_preview_light;
+      case "calendar": return R.drawable.ic_icon_preview_calendar;
+      case "ledger": return R.drawable.ic_icon_preview_ledger;
+      default: return R.drawable.ic_icon_preview_classic;
+    }
+  }
+
+  private static String normalizeTab(String value) {
+    if (TAB_PAY.equals(value) || TAB_SETTINGS.equals(value)) return value;
+    return TAB_CALENDAR;
+  }
+
+  private static int tabIndex(String value) {
+    for (int i = 0; i < TABS.length; i++) if (TABS[i].equals(value)) return i;
+    return 0;
+  }
+
+  private void selectTab(String next) {
+    String target = normalizeTab(next);
+    if (target.equals(tab)) return;
+    tab = target;
+    if (TAB_PAY.equals(tab)) {
+      payYear = year;
+      payMonth = month;
+    }
+    scrollToTopNext = true;
+    animateIndicator = true;
+    render();
+  }
+
+  private View bottomNav() {
+    final int current = tabIndex(tab);
+    final LiquidGlassDrawable glass = LiquidGlassDrawable.capsule(this, lastRenderedTabIndex, TABS.length);
+    glass.setIndicator(current, TABS.length, animateIndicator);
+    FrameLayout bar = new FrameLayout(this);
+    bar.setBackground(glass);
+    bar.setClipToPadding(false);
+    bar.setClipChildren(false);
+    LinearLayout row = new LinearLayout(this);
+    row.setOrientation(LinearLayout.HORIZONTAL);
+    row.setPadding(dp(4), dp(4), dp(4), dp(4));
+    bar.addView(row, new FrameLayout.LayoutParams(-1, -1));
+    for (int i = 0; i < TABS.length; i++) {
+      final String id = TABS[i];
+      final boolean selected = i == current;
+      LinearLayout cell = new LinearLayout(this);
+      cell.setOrientation(LinearLayout.VERTICAL);
+      cell.setGravity(Gravity.CENTER);
+      cell.setClickable(true);
+      cell.setFocusable(true);
+      cell.setContentDescription(TAB_LABELS[i] + (selected ? " 탭 (선택됨)" : " 탭"));
+      cell.setForeground(new RippleDrawable(ColorStateList.valueOf(ink(R.color.op_outline)), null, Views.rounded(this, 0xffffffff, 28)));
+      cell.setOnClickListener(v -> selectTab(id));
+      ImageView icon = new ImageView(this);
+      icon.setImageResource(TAB_ICONS[i]);
+      icon.setImageTintList(ColorStateList.valueOf(ink(selected ? R.color.op_primary : R.color.op_text_secondary)));
+      icon.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO);
+      cell.addView(icon, new LinearLayout.LayoutParams(dp(22), dp(22)));
+      TextView text = new TextView(this);
+      text.setText(TAB_LABELS[i]);
+      text.setTextSize(11);
+      text.setTypeface(Views.medium());
+      text.setSingleLine(true);
+      text.setEllipsize(TextUtils.TruncateAt.END);
+      text.setGravity(Gravity.CENTER);
+      text.setTextColor(ink(selected ? R.color.op_primary : R.color.op_text_secondary));
+      LinearLayout.LayoutParams tp = new LinearLayout.LayoutParams(-2, -2);
+      tp.setMargins(0, dp(2), 0, 0);
+      cell.addView(text, tp);
+      row.addView(cell, new LinearLayout.LayoutParams(0, -1, 1f));
+    }
+    return bar;
+  }
+
+  private void buildPage(LinearLayout page) {
+    if (TAB_PAY.equals(tab)) {
+      buildPayPage(page);
+    } else if (TAB_SETTINGS.equals(tab)) {
+      buildSettingsPage(page);
+    } else {
+      buildCalendarPage(page);
+    }
+    footer(page);
+  }
+
+  private void footer(LinearLayout page) {
+    String ver = versionLabel();
+    TextView f = Views.caption(page, "PayCal" + (ver.isEmpty() ? "" : " " + ver) + " · 근무시간·시급·주휴수당 캘린더 · WaraGe");
+    f.setGravity(Gravity.CENTER_HORIZONTAL);
+    LinearLayout.LayoutParams lp = (LinearLayout.LayoutParams) f.getLayoutParams();
+    lp.setMargins(0, dp(14), 0, dp(26));
+  }
+
+  private String versionLabel() {
+    try {
+      String v = Build.VERSION.SDK_INT >= 33
+          ? getPackageManager().getPackageInfo(getPackageName(), PackageManager.PackageInfoFlags.of(0)).versionName
+          : getPackageManager().getPackageInfo(getPackageName(), 0).versionName;
+      return v == null || v.trim().isEmpty() ? "" : "v" + v.trim();
+    } catch (PackageManager.NameNotFoundException | RuntimeException e) {
+      return "";
+    }
+  }
+
+  // ================================================================ TAB 1: CALENDAR
+
+  private void shiftMonth(int delta) {
+    LocalDate d = LocalDate.of(year, month, 1).plusMonths(delta);
+    year = d.getYear();
+    month = d.getMonthValue();
+    scrollToTopNext = true;
+    render();
+  }
+
+  private void buildCalendarPage(LinearLayout page) {
+    LocalDate today = LocalDate.now();
+
+    // ---- 월 전환
+    LinearLayout switcher = horizontal();
+    switcher.setGravity(Gravity.CENTER_VERTICAL);
+    ImageView prev = Views.iconButton(this, R.drawable.op_ic_chevron_left, "이전 달", () -> shiftMonth(-1));
+    switcher.addView(prev);
+    TextView title = new TextView(this);
+    title.setText(PayCycle.monthTitle(year, month));
+    title.setTextSize(Views.DISPLAY);
+    title.setTypeface(Typeface.create("sans-serif", Typeface.BOLD));
+    title.setTextColor(ink(R.color.op_text));
+    title.setGravity(Gravity.CENTER);
+    switcher.addView(title, new LinearLayout.LayoutParams(0, -2, 1));
+    ImageView next = Views.iconButton(this, R.drawable.op_ic_chevron_right, "다음 달", () -> shiftMonth(1));
+    switcher.addView(next);
+    LinearLayout.LayoutParams swLp = new LinearLayout.LayoutParams(-1, -2);
+    swLp.setMargins(0, dp(2), 0, dp(6));
+    page.addView(switcher, swLp);
+
+    LinearLayout todayRow = horizontal();
+    todayRow.setGravity(Gravity.CENTER_HORIZONTAL);
+    boolean viewingTodayMonth = (year == today.getYear() && month == today.getMonthValue());
+    TextView todayChip = choiceChip("오늘 " + today.getMonthValue() + "/" + today.getDayOfMonth(), viewingTodayMonth, () -> {
+      year = today.getYear();
+      month = today.getMonthValue();
+      scrollToTopNext = true;
+      render();
+    });
+    todayRow.addView(todayChip);
+    page.addView(todayRow);
+
+    // ---- 이달 요약 (달력 월 기준)
+    LocalDate[] monthRange = PayCycle.calendarMonth(year, month);
+    PayCalculator.Result monthResult = PayCalculator.calculate(data.workplaces, data.shifts, monthRange[0], monthRange[1]);
+    buildMonthSummary(page, monthResult);
+
+    // ---- 달력
+    buildCalendarGrid(page, today, monthResult);
+
+    // ---- 주차별 요약 칩
+    if (!monthResult.weeks.isEmpty()) {
+      section(page, "WEEKS", "주별 요약", "월~일 한 주 단위로 근무시간과 주휴수당 충족 여부를 봅니다.");
+      LinearLayout row = chipRow();
+      for (PayCalculator.WeekSummary w : monthResult.weeks) {
+        row.addView(weekChip(w));
+      }
+      page.addView(scrollRow(row), new LinearLayout.LayoutParams(-1, -2));
+    }
+
+    // ---- 빠른 등록 (템플릿)
+    section(page, "QUICK ADD", "오늘 근무 원탭 등록", "템플릿을 누르면 오늘 날짜로 근무가 바로 추가됩니다.");
+    LinearLayout quickCard = Views.card(page);
+    buildTemplateQuickRow(quickCard, today);
+    LinearLayout qa = Views.actions(quickCard);
+    Views.button(qa, "+ " + today.getMonthValue() + "월 " + today.getDayOfMonth() + "일 근무 직접 추가", () -> openShiftEditor(null, today.toString()));
+    buildTimerStrip(quickCard);
+  }
+
+  private void buildMonthSummary(LinearLayout page, PayCalculator.Result r) {
+    LinearLayout card = Views.card(page);
+    TextView over = textLabel(PayCycle.monthTitle(year, month) + " 예상", Views.CAPTION, R.color.op_text_secondary, true);
+    over.setLetterSpacing(0.06f);
+    card.addView(over);
+    TextView net = new TextView(this);
+    net.setText(PayRules.won(r.net) + "원");
+    net.setTextSize(30);
+    net.setTypeface(Typeface.create("sans-serif", Typeface.BOLD));
+    net.setTextColor(ink(R.color.op_text));
+    LinearLayout.LayoutParams np = new LinearLayout.LayoutParams(-1, -2);
+    np.setMargins(0, dp(2), 0, 0);
+    card.addView(net, np);
+    TextView sub = textLabel("예상 실수령액 · 세전 " + PayRules.won(r.gross) + "원 · 공제 " + PayRules.won(r.deduction) + "원",
+        Views.CAPTION, R.color.op_text_secondary, false);
+    card.addView(sub);
+
+    LinearLayout stats = horizontal();
+    LinearLayout.LayoutParams sp = new LinearLayout.LayoutParams(-1, -2);
+    sp.setMargins(0, dp(12), 0, 0);
+    card.addView(stats, sp);
+    stats.addView(statCell("총 근무시간", PayRules.hoursLabel(r.minutes)), new LinearLayout.LayoutParams(0, -2, 1f));
+    stats.addView(statCell("주휴수당", PayRules.won(r.weeklyAllowance) + "원"), new LinearLayout.LayoutParams(0, -2, 1f));
+    stats.addView(statCell("근무일", r.workedDays + "일"), new LinearLayout.LayoutParams(0, -2, 1f));
+
+    if (r.absentCount > 0) {
+      Views.caption(card, "결근 " + r.absentCount + "건은 근무시간에서 빠지고 그 주 주휴수당을 깎습니다.");
+    }
+    for (String w : r.warnings) {
+      Views.callout(card, Views.Tone.WARNING, "최저임금 확인", w);
+    }
+  }
+
+  private LinearLayout statCell(String label, String value) {
+    LinearLayout cell = new LinearLayout(this);
+    cell.setOrientation(LinearLayout.VERTICAL);
+    TextView l = textLabel(label, 11, R.color.op_text_muted, false);
+    cell.addView(l);
+    TextView v = textLabel(value, Views.BODY, R.color.op_text, true);
+    v.setSingleLine(true);
+    v.setEllipsize(TextUtils.TruncateAt.END);
+    cell.addView(v);
+    return cell;
+  }
+
+  private void buildCalendarGrid(LinearLayout page, LocalDate today, PayCalculator.Result monthResult) {
+    boolean wide = Views.wide(this);
+    LinearLayout card = tightCard(page, wide ? 12 : 6, wide ? 14 : 10);
+
+    // 요일 머리글 (일~토)
+    LinearLayout head = horizontal();
+    head.setGravity(Gravity.CENTER);
+    for (int i = 0; i < 7; i++) {
+      TextView t = new TextView(this);
+      t.setText(WEEKDAY_KO[i]);
+      t.setTextSize(wide ? 13 : 11);
+      t.setTypeface(Views.medium());
+      t.setGravity(Gravity.CENTER);
+      t.setTextColor(ink(i == 0 ? R.color.cal_sunday : i == 6 ? R.color.cal_saturday : R.color.op_text_secondary));
+      head.addView(t, new LinearLayout.LayoutParams(0, -2, 1f));
+    }
+    LinearLayout.LayoutParams hp = new LinearLayout.LayoutParams(-1, -2);
+    hp.setMargins(0, 0, 0, dp(6));
+    card.addView(head, hp);
+
+    List<List<CalendarGrid.Cell>> weeks = CalendarGrid.build(year, month, today, data.workplaces, data.shifts);
+    int cellMinHeight = wide ? 96 : 78;
+    int maxChips = wide ? 3 : 2;
+    for (List<CalendarGrid.Cell> week : weeks) {
+      LinearLayout row = new LinearLayout(this);
+      row.setOrientation(LinearLayout.HORIZONTAL);
+      for (CalendarGrid.Cell cell : week) {
+        row.addView(buildDayCell(cell, cellMinHeight, maxChips), new LinearLayout.LayoutParams(0, -2, 1f));
+      }
+      card.addView(row, new LinearLayout.LayoutParams(-1, -2));
+      View line = new View(this);
+      line.setBackgroundColor(ink(R.color.cal_cell_line));
+      card.addView(line, new LinearLayout.LayoutParams(-1, Math.max(1, dp(1))));
+    }
+    Views.caption(card, "날짜를 누르면 그날 근무·공휴일 정보와 추가/수정/출퇴근 버튼이 열립니다.");
+  }
+
+  private View buildDayCell(final CalendarGrid.Cell cell, int minHeightDp, int maxChips) {
+    LinearLayout cellBox = new LinearLayout(this);
+    cellBox.setOrientation(LinearLayout.VERTICAL);
+    cellBox.setPadding(dp(2), dp(4), dp(2), dp(4));
+    cellBox.setMinimumHeight(dp(minHeightDp));
+    cellBox.setGravity(Gravity.TOP | Gravity.CENTER_HORIZONTAL);
+    GradientDrawable bg = new GradientDrawable();
+    bg.setCornerRadius(dp(10));
+    if (cell.today && cell.inMonth) {
+      bg.setColor(ink(R.color.cal_cell_today_bg));
+    } else {
+      bg.setColor(0x00000000);
+    }
+    cellBox.setBackground(bg);
+    if (cell.inMonth) {
+      cellBox.setClickable(true);
+      cellBox.setFocusable(true);
+      cellBox.setOnClickListener(v -> showDayDialog(cell.date));
+      cellBox.setContentDescription(cell.date.getMonthValue() + "월 " + cell.date.getDayOfMonth() + "일" + (cell.holidayName != null ? ", " + cell.holidayName : "") + (cell.minutes > 0 ? ", " + PayRules.hoursLabel(cell.minutes) : ""));
+    }
+
+    // 날짜 숫자
+    TextView day = new TextView(this);
+    day.setText(String.valueOf(cell.date.getDayOfMonth()));
+    day.setTextSize(Views.wide(this) ? 15 : 14);
+    day.setTypeface(Views.medium());
+    day.setGravity(Gravity.CENTER);
+    int tone = CalendarGrid.dateTone(cell);
+    int colorRes = tone == 1 ? R.color.cal_sunday : tone == 2 ? R.color.cal_saturday : R.color.op_text;
+    day.setTextColor(ink(colorRes));
+    int size = dp(26);
+    day.setWidth(size);
+    day.setHeight(size);
+    if (cell.today && cell.inMonth) {
+      GradientDrawable circle = new GradientDrawable();
+      circle.setShape(GradientDrawable.OVAL);
+      circle.setColor(ink(R.color.cal_today_bg));
+      day.setBackground(circle);
+      day.setTextColor(ink(R.color.cal_today_text));
+    } else if (!cell.inMonth) {
+      day.setAlpha(0.35f);
+    }
+    LinearLayout.LayoutParams dlp = new LinearLayout.LayoutParams(size, size);
+    dlp.setMargins(0, 0, 0, dp(1));
+    cellBox.addView(day, dlp);
+
+    // 공휴일 이름
+    if (cell.inMonth && cell.holidayName != null) {
+      TextView h = new TextView(this);
+      h.setText(cell.holidayName);
+      h.setTextSize(Views.wide(this) ? 10 : 8.5f);
+      h.setTextColor(ink(R.color.cal_holiday_text));
+      h.setTypeface(Views.medium());
+      h.setSingleLine(true);
+      h.setEllipsize(TextUtils.TruncateAt.END);
+      h.setGravity(Gravity.CENTER);
+      h.setMaxWidth(dp(60));
+      LinearLayout.LayoutParams hlp = new LinearLayout.LayoutParams(-1, -2);
+      hlp.setMargins(0, 0, 0, dp(1));
+      cellBox.addView(h, hlp);
+    }
+
+    // 근무 칩 (근무지 색 막대 + 시간/예상 급여)
+    if (cell.inMonth && !cell.shifts.isEmpty()) {
+      int shown = 0;
+      for (int i = 0; i < cell.shifts.size() && shown < maxChips; i++) {
+        Shift s = cell.shifts.get(i);
+        Workplace w = data.workplace(s.workplaceId);
+        cellBox.addView(shiftChip(s, w), chipLp());
+        shown++;
+      }
+      if (cell.shifts.size() > shown) {
+        TextView more = new TextView(this);
+        more.setText("+" + (cell.shifts.size() - shown));
+        more.setTextSize(8.5f);
+        more.setTextColor(ink(R.color.op_text_secondary));
+        more.setGravity(Gravity.CENTER);
+        cellBox.addView(more);
+      }
+      if (cell.minutes > 0) {
+        TextView pay = new TextView(this);
+        pay.setText(PayRules.manwon(cell.pay));
+        pay.setTextSize(Views.wide(this) ? 10 : 8.5f);
+        pay.setTypeface(Views.medium());
+        pay.setTextColor(ink(R.color.op_text_secondary));
+        pay.setSingleLine(true);
+        pay.setGravity(Gravity.CENTER);
+        cellBox.addView(pay);
+      }
+    }
+    return cellBox;
+  }
+
+  private LinearLayout.LayoutParams chipLp() {
+    LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(-1, -2);
+    lp.setMargins(0, 0, 0, dp(1));
+    return lp;
+  }
+
+  private View shiftChip(Shift s, Workplace w) {
+    int color = w == null ? ink(R.color.op_text_muted) : Workplace.Colors.colorOf(w.color);
+    LinearLayout chip = new LinearLayout(this);
+    chip.setOrientation(LinearLayout.HORIZONTAL);
+    chip.setGravity(Gravity.CENTER_VERTICAL);
+    GradientDrawable bg = new GradientDrawable();
+    bg.setCornerRadius(dp(4));
+    bg.setColor(s.absent ? ink(R.color.op_danger_container) : Workplace.Colors.softFill(color));
+    chip.setBackground(bg);
+    chip.setPadding(dp(2), dp(1), dp(3), dp(1));
+    // 색 막대
+    View bar = new View(this);
+    GradientDrawable bd = new GradientDrawable();
+    bd.setColor(s.absent ? ink(R.color.op_danger) : color);
+    bd.setCornerRadius(dp(2));
+    bar.setBackground(bd);
+    chip.addView(bar, new LinearLayout.LayoutParams(dp(3), dp(12)));
+    TextView t = new TextView(this);
+    if (s.absent) {
+      t.setText("결근");
+      t.setTextColor(ink(R.color.op_danger));
+    } else {
+      t.setText(PayRules.hoursShort(s.workedMinutes()));
+      t.setTextColor(ink(R.color.op_text));
+    }
+    t.setTextSize(Views.wide(this) ? 9.5f : 8.5f);
+    t.setTypeface(Views.medium());
+    t.setSingleLine(true);
+    t.setEllipsize(TextUtils.TruncateAt.END);
+    t.setGravity(Gravity.CENTER);
+    LinearLayout.LayoutParams tlp = new LinearLayout.LayoutParams(0, -2, 1f);
+    tlp.setMargins(dp(3), 0, 0, 0);
+    chip.addView(t, tlp);
+    return chip;
+  }
+
+  private View weekChip(PayCalculator.WeekSummary w) {
+    LinearLayout box = new LinearLayout(this);
+    box.setOrientation(LinearLayout.VERTICAL);
+    GradientDrawable bg = new GradientDrawable();
+    bg.setCornerRadius(dp(14));
+    bg.setColor(ink(R.color.op_choice_fill));
+    bg.setStroke(Math.max(1, dp(1)), ink(R.color.op_choice_stroke));
+    box.setBackground(bg);
+    box.setPadding(dp(12), dp(9), dp(12), dp(9));
+    LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(-2, -2);
+    lp.setMargins(0, 0, dp(8), 0);
+    box.setLayoutParams(lp);
+
+    TextView head = textLabel(w.index + "주차 · " + w.start.getMonthValue() + "/" + w.start.getDayOfMonth() + "~" + w.end.getMonthValue() + "/" + w.end.getDayOfMonth(),
+        12, R.color.op_text_secondary, true);
+    box.addView(head);
+    TextView hours = textLabel(PayRules.hoursLabel(w.minutes), Views.BODY, R.color.op_text, true);
+    box.addView(hours);
+    boolean ok = w.anyEligible;
+    String allowanceText = ok ? "주휴 O · " + PayRules.won(w.allowance) + "원" : "주휴 X";
+    int fg = ok ? R.color.op_success : R.color.op_text_muted;
+    TextView st = textLabel(allowanceText, 11, fg, true);
+    box.addView(st);
+    if (!ok && w.minutes > 0 && w.minutes < PayRules.WEEKLY_ALLOWANCE_MIN_MINUTES) {
+      box.addView(textLabel(PayRules.hoursLabel(PayRules.WEEKLY_ALLOWANCE_MIN_MINUTES - w.minutes) + " 더 일하면 대상", 10, R.color.op_text_muted, false));
+    } else if (!ok && !w.fullAttendance && w.minutes > 0) {
+      box.addView(textLabel("결근 있어 주휴 X", 10, R.color.op_danger, false));
+    }
+    return box;
+  }
+
+  private void buildTemplateQuickRow(LinearLayout card, LocalDate date) {
+    if (data.templates.isEmpty()) {
+      Views.caption(card, "등록된 템플릿이 없습니다. [근무지 · 설정]에서 추가할 수 있습니다.");
+      return;
+    }
+    LinearLayout row = chipRow();
+    for (ShiftTemplate t : data.templates) {
+      row.addView(choiceChip(t.name, false, () -> addShiftFromTemplate(t, date)));
+    }
+    card.addView(scrollRow(row), new LinearLayout.LayoutParams(-1, -2));
+    Views.caption(card, "누르면 " + date.getMonthValue() + "월 " + date.getDayOfMonth() + "일에 근무가 추가됩니다. 시간·근무지는 상세에서 수정하세요.");
+  }
+
+  private void addShiftFromTemplate(ShiftTemplate t, LocalDate date) {
+    String wid = activeWorkplaceId;
+    if (t.workplaceId != null && !t.workplaceId.isEmpty() && data.workplace(t.workplaceId) != null) wid = t.workplaceId;
+    Workplace w = data.workplace(wid);
+    if (w == null) {
+      toast("먼저 근무지를 추가해 주세요");
+      return;
+    }
+    Shift s = t.toShift(PayData.newId("s", data.shiftIds()), date.toString(), wid, w.breakMinutes);
+    data.shifts.add(s);
+    saveData();
+    toast(w.name + " · " + t.name + " 근무를 추가했습니다 (" + date.getMonthValue() + "/" + date.getDayOfMonth() + ")");
+    render();
+  }
+
+  // ---- quick timer strip (shared)
+
+  private void buildTimerStrip(LinearLayout card) {
+    long at = clockInAt();
+    String wid = clockInWorkplace();
+    Workplace w = data.workplace(wid);
+    if (w == null && !data.workplaces.isEmpty()) w = data.workplaces.get(0);
+    if (at <= 0L) {
+      timerStatusView = Views.caption(card, "출근 버튼을 누르면 지금부터 근무 시간과 예상 급여가 쌓입니다.");
+      LinearLayout row = Views.actions(card);
+      Views.primaryButton(row, "지금 출근", this::clockIn);
+      return;
+    }
+    if (w == null) {
+      Views.caption(card, "진행 중인 출근 기록이 있지만 근무지가 없습니다.");
+      LinearLayout row = Views.actions(card);
+      Views.button(row, "기록 취소", this::cancelClockIn);
+      return;
+    }
+    LinearLayout row = horizontal();
+    LinearLayout.LayoutParams rp = new LinearLayout.LayoutParams(-1, -2);
+    rp.setMargins(0, dp(10), 0, 0);
+    card.addView(row, rp);
+    row.addView(dot(Workplace.Colors.colorOf(w.color), 12), new LinearLayout.LayoutParams(dp(12), dp(12)));
+    TextView name = textLabel(" " + w.name + " · 출근 중", Views.BODY, R.color.op_text, true);
+    timerStatusView = name;
+    row.addView(name);
+    timerClockView = textLabel("00:00 경과", Views.BODY, R.color.op_primary, true);
+    timerClockView.setGravity(Gravity.END);
+    row.addView(timerClockView, new LinearLayout.LayoutParams(0, -2, 1));
+    timerPayView = textLabel("₩ 0", Views.HEADING, R.color.op_text, true);
+    card.addView(timerPayView);
+    LinearLayout btns = Views.actions(card);
+    Views.primaryButton(btns, "지금 퇴근 · 근무 기록에 추가", this::clockOut);
+    Views.button(btns, "출근 기록 취소", this::cancelClockIn);
+    updateTimerViews();
+  }
+
+  private void clockIn() {
+    Workplace w = data.workplace(activeWorkplaceId);
+    if (w == null) {
+      toast("먼저 근무지를 추가해 주세요");
+      return;
+    }
+    long now = System.currentTimeMillis();
+    appPrefs().edit().putLong(KEY_CLOCKIN_AT, now).putString(KEY_CLOCKIN_WORKPLACE, w.id).apply();
+    toast(w.name + " 출근 기록을 시작했습니다");
+    render();
+  }
+
+  private void cancelClockIn() {
+    appPrefs().edit().remove(KEY_CLOCKIN_AT).remove(KEY_CLOCKIN_WORKPLACE).apply();
+    toast("출근 기록을 취소했습니다");
+    render();
+  }
+
+  private void clockOut() {
+    long at = clockInAt();
+    if (at <= 0L) return;
+    String wid = clockInWorkplace();
+    Workplace w = data.workplace(wid);
+    if (w == null) {
+      toast("근무지를 찾을 수 없습니다");
+      cancelClockIn();
+      return;
+    }
+    long now = System.currentTimeMillis();
+    if (now - at < 60000L) {
+      toast("1분 이상 지난 뒤 기록해 주세요");
+      return;
+    }
+    Calendar c = Calendar.getInstance();
+    c.setTimeInMillis(at);
+    LocalDate day = LocalDate.of(c.get(Calendar.YEAR), c.get(Calendar.MONTH) + 1, c.get(Calendar.DAY_OF_MONTH));
+    int startMin = c.get(Calendar.HOUR_OF_DAY) * 60 + c.get(Calendar.MINUTE);
+    Calendar c2 = Calendar.getInstance();
+    c2.setTimeInMillis(now);
+    int endMin = c2.get(Calendar.HOUR_OF_DAY) * 60 + c2.get(Calendar.MINUTE);
+    if (endMin <= startMin) endMin += 1440;
+    Shift s = new Shift(PayData.newId("s", data.shiftIds()), w.id, day.toString(), startMin, endMin, w.breakMinutes);
+    data.shifts.add(s);
+    saveData();
+    appPrefs().edit().remove(KEY_CLOCKIN_AT).remove(KEY_CLOCKIN_WORKPLACE).apply();
+    toast(w.name + " " + PayRules.hoursLabel(s.workedMinutes()) + " 근무를 기록했습니다");
+    render();
+  }
+
+  private void scheduleTimerTick() {
+    main.removeCallbacks(timerTick);
+    if (!resumed) return;
+    if (clockInAt() > 0L) main.postDelayed(timerTick, 1000);
+  }
+
+  private final Runnable timerTick = new Runnable() {
+    @Override
+    public void run() {
+      updateTimerViews();
+      if (resumed && clockInAt() > 0L) main.postDelayed(this, 1000);
+    }
+  };
+
+  private void updateTimerViews() {
+    long at = clockInAt();
+    if (at <= 0L) return;
+    long elapsedMin = Math.max(0L, (System.currentTimeMillis() - at) / 60000L);
+    Workplace w = data.workplace(clockInWorkplace());
+    if (timerClockView != null) {
+      timerClockView.setText(PayRules.hoursLabel((int) elapsedMin) + " 경과");
+    }
+    if (timerPayView != null && w != null) {
+      timerPayView.setText("예상 " + PayRules.won(Math.round(elapsedMin * (w.hourlyWage / 60.0))) + "원 (시급 " + PayRules.won(w.hourlyWage) + "원 기준)");
+    }
+  }
+
+  // ---------------------------------------------------------------- day dialog
+
+  private void showDayDialog(final LocalDate date) {
+    if (!alive()) return;
+    final Dialog dialog = new Dialog(this);
+    dialog.requestWindowFeature(Window.FEATURE_NO_TITLE);
+
+    LinearLayout box = new LinearLayout(this);
+    box.setOrientation(LinearLayout.VERTICAL);
+    box.setBackground(LiquidGlassDrawable.dialog(this));
+    int pad = dp(24);
+    box.setPadding(pad, pad, pad, pad);
+
+    String[] wd = {"월", "화", "수", "목", "금", "토", "일"};
+    Holiday.Day h = Holiday.find(date);
+    String titleText = date.getMonthValue() + "월 " + date.getDayOfMonth() + "일 (" + wd[date.getDayOfWeek().getValue() - 1] + ")";
+    TextView title = new TextView(this);
+    title.setText(titleText);
+    title.setTextSize(Views.TITLE);
+    title.setTypeface(Views.medium());
+    title.setTextColor(ink(date.getDayOfWeek().getValue() == 7 || h != null ? R.color.cal_sunday : R.color.op_text));
+    box.addView(title);
+
+    if (h != null) {
+      String holidayLine = h.name + (h.isSubstitute() && !h.basis.isEmpty() ? " (" + h.basis + " 대체)" : "") + (h.isOvertimeSubject() ? " · 5인 이상 사업장은 휴일 가산(1.5배/8시간 초과 2배)" : " · 공휴일");
+      TextView hl = textLabel(holidayLine, Views.CAPTION, R.color.cal_holiday_text, true);
+      LinearLayout.LayoutParams hlp = new LinearLayout.LayoutParams(-1, -2);
+      hlp.setMargins(0, dp(4), 0, 0);
+      box.addView(hl, hlp);
+    }
+
+    // 이 날의 근무 목록
+    List<Shift> list = new ArrayList<>();
+    for (Shift s : data.shifts) if (date.toString().equals(s.date)) list.add(s);
+    list.sort((a, b) -> Integer.compare(a.startMin, b.startMin));
+
+    ScrollView sv = new ScrollView(this);
+    LinearLayout listBox = new LinearLayout(this);
+    listBox.setOrientation(LinearLayout.VERTICAL);
+    sv.addView(listBox, new FrameLayout.LayoutParams(-1, -2));
+    LinearLayout.LayoutParams svlp = new LinearLayout.LayoutParams(-1, -2);
+    svlp.setMargins(0, dp(12), 0, 0);
+    box.addView(sv, svlp);
+
+    long dayTotal = 0;
+    int dayMinutes = 0;
+    if (list.isEmpty()) {
+      Views.body(listBox, "이 날의 근무 기록이 없습니다.");
+    } else {
+      for (final Shift s : list) {
+        final Workplace w = data.workplace(s.workplaceId);
+        int color = w == null ? ink(R.color.op_text_muted) : Workplace.Colors.colorOf(w.color);
+        LinearLayout row = new LinearLayout(this);
+        row.setOrientation(LinearLayout.VERTICAL);
+        row.setBackground(Views.rounded(this, ink(R.color.op_surface_high), 14));
+        row.setPadding(dp(12), dp(10), dp(12), dp(10));
+        LinearLayout.LayoutParams rlp = new LinearLayout.LayoutParams(-1, -2);
+        rlp.setMargins(0, 0, 0, dp(8));
+        listBox.addView(row, rlp);
+
+        LinearLayout top = horizontal();
+        top.addView(colorBar(s.absent ? ink(R.color.op_danger) : color, 4, 32), new LinearLayout.LayoutParams(dp(4), dp(32)));
+        LinearLayout words = new LinearLayout(this);
+        words.setOrientation(LinearLayout.VERTICAL);
+        LinearLayout.LayoutParams wlp = new LinearLayout.LayoutParams(0, -2, 1f);
+        wlp.setMargins(dp(10), 0, dp(8), 0);
+        top.addView(words, wlp);
+        TextView nameT = textLabel((w == null ? "알 수 없는 근무지" : w.name) + (s.absent ? " · 결근" : " · " + PayRules.hoursLabel(s.workedMinutes())), Views.BODY, s.absent ? R.color.op_danger : R.color.op_text, true);
+        words.addView(nameT);
+        String payLine = s.timeLabel() + " · 휴게 " + s.breakMinutes + "분";
+        if (!s.absent && w != null) {
+          long pay = Math.round(s.workedMinutes() * (w.hourlyWage / 60.0));
+          payLine += " · 약 " + PayRules.won(pay) + "원";
+          dayTotal += pay;
+          dayMinutes += s.workedMinutes();
+        }
+        TextView pt = textLabel(payLine, Views.CAPTION, R.color.op_text_secondary, false);
+        words.addView(pt);
+        if (s.memo != null && !s.memo.isEmpty()) {
+          words.addView(textLabel("메모: " + s.memo, Views.CAPTION, R.color.op_text_muted, false));
+        }
+        LinearLayout acts = new LinearLayout(this);
+        acts.setOrientation(LinearLayout.HORIZONTAL);
+        top.addView(acts);
+        Button edit = smallButton("수정", false, () -> {
+          dialog.dismiss();
+          openShiftEditor(s, s.date);
+        });
+        LinearLayout.LayoutParams alb = new LinearLayout.LayoutParams(-2, -2);
+        alb.setMargins(0, 0, dp(6), 0);
+        acts.addView(edit, alb);
+        Button del = smallButton("삭제", false, () -> {
+          dialog.dismiss();
+          confirmDeleteShift(s);
+        });
+        acts.addView(del);
+        row.addView(top);
+      }
+      TextView total = textLabel("합계 " + PayRules.hoursLabel(dayMinutes) + " · 기본급 기준 약 " + PayRules.won(dayTotal) + "원 (가산·주휴 제외)", Views.CAPTION, R.color.op_text_secondary, true);
+      listBox.addView(total);
+    }
+
+    if (date.equals(LocalDate.now())) {
+      final boolean clockedIn = clockInAt() > 0L;
+      LinearLayout clockRow = Views.actions(box);
+      Views.primaryButton(clockRow, clockedIn ? "지금 퇴근 · 근무 기록에 추가" : "지금 출근", () -> {
+        dialog.dismiss();
+        if (clockedIn) clockOut();
+        else clockIn();
+      });
+    }
+    LinearLayout buttons = Views.actions(box);
+    Views.primaryButton(buttons, "+ 근무 추가", () -> {
+      dialog.dismiss();
+      openShiftEditor(null, date.toString());
+    });
+    Views.button(buttons, "닫기", dialog::dismiss);
+
+    dialog.setContentView(box);
+    Window wdw = dialog.getWindow();
+    if (wdw != null) {
+      wdw.setBackgroundDrawable(new ColorDrawable(0x00000000));
+      int width = Math.min(dp(520), getResources().getDisplayMetrics().widthPixels - dp(32));
+      wdw.setLayout(Math.max(1, width), WindowManager.LayoutParams.WRAP_CONTENT);
+    }
+    dialog.show();
+  }
+
+  private void confirmDeleteShift(final Shift s) {
+    showGlassDialog("근무 삭제", s.date + " " + s.timeLabel() + " 근무 기록을 삭제할까요?", "삭제", "취소", () -> {
+      data.shifts.remove(s);
+      saveData();
+      toast("근무 기록을 삭제했습니다");
+      render();
+    }, null, false);
+  }
+
+  private void showGlassDialog(String title, String message, String positiveLabel, String negativeLabel,
+      final Runnable onPositive, final Runnable onNegative, final boolean alwaysColumn) {
+    if (!alive()) return;
+    final Dialog dialog = new Dialog(this);
+    dialog.requestWindowFeature(Window.FEATURE_NO_TITLE);
+    LinearLayout box = new LinearLayout(this);
+    box.setOrientation(LinearLayout.VERTICAL);
+    box.setBackground(LiquidGlassDrawable.dialog(this));
+    int pad = dp(28);
+    box.setPadding(pad, pad, pad, pad);
+
+    TextView t = new TextView(this);
+    t.setText(title);
+    t.setTextSize(Views.TITLE);
+    t.setTypeface(Views.medium());
+    t.setTextColor(ink(R.color.op_text));
+    box.addView(t);
+
+    TextView m = new TextView(this);
+    m.setText(message == null ? "" : message);
+    m.setTextSize(Views.BODY);
+    m.setTextColor(ink(R.color.op_text_secondary));
+    m.setLineSpacing(0f, 1.18f);
+    LinearLayout.LayoutParams mp = new LinearLayout.LayoutParams(-1, -2);
+    mp.setMargins(0, dp(10), 0, 0);
+    box.addView(m, mp);
+
+    boolean twoButtons = negativeLabel != null;
+    LinearLayout row = (twoButtons && !alwaysColumn && !NarrowLayout.stackDialogButtons(getResources().getConfiguration().screenWidthDp))
+        ? Views.actions(box) : Views.buttonColumn(box);
+    if (twoButtons) {
+      Views.button(row, negativeLabel, () -> {
+        dialog.dismiss();
+        if (onNegative != null) onNegative.run();
+        if (alive()) render();
+      });
+    }
+    Views.primaryButton(row, positiveLabel == null ? "확인" : positiveLabel, () -> {
+      dialog.dismiss();
+      if (onPositive != null) onPositive.run();
+    });
+
+    dialog.setContentView(box);
+    Window w = dialog.getWindow();
+    if (w != null) {
+      w.setBackgroundDrawable(new ColorDrawable(0x00000000));
+      int width = Math.min(dp(520), getResources().getDisplayMetrics().widthPixels - dp(32));
+      w.setLayout(Math.max(1, width), WindowManager.LayoutParams.WRAP_CONTENT);
+    }
+    dialog.show();
+  }
+
+  /** 반환값이 true면 다이얼로그를 닫는다. */
+  private interface DialogAction {
+    boolean run();
+  }
+
+  /** 제목 + (스크롤되는) 내용 + 버튼의 불투명 다이얼로그. */
+  private void showFormDialog(String title, View content, String positiveLabel, String negativeLabel,
+      final DialogAction onPositive, final Runnable onNegative, final boolean alwaysColumn) {
+    if (!alive()) return;
+    final Dialog dialog = new Dialog(this);
+    dialog.requestWindowFeature(Window.FEATURE_NO_TITLE);
+    LinearLayout box = new LinearLayout(this);
+    box.setOrientation(LinearLayout.VERTICAL);
+    box.setBackground(LiquidGlassDrawable.dialog(this));
+    int pad = dp(22);
+    box.setPadding(pad, pad, pad, pad);
+
+    TextView t = new TextView(this);
+    t.setText(title);
+    t.setTextSize(Views.TITLE);
+    t.setTypeface(Views.medium());
+    t.setTextColor(ink(R.color.op_text));
+    box.addView(t);
+
+    ScrollView sv = new ScrollView(this);
+    LinearLayout.LayoutParams svlp = new LinearLayout.LayoutParams(-1, -2);
+    svlp.setMargins(0, dp(10), 0, 0);
+    sv.addView(content, new FrameLayout.LayoutParams(-1, -2));
+    box.addView(sv, svlp);
+
+    boolean twoButtons = negativeLabel != null;
+    LinearLayout row = (twoButtons && !alwaysColumn && !NarrowLayout.stackDialogButtons(getResources().getConfiguration().screenWidthDp))
+        ? Views.actions(box) : Views.buttonColumn(box);
+    if (twoButtons) {
+      Views.button(row, negativeLabel, () -> {
+        dialog.dismiss();
+        if (onNegative != null) onNegative.run();
+        if (alive()) render();
+      });
+    }
+    Views.primaryButton(row, positiveLabel == null ? "확인" : positiveLabel, () -> {
+      boolean close = onPositive == null || onPositive.run();
+      if (close) dialog.dismiss();
+      if (alive() && close) render();
+    });
+
+    dialog.setContentView(box);
+    Window w = dialog.getWindow();
+    if (w != null) {
+      w.setBackgroundDrawable(new ColorDrawable(0x00000000));
+      int width = Math.min(dp(520), getResources().getDisplayMetrics().widthPixels - dp(32));
+      w.setLayout(Math.max(1, width), WindowManager.LayoutParams.WRAP_CONTENT);
+    }
+    dialog.show();
+  }
+
+  private TextView formLabel(String text) {
+    TextView l = new TextView(this);
+    l.setText(text);
+    l.setTextSize(Views.CAPTION);
+    l.setTypeface(Views.medium());
+    l.setTextColor(ink(R.color.op_text_secondary));
+    LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(-1, -2);
+    lp.setMargins(dp(2), dp(10), 0, dp(4));
+    l.setLayoutParams(lp);
+    return l;
+  }
+
+  // ---------------------------------------------------------------- shift editor
+
+  private void openShiftEditor(final Shift existing, final String defaultDate) {
+    if (data.workplaces.isEmpty()) {
+      toast("먼저 근무지를 추가해 주세요");
+      return;
+    }
+    final String[] chosenWid = {existing != null ? existing.workplaceId : activeWorkplaceId};
+    if (data.workplace(chosenWid[0]) == null) chosenWid[0] = data.workplaces.get(0).id;
+
+    LinearLayout content = new LinearLayout(this);
+    content.setOrientation(LinearLayout.VERTICAL);
+
+    // 근무지 칩
+    content.addView(formLabel("근무지"));
+    final LinearLayout wRow = chipRow();
+    final TextView wageHint = textLabel("", Views.CAPTION, R.color.op_text_secondary, false);
+    final Runnable refreshWageHint = () -> {
+      Workplace cw = data.workplace(chosenWid[0]);
+      if (cw == null) {
+        wageHint.setText("");
+        return;
+      }
+      int y = year;
+      LocalDate dd = parseDateInput(defaultDate);
+      if (dd != null) y = dd.getYear();
+      String warn = PayRules.minWageWarning(y, cw.hourlyWage);
+      if (warn == null) {
+        wageHint.setText("시급 " + PayRules.won(cw.hourlyWage) + "원 · " + PayRules.minWageBasisYear(y) + "년 최저시급 " + PayRules.won(PayRules.minWageForYear(y)) + "원 이상");
+        wageHint.setTextColor(ink(R.color.op_text_secondary));
+      } else {
+        wageHint.setText("안내: " + warn + " (" + PayRules.minWageBasisYear(y) + "년 기준)");
+        wageHint.setTextColor(ink(R.color.op_warning));
+      }
+    };
+    final List<TextView> wChips = new ArrayList<>();
+    for (final Workplace w : data.workplaces) {
+      TextView chip = choiceChip(w.name, w.id.equals(chosenWid[0]), () -> {
+        chosenWid[0] = w.id;
+        for (int i = 0; i < wChips.size(); i++) restyleChip(wChips.get(i), data.workplaces.get(i).id.equals(chosenWid[0]));
+        activeWorkplaceId = w.id;
+        refreshWageHint.run();
+      });
+      wChips.add(chip);
+      wRow.addView(chip);
+    }
+    content.addView(scrollRow(wRow), new LinearLayout.LayoutParams(-1, -2));
+    LinearLayout.LayoutParams whlp = new LinearLayout.LayoutParams(-1, -2);
+    whlp.setMargins(dp(2), dp(2), 0, 0);
+    content.addView(wageHint, whlp);
+    refreshWageHint.run();
+
+    content.addView(formLabel("날짜 (예: 2026-12-25)"));
+    final EditText dateEdit = field("2026-12-25", defaultDate, InputType.TYPE_CLASS_DATETIME | InputType.TYPE_DATETIME_VARIATION_DATE);
+    content.addView(dateEdit);
+
+    LinearLayout timeRow = new LinearLayout(this);
+    timeRow.setOrientation(LinearLayout.HORIZONTAL);
+    LinearLayout left = new LinearLayout(this);
+    left.setOrientation(LinearLayout.VERTICAL);
+    left.addView(formLabel("시작 (예: 09:00)"));
+    final EditText startEdit = field("09:00", existing != null ? PayRules.clockLabel(existing.startMin).replace("익일 ", "") : "09:00", InputType.TYPE_CLASS_DATETIME | InputType.TYPE_DATETIME_VARIATION_TIME);
+    left.addView(startEdit);
+    LinearLayout right = new LinearLayout(this);
+    right.setOrientation(LinearLayout.VERTICAL);
+    right.addView(formLabel("종료 (자정 넘기면 02:00)"));
+    int defaultEnd = 15 * 60;
+    if (existing != null) defaultEnd = existing.endMin;
+    final EditText endEdit = field("15:00", existing != null ? PayRules.clockLabel(existing.endMin).replace("익일 ", "") : PayRules.clockLabel(defaultEnd).replace("익일 ", ""), InputType.TYPE_CLASS_DATETIME | InputType.TYPE_DATETIME_VARIATION_TIME);
+    right.addView(endEdit);
+    LinearLayout.LayoutParams half1 = new LinearLayout.LayoutParams(0, -2, 1f);
+    half1.setMargins(0, 0, dp(8), 0);
+    timeRow.addView(left, half1);
+    timeRow.addView(right, new LinearLayout.LayoutParams(0, -2, 1f));
+    content.addView(timeRow);
+
+    content.addView(formLabel("휴게시간 (분)"));
+    Workplace initW = data.workplace(chosenWid[0]);
+    final EditText breakEdit = field("0", String.valueOf(existing != null ? existing.breakMinutes : (initW != null ? initW.breakMinutes : 0)), InputType.TYPE_CLASS_NUMBER);
+    content.addView(breakEdit);
+
+    final boolean[] absent = {existing != null && existing.absent};
+    Views.toggleRow(content, "결근", "일하지 않은 날로 표시합니다. 그 주 주휴수당(개근)이 빠집니다.", absent[0],
+        (buttonView, isChecked) -> absent[0] = isChecked);
+
+    content.addView(formLabel("메모 (선택)"));
+    final EditText memoEdit = field("예: 대타, 교육", existing != null ? existing.memo : "", InputType.TYPE_CLASS_TEXT);
+    content.addView(memoEdit);
+
+    Views.caption(content, "시작·종료가 09:00~02:00처럼 자정을 넘기면 자동으로 다음 날로 계산합니다.");
+
+    showFormDialog(existing == null ? "근무 추가" : "근무 수정", content, existing == null ? "추가" : "저장", "취소", () -> {
+      LocalDate date = parseDateInput(dateEdit.getText().toString());
+      if (date == null) {
+        toast("날짜를 2026-12-25 형식으로 입력해 주세요");
+        return false;
+      }
+      int st = parseTimeInput(startEdit.getText().toString());
+      int en = parseTimeInput(endEdit.getText().toString());
+      if (st < 0 || en < 0) {
+        toast("시각을 09:00 형식으로 입력해 주세요");
+        return false;
+      }
+      if (en <= st) en += 1440;
+      int br = parseIntOr(breakEdit.getText().toString(), 0);
+      if (br < 0 || br >= en - st) {
+        toast("휴게시간이 근무 시간보다 깁니다");
+        return false;
+      }
+      String wid = chosenWid[0];
+      if (data.workplace(wid) == null) {
+        toast("근무지를 선택해 주세요");
+        return false;
+      }
+      if (existing == null) {
+        Shift s = new Shift(PayData.newId("s", data.shiftIds()), wid, date.toString(), st, en, br);
+        s.absent = absent[0];
+        s.memo = memoEdit.getText().toString().trim();
+        data.shifts.add(s);
+        toast("근무를 추가했습니다");
+      } else {
+        existing.workplaceId = wid;
+        existing.date = date.toString();
+        existing.startMin = st;
+        existing.endMin = en;
+        existing.breakMinutes = br;
+        existing.absent = absent[0];
+        existing.memo = memoEdit.getText().toString().trim();
+        toast("근무를 저장했습니다");
+      }
+      activeWorkplaceId = wid;
+      saveData();
+      return true;
+    }, null, false);
+  }
+
+  private void restyleChip(TextView t, boolean selected) {
+    t.setTextColor(ink(selected ? R.color.op_on_primary : R.color.op_text));
+    GradientDrawable bg = new GradientDrawable();
+    bg.setCornerRadius(dp(999));
+    if (selected) {
+      bg.setColor(ink(R.color.op_primary));
+      bg.setStroke(dp(1), ink(R.color.op_primary));
+    } else {
+      bg.setColor(ink(R.color.op_choice_fill));
+      bg.setStroke(Math.max(1, dp(1)), ink(R.color.op_choice_stroke));
+    }
+    t.setBackground(new RippleDrawable(ColorStateList.valueOf(0x33000000), bg, null));
+  }
+
+  // ================================================================ TAB 2: PAY · STATS
+
+  private int payStartDayFor(Workplace filterWorkplace) {
+    if (filterWorkplace != null) return PayCycle.normalizeStartDay(filterWorkplace.payStartDay);
+    for (Workplace w : data.workplaces) if (w != null) return PayCycle.normalizeStartDay(w.payStartDay);
+    return 1;
+  }
+
+  private PayCalculator.Result payResult() {
+    Workplace filterW = payFilter == null || payFilter.isEmpty() ? null : data.workplace(payFilter);
+    int startDay = payStartDayFor(filterW);
+    LocalDate[] range = PayCycle.rangeFor(payYear, payMonth, startDay);
+    return PayCalculator.calculate(data.workplaces, data.shifts, range[0], range[1], payFilter);
+  }
+
+  private void shiftPayMonth(int delta) {
+    LocalDate d = LocalDate.of(payYear, payMonth, 1).plusMonths(delta);
+    payYear = d.getYear();
+    payMonth = d.getMonthValue();
+    scrollToTopNext = true;
+    render();
+  }
+
+  private void buildPayPage(LinearLayout page) {
+    Workplace filterW = payFilter == null || payFilter.isEmpty() ? null : data.workplace(payFilter);
+    int startDay = payStartDayFor(filterW);
+    LocalDate[] range = PayCycle.rangeFor(payYear, payMonth, startDay);
+    PayCalculator.Result r = PayCalculator.calculate(data.workplaces, data.shifts, range[0], range[1], payFilter);
+
+    LinearLayout switcher = horizontal();
+    switcher.addView(Views.iconButton(this, R.drawable.op_ic_chevron_left, "이전 정산 월", () -> shiftPayMonth(-1)));
+    TextView title = new TextView(this);
+    title.setText(PayCycle.monthTitle(payYear, payMonth) + " 정산");
+    title.setTextSize(Views.TITLE);
+    title.setTypeface(Typeface.create("sans-serif", Typeface.BOLD));
+    title.setTextColor(ink(R.color.op_text));
+    title.setGravity(Gravity.CENTER);
+    switcher.addView(title, new LinearLayout.LayoutParams(0, -2, 1));
+    switcher.addView(Views.iconButton(this, R.drawable.op_ic_chevron_right, "다음 정산 월", () -> shiftPayMonth(1)));
+    page.addView(switcher, new LinearLayout.LayoutParams(-1, -2));
+    TextView rangeLabel = textLabel("정산 기간 " + PayCycle.rangeLabel(range[0], range[1]) + " · 정산 시작일 " + startDay + "일" + (filterW == null && data.workplaces.size() > 1 ? " (첫 근무지 기준)" : ""),
+        Views.CAPTION, R.color.op_text_secondary, false);
+    rangeLabel.setGravity(Gravity.CENTER);
+    page.addView(rangeLabel, new LinearLayout.LayoutParams(-1, -2));
+
+    // 근무지 필터 칩
+    LinearLayout fRow = chipRow();
+    fRow.addView(choiceChip("전체", payFilter == null || payFilter.isEmpty(), () -> {
+      payFilter = "";
+      scrollToTopNext = true;
+      render();
+    }));
+    for (final Workplace w : data.workplaces) {
+      fRow.addView(choiceChip(w.name, w.id.equals(payFilter), () -> {
+        payFilter = w.id;
+        scrollToTopNext = true;
+        render();
+      }));
+    }
+    LinearLayout.LayoutParams flp = new LinearLayout.LayoutParams(-1, -2);
+    flp.setMargins(0, dp(8), 0, dp(4));
+    page.addView(scrollRow(fRow), flp);
+
+    // ---- 정산 요약
+    section(page, "SUMMARY", "정산 요약", "선택한 정산 기간과 근무지 기준으로 계산한 금액입니다.");
+    LinearLayout sum = Views.card(page);
+    TextView netLabel = textLabel("예상 실수령액", Views.CAPTION, R.color.op_text_secondary, true);
+    sum.addView(netLabel);
+    TextView net = new TextView(this);
+    net.setText(PayRules.won(r.net) + "원");
+    net.setTextSize(30);
+    net.setTypeface(Typeface.create("sans-serif", Typeface.BOLD));
+    net.setTextColor(ink(R.color.op_text));
+    sum.addView(net);
+    LinearLayout sums = horizontal();
+    LinearLayout.LayoutParams sp = new LinearLayout.LayoutParams(-1, -2);
+    sp.setMargins(0, dp(12), 0, 0);
+    sum.addView(sums, sp);
+    sums.addView(statCell("세전 총액", PayRules.won(r.gross) + "원"), new LinearLayout.LayoutParams(0, -2, 1f));
+    sums.addView(statCell("공제액", PayRules.won(r.deduction) + "원"), new LinearLayout.LayoutParams(0, -2, 1f));
+    sums.addView(statCell("근무", r.workedDays + "일 · " + PayRules.hoursShort(r.minutes)), new LinearLayout.LayoutParams(0, -2, 1f));
+    if (r.absentCount > 0) Views.caption(sum, "결근 " + r.absentCount + "건 포함");
+    for (String w : r.warnings) Views.callout(sum, Views.Tone.WARNING, "최저임금 확인", w);
+
+    // ---- 항목별 상세
+    section(page, "BREAKDOWN", "항목별 상세", "기본급·가산 수당·공제를 항목별로 나눠 보여 줍니다.");
+    LinearLayout detail = Views.card(page);
+    detail.addView(detailRow("기본급", PayRules.hoursLabel(r.minutes) + " × 시급", r.basePay, false));
+    detail.addView(detailRow("주휴수당", "주 15시간 이상 · 개근 주 합계", r.weeklyAllowance, false));
+    detail.addView(detailRow("연장근로 가산", r.overtimeMinutes > 0 ? PayRules.hoursLabel(r.overtimeMinutes) + " × 0.5" : "5인 이상 · 1일 8시간/주 40시간 초과", r.overtimeExtra, false));
+    detail.addView(detailRow("야간근로 가산", r.nightMinutes > 0 ? PayRules.hoursLabel(r.nightMinutes) + " × 0.5 (22~06시)" : "5인 이상 · 22:00~06:00", r.nightExtra, false));
+    detail.addView(detailRow("휴일근로 가산", (r.holidayMinutes + r.holidayOverMinutes) > 0 ? "8h 이내 " + PayRules.hoursShort(r.holidayMinutes) + " × 0.5 · 초과 " + PayRules.hoursShort(r.holidayOverMinutes) + " × 1.0" : "5인 이상 · 공휴일 1.5배(8h 초과 2배)", r.holidayExtra, false));
+    detail.addView(detailRow("식대·수당", "출근일 기준 · 비과세", r.mealAllowance, false));
+    detail.addView(detailRow("결근 차감", r.absentCount > 0 ? "결근 " + r.absentCount + "일" : "결근 없음", -r.absenceDeduct, false));
+    Views.divider(detail);
+    detail.addView(detailRow("세전 합계", "", r.gross, true));
+    Views.divider(detail);
+    if (r.deductions.incomeTax > 0 || r.deductions.localTax > 0) {
+      detail.addView(detailRow("소득세 (3%)", "", r.deductions.incomeTax, false));
+      detail.addView(detailRow("지방소득세 (0.3%)", "", r.deductions.localTax, false));
+    }
+    if (r.deductions.pension > 0 || r.deductions.health > 0 || r.deductions.longTermCare > 0 || r.deductions.employment > 0) {
+      detail.addView(detailRow("국민연금 (4.75%)", "", r.deductions.pension, false));
+      detail.addView(detailRow("건강보험 (3.595%)", "", r.deductions.health, false));
+      detail.addView(detailRow("장기요양 (건강보험료×13.14%)", "", r.deductions.longTermCare, false));
+      detail.addView(detailRow("고용보험 (0.9%)", "", r.deductions.employment, false));
+    }
+    if (r.deduction == 0) {
+      Views.caption(detail, "이 근무지는 공제 방식이 '공제 없음'입니다. [근무지 · 설정]에서 3.3% 또는 4대보험으로 바꿀 수 있습니다.");
+    }
+    detail.addView(detailRow("공제 합계", "", r.deduction, true));
+    detail.addView(detailRow("예상 실수령액", "", r.net, true));
+
+    // ---- 근무지별 집계
+    section(page, "BY WORKPLACE", "근무지별 집계", "가게별 색 도트 · 시간 · 주휴수당 · 세전/실수령");
+    LinearLayout byW = Views.card(page);
+    if (r.workplaces.isEmpty()) {
+      Views.body(byW, "표시할 근무지가 없습니다.");
+    }
+    for (PayCalculator.WorkplaceTotal t : r.workplaces) {
+      LinearLayout row = horizontal();
+      LinearLayout.LayoutParams rlp = new LinearLayout.LayoutParams(-1, -2);
+      rlp.setMargins(0, dp(4), 0, dp(10));
+      byW.addView(row, rlp);
+      row.addView(dot(Workplace.Colors.colorOf(t.color), 12), new LinearLayout.LayoutParams(dp(12), dp(12)));
+      LinearLayout words = new LinearLayout(this);
+      words.setOrientation(LinearLayout.VERTICAL);
+      LinearLayout.LayoutParams wlp = new LinearLayout.LayoutParams(0, -2, 1f);
+      wlp.setMargins(dp(10), 0, dp(8), 0);
+      row.addView(words, wlp);
+      words.addView(textLabel(t.name + "  (" + PayRules.taxModeLabel(t.taxMode) + ")", Views.BODY, R.color.op_text, true));
+      String line = PayRules.hoursLabel(t.minutes) + " · " + t.workedDays + "일 · 시급 " + PayRules.won(t.hourlyWage) + "원 · 주휴 " + PayRules.won(t.weeklyAllowance) + "원";
+      TextView l2 = textLabel(line, Views.CAPTION, R.color.op_text_secondary, false);
+      l2.setLineSpacing(0, 1.15f);
+      words.addView(l2);
+      LinearLayout nums = new LinearLayout(this);
+      nums.setOrientation(LinearLayout.VERTICAL);
+      nums.setGravity(Gravity.END);
+      TextView n1 = textLabel("세전 " + PayRules.won(t.gross) + "원", Views.CAPTION, R.color.op_text_secondary, false);
+      n1.setGravity(Gravity.END);
+      nums.addView(n1);
+      TextView n2 = textLabel("실수령 " + PayRules.won(t.net) + "원", Views.BODY, R.color.op_text, true);
+      n2.setGravity(Gravity.END);
+      nums.addView(n2);
+      row.addView(nums);
+    }
+
+    // ---- 주차별 주휴수당 표
+    section(page, "WEEKLY ALLOWANCE", "주차별 주휴수당", "월~일 한 주씩 15시간 충족·개근 여부와 주휴수당 금액을 확인합니다.");
+    LinearLayout weekCard = Views.card(page);
+    weekCard.addView(weekTableHeader());
+    Views.divider(weekCard);
+    for (PayCalculator.WeekSummary w : r.weeks) {
+      String period = w.start.getMonthValue() + "/" + w.start.getDayOfMonth() + "~" + w.end.getMonthValue() + "/" + w.end.getDayOfMonth();
+      weekCard.addView(weekRow(w.index + "주차", period, PayRules.hoursShort(w.minutes), w.metMinimum, w.fullAttendance, w.allowance, false));
+      if (w.rows.size() > 1) {
+        for (PayCalculator.WeekWorkplace ww : w.rows) {
+          if (!ww.hasShift) continue;
+          weekCard.addView(weekRow("ㄴ " + ww.name, "", PayRules.hoursShort(ww.minutes), ww.metMinimum, ww.fullAttendance, ww.allowance, true));
+        }
+      }
+    }
+    Views.caption(weekCard, "주휴수당 = min(주 근무시간, 40시간) ÷ 40 × 8 × 시급. 1주 15시간 이상이고 결근이 없어야 지급됩니다(사업장 규모 무관).");
+    Views.caption(weekCard, "정산 기간에 걸친 첫·마지막 주는 기간 안의 근무 시간으로만 판정합니다.");
+
+    // ---- 내보내기 · 백업
+    section(page, "EXPORT · BACKUP", "내보내기 · 백업", "CSV 급여명세서와 JSON 백업. 저장 권한은 묻지 않으며, 시스템 파일 선택창으로 고른 파일만 씁니다.");
+    LinearLayout ex = Views.card(page);
+    final PayCalculator.Result exportResult = r;
+    LinearLayout er1 = Views.actions(ex);
+    Views.primaryButton(er1, "CSV 급여명세서 복사", () -> {
+      String csv = PayStore.exportCsv(data, exportResult, PayCycle.monthTitle(payYear, payMonth) + " 정산");
+      copyToClipboard(csv, "PayCal 급여명세서");
+      toast("CSV 급여명세서를 클립보드에 복사했습니다");
+    });
+    Views.button(er1, "CSV 파일로 저장", () -> {
+      pendingCsvText = "\uFEFF" + PayStore.exportCsv(data, exportResult, PayCycle.monthTitle(payYear, payMonth) + " 정산");
+      Intent i = new Intent(Intent.ACTION_CREATE_DOCUMENT);
+      i.addCategory(Intent.CATEGORY_OPENABLE);
+      i.setType("text/csv");
+      i.putExtra(Intent.EXTRA_TITLE, "PayCal-" + payYear + "-" + String.format(Locale.ROOT, "%02d", payMonth) + ".csv");
+      try {
+        startActivityForResult(i, REQ_CSV_SAVE);
+      } catch (ActivityNotFoundException e) {
+        toast("파일 저장 화면을 열 수 없습니다");
+      }
+    });
+    Views.divider(ex);
+    LinearLayout er2 = Views.actions(ex);
+    Views.primaryButton(er2, "JSON 백업 복사", () -> {
+      String json = PayStore.encode(data);
+      copyToClipboard(json, "PayCal 백업");
+      toast("JSON 백업을 클립보드에 복사했습니다");
+    });
+    Views.button(er2, "JSON 백업 파일 저장", () -> {
+      pendingJsonText = PayStore.encode(data);
+      Intent i = new Intent(Intent.ACTION_CREATE_DOCUMENT);
+      i.addCategory(Intent.CATEGORY_OPENABLE);
+      i.setType("application/json");
+      i.putExtra(Intent.EXTRA_TITLE, "PayCal-backup-" + LocalDate.now() + ".json");
+      try {
+        startActivityForResult(i, REQ_JSON_SAVE);
+      } catch (ActivityNotFoundException e) {
+        toast("파일 저장 화면을 열 수 없습니다");
+      }
+    });
+    LinearLayout er3 = Views.actions(ex);
+    Views.button(er3, "JSON 백업 파일에서 복원", () -> {
+      Intent i = new Intent(Intent.ACTION_OPEN_DOCUMENT);
+      i.addCategory(Intent.CATEGORY_OPENABLE);
+      i.setType("*/*");
+      try {
+        startActivityForResult(i, REQ_JSON_OPEN);
+      } catch (ActivityNotFoundException e) {
+        toast("파일 선택 화면을 열 수 없습니다");
+      }
+    });
+    Views.button(er3, "JSON 붙여넣어 복원", this::openPasteRestoreDialog);
+    Views.caption(ex, "복원하면 지금 기기의 PayCal 데이터를 백업 내용으로 덮어씁니다.");
+  }
+
+  private LinearLayout detailRow(String label, String sub, long amount, boolean strong) {
+    LinearLayout row = horizontal();
+    LinearLayout.LayoutParams rlp = new LinearLayout.LayoutParams(-1, -2);
+    rlp.setMargins(0, dp(3), 0, dp(3));
+    row.setLayoutParams(rlp);
+    LinearLayout words = new LinearLayout(this);
+    words.setOrientation(LinearLayout.VERTICAL);
+    LinearLayout.LayoutParams wlp = new LinearLayout.LayoutParams(0, -2, 1f);
+    wlp.setMargins(0, 0, dp(10), 0);
+    row.addView(words, wlp);
+    words.addView(textLabel(label, Views.BODY, strong ? R.color.op_text : R.color.op_text_secondary, strong));
+    if (sub != null && !sub.isEmpty()) {
+      TextView s = textLabel(sub, 11, R.color.op_text_muted, false);
+      s.setLineSpacing(0, 1.12f);
+      words.addView(s);
+    }
+    TextView amt = textLabel(PayRules.won(amount) + "원", strong ? Views.HEADING : Views.BODY, R.color.op_text, strong);
+    amt.setSingleLine(true);
+    row.addView(amt);
+    return row;
+  }
+
+  private LinearLayout weekTableHeader() {
+    LinearLayout row = horizontal();
+    row.addView(tableCell("주차", 0.9f, true));
+    row.addView(tableCell("기간", 1.3f, true));
+    row.addView(tableCell("근무", 0.8f, true));
+    row.addView(tableCell("15h", 0.6f, true));
+    row.addView(tableCell("개근", 0.6f, true));
+    row.addView(tableCell("주휴수당", 1.3f, true));
+    return row;
+  }
+
+  private TextView tableCell(String s, float weight, boolean header) {
+    TextView t = new TextView(this);
+    t.setText(s);
+    t.setTextSize(11);
+    t.setTypeface(Views.medium());
+    t.setTextColor(ink(header ? R.color.op_text_muted : R.color.op_text));
+    t.setGravity(header ? Gravity.CENTER : Gravity.END);
+    t.setSingleLine(true);
+    t.setEllipsize(TextUtils.TruncateAt.END);
+    t.setLayoutParams(new LinearLayout.LayoutParams(0, -2, weight));
+    return t;
+  }
+
+  private LinearLayout weekRow(String week, String period, String hours, boolean met15, boolean full, long allowance, boolean subRow) {
+    LinearLayout row = horizontal();
+    LinearLayout.LayoutParams rlp = new LinearLayout.LayoutParams(-1, -2);
+    rlp.setMargins(0, dp(4), 0, dp(4));
+    row.setLayoutParams(rlp);
+    TextView c1 = tableCell(week, 1.1f, false);
+    c1.setGravity(Gravity.START);
+    c1.setTextColor(ink(subRow ? R.color.op_text_secondary : R.color.op_text));
+    row.addView(c1);
+    row.addView(tableCell(period, 1.3f, false));
+    row.addView(tableCell(hours, 0.8f, false));
+    TextView c4 = tableCell(met15 ? "O" : "X", 0.6f, false);
+    c4.setGravity(Gravity.CENTER);
+    c4.setTextColor(ink(met15 ? R.color.op_success : R.color.op_text_muted));
+    c4.setTypeface(Views.medium());
+    row.addView(c4);
+    TextView c5 = tableCell(full ? "O" : "X", 0.6f, false);
+    c5.setGravity(Gravity.CENTER);
+    c5.setTextColor(ink(full ? R.color.op_success : R.color.op_danger));
+    c5.setTypeface(Views.medium());
+    row.addView(c5);
+    row.addView(tableCell(PayRules.won(allowance), 1.3f, false));
+    return row;
+  }
+
+  private void openPasteRestoreDialog() {
+    LinearLayout content = new LinearLayout(this);
+    content.setOrientation(LinearLayout.VERTICAL);
+    Views.caption(content, "백업 JSON을 아래에 붙여넣고 [복원]을 누르세요. 지금 데이터를 덮어씁니다.");
+    final EditText edit = new EditText(this);
+    edit.setHint("{\"schema\":\"paycal.v1\", ...}");
+    edit.setTextSize(13);
+    edit.setTextColor(ink(R.color.op_text));
+    edit.setHintTextColor(ink(R.color.op_text_muted));
+    edit.setBackground(Views.rounded(this, ink(R.color.op_choice_fill), 12));
+    edit.setPadding(dp(12), dp(10), dp(12), dp(10));
+    edit.setInputType(InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_FLAG_MULTI_LINE);
+    edit.setMinLines(4);
+    edit.setMaxLines(8);
+    String clip = readClipboard();
+    if (clip != null && clip.contains("\"workplaces\"")) edit.setText(clip);
+    LinearLayout.LayoutParams elp = new LinearLayout.LayoutParams(-1, -2);
+    elp.setMargins(0, dp(10), 0, 0);
+    content.addView(edit, elp);
+    showFormDialog("JSON 붙여넣어 복원", content, "복원", "취소", () -> {
+      try {
+        PayData restored = PayStore.decode(edit.getText().toString());
+        data = restored;
+        saveData();
+        if (data.workplaces.isEmpty()) activeWorkplaceId = "";
+        else if (data.workplace(activeWorkplaceId) == null) activeWorkplaceId = data.workplaces.get(0).id;
+        toast("백업을 복원했습니다 (근무지 " + data.workplaces.size() + " · 근무 " + data.shifts.size() + "건)");
+        return true;
+      } catch (RuntimeException e) {
+        toast("복원 실패: " + (e.getMessage() == null ? "JSON 형식이 아닙니다" : e.getMessage()));
+        return false;
+      }
+    }, null, false);
+  }
+
+  @Override
+  protected void onActivityResult(int requestCode, int resultCode, Intent result) {
+    super.onActivityResult(requestCode, resultCode, result);
+    if (requestCode == REQ_CSV_SAVE) {
+      if (resultCode == RESULT_OK && result != null && result.getData() != null && pendingCsvText != null) {
+        writeTextToUri(result.getData(), pendingCsvText);
+      }
+      pendingCsvText = null;
+      return;
+    }
+    if (requestCode == REQ_JSON_SAVE) {
+      if (resultCode == RESULT_OK && result != null && result.getData() != null && pendingJsonText != null) {
+        writeTextToUri(result.getData(), pendingJsonText);
+      }
+      pendingJsonText = null;
+      return;
+    }
+    if (requestCode == REQ_JSON_OPEN) {
+      if (resultCode == RESULT_OK && result != null && result.getData() != null) {
+        restoreFromUri(result.getData());
+      }
+      return;
+    }
+    if (requestCode == REQ_SCAN_CAMERA) {
+      if (resultCode == RESULT_OK) {
+        loadScanBitmapFromUri(ScanProvider.captureUri(this), "카메라로 촬영한 사진");
+      }
+      return;
+    }
+    if (requestCode == REQ_SCAN_GALLERY) {
+      if (resultCode == RESULT_OK && result != null && result.getData() != null) {
+        loadScanBitmapFromUri(result.getData(), "갤러리에서 고른 사진");
+      }
+      return;
+    }
+  }
+
+  private void writeTextToUri(Uri uri, String text) {
+    try (OutputStream os = getContentResolver().openOutputStream(uri)) {
+      if (os == null) throw new java.io.IOException("출력 스트림을 열 수 없습니다");
+      os.write(text.getBytes(java.nio.charset.StandardCharsets.UTF_8));
+      os.flush();
+      toast("파일을 저장했습니다");
+    } catch (Exception e) {
+      toast("저장 실패: " + (e.getMessage() == null ? e.getClass().getSimpleName() : e.getMessage()));
+    }
+  }
+
+  private void restoreFromUri(Uri uri) {
+    try (InputStream is = getContentResolver().openInputStream(uri)) {
+      if (is == null) throw new java.io.IOException("입력 스트림을 열 수 없습니다");
+      java.io.ByteArrayOutputStream bos = new java.io.ByteArrayOutputStream();
+      byte[] buf = new byte[8192];
+      int n;
+      while ((n = is.read(buf)) > 0) {
+        bos.write(buf, 0, n);
+        if (bos.size() > 4 * 1024 * 1024) throw new java.io.IOException("파일이 너무 큽니다");
+      }
+      String text = new String(bos.toByteArray(), java.nio.charset.StandardCharsets.UTF_8);
+      if (text.startsWith("\uFEFF")) text = text.substring(1);
+      PayData restored = PayStore.decode(text);
+      data = restored;
+      saveData();
+      if (data.workplace(activeWorkplaceId) == null) activeWorkplaceId = data.workplaces.isEmpty() ? "" : data.workplaces.get(0).id;
+      toast("백업을 복원했습니다 (근무지 " + data.workplaces.size() + " · 근무 " + data.shifts.size() + "건)");
+      render();
+    } catch (RuntimeException | java.io.IOException e) {
+      toast("복원 실패: " + (e.getMessage() == null ? "JSON 형식이 아닙니다" : e.getMessage()));
+    }
+  }
+
+  // ================================================================ DOCUMENT SCAN (photo + text paste + confirm)
+
+  private void onScanCamera() {
+    Uri uri = ScanProvider.prepareCapture(this);
+    if (uri == null) {
+      toast("촬영 파일을 준비하지 못했습니다");
+      return;
+    }
+    Intent i = new Intent(MediaStore.ACTION_IMAGE_CAPTURE);
+    i.putExtra(MediaStore.EXTRA_OUTPUT, uri);
+    i.addFlags(Intent.FLAG_GRANT_WRITE_URI_PERMISSION | Intent.FLAG_GRANT_READ_URI_PERMISSION);
+    try {
+      startActivityForResult(i, REQ_SCAN_CAMERA);
+    } catch (ActivityNotFoundException e) {
+      toast("카메라 앱을 찾을 수 없습니다");
+    }
+  }
+
+  private void onScanGallery() {
+    Intent i = new Intent(Intent.ACTION_OPEN_DOCUMENT);
+    i.addCategory(Intent.CATEGORY_OPENABLE);
+    i.setType("image/*");
+    try {
+      startActivityForResult(i, REQ_SCAN_GALLERY);
+    } catch (ActivityNotFoundException e) {
+      toast("사진 선택 화면을 열 수 없습니다");
+    }
+  }
+
+  private static byte[] readAllLimited(InputStream is, int maxBytes) throws java.io.IOException {
+    java.io.ByteArrayOutputStream bos = new java.io.ByteArrayOutputStream();
+    byte[] buf = new byte[16384];
+    int n;
+    while ((n = is.read(buf)) > 0) {
+      bos.write(buf, 0, n);
+      if (bos.size() > maxBytes) throw new java.io.IOException("사진 파일이 너무 큽니다");
+    }
+    return bos.toByteArray();
+  }
+
+  private void loadScanBitmapFromUri(Uri uri, String note) {
+    scanMessageError = false;
+    try (InputStream is = getContentResolver().openInputStream(uri)) {
+      if (is == null) throw new java.io.IOException("사진을 열 수 없습니다");
+      byte[] bytes = readAllLimited(is, 16 * 1024 * 1024);
+      if (bytes.length == 0) throw new java.io.IOException("사진이 비어 있습니다");
+      BitmapFactory.Options bounds = new BitmapFactory.Options();
+      bounds.inJustDecodeBounds = true;
+      BitmapFactory.decodeByteArray(bytes, 0, bytes.length, bounds);
+      int sample = 1;
+      while ((bounds.outWidth / sample) > 1600 || (bounds.outHeight / sample) > 1600) sample *= 2;
+      BitmapFactory.Options opts = new BitmapFactory.Options();
+      opts.inSampleSize = sample;
+      Bitmap bm = BitmapFactory.decodeByteArray(bytes, 0, bytes.length, opts);
+      if (bm == null) throw new java.io.IOException("사진 형식을 읽을 수 없습니다");
+      scanBitmap = bm;
+      scanNote = note + " · " + Math.max(1, bytes.length / 1024) + " KB · " + bm.getWidth() + "×" + bm.getHeight();
+      scanMessage = "사진을 첨부했습니다. 사진 속 글자를 읽는 OCR 엔진은 v0.0.2에서 연결됩니다. 지금은 아이폰 라이브 텍스트·갤럭시 텍스트 추출로 복사한 글자를 [글자 붙여넣기]에 넣으면 즉시 자동 기입됩니다.";
+    } catch (Exception e) {
+      scanBitmap = null;
+      scanNote = null;
+      scanMessage = "사진을 불러오지 못했습니다: " + (e.getMessage() == null ? e.getClass().getSimpleName() : e.getMessage());
+      scanMessageError = true;
+    }
+    render();
+  }
+
+  private void openPasteScanDialog() {
+    LinearLayout content = new LinearLayout(this);
+    content.setOrientation(LinearLayout.VERTICAL);
+    Views.caption(content, "급여명세서·근로계약서에서 복사한 글자를 그대로 붙여넣으세요. 사업장명·시급·월급·수당·공제·근무시간·요일·휴게시간·지급일을 찾아냅니다.");
+    final EditText edit = new EditText(this);
+    edit.setHint("예) 사업장명: ○○카페\n시급: 10,320원\n근무시간: 09:00~15:00\n근무요일: 월,화,수,목,금\n휴게시간: 30분");
+    edit.setTextSize(14);
+    edit.setTextColor(ink(R.color.op_text));
+    edit.setHintTextColor(ink(R.color.op_text_muted));
+    edit.setBackground(Views.rounded(this, ink(R.color.op_choice_fill), 12));
+    edit.setPadding(dp(12), dp(10), dp(12), dp(10));
+    edit.setInputType(InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_FLAG_MULTI_LINE);
+    edit.setMinLines(6);
+    edit.setMaxLines(12);
+    edit.setGravity(Gravity.TOP);
+    String clip = readClipboard();
+    if (clip != null && clip.trim().length() >= 10) edit.setText(clip);
+    LinearLayout.LayoutParams elp = new LinearLayout.LayoutParams(-1, -2);
+    elp.setMargins(0, dp(10), 0, 0);
+    content.addView(edit, elp);
+    Views.caption(content, "OCR 없이도 지금 바로 동작합니다. 문서에 없는 값은 비워 두고 추측하지 않습니다.");
+    showFormDialog("문서 글자 붙여넣기", content, "자동 분석", "취소", () -> {
+      String text = edit.getText().toString();
+      if (text.trim().length() < 4) {
+        toast("문서 글자를 붙여넣어 주세요");
+        return false;
+      }
+      DocumentParser.Parsed parsed = DocumentParser.parse(text);
+      if (!parsed.hasAny()) {
+        toast("문서에서 값을 찾지 못했습니다. 라벨(시급, 근무시간 등)과 함께 다시 넣어 보세요");
+        return false;
+      }
+      showScanConfirmDialog(parsed);
+      return true;
+    }, null, false);
+  }
+
+  /** 문서에서 읽은 값을 사용자가 확인·수정한 뒤 반영하는 불투명 미리보기 다이얼로그. */
+  private void showScanConfirmDialog(final DocumentParser.Parsed p) {
+    LinearLayout content = new LinearLayout(this);
+    content.setOrientation(LinearLayout.VERTICAL);
+
+    TextView summary = new TextView(this);
+    summary.setText(DocumentParser.summary(p));
+    summary.setTextSize(Views.CAPTION + 1);
+    summary.setTypeface(Typeface.MONOSPACE);
+    summary.setTextColor(ink(R.color.op_text_secondary));
+    summary.setLineSpacing(0, 1.15f);
+    summary.setBackground(Views.rounded(this, ink(R.color.op_surface_high), 12));
+    summary.setPadding(dp(12), dp(10), dp(12), dp(10));
+    content.addView(summary);
+    Views.caption(content, "문서에 없던 항목은 비워 두었습니다. 아래에서 고치거나 확인한 뒤 [반영]을 누르면 근무지 설정에 저장됩니다.");
+
+    // 반영 대상
+    content.addView(formLabel("반영 대상"));
+    final String[] target = {"__new__"};
+    if (!data.workplaces.isEmpty()) target[0] = data.workplaces.get(0).id;
+    final LinearLayout targetRow = chipRow();
+    final List<TextView> targetChips = new ArrayList<>();
+    for (final Workplace w : data.workplaces) {
+      final String wid = w.id;
+      TextView chip = choiceChip(w.name, wid.equals(target[0]), () -> {
+        target[0] = wid;
+        for (int i = 0; i < targetChips.size(); i++) {
+          String cid = i < data.workplaces.size() ? data.workplaces.get(i).id : "__new__";
+          restyleChip(targetChips.get(i), cid.equals(target[0]));
+        }
+      });
+      targetChips.add(chip);
+      targetRow.addView(chip);
+    }
+    final TextView[] newChipRef = new TextView[1];
+    final TextView newChip = choiceChip("새 근무지로 추가", target[0].equals("__new__"), () -> {
+      target[0] = "__new__";
+      for (int i = 0; i < targetChips.size(); i++) restyleChip(targetChips.get(i), false);
+      if (newChipRef[0] != null) restyleChip(newChipRef[0], true);
+    });
+    newChipRef[0] = newChip;
+    targetChips.add(newChip);
+    targetRow.addView(newChip);
+    content.addView(scrollRow(targetRow), new LinearLayout.LayoutParams(-1, -2));
+
+    Workplace base = data.workplace(target[0]);
+    content.addView(formLabel("근무지 이름"));
+    final EditText nameEdit = field("근무지 이름", p.workplaceName != null ? p.workplaceName : (base != null ? base.name : "새 근무지"), InputType.TYPE_CLASS_TEXT);
+    content.addView(nameEdit);
+
+    content.addView(formLabel("시급 (원)"));
+    final EditText wageEdit = field("10320", String.valueOf(p.hourlyWage != null ? p.hourlyWage : (base != null ? base.hourlyWage : PayRules.minWageForYear(year))), InputType.TYPE_CLASS_NUMBER);
+    content.addView(wageEdit);
+    final TextView wageNotice = textLabel("", Views.CAPTION, R.color.op_warning, false);
+    LinearLayout.LayoutParams wnlp = new LinearLayout.LayoutParams(-1, -2);
+    wnlp.setMargins(dp(2), dp(4), 0, 0);
+    content.addView(wageNotice, wnlp);
+    final Runnable refreshWarn = () -> {
+      String warn = PayRules.minWageWarning(year, parseMoney(wageEdit.getText().toString()));
+      wageNotice.setText(warn == null ? "" : "안내: " + warn + " (" + PayRules.minWageBasisYear(year) + "년 기준)");
+    };
+    refreshWarn.run();
+    LinearLayout quickWage = chipRow();
+    quickWage.addView(choiceChip("2026 최저 10,320원", false, () -> {
+      wageEdit.setText(String.valueOf(PayRules.MIN_WAGE_2026));
+      refreshWarn.run();
+    }));
+    quickWage.addView(choiceChip("2027 최저 10,700원", false, () -> {
+      wageEdit.setText(String.valueOf(PayRules.MIN_WAGE_2027));
+      refreshWarn.run();
+    }));
+    content.addView(scrollRow(quickWage), new LinearLayout.LayoutParams(-1, -2));
+    wageEdit.addTextChangedListener(new TextWatcher() {
+      @Override public void beforeTextChanged(CharSequence s, int start, int count, int after) {}
+      @Override public void onTextChanged(CharSequence s, int start, int before, int count) {}
+      @Override public void afterTextChanged(Editable s) { refreshWarn.run(); }
+    });
+
+    content.addView(formLabel("휴게시간 (분)"));
+    final EditText breakEdit = field("0", String.valueOf(p.breakMinutes != null ? p.breakMinutes : (base != null ? base.breakMinutes : 0)), InputType.TYPE_CLASS_NUMBER);
+    content.addView(breakEdit);
+
+    content.addView(formLabel("식대·수당 (원/출근일, 선택)"));
+    final EditText mealEdit = field("0", String.valueOf(p.mealAllowance != null ? p.mealAllowance : (base != null ? base.mealAllowance : 0)), InputType.TYPE_CLASS_NUMBER);
+    content.addView(mealEdit);
+
+    content.addView(formLabel("정산 시작일 (1~28)"));
+    final EditText startDayEdit = field("1", String.valueOf(p.payStartDay != null ? p.payStartDay : (base != null ? base.payStartDay : 1)), InputType.TYPE_CLASS_NUMBER);
+    content.addView(startDayEdit);
+
+    content.addView(formLabel("세금·공제 방식"));
+    final String[] taxMode = {PayRules.normalizeTaxMode(p.taxMode != null ? p.taxMode : (base != null ? base.taxMode : PayRules.TAX_NONE))};
+    final LinearLayout taxRow = chipRow();
+    final String[] taxKeys = {PayRules.TAX_NONE, PayRules.TAX_FREELANCE, PayRules.TAX_INSURANCE};
+    final String[] taxLabels = {"공제 없음", "3.3%", "4대보험"};
+    final List<TextView> taxChips = new ArrayList<>();
+    for (int i = 0; i < taxKeys.length; i++) {
+      final String key = taxKeys[i];
+      TextView chip = choiceChip(taxLabels[i], key.equals(taxMode[0]), () -> {
+        taxMode[0] = key;
+        for (int k = 0; k < taxChips.size(); k++) restyleChip(taxChips.get(k), taxKeys[k].equals(taxMode[0]));
+      });
+      taxChips.add(chip);
+      taxRow.addView(chip);
+    }
+    content.addView(scrollRow(taxRow), new LinearLayout.LayoutParams(-1, -2));
+
+    final boolean[] fivePlus = {p.fivePlus != null ? p.fivePlus : (base != null && base.fivePlus)};
+    Views.toggleRow(content, "상시 5인 이상 사업장", "연장·야간·휴일 가산(50%) 적용", fivePlus[0], (buttonView, isChecked) -> fivePlus[0] = isChecked);
+
+    final boolean[] addTemplate = {p.startMin != null && p.endMin != null};
+    if (addTemplate[0]) {
+      Views.toggleRow(content, "근무 템플릿으로도 저장", "이 근무 시간(" + p.timeLabel() + ")을 자주 쓰는 근무 템플릿에 추가", true, (buttonView, isChecked) -> addTemplate[0] = isChecked);
+    }
+    if (p.payDay != null) {
+      Views.caption(content, "급여 지급일: 매월 " + p.payDay + "일 (정산 시작일과 다를 수 있어 자동 반영하지 않았습니다)");
+    }
+    Views.caption(content, "급여명세서의 지급·공제 금액은 확인용이며 따로 저장하지 않습니다.");
+
+    showFormDialog("문서에서 읽은 내용 확인", content, "반영", "취소", () -> {
+      String name = nameEdit.getText().toString().trim();
+      Workplace w = data.workplace(target[0]);
+      if (w == null) {
+        if (name.isEmpty()) name = "새 근무지";
+        w = new Workplace(PayData.newId("w", data.workplaceIds()), name, data.workplaces.size() % Workplace.Colors.FILL.length, parseMoney(wageEdit.getText().toString()));
+        data.workplaces.add(w);
+      }
+      if (!name.isEmpty()) w.name = name;
+      w.hourlyWage = parseMoney(wageEdit.getText().toString());
+      w.breakMinutes = Math.max(0, Math.min(600, parseIntOr(breakEdit.getText().toString(), 0)));
+      w.mealAllowance = parseMoney(mealEdit.getText().toString());
+      w.payStartDay = PayCycle.normalizeStartDay(parseIntOr(startDayEdit.getText().toString(), 1));
+      w.taxMode = taxMode[0];
+      w.fivePlus = fivePlus[0];
+      if (addTemplate[0] && p.startMin != null && p.endMin != null) {
+        ShiftTemplate tpl = new ShiftTemplate(PayData.newId("tpl", data.templateIds()), "문서 " + p.timeLabel(), w.id, p.startMin, p.endMin, w.breakMinutes);
+        data.templates.add(tpl);
+      }
+      activeWorkplaceId = w.id;
+      saveData();
+      toast("문서 내용을 '" + w.name + "' 근무지에 반영했습니다");
+      return true;
+    }, null, false);
+  }
+
+  // ================================================================ TAB 3: WORKPLACES · SETTINGS
+
+  private void buildSettingsPage(LinearLayout page) {
+    section(page, "DOCUMENT SCAN", "문서 스캔 · 자동 기입", "급여명세서·근로계약서 사진을 첨부하고, 글자를 붙여넣으면 근무지 설정으로 자동 기입합니다.");
+    buildScanCard(page);
+
+    section(page, "WORKPLACES", "근무지 관리", "근무지마다 시급·휴게시간·5인 이상 여부·주휴수당·공제 방식·정산 시작일을 따로 둡니다.");
+    buildWorkplacesCard(page);
+
+    section(page, "TEMPLATES", "자주 쓰는 근무 템플릿", "오픈 09:00~15:00, 마감 17:00~23:00 같은 시간대를 저장해 두고 달력에서 원탭으로 등록합니다.");
+    buildTemplatesCard(page);
+
+    section(page, "QUICK CLOCK", "빠른 출퇴근 기록", "출근을 누르면 시간과 예상 급여가 쌓이고, 퇴근을 누르면 오늘 근무로 저장됩니다.");
+    buildQuickClockCard(page);
+
+    section(page, "THEME", "화면 · 테마", "라이트는 #F5F6F8, 다크는 #0E1014 단색 무채색 배경입니다. 자동은 기기 설정을 따릅니다.");
+    buildThemeCard(page);
+
+    section(page, "LIQUID GLASS", "리퀴드 글래스", "하단 독과 카드의 투명도를 각각 0%(불투명) ~ 100%(완전 투명)로 조절합니다.");
+    buildGlassCard(page);
+
+    section(page, "ICON", "앱 아이콘 (5종)", "선택하면 홈 화면 아이콘과 앱 안 상단 로고가 함께 바뀝니다.");
+    buildIconCard(page);
+
+    section(page, "UPDATE", "앱 업데이트", "GitHub WaraGe/PayCal Releases의 최신 버전을 확인합니다.");
+    buildUpdateCard(page);
+  }
+
+  // ---- SCAN
+
+  private void buildScanCard(LinearLayout page) {
+    LinearLayout card = Views.card(page);
+    Views.cardHeader(card, "SCAN", "사진 첨부 · 글자 자동 기입",
+        "명세표·근로계약서 사진을 붙이고, 사진 속 글자를 복사해 넣으면 근무지 설정에 자동으로 채워집니다.");
+    LinearLayout row = Views.actions(card);
+    Views.primaryButton(row, "사진 촬영", this::onScanCamera);
+    Views.button(row, "사진 선택", this::onScanGallery);
+
+    if (scanBitmap != null) {
+      ImageView iv = new ImageView(this);
+      iv.setImageBitmap(scanBitmap);
+      iv.setScaleType(ImageView.ScaleType.FIT_CENTER);
+      iv.setBackground(Views.rounded(this, ink(R.color.op_surface_high), 14));
+      iv.setPadding(dp(4), dp(4), dp(4), dp(4));
+      LinearLayout.LayoutParams ilp = new LinearLayout.LayoutParams(-1, dp(180));
+      ilp.setMargins(0, dp(10), 0, 0);
+      card.addView(iv, ilp);
+    }
+    if (scanNote != null) Views.caption(card, "첨부한 사진: " + scanNote);
+    if (scanMessage != null) {
+      Views.callout(card, scanMessageError ? Views.Tone.WARNING : Views.Tone.INFO,
+          scanMessageError ? "사진 첨부 문제" : "사진 인식(OCR)은 v0.0.2에서 연결됩니다", scanMessage);
+    } else {
+      Views.callout(card, Views.Tone.INFO, "사진 인식(OCR)은 v0.0.2에서 연결됩니다",
+          "지금은 사진 속 글자를 아이폰 라이브 텍스트·갤럭시 텍스트 추출로 복사한 뒤 [글자 붙여넣기로 자동 기입]에 넣으면 즉시 근무지 설정으로 자동 기입됩니다. 사진은 기기 안에만 머물며 외부로 보내지 않습니다.");
+    }
+
+    LinearLayout row2 = Views.actions(card);
+    Views.primaryButton(row2, "글자 붙여넣기로 자동 기입", this::openPasteScanDialog);
+    Views.caption(card, "인식 결과는 항상 미리보기·확인 다이얼로그에서 직접 고친 뒤 [반영]을 눌러야 저장됩니다. 문서에 없는 값은 추측해 채우지 않습니다.");
+    if (scanBitmap != null || scanMessage != null) {
+      LinearLayout row3 = Views.actions(card);
+      Views.button(row3, "첨부 사진 지우기", () -> {
+        scanBitmap = null;
+        scanNote = null;
+        scanMessage = null;
+        scanMessageError = false;
+        render();
+      });
+    }
+  }
+
+  // ---- WORKPLACES
+
+  private void buildWorkplacesCard(LinearLayout page) {
+    LinearLayout card = Views.card(page);
+    if (data.workplaces.isEmpty()) {
+      Views.body(card, "등록된 근무지가 없습니다. [+ 근무지 추가]로 시작하세요.");
+    }
+    for (final Workplace w : data.workplaces) {
+      LinearLayout row = horizontal();
+      LinearLayout.LayoutParams rlp = new LinearLayout.LayoutParams(-1, -2);
+      rlp.setMargins(0, dp(6), 0, dp(10));
+      card.addView(row, rlp);
+      row.addView(dot(Workplace.Colors.colorOf(w.color), 14), new LinearLayout.LayoutParams(dp(14), dp(14)));
+      LinearLayout words = new LinearLayout(this);
+      words.setOrientation(LinearLayout.VERTICAL);
+      LinearLayout.LayoutParams wlp = new LinearLayout.LayoutParams(0, -2, 1f);
+      wlp.setMargins(dp(10), 0, dp(8), 0);
+      row.addView(words, wlp);
+      words.addView(textLabel(w.name + (w.id.equals(activeWorkplaceId) ? " · 기본" : ""), Views.BODY, R.color.op_text, true));
+      String line = "시급 " + PayRules.won(w.hourlyWage) + "원 · " + PayRules.taxModeLabel(w.taxMode)
+          + " · " + (w.fivePlus ? "5인 이상" : "5인 미만") + " · " + (w.weeklyAllowance ? "주휴 적용" : "주휴 제외")
+          + " · 정산 " + w.payStartDay + "일~ · 휴게 " + w.breakMinutes + "분";
+      TextView l2 = textLabel(line, Views.CAPTION, R.color.op_text_secondary, false);
+      l2.setLineSpacing(0, 1.15f);
+      words.addView(l2);
+      String warn = PayRules.minWageWarning(year, w.hourlyWage);
+      if (warn != null) {
+        TextView wl = textLabel("주의: " + warn, 11, R.color.op_warning, true);
+        wl.setLineSpacing(0, 1.12f);
+        words.addView(wl);
+      }
+      Button edit = smallButton("수정", false, () -> openWorkplaceEditor(w));
+      LinearLayout.LayoutParams elp = new LinearLayout.LayoutParams(-2, -2);
+      elp.setMargins(0, 0, dp(6), 0);
+      row.addView(edit, elp);
+      row.addView(smallButton("삭제", false, () -> confirmDeleteWorkplace(w)));
+    }
+    LinearLayout actions = Views.actions(card);
+    Views.primaryButton(actions, "+ 근무지 추가", () -> openWorkplaceEditor(null));
+    Views.caption(card, "2026년 최저시급 10,320원(고용노동부고시 제2025-47호) · 2027년 최저시급 10,700원(고용노동부고시 제2026-60호).");
+  }
+
+  private void confirmDeleteWorkplace(final Workplace w) {
+    int count = 0;
+    for (Shift s : data.shifts) if (w.id.equals(s.workplaceId)) count++;
+    String msg = count > 0
+        ? "'" + w.name + "' 근무지와 이 근무지의 근무 기록 " + count + "건을 함께 삭제할까요?"
+        : "'" + w.name + "' 근무지를 삭제할까요?";
+    showGlassDialog("근무지 삭제", msg, "삭제", "취소", () -> {
+      data.workplaces.remove(w);
+      for (int i = data.shifts.size() - 1; i >= 0; i--) {
+        if (w.id.equals(data.shifts.get(i).workplaceId)) data.shifts.remove(i);
+      }
+      for (int i = data.templates.size() - 1; i >= 0; i--) {
+        if (w.id.equals(data.templates.get(i).workplaceId)) data.templates.get(i).workplaceId = "";
+      }
+      if (w.id.equals(activeWorkplaceId)) {
+        activeWorkplaceId = data.workplaces.isEmpty() ? "" : data.workplaces.get(0).id;
+      }
+      if (w.id.equals(payFilter)) payFilter = "";
+      saveData();
+      toast("근무지를 삭제했습니다");
+      render();
+    }, null, true);
+  }
+
+  private void openWorkplaceEditor(final Workplace existing) {
+    final boolean isNew = existing == null;
+    LinearLayout content = new LinearLayout(this);
+    content.setOrientation(LinearLayout.VERTICAL);
+
+    content.addView(formLabel("근무지 이름"));
+    final EditText nameEdit = field("예: ○○카페", isNew ? "" : existing.name, InputType.TYPE_CLASS_TEXT);
+    content.addView(nameEdit);
+
+    content.addView(formLabel("색상 (달력 칩 색)"));
+    final int[] color = {isNew ? (data.workplaces.size() % Workplace.Colors.FILL.length) : Workplace.Colors.normalize(existing.color)};
+    final LinearLayout colorRow = chipRow();
+    final List<View> colorDots = new ArrayList<>();
+    for (int i = 0; i < Workplace.Colors.FILL.length; i++) {
+      final int idx = i;
+      View d = new View(this);
+      colorDots.add(d);
+      colorRow.addView(d, new LinearLayout.LayoutParams(dp(36), dp(36)));
+      LinearLayout.LayoutParams dlp = (LinearLayout.LayoutParams) d.getLayoutParams();
+      dlp.setMargins(0, dp(2), dp(8), dp(2));
+      d.setOnClickListener(v -> {
+        color[0] = idx;
+        restyleColorDots(colorDots, color[0]);
+      });
+    }
+    restyleColorDots(colorDots, color[0]);
+    content.addView(scrollRow(colorRow), new LinearLayout.LayoutParams(-1, -2));
+
+    content.addView(formLabel("시급 (원/시간)"));
+    final EditText wageEdit = field("10320", String.valueOf(isNew ? PayRules.minWageForYear(year) : existing.hourlyWage), InputType.TYPE_CLASS_NUMBER);
+    content.addView(wageEdit);
+    final TextView wageNotice = textLabel("", Views.CAPTION, R.color.op_warning, false);
+    LinearLayout.LayoutParams wnlp = new LinearLayout.LayoutParams(-1, -2);
+    wnlp.setMargins(dp(2), dp(4), 0, 0);
+    content.addView(wageNotice, wnlp);
+    final Runnable refreshWarn = () -> {
+      long v = parseMoney(wageEdit.getText().toString());
+      String warn = PayRules.minWageWarning(year, v);
+      if (v <= 0) wageNotice.setText("시급을 입력해 주세요");
+      else if (warn == null) wageNotice.setText(PayRules.minWageBasisYear(year) + "년 최저시급 " + PayRules.won(PayRules.minWageForYear(year)) + "원 이상입니다");
+      else wageNotice.setText("안내: " + warn + " (" + PayRules.minWageBasisYear(year) + "년 기준)");
+      wageNotice.setTextColor(ink(warn != null || v <= 0 ? R.color.op_warning : R.color.op_success));
+    };
+    refreshWarn.run();
+    LinearLayout quick = chipRow();
+    quick.addView(choiceChip("2026 최저 10,320원", false, () -> {
+      wageEdit.setText(String.valueOf(PayRules.MIN_WAGE_2026));
+      refreshWarn.run();
+    }));
+    quick.addView(choiceChip("2027 최저 10,700원", false, () -> {
+      wageEdit.setText(String.valueOf(PayRules.MIN_WAGE_2027));
+      refreshWarn.run();
+    }));
+    content.addView(scrollRow(quick), new LinearLayout.LayoutParams(-1, -2));
+    wageEdit.addTextChangedListener(new TextWatcher() {
+      @Override public void beforeTextChanged(CharSequence s, int start, int count, int after) {}
+      @Override public void onTextChanged(CharSequence s, int start, int before, int count) {}
+      @Override public void afterTextChanged(Editable s) { refreshWarn.run(); }
+    });
+
+    content.addView(formLabel("기본 휴게시간 (분)"));
+    final EditText breakEdit = field("30", String.valueOf(isNew ? 0 : existing.breakMinutes), InputType.TYPE_CLASS_NUMBER);
+    content.addView(breakEdit);
+
+    final boolean[] fivePlus = {!isNew && existing.fivePlus};
+    Views.toggleRow(content, "상시 5인 이상 사업장", "켜면 연장(1일 8h·주 40h 초과)·야간(22~06시)·휴일(1.5배/8h 초과 2배) 가산 50%가 붙습니다. 끄면 가산 없이 기본급만 계산합니다.", fivePlus[0],
+        (buttonView, isChecked) -> fivePlus[0] = isChecked);
+
+    final boolean[] weeklyAllowance = {isNew || existing.weeklyAllowance};
+    Views.toggleRow(content, "주휴수당 적용", "1주 15시간 이상이고 결근이 없으면 주휴수당(최대 8시간분)을 계산합니다. 사업장 규모와 무관하게 적용됩니다.", weeklyAllowance[0],
+        (buttonView, isChecked) -> weeklyAllowance[0] = isChecked);
+
+    content.addView(formLabel("세금·공제 방식"));
+    final String[] taxMode = {isNew ? PayRules.TAX_NONE : PayRules.normalizeTaxMode(existing.taxMode)};
+    final LinearLayout taxRow = chipRow();
+    final String[] taxKeys = {PayRules.TAX_NONE, PayRules.TAX_FREELANCE, PayRules.TAX_INSURANCE};
+    final String[] taxLabels = {"공제 없음", "3.3%", "4대보험"};
+    final List<TextView> taxChips = new ArrayList<>();
+    for (int i = 0; i < taxKeys.length; i++) {
+      final String key = taxKeys[i];
+      TextView chip = choiceChip(taxLabels[i], key.equals(taxMode[0]), () -> {
+        taxMode[0] = key;
+        for (int k = 0; k < taxChips.size(); k++) restyleChip(taxChips.get(k), taxKeys[k].equals(taxMode[0]));
+      });
+      taxChips.add(chip);
+      taxRow.addView(chip);
+    }
+    content.addView(scrollRow(taxRow), new LinearLayout.LayoutParams(-1, -2));
+    Views.caption(content, "3.3% = 소득세 3% + 지방소득세 0.3% · 4대보험 근로자 부담(2026) = 국민연금 4.75% + 건강보험 3.595% + 장기요양(건강보험료×13.14%) + 고용보험 0.9%.");
+
+    content.addView(formLabel("월급 정산 시작일 (1~28일)"));
+    final EditText startDayEdit = field("1", String.valueOf(isNew ? 1 : existing.payStartDay), InputType.TYPE_CLASS_NUMBER);
+    content.addView(startDayEdit);
+    Views.caption(content, "1이면 1일~말일, 25면 매월 25일~다음 달 24일을 한 정산 기간으로 계산합니다.");
+
+    content.addView(formLabel("식대·수당 (원/출근일, 선택)"));
+    final EditText mealEdit = field("0", String.valueOf(isNew ? 0 : existing.mealAllowance), InputType.TYPE_CLASS_NUMBER);
+    content.addView(mealEdit);
+    Views.caption(content, "식대는 비과세로 보고 3.3%·4대보험 공제 대상에서 뺍니다.");
+
+    content.addView(formLabel("결근 차감 (원/결근일, 선택)"));
+    final EditText absentEdit = field("0", String.valueOf(isNew ? 0 : existing.absenceDeduct), InputType.TYPE_CLASS_NUMBER);
+    content.addView(absentEdit);
+
+    content.addView(formLabel("메모 (선택)"));
+    final EditText memoEdit = field("예: 사장님 연락처, 급여일", isNew ? "" : existing.memo, InputType.TYPE_CLASS_TEXT);
+    content.addView(memoEdit);
+
+    if (!isNew) {
+      LinearLayout delRow = Views.actions(content);
+      Views.dangerButton(delRow, "이 근무지 삭제", () -> {
+        // 다이얼로그 안에서는 바로 삭제하지 않고 확인 다이얼로그를 띄운다.
+        main.post(() -> confirmDeleteWorkplace(existing));
+      });
+    }
+
+    showFormDialog(isNew ? "근무지 추가" : "근무지 수정", content, isNew ? "추가" : "저장", "취소", () -> {
+      String name = nameEdit.getText().toString().trim();
+      if (name.isEmpty()) {
+        toast("근무지 이름을 입력해 주세요");
+        return false;
+      }
+      long wage = parseMoney(wageEdit.getText().toString());
+      if (wage <= 0) {
+        toast("시급을 입력해 주세요");
+        return false;
+      }
+      int br = Math.max(0, Math.min(600, parseIntOr(breakEdit.getText().toString(), 0)));
+      int startDay = PayCycle.normalizeStartDay(parseIntOr(startDayEdit.getText().toString(), 1));
+      Workplace w = isNew ? new Workplace(PayData.newId("w", data.workplaceIds()), name, color[0], wage) : existing;
+      w.name = name;
+      w.color = color[0];
+      w.hourlyWage = wage;
+      w.breakMinutes = br;
+      w.fivePlus = fivePlus[0];
+      w.weeklyAllowance = weeklyAllowance[0];
+      w.taxMode = taxMode[0];
+      w.payStartDay = startDay;
+      w.mealAllowance = parseMoney(mealEdit.getText().toString());
+      w.absenceDeduct = parseMoney(absentEdit.getText().toString());
+      w.memo = memoEdit.getText().toString().trim();
+      if (isNew) data.workplaces.add(w);
+      if (activeWorkplaceId.isEmpty() || data.workplace(activeWorkplaceId) == null) activeWorkplaceId = w.id;
+      saveData();
+      toast(isNew ? "근무지를 추가했습니다" : "근무지를 저장했습니다");
+      return true;
+    }, null, false);
+  }
+
+  private void restyleColorDots(List<View> dots, int selected) {
+    for (int i = 0; i < dots.size(); i++) {
+      GradientDrawable d = new GradientDrawable();
+      d.setShape(GradientDrawable.OVAL);
+      d.setColor(Workplace.Colors.colorOf(i));
+      if (i == selected) {
+        d.setStroke(dp(3), ink(R.color.op_text));
+      } else {
+        d.setStroke(Math.max(1, dp(1)), ink(R.color.op_outline));
+      }
+      dots.get(i).setBackground(d);
+    }
+  }
+
+  // ---- TEMPLATES
+
+  private void buildTemplatesCard(LinearLayout page) {
+    LinearLayout card = Views.card(page);
+    if (data.templates.isEmpty()) {
+      Views.body(card, "등록된 템플릿이 없습니다.");
+    }
+    for (final ShiftTemplate t : data.templates) {
+      LinearLayout row = horizontal();
+      LinearLayout.LayoutParams rlp = new LinearLayout.LayoutParams(-1, -2);
+      rlp.setMargins(0, dp(4), 0, dp(8));
+      card.addView(row, rlp);
+      LinearLayout words = new LinearLayout(this);
+      words.setOrientation(LinearLayout.VERTICAL);
+      LinearLayout.LayoutParams wlp = new LinearLayout.LayoutParams(0, -2, 1f);
+      wlp.setMargins(0, 0, dp(8), 0);
+      row.addView(words, wlp);
+      Workplace tw = data.workplace(t.workplaceId);
+      words.addView(textLabel(t.name, Views.BODY, R.color.op_text, true));
+      String sub = t.timeLabel() + " · 휴게 " + t.breakMinutes + "분" + (tw != null ? " · " + tw.name : " · 모든 근무지");
+      words.addView(textLabel(sub, Views.CAPTION, R.color.op_text_secondary, false));
+      row.addView(smallButton("삭제", false, () -> {
+        data.templates.remove(t);
+        saveData();
+        toast("템플릿을 삭제했습니다");
+        render();
+      }));
+    }
+    LinearLayout actions = Views.actions(card);
+    Views.primaryButton(actions, "+ 템플릿 추가", this::openTemplateEditor);
+    Views.caption(card, "달력 탭의 [오늘 근무 원탭 등록]에서 템플릿을 누르면 오늘 날짜로 근무가 추가됩니다.");
+  }
+
+  private void openTemplateEditor() {
+    LinearLayout content = new LinearLayout(this);
+    content.setOrientation(LinearLayout.VERTICAL);
+    content.addView(formLabel("템플릿 이름"));
+    final EditText nameEdit = field("예: 오픈, 마감, 주말", "", InputType.TYPE_CLASS_TEXT);
+    content.addView(nameEdit);
+
+    content.addView(formLabel("근무지 (비우면 모든 근무지)"));
+    final String[] wid = {""};
+    final LinearLayout wRow = chipRow();
+    final List<TextView> chips = new ArrayList<>();
+    final String[] ids = new String[data.workplaces.size() + 1];
+    final String[] labels = new String[data.workplaces.size() + 1];
+    ids[0] = "";
+    labels[0] = "모든 근무지";
+    chips.add(choiceChip(labels[0], true, () -> {
+      wid[0] = "";
+      for (int i = 0; i < chips.size(); i++) restyleChip(chips.get(i), ids[i].equals(wid[0]));
+    }));
+    wRow.addView(chips.get(0));
+    for (int i = 0; i < data.workplaces.size(); i++) {
+      ids[i + 1] = data.workplaces.get(i).id;
+      labels[i + 1] = data.workplaces.get(i).name;
+      final int idx = i + 1;
+      TextView chip = choiceChip(labels[idx], false, () -> {
+        wid[0] = ids[idx];
+        for (int k = 0; k < chips.size(); k++) restyleChip(chips.get(k), ids[k].equals(wid[0]));
+      });
+      chips.add(chip);
+      wRow.addView(chip);
+    }
+    content.addView(scrollRow(wRow), new LinearLayout.LayoutParams(-1, -2));
+
+    LinearLayout timeRow = new LinearLayout(this);
+    timeRow.setOrientation(LinearLayout.HORIZONTAL);
+    LinearLayout left = new LinearLayout(this);
+    left.setOrientation(LinearLayout.VERTICAL);
+    left.addView(formLabel("시작 (예: 09:00)"));
+    final EditText startEdit = field("09:00", "09:00", InputType.TYPE_CLASS_DATETIME | InputType.TYPE_DATETIME_VARIATION_TIME);
+    left.addView(startEdit);
+    LinearLayout right = new LinearLayout(this);
+    right.setOrientation(LinearLayout.VERTICAL);
+    right.addView(formLabel("종료 (예: 15:00)"));
+    final EditText endEdit = field("15:00", "15:00", InputType.TYPE_CLASS_DATETIME | InputType.TYPE_DATETIME_VARIATION_TIME);
+    right.addView(endEdit);
+    LinearLayout.LayoutParams half = new LinearLayout.LayoutParams(0, -2, 1f);
+    half.setMargins(0, 0, dp(8), 0);
+    timeRow.addView(left, half);
+    timeRow.addView(right, new LinearLayout.LayoutParams(0, -2, 1f));
+    content.addView(timeRow);
+
+    content.addView(formLabel("휴게시간 (분)"));
+    final EditText breakEdit = field("0", "0", InputType.TYPE_CLASS_NUMBER);
+    content.addView(breakEdit);
+
+    showFormDialog("템플릿 추가", content, "추가", "취소", () -> {
+      String name = nameEdit.getText().toString().trim();
+      if (name.isEmpty()) {
+        toast("템플릿 이름을 입력해 주세요");
+        return false;
+      }
+      int st = parseTimeInput(startEdit.getText().toString());
+      int en = parseTimeInput(endEdit.getText().toString());
+      if (st < 0 || en < 0) {
+        toast("시각을 09:00 형식으로 입력해 주세요");
+        return false;
+      }
+      if (en <= st) en += 1440;
+      int br = parseIntOr(breakEdit.getText().toString(), 0);
+      if (br < 0 || br >= en - st) {
+        toast("휴게시간이 근무 시간보다 깁니다");
+        return false;
+      }
+      data.templates.add(new ShiftTemplate(PayData.newId("tpl", data.templateIds()), name, wid[0], st, en, br));
+      saveData();
+      toast("템플릿을 추가했습니다");
+      return true;
+    }, null, false);
+  }
+
+  // ---- QUICK CLOCK
+
+  private void buildQuickClockCard(LinearLayout page) {
+    LinearLayout card = Views.card(page);
+    Views.cardHeader(card, "CLOCK", "출퇴근 타이머", "출근할 근무지를 고르고 [지금 출근]을 누르세요. 퇴근을 누르면 오늘 근무로 저장됩니다.");
+    LinearLayout row = chipRow();
+    for (final Workplace w : data.workplaces) {
+      row.addView(choiceChip(w.name, w.id.equals(activeWorkplaceId), () -> {
+        if (clockInAt() > 0L) {
+          toast("출근 중에는 근무지를 바꿀 수 없습니다");
+          return;
+        }
+        activeWorkplaceId = w.id;
+        render();
+      }));
+    }
+    card.addView(scrollRow(row), new LinearLayout.LayoutParams(-1, -2));
+    Views.divider(card);
+    buildTimerStrip(card);
+  }
+
+  // ---- THEME
+
+  private void buildThemeCard(LinearLayout page) {
+    LinearLayout card = Views.card(page);
+    Views.cardHeader(card, "THEME", "화면 테마", "라이트는 #F5F6F8, 다크는 #0E1014 단색 배경입니다. 자동은 기기 설정을 따릅니다.");
+    final String mode = ThemePreference.mode(this);
+    LinearLayout row = new LinearLayout(this);
+    row.setOrientation(LinearLayout.HORIZONTAL);
+    LinearLayout.LayoutParams rp = new LinearLayout.LayoutParams(-1, -2);
+    rp.setMargins(0, dp(8), 0, 0);
+    card.addView(row, rp);
+    Views.langChoiceCell(row, "다크", ThemeMode.DARK.equals(mode), () -> onThemeModeChoice(ThemeMode.DARK));
+    Views.langChoiceCell(row, "라이트", ThemeMode.LIGHT.equals(mode), () -> onThemeModeChoice(ThemeMode.LIGHT));
+    LinearLayout autoRow = new LinearLayout(this);
+    autoRow.setOrientation(LinearLayout.VERTICAL);
+    autoRow.setPadding(dp(3), 0, dp(3), 0);
+    card.addView(autoRow, new LinearLayout.LayoutParams(-1, -2));
+    Views.langChoiceCell(autoRow, "자동 (시스템)", ThemeMode.SYSTEM.equals(mode), () -> onThemeModeChoice(ThemeMode.SYSTEM));
+    Views.caption(card, "상단 막대의 해/달 버튼으로도 다크·라이트를 바로 바꿀 수 있습니다.");
+  }
+
+  private void onThemeModeChoice(String mode) {
+    if (updateBusy || updateChecking) return;
+    final String chosen = ThemeMode.normalize(mode);
+    if (ThemePreference.mode(this).equals(chosen)) return;
+    ThemePreference.setMode(this, chosen);
+    recreate();
+  }
+
+  // ---- GLASS
+
+  private void buildGlassCard(LinearLayout page) {
+    LinearLayout card = Views.card(page);
+    Views.cardHeader(card, "LIQUID GLASS", "하단 독 · 카드 투명도", "각 슬라이더는 0%(불투명) ~ 100%(완전 투명)이며 즉시 저장됩니다.");
+    addGlassSlider(card, "하단 독 투명도", LiquidGlassDrawable.currentDockPercent(this), true, true);
+    Views.divider(card);
+    addGlassSlider(card, "카드 투명도", LiquidGlassDrawable.currentCardPercent(this), false, false);
+    Views.caption(card, "팝업·다이얼로그는 두 슬라이더와 무관하게 항상 불투명(0%)입니다.");
+  }
+
+  private void addGlassSlider(LinearLayout card, String labelText, int saved, final boolean dock, boolean first) {
+    LinearLayout head = new LinearLayout(this);
+    head.setOrientation(LinearLayout.HORIZONTAL);
+    head.setGravity(Gravity.CENTER_VERTICAL);
+    TextView name = new TextView(this);
+    name.setText(labelText);
+    name.setTextSize(Views.BODY);
+    name.setTypeface(Views.medium());
+    name.setTextColor(ink(R.color.op_text));
+    LinearLayout.LayoutParams np = new LinearLayout.LayoutParams(0, -2, 1f);
+    np.setMargins(0, 0, dp(10), 0);
+    head.addView(name, np);
+    final TextView value = new TextView(this);
+    value.setText(GlassOpacity.label(saved));
+    value.setTextSize(Views.BODY + 1);
+    value.setTypeface(Views.medium());
+    value.setTextColor(ink(R.color.op_primary));
+    value.setBackground(Views.rounded(this, ink(R.color.op_primary_container), 999));
+    value.setPadding(dp(10), dp(3), dp(10), dp(3));
+    value.setSingleLine(true);
+    value.setGravity(Gravity.CENTER);
+    head.addView(value, new LinearLayout.LayoutParams(-2, -2));
+    LinearLayout.LayoutParams hp = new LinearLayout.LayoutParams(-1, -2);
+    hp.setMargins(0, dp(first ? 10 : 0), 0, dp(2));
+    card.addView(head, hp);
+
+    final SeekBar bar = new SeekBar(this);
+    Views.styleGlassSlider(this, bar, saved, GlassOpacity.MAX);
+    card.addView(bar, new LinearLayout.LayoutParams(-1, -2));
+
+    LinearLayout ends = new LinearLayout(this);
+    ends.setOrientation(LinearLayout.HORIZONTAL);
+    TextView opaque = new TextView(this);
+    opaque.setText("0% 불투명");
+    opaque.setTextSize(Views.CAPTION);
+    opaque.setTextColor(ink(R.color.op_text_muted));
+    ends.addView(opaque, new LinearLayout.LayoutParams(0, -2, 1f));
+    TextView clear = new TextView(this);
+    clear.setText("100% 완전 투명");
+    clear.setTextSize(Views.CAPTION);
+    clear.setTextColor(ink(R.color.op_text_muted));
+    clear.setGravity(Gravity.END);
+    ends.addView(clear, new LinearLayout.LayoutParams(0, -2, 1f));
+    LinearLayout.LayoutParams ep = new LinearLayout.LayoutParams(-1, -2);
+    ep.setMargins(0, 0, 0, dp(2));
+    card.addView(ends, ep);
+
+    bar.setOnSeekBarChangeListener(new SeekBar.OnSeekBarChangeListener() {
+      private void apply(int progress) {
+        int pct = GlassOpacity.clamp(progress);
+        value.setText(GlassOpacity.label(pct));
+        if (dock) {
+          LiquidGlassDrawable.saveDockPercent(MainActivity.this, pct);
+          LiquidGlassDrawable.previewDockTransparency(pct);
+          GlassDock.previewTransparency(pct);
+        } else {
+          LiquidGlassDrawable.saveCardPercent(MainActivity.this, pct);
+          LiquidGlassDrawable.previewCardTransparency(pct);
+        }
+      }
+
+      @Override
+      public void onProgressChanged(SeekBar seekBar, int progress, boolean fromUser) {
+        apply(progress);
+      }
+
+      @Override
+      public void onStartTrackingTouch(SeekBar seekBar) {}
+
+      @Override
+      public void onStopTrackingTouch(SeekBar seekBar) {
+        apply(seekBar.getProgress());
+      }
+    });
+  }
+
+  // ---- ICON
+
+  private void buildIconCard(LinearLayout page) {
+    LinearLayout card = Views.card(page);
+    Views.cardHeader(card, "ICON", "런처 아이콘 (5종)", "선택하면 홈 화면 아이콘과 앱 안 상단 로고가 함께 바뀝니다.");
+    final int columns = NarrowLayout.iconColumns(getResources().getConfiguration().screenWidthDp);
+    final List<IconChoice.Option> options = IconChoice.options();
+    for (int start = 0; start < options.size(); start += columns) {
+      LinearLayout row = new LinearLayout(this);
+      row.setOrientation(LinearLayout.HORIZONTAL);
+      LinearLayout.LayoutParams rp = new LinearLayout.LayoutParams(-1, -2);
+      rp.setMargins(0, dp(start == 0 ? 6 : 4), 0, 0);
+      card.addView(row, rp);
+      int end = Math.min(start + columns, options.size());
+      for (int i = start; i < end; i++) {
+        final IconChoice.Option option = options.get(i);
+        Views.iconChoiceCell(row, iconPreviewRes(option.id), option.label, option.id.equals(iconChoice), () -> onIconChoice(option.id));
+      }
+      for (int i = end - start; i < columns; i++) {
+        row.addView(new View(this), new LinearLayout.LayoutParams(0, -2, 1f));
+      }
+    }
+    if (iconProblem != null) {
+      Views.callout(card, Views.Tone.WARNING, "아이콘 전환 실패", iconProblem);
+    } else if (iconNotice != null) {
+      Views.callout(card, Views.Tone.SUCCESS, "아이콘을 바꿨습니다", iconNotice);
+    }
+    Views.caption(card, "현재 아이콘: " + IconChoice.label(iconChoice));
+    Views.caption(card, IconChoice.launcherDelayNote());
+  }
+
+  private void onIconChoice(final String id) {
+    final String chosen = IconChoice.normalize(id);
+    if (chosen.equals(iconChoice) && iconProblem == null) return;
+    LauncherIcons.Result result = LauncherIcons.apply(this, chosen);
+    if (result.ok) {
+      iconChoice = chosen;
+      iconProblem = null;
+      iconNotice = IconChoice.switchNotice(chosen);
+    } else {
+      iconChoice = LauncherIcons.selected(this);
+      iconNotice = null;
+      iconProblem = result.error == null ? "아이콘을 바꾸지 못했습니다" : result.error;
+    }
+    render();
+  }
+
+  // ---- UPDATE
+
+  private void buildUpdateCard(LinearLayout page) {
+    LinearLayout card = Views.card(page);
+    Views.cardHeader(card, "UPDATE", "앱 업데이트", "GitHub WaraGe/PayCal Releases의 최신 버전을 확인합니다.");
+
+    Views.toggleRow(card, "실행 시 업데이트 알림 팝업", "앱을 열 때 새 버전이 있으면 바로 알려 줍니다. 끄면 [업데이트 확인] 버튼만 동작합니다.",
+        UpdateCenter.popupEnabled(this),
+        (buttonView, isChecked) -> UpdateCenter.setPopupEnabled(this, isChecked));
+
+    if (updateChecking || updateBusy) addBusyRow(card, updateBusyText == null || updateBusyText.isEmpty() ? "업데이트 확인 중…" : updateBusyText);
+    if (updateNotice != null && !updateNotice.isEmpty()) {
+      Views.callout(card, updateNoticeError ? Views.Tone.WARNING : Views.Tone.SUCCESS, updateNoticeError ? "문제" : "완료", updateNotice);
+    }
+
+    String cur = "v" + UpdateCenter.currentVersion(this);
+    long last = UpdateCenter.lastCheckedMs(this);
+    String latest = UpdateCenter.latestVersion(this);
+    String err = UpdateCenter.lastError(this);
+    if (last <= 0L) {
+      Views.body(card, "아직 업데이트를 확인하지 않았습니다.");
+    } else {
+      if (UpdateCenter.available(this) && !latest.isEmpty()) Views.body(card, "새 버전 v" + latest + " 있음 (현재 " + cur + ")");
+      else if (!latest.isEmpty()) Views.body(card, "최신 버전입니다 (" + cur + ")");
+      else if (!err.isEmpty()) Views.body(card, "확인 실패: " + err);
+      Views.caption(card, "마지막 확인: " + formatCheckTime(last));
+    }
+
+    String pending = UpdateCenter.pendingApk(this);
+    if (!pending.isEmpty()) {
+      Views.caption(card, "받아 둔 업데이트: " + pending);
+      String sha = UpdateCenter.pendingSha(this);
+      if (sha != null && !sha.isEmpty()) Views.caption(card, "SHA-256 검증 통과: " + sha);
+      int signer = UpdateCenter.signerState(this, pending);
+      if (signer == UpdateCenter.SIGNER_MISMATCH) {
+        Views.callout(card, Views.Tone.WARNING, "서명 키가 다릅니다",
+            "이전 버전과 서명 키가 다른 APK라서 덮어쓰기 설치가 안 됩니다. 앱 정보에서 제거한 뒤 새로 설치하세요.");
+        LinearLayout sr = Views.actions(card);
+        Views.primaryButton(sr, "앱 정보 열기", this::openAppDetails);
+        Views.button(sr, "그래도 설치 시도", () -> launchPendingInstallForce());
+      } else if (!UpdateCenter.canInstall(this)) {
+        Views.callout(card, Views.Tone.WARNING, "설치 권한이 필요합니다", "'알 수 없는 앱 설치'에서 PayCal을 허용하면 업데이트 설치 화면이 열립니다.");
+        LinearLayout pr = Views.actions(card);
+        Views.primaryButton(pr, "설정 열기", this::openInstallPermission);
+      } else {
+        LinearLayout pr = Views.actions(card);
+        Views.primaryButton(pr, "업데이트 설치", this::launchPendingInstall);
+      }
+    } else if (UpdateCenter.available(this) && !latest.isEmpty()) {
+      LinearLayout ir = Views.actions(card);
+      Button installBtn = Views.primaryButton(ir, "v" + latest + " 설치", this::onUpdateInstallClick);
+      boolean enabled = !updateBusy && !updateChecking;
+      installBtn.setEnabled(enabled);
+      installBtn.setAlpha(enabled ? 1f : 0.45f);
+    }
+
+    LinearLayout row = Views.actions(card);
+    Button checkBtn = Views.primaryButton(row,
+        (updateChecking || updateBusy) ? "확인 중…" : "업데이트 확인",
+        this::onUpdateCheckClick);
+    boolean enabled = !updateBusy && !updateChecking;
+    checkBtn.setEnabled(enabled);
+    checkBtn.setAlpha(enabled ? 1f : 0.45f);
+    Views.caption(card, "하루 한 번 자동으로 확인하며, 받은 APK는 SHA-256을 검증한 뒤에만 설치 화면을 엽니다.");
+  }
+
+  private String formatCheckTime(long ms) {
+    try {
+      return DateFormat.getDateTimeInstance(DateFormat.SHORT, DateFormat.SHORT).format(new Date(ms));
+    } catch (RuntimeException e) {
+      return String.valueOf(ms);
+    }
+  }
+
+  private void maybeAutoUpdateCheck() {
+    if (updateBusy || updateChecking) return;
+    if (!UpdatePopup.shouldCheckOnLaunch(
+        UpdateCenter.popupEnabled(this), UpdateCenter.lastCheckedMs(this), UpdateCenter.lastCheckOk(this), System.currentTimeMillis())) return;
+    UpdateCenter.checkQuiet(this, (ok, release, newer, error) -> {
+      if (!alive()) return;
+      if (!ok || release == null) return;
+      if (TAB_SETTINGS.equals(tab)) render();
+      if (UpdateCenter.popupEnabled(this)
+          && UpdatePopup.shouldShowDialog(ok, newer, UpdateCenter.isSnoozed(this, release.version))) {
+        showUpdateDialog(release);
+      }
+    });
+  }
+
+  private void onUpdateCheckClick() {
+    if (updateBusy || updateChecking) return;
+    updateChecking = true;
+    updateBusy = true;
+    updateBusyText = "업데이트 확인 중…";
+    updateNotice = null;
+    render();
+    UpdateCenter.check(this, (ok, release, newer, error) -> {
+      if (!alive()) return;
+      updateChecking = false;
+      updateBusy = false;
+      updateBusyText = "";
+      if (!ok) {
+        updateNotice = "업데이트 확인 실패: " + (error == null ? "" : error);
+        updateNoticeError = true;
+        render();
+      } else if (newer && release != null) {
+        render();
+        showUpdateDialog(release);
+      } else {
+        updateNotice = "최신 버전입니다 (v" + UpdateCenter.currentVersion(this) + ")";
+        updateNoticeError = false;
+        render();
+      }
+    });
+  }
+
+  private void onUpdateInstallClick() {
+    if (updateBusy || updateChecking) return;
+    String pending = UpdateCenter.pendingApk(this);
+    if (!pending.isEmpty()) {
+      launchPendingInstall();
+      return;
+    }
+    updateChecking = true;
+    updateBusy = true;
+    updateBusyText = "업데이트 확인 중…";
+    updateNotice = null;
+    render();
+    UpdateCenter.check(this, (ok, release, newer, error) -> {
+      if (!alive()) return;
+      updateChecking = false;
+      updateBusy = false;
+      updateBusyText = "";
+      if (!ok || release == null) {
+        updateNotice = "업데이트 확인 실패: " + (error == null ? "" : error);
+        updateNoticeError = true;
+        render();
+      } else if (newer) {
+        startUpdateDownload(release);
+      } else {
+        updateNotice = "최신 버전입니다 (v" + UpdateCenter.currentVersion(this) + ")";
+        updateNoticeError = false;
+        render();
+      }
+    });
+  }
+
+  private void showUpdateDialog(final AppUpdater.ReleaseInfo release) {
+    if (!alive() || release == null) return;
+    String cur = "v" + UpdateCenter.currentVersion(this);
+    String newer = "v" + release.version;
+    String msg = "현재 " + cur + " → 새 버전 " + newer + "이 있습니다.";
+    String summary = AppUpdater.summarizeBody(release.body, 700);
+    if (!summary.isEmpty()) msg = msg + "\n\n" + summary;
+    showGlassDialog("업데이트 " + newer, msg, "업데이트", "나중에",
+        () -> startUpdateDownload(release), () -> UpdateCenter.snoozeVersion(this, release.version), false);
+  }
+
+  private void handleAdoptedCheckResult(boolean ok, AppUpdater.ReleaseInfo release, boolean newer, String error) {
+    if (!alive()) return;
+    updateChecking = false;
+    updateBusy = false;
+    updateBusyText = "";
+    if (!ok) {
+      updateNotice = "업데이트 확인 실패: " + (error == null ? "" : error);
+      updateNoticeError = true;
+      render();
+    } else if (newer && release != null) {
+      render();
+      showUpdateDialog(release);
+    } else {
+      updateNotice = "최신 버전입니다 (v" + UpdateCenter.currentVersion(this) + ")";
+      updateNoticeError = false;
+      render();
+    }
+  }
+
+  private void startUpdateDownload(final AppUpdater.ReleaseInfo release) {
+    if (updateBusy) return;
+    updateBusy = true;
+    updateBusyText = "업데이트 내려받는 중…";
+    updateNotice = null;
+    render();
+    UpdateCenter.downloadAndVerify(this, release, release.version, this::handleUpdateDownloadResult);
+  }
+
+  private void handleUpdateDownloadResult(boolean ok, String fileName, String sha, String reasonKey, String detail) {
+    if (!alive()) return;
+    updateBusy = false;
+    updateBusyText = "";
+    if (!ok) {
+      updateNotice = "update_sha_failed".equals(reasonKey)
+          ? "SHA-256 검증 실패 — 설치하지 않았습니다"
+          : "다운로드 실패: " + (detail == null ? "" : detail);
+      updateNoticeError = true;
+      render();
+      return;
+    }
+    updateNotice = "SHA-256 검증 완료 — 설치 화면을 엽니다";
+    updateNoticeError = false;
+    render();
+    if (!UpdateCenter.canInstall(this)) {
+      UpdateCenter.setWaitingInstallPermission(this, true);
+      showInstallPermissionDialog();
+    } else {
+      launchPendingInstall();
+    }
+  }
+
+  private void showInstallPermissionDialog() {
+    if (!alive()) return;
+    showGlassDialog("설치 권한이 필요합니다",
+        "'알 수 없는 앱 설치'에서 PayCal을 허용한 뒤 돌아오면 설치가 이어집니다.",
+        "설정 열기", "나중에", this::openInstallPermission,
+        () -> {
+          UpdateCenter.setWaitingInstallPermission(this, false);
+          render();
+        }, false);
+  }
+
+  private void openInstallPermission() {
+    UpdateCenter.setWaitingInstallPermission(this, true);
+    if (UpdateCenter.openInstallPermissionSettings(this)) {
+      updateNotice = "설정에서 PayCal의 설치를 허용해 주세요";
+      updateNoticeError = false;
+    } else {
+      updateNotice = "설정 화면을 열지 못했습니다";
+      updateNoticeError = true;
+    }
+    render();
+  }
+
+  private void launchPendingInstall() {
+    String pending = UpdateCenter.pendingApk(this);
+    if (pending.isEmpty()) {
+      updateNotice = "받아 둔 업데이트 APK가 없습니다";
+      updateNoticeError = true;
+      render();
+      return;
+    }
+    if (UpdateCenter.signerState(this, pending) == UpdateCenter.SIGNER_MISMATCH) {
+      updateNotice = "서명 키가 달라 덮어쓰기 설치가 안 됩니다";
+      updateNoticeError = true;
+      showSignerMismatchDialog();
+      return;
+    }
+    launchPendingInstallForce();
+  }
+
+  private void launchPendingInstallForce() {
+    String pending = UpdateCenter.pendingApk(this);
+    if (pending.isEmpty()) {
+      updateNotice = "받아 둔 업데이트 APK가 없습니다";
+      updateNoticeError = true;
+      render();
+      return;
+    }
+    if (!UpdateCenter.launchInstall(this, pending)) {
+      updateNotice = "설치 화면을 열지 못했습니다: " + pending;
+      updateNoticeError = true;
+      render();
+      return;
+    }
+    updateNotice = "설치 화면을 열었습니다";
+    updateNoticeError = false;
+    render();
+  }
+
+  private void showSignerMismatchDialog() {
+    if (!alive()) return;
+    showGlassDialog("서명 키가 다릅니다",
+        "이전 버전과 서명 키가 다른 APK라서 덮어쓰기 설치가 안 됩니다. 앱 정보에서 제거한 뒤 새로 설치하세요.",
+        "앱 정보 열기", "나중에", this::openAppDetails, null, true);
+  }
+
+  private void openAppDetails() {
+    try {
+      Intent i = new Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS);
+      i.setData(Uri.parse("package:" + getPackageName()));
+      i.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
+      startActivity(i);
+    } catch (RuntimeException e) {
+      updateNotice = "앱 정보 화면을 열지 못했습니다";
+      updateNoticeError = true;
+      render();
+    }
+  }
+
+  private void addBusyRow(LinearLayout parent, String text) {
+    LinearLayout busyRow = new LinearLayout(this);
+    busyRow.setGravity(Gravity.CENTER_VERTICAL);
+    busyRow.setPadding(0, dp(6), 0, dp(6));
+    ProgressBar pb = new ProgressBar(this, null, android.R.attr.progressBarStyleSmall);
+    pb.setIndeterminateTintList(ColorStateList.valueOf(ink(R.color.op_primary)));
+    busyRow.addView(pb, new LinearLayout.LayoutParams(dp(24), dp(24)));
+    TextView bt = new TextView(this);
+    bt.setText(text);
+    bt.setTextSize(Views.BODY);
+    bt.setTypeface(Views.medium());
+    bt.setTextColor(ink(R.color.op_primary));
+    LinearLayout.LayoutParams bp = new LinearLayout.LayoutParams(-2, -2);
+    bp.setMargins(dp(10), 0, 0, 0);
+    busyRow.addView(bt, bp);
+    parent.addView(busyRow);
+  }
+}

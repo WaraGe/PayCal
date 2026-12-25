@@ -1,0 +1,156 @@
+// SPDX-License-Identifier: GPL-3.0-only
+// PayCal — 2026·2027 최저임금, 4대보험·3.3% 공제 요율, 근로기준법 수당 기준 (순수 Java, Android 의존 없음).
+package dev.warage.paycal;
+
+/**
+ * PayCal의 법정 숫자와 기준값.
+ *
+ * <p>모든 요금/요율은 공식 출처에서 확인한 값만 둔다.
+ * <ul>
+ *   <li>2026년 적용 최저임금: 시간급 10,320원, 월 환산 2,156,880원 (고용노동부고시 제2025-47호, 2025-08-05, 209시간 기준)</li>
+ *   <li>2027년 적용 최저임금: 시간급 10,700원, 월 환산 2,236,300원 (고용노동부고시 제2026-60호, 2026-08-05, 209시간 기준)</li>
+ *   <li>2026년 4대보험 <b>근로자 부담</b>: 국민연금 4.75%(전체 9.5%), 건강보험 3.595%(전체 7.19%),
+ *       장기요양보험료 = 건강보험료의 13.14%(보수월액의 0.9448%), 고용보험(실업급여) 0.9%.</li>
+ *   <li>3.3% = 소득세 3% + 지방소득세 0.3%.</li>
+ * </ul>
+ */
+public final class PayRules {
+  private PayRules() {}
+
+  /** 2026년 최저시급(원/시간). */
+  public static final long MIN_WAGE_2026 = 10320L;
+  /** 2027년 최저시급(원/시간). */
+  public static final long MIN_WAGE_2027 = 10700L;
+  /** 월 환산 기준시간 수(주 40시간 + 주휴 8시간 × 4.345 ≈ 209시간). */
+  public static final int MONTHLY_HOURS_209 = 209;
+
+  public static final long MONTHLY_WAGE_2026 = MIN_WAGE_2026 * MONTHLY_HOURS_209; // 2,156,880
+  public static final long MONTHLY_WAGE_2027 = MIN_WAGE_2027 * MONTHLY_HOURS_209; // 2,236,300
+
+  public static final int MIN_WAGE_YEAR = 2026;
+  public static final int LATEST_MIN_WAGE_YEAR = 2027;
+
+  // ---- 2026 근로자(본인) 부담 요율 (%) ----
+  public static final double PENSION_PCT = 4.75;            // 국민연금 (전체 9.5%)
+  public static final double HEALTH_PCT = 3.595;            // 건강보험 (전체 7.19%)
+  public static final double LONG_TERM_CARE_OF_HEALTH_PCT = 13.14; // 장기요양보험료 = 건강보험료 × 13.14% (보수월액의 0.9448%)
+  public static final double EMPLOYMENT_PCT = 0.9;          // 고용보험 실업급여 (근로자 부담)
+  public static final double INCOME_TAX_PCT = 3.0;          // 3.3% 중 소득세
+  public static final double LOCAL_TAX_PCT = 0.3;           // 3.3% 중 지방소득세
+
+  // ---- 근로기준법 수당 기준 ----
+  /** 하루 소정근로 8시간(분). */
+  public static final int DAILY_FULL_MINUTES = 8 * 60;
+  /** 한 주 소정근로 40시간(분). */
+  public static final int WEEK_FULL_MINUTES = 40 * 60;
+  /** 주휴수당 최저 기준: 1주 15시간(분). */
+  public static final int WEEKLY_ALLOWANCE_MIN_MINUTES = 15 * 60;
+  /** 주휴수당 상한: 40시간(분). */
+  public static final int WEEKLY_ALLOWANCE_CAP_MINUTES = 40 * 60;
+  /** 야간근로: 22:00 ~ 다음 날 06:00. */
+  public static final int NIGHT_START_MIN = 22 * 60;
+  public static final int NIGHT_END_MIN = 6 * 60;
+
+  /** 연장·야간·휴일 가산율(5인 이상): 0.5 = 50% 가산. */
+  public static final double PREMIUM_HALF = 0.5;
+  /** 휴일근로 8시간 초과 가산: 2.0배 = 기본 1.0 + 1.0 가산. */
+  public static final double PREMIUM_FULL = 1.0;
+  /** 휴일근로 8시간 이내: 1.5배 = 기본 1.0 + 0.5 가산. */
+  public static final double PREMIUM_HALIDAY = 0.5;
+
+  /** 세금/공제 방식. */
+  public static final String TAX_NONE = "none";
+  public static final String TAX_FREELANCE = "freelance"; // 3.3%
+  public static final String TAX_INSURANCE = "insurance"; // 4대보험
+
+  public static String normalizeTaxMode(String mode) {
+    if (TAX_FREELANCE.equals(mode)) return TAX_FREELANCE;
+    if (TAX_INSURANCE.equals(mode)) return TAX_INSURANCE;
+    return TAX_NONE;
+  }
+
+  public static String taxModeLabel(String mode) {
+    switch (normalizeTaxMode(mode)) {
+      case TAX_FREELANCE:
+        return "3.3% 공제";
+      case TAX_INSURANCE:
+        return "4대보험";
+      default:
+        return "공제 없음";
+    }
+  }
+
+  /** 해당 연도에 적용되는 최저시급. 알려진 고시(2026·2027) 밖의 연도는 가장 최근 고시값을 쓴다. */
+  public static long minWageForYear(int year) {
+    if (year >= 2027) return MIN_WAGE_2027;
+    return MIN_WAGE_2026;
+  }
+
+  /** 최저시급 고시의 적용 연도(2027년 이후는 2027년 기준값). */
+  public static int minWageBasisYear(int year) {
+    return year >= 2027 ? 2027 : 2026;
+  }
+
+  public static long monthlyMinWageForYear(int year) {
+    return minWageForYear(year) * MONTHLY_HOURS_209;
+  }
+
+  /**
+   * 시급이 해당 연도 최저임금보다 낮으면 안내 문구를, 충족하면 null을 돌려준다.
+   * 예: "2027년 최저시급 10,700원보다 300원 낮습니다".
+   */
+  public static String minWageWarning(int year, long hourlyWage) {
+    if (hourlyWage <= 0) return null;
+    long min = minWageForYear(year);
+    if (hourlyWage >= min) return null;
+    return minWageBasisYear(year) + "년 최저시급 " + won(min) + "원보다 " + won(min - hourlyWage) + "원 낮습니다";
+  }
+
+  /** 1000 단위 콤마가 들어간 원 표시(예: 1,234,500). */
+  public static String won(long amount) {
+    boolean neg = amount < 0;
+    String digits = Long.toString(Math.abs(amount));
+    StringBuilder sb = new StringBuilder();
+    int first = digits.length() % 3;
+    if (first == 0) first = 3;
+    sb.append(digits, 0, first);
+    for (int i = first; i < digits.length(); i += 3) {
+      sb.append(',');
+      sb.append(digits, i, i + 3);
+    }
+    return (neg ? "-" : "") + sb;
+  }
+
+  /** 만원 단위 짧은 표시(예: 65,000 → "6.5만", 120,000 → "12만"). */
+  public static String manwon(long amount) {
+    double man = amount / 10000.0;
+    java.math.BigDecimal bd = java.math.BigDecimal.valueOf(Math.round(man * 10)).movePointLeft(1);
+    String s = bd.stripTrailingZeros().toPlainString();
+    return s + "만";
+  }
+
+  /** 분을 "6시간 30분" / "6시간" / "30분" 처럼 표시. */
+  public static String hoursLabel(int minutes) {
+    if (minutes <= 0) return "0분";
+    int h = minutes / 60;
+    int m = minutes % 60;
+    if (h == 0) return m + "분";
+    if (m == 0) return h + "시간";
+    return h + "시간 " + m + "분";
+  }
+
+  /** 분을 "6.5h" 처럼 짧게 표시(달력 칸용). */
+  public static String hoursShort(int minutes) {
+    if (minutes <= 0) return "0h";
+    double h = minutes / 60.0;
+    java.math.BigDecimal bd = java.math.BigDecimal.valueOf(Math.round(h * 10)).movePointLeft(1);
+    return bd.stripTrailingZeros().toPlainString() + "h";
+  }
+
+  /** 분을 "HH:MM" 표시. 1440 이상은 다음 날(예: 26:00 → "익일 02:00"). */
+  public static String clockLabel(int minutesFromMidnight) {
+    int m = ((minutesFromMidnight % 1440) + 1440) % 1440;
+    String s = String.format(java.util.Locale.ROOT, "%02d:%02d", m / 60, m % 60);
+    return minutesFromMidnight >= 1440 ? "익일 " + s : s;
+  }
+}

@@ -1,0 +1,1184 @@
+// SPDX-License-Identifier: GPL-3.0-only
+package dev.warage.paycal;
+
+import java.io.File;
+import java.io.IOException;
+import java.nio.charset.StandardCharsets;
+import java.nio.file.Files;
+import java.nio.file.Paths;
+import java.time.DayOfWeek;
+import java.time.LocalDate;
+import java.util.ArrayList;
+import java.util.HashMap;
+import java.util.HashSet;
+import java.util.List;
+import java.util.Map;
+import java.util.Set;
+import java.util.regex.Matcher;
+import java.util.regex.Pattern;
+
+/**
+ * PayCal v0.0.1 데스크톱 JVM 단위 테스트(프레임워크 없음, 실패 시 종료 코드 1).
+ * 2026·2027 최저임금/4대보험 상수, 공휴일 표, 주휴수당·가산·공제 계산, 정산 주기,
+ * 달력 격자, JSON/CSV, 문서 파서, 아이콘·유리·업데이트 규칙과 리소스 일관성을 검사한다.
+ */
+public final class PayCalTest {
+  private static int checks = 0;
+  private static int fails = 0;
+
+  private static void ok(String name, boolean cond) {
+    checks++;
+    if (cond) {
+      System.out.println("  ok: " + name);
+    } else {
+      fails++;
+      System.err.println("  FAIL: " + name);
+    }
+  }
+
+  private static void eq(String name, Object expected, Object actual) {
+    boolean same = expected == null ? actual == null : expected.equals(actual);
+    checks++;
+    if (same) {
+      System.out.println("  ok: " + name);
+    } else {
+      fails++;
+      System.err.println("  FAIL: " + name + " — expected <" + expected + "> got <" + actual + ">");
+    }
+  }
+
+  private static String read(String path) {
+    try {
+      return new String(Files.readAllBytes(Paths.get(path)), StandardCharsets.UTF_8);
+    } catch (IOException e) {
+      return "";
+    }
+  }
+
+  public static void main(String[] args) {
+    System.out.println("== Palette & neutral background / GlassOpacity");
+    paletteAndGlass();
+    System.out.println("== PayRules (2026·2027 최저임금, 요율)");
+    payRules();
+    System.out.println("== Holiday (2026·2027 공휴일)");
+    holidays();
+    System.out.println("== PayCycle");
+    payCycle();
+    System.out.println("== PayCalculator — 주휴수당");
+    weeklyAllowance();
+    System.out.println("== PayCalculator — 연장·야간·휴일 가산");
+    premiums();
+    System.out.println("== PayCalculator — 공제·식대·결근·경고");
+    deductionsAndWarnings();
+    System.out.println("== CalendarGrid");
+    calendarGrid();
+    System.out.println("== Json / PayStore / CSV");
+    codecAndStore();
+    System.out.println("== DocumentParser");
+    documentParser();
+    System.out.println("== IconChoice / manifest / AppUpdater");
+    iconsManifestUpdater();
+
+    System.out.println();
+    System.out.println("PayCal tests: " + (checks - fails) + "/" + checks + " passed, " + fails + " failed");
+    if (fails > 0) System.exit(1);
+  }
+
+  // ---------------------------------------------------------------- A. palette & glass
+
+  private static void paletteAndGlass() {
+    eq("light bg constant", 0xFFF5F6F8, Palette.LIGHT_BG);
+    eq("dark bg constant", 0xFF0E1014, Palette.DARK_BG);
+    ok("light bg opaque neutral", Palette.isNeutralBackground(Palette.LIGHT_BG));
+    ok("dark bg opaque neutral", Palette.isNeutralBackground(Palette.DARK_BG));
+    ok("saturated colour rejected as background", !Palette.isNeutralBackground(0xFF1B5FA8));
+    ok("translucent rejected as background", !Palette.isNeutralBackground(0x80F5F6F8));
+
+    String light = read("res/values/colors.xml");
+    String dark = read("res/values-night/colors.xml");
+    ok("values/colors.xml op_background == #FFF5F6F8", light.contains("<color name=\"op_background\">#FFF5F6F8</color>"));
+    ok("values-night/colors.xml op_background == #FF0E1014", dark.contains("<color name=\"op_background\">#FF0E1014</color>"));
+    Set<String> lightNames = colorNames(light);
+    Set<String> darkNames = colorNames(dark);
+    ok("both themes define many colors", lightNames.size() > 25);
+    eq("light and dark define the same colour names", lightNames, darkNames);
+    ok("no gradient in any drawable resource", !anyDrawableHasGradient());
+    ok("no AmbientBackground/orb source file", !new File("src/dev/warage/paycal/AmbientBackground.java").exists());
+    ok("calendar accent colors defined (sunday/saturday/today)", lightNames.contains("cal_sunday") && lightNames.contains("cal_saturday") && lightNames.contains("cal_today_bg"));
+
+    eq("DIALOG_PERCENT is 0", 0, GlassOpacity.DIALOG_PERCENT);
+    eq("dialog fill alpha 255 at 0%", 255, GlassOpacity.fillAlpha(GlassOpacity.STYLE_DIALOG, 0));
+    eq("dialog fill alpha 255 at 50%", 255, GlassOpacity.fillAlpha(GlassOpacity.STYLE_DIALOG, 50));
+    eq("dialog fill alpha 255 at 100%", 255, GlassOpacity.fillAlpha(GlassOpacity.STYLE_DIALOG, 100));
+    ok("dialog never follows sliders", !GlassOpacity.followsSlider(GlassOpacity.STYLE_DIALOG));
+    ok("card follows sliders", GlassOpacity.followsSlider(GlassOpacity.STYLE_CARD));
+    ok("dialogs are never slider preview targets", !GlassOpacity.previewTargets(false, GlassOpacity.STYLE_DIALOG, false) && !GlassOpacity.previewTargets(true, GlassOpacity.STYLE_DIALOG, true));
+    eq("card alpha 0 at 100% (true clear glass)", 0, GlassOpacity.fillAlpha(GlassOpacity.STYLE_CARD, 100));
+    eq("capsule alpha 0 at 100%", 0, GlassOpacity.fillAlpha(GlassOpacity.STYLE_CAPSULE, 100));
+    eq("card alpha 255 at 0%", 255, GlassOpacity.fillAlpha(GlassOpacity.STYLE_CARD, 0));
+    eq("dock default 50", 50, GlassOpacity.dockFromStored(null, null, null));
+    eq("card default 20", 20, GlassOpacity.cardFromStored(null));
+    eq("clamp(-5)=0 / clamp(120)=100", "0/100", GlassOpacity.clamp(-5) + "/" + GlassOpacity.clamp(120));
+    eq("label 45", "45%", GlassOpacity.label(45));
+
+    String lgd = read("src/dev/warage/paycal/LiquidGlassDrawable.java");
+    ok("LiquidGlassDrawable.dialog uses DIALOG_PERCENT (always opaque)", lgd.contains("GlassOpacity.DIALOG_PERCENT") && lgd.contains("STYLE_DIALOG"));
+    ok("MainActivity declares two separate glass sliders (dock + card)", read("src/dev/warage/paycal/MainActivity.java").contains("LiquidGlassDrawable.currentDockPercent(this)") && read("src/dev/warage/paycal/MainActivity.java").contains("LiquidGlassDrawable.currentCardPercent(this)"));
+  }
+
+  private static Set<String> colorNames(String xml) {
+    Set<String> out = new HashSet<>();
+    Matcher m = Pattern.compile("<color name=\"([a-z0-9_]+)\">").matcher(xml);
+    while (m.find()) out.add(m.group(1));
+    return out;
+  }
+
+  private static boolean anyDrawableHasGradient() {
+    File dir = new File("res/drawable");
+    File[] files = dir.listFiles();
+    if (files == null) return false;
+    for (File f : files) {
+      if (f.getName().endsWith(".xml")) {
+        String s = read(f.getPath());
+        if (s.contains("<gradient") || s.contains("GradientDrawable")) return true;
+      }
+    }
+    return false;
+  }
+
+  // ---------------------------------------------------------------- B. PayRules
+
+  private static void payRules() {
+    eq("2026 최저시급 10,320원", 10320L, PayRules.MIN_WAGE_2026);
+    eq("2027 최저시급 10,700원", 10700L, PayRules.MIN_WAGE_2027);
+    eq("2026 월 환산 209h = 2,156,880원", 2156880L, PayRules.MONTHLY_WAGE_2026);
+    eq("2027 월 환산 209h = 2,236,300원", 2236300L, PayRules.MONTHLY_WAGE_2027);
+    eq("209시간 상수", 209, PayRules.MONTHLY_HOURS_209);
+    eq("minWageForYear(2026)", 10320L, PayRules.minWageForYear(2026));
+    eq("minWageForYear(2027)", 10700L, PayRules.minWageForYear(2027));
+    eq("minWageForYear(2028) falls back to latest 2027 고시값", 10700L, PayRules.minWageForYear(2028));
+    eq("2015년 → 2026 고시값 fallback", 10320L, PayRules.minWageForYear(2015));
+    eq("minWageBasisYear(2027)", 2027, PayRules.minWageBasisYear(2027));
+    eq("minWageBasisYear(2028) → 2027 기준", 2027, PayRules.minWageBasisYear(2028));
+
+    ok("2026 최저 충족 → 경고 없음", PayRules.minWageWarning(2026, 10320) == null);
+    ok("2026 시급 10,500 → 경고 없음", PayRules.minWageWarning(2026, 10500) == null);
+    String w2026 = PayRules.minWageWarning(2026, 10000);
+    ok("2026 시급 10,000 → 경고", w2026 != null && w2026.contains("2026년 최저시급 10,320원") && w2026.contains("320원"));
+    ok("2027 최저 충족(10,700) → 경고 없음", PayRules.minWageWarning(2027, 10700) == null);
+    String w2027 = PayRules.minWageWarning(2027, 10320);
+    ok("2027 시급 10,320 → 2027 최저 10,700 경고", w2027 != null && w2027.contains("2027년 최저시급 10,700원") && w2027.contains("380원"));
+    ok("시급 0 → 경고 없음(미설정은 별도 안내)", PayRules.minWageWarning(2027, 0) == null);
+
+    eq("국민연금 근로자 부담 4.75%", 4.75, PayRules.PENSION_PCT);
+    eq("건강보험 근로자 부담 3.595%", 3.595, PayRules.HEALTH_PCT);
+    eq("장기요양 = 건강보험료의 13.14%", 13.14, PayRules.LONG_TERM_CARE_OF_HEALTH_PCT);
+    eq("고용보험 근로자 0.9%", 0.9, PayRules.EMPLOYMENT_PCT);
+    eq("소득세 3% + 지방소득세 0.3%", "3.0/0.3", PayRules.INCOME_TAX_PCT + "/" + PayRules.LOCAL_TAX_PCT);
+    eq("주휴 최소 15시간", 900, PayRules.WEEKLY_ALLOWANCE_MIN_MINUTES);
+    eq("주휴 상한 40시간", 2400, PayRules.WEEKLY_ALLOWANCE_CAP_MINUTES);
+    eq("야간 22:00~06:00", "1320/360", PayRules.NIGHT_START_MIN + "/" + PayRules.NIGHT_END_MIN);
+    eq("taxMode normalize unknown → none", "none", PayRules.normalizeTaxMode("weird"));
+    eq("taxMode labels", "공제 없음/3.3% 공제/4대보험", PayRules.taxModeLabel("none") + "/" + PayRules.taxModeLabel("freelance") + "/" + PayRules.taxModeLabel("insurance"));
+
+    eq("won(2156880)", "2,156,880", PayRules.won(2156880));
+    eq("won(0)", "0", PayRules.won(0));
+    eq("won(-1234)", "-1,234", PayRules.won(-1234));
+    eq("manwon(65000)", "6.5만", PayRules.manwon(65000));
+    eq("manwon(120000)", "12만", PayRules.manwon(120000));
+    eq("hoursLabel(390)", "6시간 30분", PayRules.hoursLabel(390));
+    eq("hoursLabel(360)", "6시간", PayRules.hoursLabel(360));
+    eq("hoursLabel(45)", "45분", PayRules.hoursLabel(45));
+    eq("hoursShort(390)", "6.5h", PayRules.hoursShort(390));
+    eq("clockLabel(1560) overnight", "익일 02:00", PayRules.clockLabel(1560));
+    eq("clockLabel(540)", "09:00", PayRules.clockLabel(540));
+
+    String sources = read("docs/SOURCES.md");
+    ok("docs/SOURCES.md cites 2026 고시 제2025-47호", sources.contains("제2025-47호") && sources.contains("10,320"));
+    ok("docs/SOURCES.md cites 2027 고시 제2026-60호", sources.contains("제2026-60호") && sources.contains("10,700"));
+  }
+
+  // ---------------------------------------------------------------- C. Holiday
+
+  private static void holidays() {
+    eq("2026 공휴일 22일", 22, Holiday.count(2026));
+    eq("2027 공휴일 24일", 24, Holiday.count(2027));
+    ok("covers 2026/2027 only", Holiday.covers(2026) && Holiday.covers(2027) && !Holiday.covers(2028));
+    eq("2028 미수록 → null", null, Holiday.holidayName(2028, 1, 1));
+
+    Holiday.Day d = Holiday.find(2026, 3, 2);
+    ok("2026-03-02 대체공휴일(삼일절)", d != null && d.isSubstitute() && d.basis.equals("삼일절") && d.shortLabel().equals("대체·삼일절"));
+    eq("2026-03-01 삼일절 (일요일)", "삼일절", Holiday.holidayName(2026, 3, 1));
+    eq("2026-05-01 노동절 신규 공휴일", "노동절", Holiday.holidayName(2026, 5, 1));
+    eq("2026-07-17 제헌절 신규 공휴일", "제헌절", Holiday.holidayName(2026, 7, 17));
+    eq("2026-06-03 지방선거일", "지방선거", Holiday.holidayName(2026, 6, 3));
+    eq("2026-06-06 현충일 (토)", "현충일", Holiday.holidayName(2026, 6, 6));
+    ok("2026 현충일 다음 월요일은 대체공휴일 아님", !Holiday.isHoliday(LocalDate.of(2026, 6, 8)));
+    eq("2026-08-17 대체(광복절)", "대체·광복절", Holiday.holidayName(2026, 8, 17));
+    eq("2026-09-25 추석", "추석", Holiday.holidayName(2026, 9, 25));
+    ok("2026 추석 연휴 9/24~9/26 모두 공휴일", Holiday.isHoliday(LocalDate.of(2026, 9, 24)) && Holiday.isHoliday(LocalDate.of(2026, 9, 25)) && Holiday.isHoliday(LocalDate.of(2026, 9, 26)));
+    ok("2026 추석 다음 월요일 9/28은 공휴일 아님 (토요일 겹침은 대체 없음)", !Holiday.isHoliday(LocalDate.of(2026, 9, 28)));
+    eq("2026-10-05 대체(개천절)", "대체·개천절", Holiday.holidayName(2026, 10, 5));
+    eq("2026-12-25 성탄절 표시", "성탄절", Holiday.holidayName(2026, 12, 25));
+    ok("2026-12-26 공휴일 아님", !Holiday.isHoliday(LocalDate.of(2026, 12, 26)));
+
+    // 2027
+    eq("2027-02-07 설날(일)", "설날", Holiday.holidayName(2027, 2, 7));
+    eq("2027-02-09 대체(설날)", "대체·설날", Holiday.holidayName(2027, 2, 9));
+    eq("2027-05-03 대체(노동절)", "대체·노동절", Holiday.holidayName(2027, 5, 3));
+    eq("2027-05-13 부처님오신날", "부처님오신날", Holiday.holidayName(2027, 5, 13));
+    ok("2027-06-06 현충일(일) 대체 없음 → 6/7 공휴일 아님", Holiday.isHoliday(LocalDate.of(2027, 6, 6)) && !Holiday.isHoliday(LocalDate.of(2027, 6, 7)));
+    eq("2027-07-19 대체(제헌절)", "대체·제헌절", Holiday.holidayName(2027, 7, 19));
+    eq("2027-08-16 대체(광복절)", "대체·광복절", Holiday.holidayName(2027, 8, 16));
+    eq("2027-09-15 추석", "추석", Holiday.holidayName(2027, 9, 15));
+    eq("2027-10-04 대체(개천절)", "대체·개천절", Holiday.holidayName(2027, 10, 4));
+    eq("2027-10-11 대체(한글날)", "대체·한글날", Holiday.holidayName(2027, 10, 11));
+    eq("2027-12-27 대체(성탄절)", "대체·성탄절", Holiday.holidayName(2027, 12, 27));
+
+    // 대체공휴일 수 & 주말 아님 & 정렬
+    int sub2026 = 0, sub2027 = 0;
+    boolean sorted = true, noWeekendSub = true;
+    LocalDate prev = null;
+    for (int y = 2026; y <= 2027; y++) {
+      for (Holiday.Day hd : Holiday.all(y)) {
+        if (hd.isSubstitute()) {
+          if (y == 2026) sub2026++;
+          else sub2027++;
+          DayOfWeek w = hd.date.getDayOfWeek();
+          if (w == DayOfWeek.SATURDAY || w == DayOfWeek.SUNDAY) noWeekendSub = false;
+        }
+        if (prev != null && !hd.date.isAfter(prev)) sorted = false;
+        prev = hd.date;
+      }
+    }
+    eq("2026 대체공휴일 4일", 4, sub2026);
+    eq("2027 대체공휴일 7일", 7, sub2027);
+    ok("날짜 정렬", sorted);
+    ok("대체공휴일은 모두 평일", noWeekendSub);
+
+    // 요일 수동 대조(공식 목록)
+    eq("2026-01-01 목", DayOfWeek.THURSDAY, LocalDate.of(2026, 1, 1).getDayOfWeek());
+    eq("2026-03-01 일", DayOfWeek.SUNDAY, LocalDate.of(2026, 3, 1).getDayOfWeek());
+    eq("2026-05-24 일", DayOfWeek.SUNDAY, LocalDate.of(2026, 5, 24).getDayOfWeek());
+    eq("2026-08-15 토", DayOfWeek.SATURDAY, LocalDate.of(2026, 8, 15).getDayOfWeek());
+    eq("2026-10-03 토", DayOfWeek.SATURDAY, LocalDate.of(2026, 10, 3).getDayOfWeek());
+    eq("2027-02-06 토", DayOfWeek.SATURDAY, LocalDate.of(2027, 2, 6).getDayOfWeek());
+    eq("2027-12-25 토", DayOfWeek.SATURDAY, LocalDate.of(2027, 12, 25).getDayOfWeek());
+  }
+
+  // ---------------------------------------------------------------- D. PayCycle
+
+  private static void payCycle() {
+    eq("normalizeStartDay(0)=1", 1, PayCycle.normalizeStartDay(0));
+    eq("normalizeStartDay(35)=28", 28, PayCycle.normalizeStartDay(35));
+    eq("normalizeStartDay(25)=25", 25, PayCycle.normalizeStartDay(25));
+
+    LocalDate[] dec = PayCycle.rangeFor(2026, 12, 1);
+    eq("12월 시작일 1 → from 2026-12-01", LocalDate.of(2026, 12, 1), dec[0]);
+    eq("12월 시작일 1 → toExclusive 2027-01-01", LocalDate.of(2027, 1, 1), dec[1]);
+    LocalDate[] dec25 = PayCycle.rangeFor(2026, 12, 25);
+    eq("12월 시작일 25 → from 2026-12-25", LocalDate.of(2026, 12, 25), dec25[0]);
+    eq("12월 시작일 25 → toExclusive 2027-01-25", LocalDate.of(2027, 1, 25), dec25[1]);
+    eq("rangeLabel", "2026-12-25 ~ 2027-01-24", PayCycle.rangeLabel(dec25[0], dec25[1]));
+
+    eq("weekStart(2026-12-25 금) = 2026-12-21 월", LocalDate.of(2026, 12, 21), PayCycle.weekStart(LocalDate.of(2026, 12, 25)));
+    eq("weekStart(2026-12-27 일) = 2026-12-21 월", LocalDate.of(2026, 12, 21), PayCycle.weekStart(LocalDate.of(2026, 12, 27)));
+    eq("weekStart(2026-12-28 월) = 2026-12-28 월", LocalDate.of(2026, 12, 28), PayCycle.weekStart(LocalDate.of(2026, 12, 28)));
+
+    List<PayCycle.Week> weeks = PayCycle.weeksIn(dec[0], dec[1]);
+    eq("12월 주차 5개", 5, weeks.size());
+    eq("1주차 12/1~12/6 (기간 시작에 잘림)", "2026-12-01~2026-12-06", weeks.get(0).start + "~" + weeks.get(0).end);
+    ok("1주차 clippedAtStart", weeks.get(0).clippedAtStart && !weeks.get(0).clippedAtEnd);
+    eq("2주차 12/7~12/13", "2026-12-07~2026-12-13", weeks.get(1).start + "~" + weeks.get(1).end);
+    eq("5주차 12/28~12/31 (기간 끝에 잘림)", "2026-12-28~2026-12-31", weeks.get(4).start + "~" + weeks.get(4).end);
+    ok("5주차 clippedAtEnd", weeks.get(4).clippedAtEnd);
+    ok("빈 기간 → 빈 주차", PayCycle.weeksIn(dec[0], dec[0]).isEmpty());
+    eq("monthTitle", "2026년 12월", PayCycle.monthTitle(2026, 12));
+  }
+
+  // ---------------------------------------------------------------- E. PayCalculator — weekly allowance
+
+  private static Workplace baseWorkplace(String id, String name, long wage) {
+    Workplace w = new Workplace(id, name, 0, wage);
+    w.fivePlus = false;
+    w.weeklyAllowance = true;
+    w.taxMode = PayRules.TAX_NONE;
+    w.payStartDay = 1;
+    w.breakMinutes = 0;
+    return w;
+  }
+
+  /** 해당 날짜가 속한 월~일 주의 월요일 09:00 시작 근무. */
+  private static Shift weekShift(String id, String wid, LocalDate monday, int dayOffset, int hours) {
+    LocalDate d = monday.plusDays(dayOffset);
+    return new Shift(id, wid, d.toString(), 9 * 60, 9 * 60 + hours * 60, 0);
+  }
+
+  private static void weeklyAllowance() {
+    LocalDate mon = LocalDate.of(2026, 12, 7); // 월요일
+    LocalDate monEnd = mon.plusDays(7);
+
+    // 14시간 54분 (894분) → 0원
+    List<Shift> s894 = new ArrayList<>();
+    s894.add(new Shift("a", "w", mon.toString(), 9 * 60, 9 * 60 + 474, 0));           // 7h54m
+    s894.add(new Shift("b", "w", mon.plusDays(1).toString(), 9 * 60, 9 * 60 + 420, 0)); // 7h
+    PayCalculator.Result r894 = PayCalculator.calculate(list(baseWorkplace("w", "가게", 10320)), s894, mon, monEnd);
+    eq("14.9h(894분) → 주휴수당 0", 0L, r894.weeklyAllowance);
+    ok("14.9h → metMinimum false", !r894.weeks.get(0).metMinimum && r894.weeks.get(0).minutes == 894);
+    ok("14.9h → fullAttendance true, eligible false", r894.weeks.get(0).fullAttendance && !r894.weeks.get(0).anyEligible);
+
+    // 정확히 15시간 (900분) → 30,960원
+    List<Shift> s900 = new ArrayList<>();
+    s900.add(new Shift("a", "w", mon.toString(), 9 * 60, 9 * 60 + 474, 0));
+    s900.add(new Shift("b", "w", mon.plusDays(1).toString(), 9 * 60, 9 * 60 + 426, 0));
+    PayCalculator.Result r900 = PayCalculator.calculate(list(baseWorkplace("w", "가게", 10320)), s900, mon, monEnd);
+    eq("정확히 15h → 주휴수당 30,960원", 30960L, r900.weeklyAllowance);
+    eq("15h 기본급 154,800원", 154800L, r900.basePay);
+    eq("15h 세전 = 기본급+주휴", 154800L + 30960L, r900.gross);
+    ok("15h → metMinimum true, eligible", r900.weeks.get(0).metMinimum && r900.weeks.get(0).anyEligible);
+
+    // 20h (5일×4h) → 41,280원
+    List<Shift> s20 = new ArrayList<>();
+    for (int i = 0; i < 5; i++) s20.add(weekShift("d" + i, "w", mon, i, 4));
+    PayCalculator.Result r20 = PayCalculator.calculate(list(baseWorkplace("w", "가게", 10320)), s20, mon, monEnd);
+    eq("주 20h → 주휴 41,280원", 41280L, r20.weeklyAllowance);
+    eq("주 20h → 기본급 206,400원", 206400L, r20.basePay);
+    eq("주 20h → 세전 247,680원", 247680L, r20.gross);
+
+    // 24h (3일×8h) → 49,536원
+    List<Shift> s24 = new ArrayList<>();
+    for (int i = 0; i < 3; i++) s24.add(weekShift("d" + i, "w", mon, i, 8));
+    PayCalculator.Result r24 = PayCalculator.calculate(list(baseWorkplace("w", "가게", 10320)), s24, mon, monEnd);
+    eq("주 24h → 주휴 49,536원", 49536L, r24.weeklyAllowance);
+
+    // 22.5h (5일×4.5h) → 46,440원
+    List<Shift> s225 = new ArrayList<>();
+    for (int i = 0; i < 5; i++) s225.add(weekShift("d" + i, "w", mon, i, 4) /*4h*/);
+    s225.add(s225.remove(0));
+    for (int i = 0; i < 5; i++) {
+      LocalDate d = mon.plusDays(i);
+      s225.get(i).date = d.toString();
+      s225.get(i).endMin = 9 * 60 + 270; // 4.5h
+    }
+    PayCalculator.Result r225 = PayCalculator.calculate(list(baseWorkplace("w", "가게", 10320)), s225, mon, monEnd);
+    eq("주 22.5h → 주휴 46,440원", 46440L, r225.weeklyAllowance);
+
+    // 45h (5일×9h), 5인 미만 → 주휴는 40h 상한 82,560, 가산 없음 → 546,960
+    List<Shift> s45 = new ArrayList<>();
+    for (int i = 0; i < 5; i++) s45.add(weekShift("d" + i, "w", mon, i, 9));
+    PayCalculator.Result r45 = PayCalculator.calculate(list(baseWorkplace("w", "가게", 10320)), s45, mon, monEnd);
+    eq("주 45h (5인 미만) → 주휴 40h 상한 82,560원", 82560L, r45.weeklyAllowance);
+    eq("주 45h (5인 미만) → 연장 가산 0", 0L, r45.overtimeExtra);
+    eq("주 45h (5인 미만) → 세전 546,960원", 546960L, r45.gross);
+
+    // 45h, 5인 이상 → 1일 8h 초과 5h 가산 25,800 → 572,760
+    Workplace plus = baseWorkplace("w", "가게", 10320);
+    plus.fivePlus = true;
+    PayCalculator.Result r45p = PayCalculator.calculate(list(plus), s45, mon, monEnd);
+    eq("주 45h (5인 이상) → 연장 5h 가산 25,800원", 25800L, r45p.overtimeExtra);
+    eq("주 45h (5인 이상) → 연장 시간 300분", 300, r45p.overtimeMinutes);
+    eq("주 45h (5인 이상) → 세전 572,760원", 572760L, r45p.gross);
+    eq("주 45h (5인 이상) → 주휴는 여전히 82,560원", 82560L, r45p.weeklyAllowance);
+
+    // 결근: 20h 중 하루 결근(4h) → 16h, 주휴 0
+    List<Shift> sAbsent = new ArrayList<>();
+    for (int i = 0; i < 5; i++) sAbsent.add(weekShift("d" + i, "w", mon, i, 4));
+    sAbsent.get(2).absent = true;
+    PayCalculator.Result rAbsent = PayCalculator.calculate(list(baseWorkplace("w", "가게", 10320)), sAbsent, mon, monEnd);
+    eq("결근 1일 → 근무 16h (960분)", 960, rAbsent.minutes);
+    eq("결근 1일 → 주휴수당 0 (개근 X)", 0L, rAbsent.weeklyAllowance);
+    ok("결근 → fullAttendance false", !rAbsent.weeks.get(0).fullAttendance && rAbsent.weeks.get(0).anyEligible == false);
+    eq("결근 카운트", 1, rAbsent.absentCount);
+
+    // 주휴수당 적용 끔
+    Workplace noWeekly = baseWorkplace("w", "가게", 10320);
+    noWeekly.weeklyAllowance = false;
+    PayCalculator.Result rNoWeekly = PayCalculator.calculate(list(noWeekly), s20, mon, monEnd);
+    eq("주휴수당 끔 → 0원", 0L, rNoWeekly.weeklyAllowance);
+    eq("주휴수당 끔 → 기본급은 그대로 206,400원", 206400L, rNoWeekly.basePay);
+
+    // 직접 계산식 검증
+    eq("weeklyAllowanceFor(900, 10320)", 30960L, PayCalculator.weeklyAllowanceFor(900, 10320));
+    eq("weeklyAllowanceFor(894, 10320) = 0", 0L, PayCalculator.weeklyAllowanceFor(894, 10320));
+    eq("weeklyAllowanceFor(2400, 10320)", 82560L, PayCalculator.weeklyAllowanceFor(2400, 10320));
+    eq("weeklyAllowanceFor(5000, 10320) 40h 상한", 82560L, PayCalculator.weeklyAllowanceFor(5000, 10320));
+    eq("weeklyAllowanceFor(900, 10700) 2027 시급", 32100L, PayCalculator.weeklyAllowanceFor(900, 10700));
+    ok("meetsWeeklyMinimum(899) false / 900 true", !PayCalculator.meetsWeeklyMinimum(899) && PayCalculator.meetsWeeklyMinimum(900));
+
+    // 여러 주에 걸친 계산: 2주 각 20h → 주휴 2회
+    List<Shift> twoWeeks = new ArrayList<>();
+    for (int wk = 0; wk < 2; wk++) {
+      for (int i = 0; i < 5; i++) twoWeeks.add(weekShift("w" + wk + "-" + i, "w", mon.plusWeeks(wk), i, 4));
+    }
+    PayCalculator.Result rTwo = PayCalculator.calculate(list(baseWorkplace("w", "가게", 10320)), twoWeeks, mon, mon.plusWeeks(2));
+    eq("2주 × 20h → 주휴 82,560원", 82560L, rTwo.weeklyAllowance);
+    eq("2주 → 주차 2개", 2, rTwo.weeks.size());
+    eq("2주 근무일 10일", 10, rTwo.workedDays);
+    eq("2주 기본급 412,800원", 412800L, rTwo.basePay);
+  }
+
+  private static List<Workplace> list(Workplace... ws) {
+    List<Workplace> out = new ArrayList<>();
+    for (Workplace w : ws) out.add(w);
+    return out;
+  }
+
+  // ---------------------------------------------------------------- F. multi-workplace, premiums
+
+  private static void premiums() {
+    LocalDate mon = LocalDate.of(2026, 12, 7);
+
+    // ---- 다중 근무지 주휴 분리
+    Workplace w1 = baseWorkplace("w1", "카페", 10320);
+    Workplace w2 = baseWorkplace("w2", "편의점", 10320);
+    List<Shift> multi = new ArrayList<>();
+    // w1: 주 10h (2일×5h)
+    multi.add(weekShift("a1", "w1", mon, 0, 5));
+    multi.add(weekShift("a2", "w1", mon, 2, 5));
+    // w2: 주 10h (2일×5h)
+    multi.add(weekShift("b1", "w2", mon, 1, 5));
+    multi.add(weekShift("b2", "w2", mon, 3, 5));
+    PayCalculator.Result rMulti = PayCalculator.calculate(list(w1, w2), multi, mon, mon.plusWeeks(1));
+    eq("다중 근무지 합 20h여도 각 10h → 주휴수당 0", 0L, rMulti.weeklyAllowance);
+    eq("전체 주차 근무 1200분", 1200, rMulti.weeks.get(0).minutes);
+    eq("주차 표 행 2개(근무지별)", 2, rMulti.weeks.get(0).rows.size());
+
+    // w1에 15h(3일×5h), w2 10h → w1만 주휴 30,960
+    List<Shift> multi2 = new ArrayList<>(multi);
+    multi2.add(weekShift("a3", "w1", mon, 4, 5));
+    PayCalculator.Result rMulti2 = PayCalculator.calculate(list(w1, w2), multi2, mon, mon.plusWeeks(1));
+    eq("w1 15h만 주휴 30,960원", 30960L, rMulti2.weeklyAllowance);
+    eq("w1 세전 185,760원 (15h 154,800 + 주휴 30,960)", 185760L, rMulti2.workplace("w1").gross);
+    eq("w2 세전 103,200원 (10h)", 103200L, rMulti2.workplace("w2").gross);
+    eq("합계 세전 288,960원", 288960L, rMulti2.gross);
+    eq("근무지별 행: w1 eligible, w2 not", "true/false", rMulti2.weeks.get(0).rows.get(0).eligible + "/" + rMulti2.weeks.get(0).rows.get(1).eligible);
+    // 필터: w2만 계산
+    PayCalculator.Result rFiltered = PayCalculator.calculate(list(w1, w2), multi2, mon, mon.plusWeeks(1), "w2");
+    eq("근무지 필터 w2 → 근무지 1개", 1, rFiltered.workplaces.size());
+    eq("근무지 필터 w2 → 주휴 0", 0L, rFiltered.weeklyAllowance);
+    eq("근무지 필터 w2 → 세전 103,200원", 103200L, rFiltered.gross);
+
+    // ---- 야간: 22:00~02:00 (4h, 자정 넘김)
+    LocalDate d = LocalDate.of(2026, 12, 7);
+    Shift nightShift = new Shift("n1", "w", d.toString(), 22 * 60, 26 * 60, 0);
+    Workplace plus = baseWorkplace("w", "가게", 10320);
+    plus.fivePlus = true;
+    PayCalculator.Result rNight = PayCalculator.calculate(list(plus), one(nightShift), d, d.plusDays(1));
+    eq("야간 22~02 4h → 기본급 41,280원", 41280L, rNight.basePay);
+    eq("야간 4h(240분) → 야간 가산 20,640원", 20640L, rNight.nightExtra);
+    eq("야간 4h → 야간 시간 240분", 240, rNight.nightMinutes);
+    eq("야간 4h → 연장 0 (8h 이내)", 0, rNight.overtimeMinutes);
+    eq("야간 4h (5인 이상) → 세전 61,920원", 61920L, rNight.gross);
+    PayCalculator.Result rNightMinus = PayCalculator.calculate(list(baseWorkplace("w", "가게", 10320)), one(nightShift), d, d.plusDays(1));
+    eq("야간 4h (5인 미만) → 가산 없음 41,280원", 41280L, rNightMinus.gross);
+    eq("야간 4h (5인 미만) → nightMinutes 0", 0, rNightMinus.nightMinutes);
+    ok("자정 넘김 표시", nightShift.overnight() && nightShift.timeLabel().equals("22:00~익일 02:00"));
+
+    // 야간 일부: 20:00~24:00 → 22~24시 120분만 야간
+    Shift partial = new Shift("n2", "w", d.toString(), 20 * 60, 24 * 60, 0);
+    PayCalculator.Result rPartial = PayCalculator.calculate(list(plus), one(partial), d, d.plusDays(1));
+    eq("20~24시 → 야간 120분", 120, rPartial.nightMinutes);
+    eq("20~24시 → 야간 가산 10,320원", 10320L, rPartial.nightExtra);
+    eq("20~24시 → 기본급 41,280원", 41280L, rPartial.basePay);
+
+    // 야간 + 휴게: 22:00~02:00 휴게 30분 → 근무 210분, 야간 210분
+    Shift nightBreak = new Shift("n3", "w", d.toString(), 22 * 60, 26 * 60, 30);
+    PayCalculator.Result rNb = PayCalculator.calculate(list(plus), one(nightBreak), d, d.plusDays(1));
+    eq("야간 4h 휴게 30분 → 근무 210분", 210, rNb.minutes);
+    eq("야간 4h 휴게 30분 → 야간 210분", 210, rNb.nightMinutes);
+    eq("야간 4h 휴게 30분 → 야간 가산 18,060원", 18060L, rNb.nightExtra);
+
+    // ---- 연장: 09:00~20:00 휴게 60분 = 10h
+    LocalDate tue = LocalDate.of(2026, 12, 8);
+    Shift longShift = new Shift("o1", "w", tue.toString(), 9 * 60, 20 * 60, 60);
+    PayCalculator.Result rOt = PayCalculator.calculate(list(plus), one(longShift), tue, tue.plusDays(1));
+    eq("10h 근무 → 근무 600분", 600, rOt.minutes);
+    eq("10h 근무 → 기본급 103,200원", 103200L, rOt.basePay);
+    eq("10h 근무 → 연장 120분", 120, rOt.overtimeMinutes);
+    eq("10h 근무 → 연장 가산 10,320원", 10320L, rOt.overtimeExtra);
+    eq("10h 근무 → 세전 113,520원", 113520L, rOt.gross);
+    PayCalculator.Result rOtMinus = PayCalculator.calculate(list(baseWorkplace("w", "가게", 10320)), one(longShift), tue, tue.plusDays(1));
+    eq("10h 근무 (5인 미만) → 연장 가산 0 · 세전 103,200원", 103200L, rOtMinus.gross);
+
+    // ---- 주 40시간 초과 연장: 월~금 8h + 토 4h = 44h
+    List<Shift> week44 = new ArrayList<>();
+    for (int i = 0; i < 5; i++) week44.add(weekShift("f" + i, "w", mon, i, 8));
+    week44.add(weekShift("sat", "w", mon, 5, 4));
+    PayCalculator.Result r44 = PayCalculator.calculate(list(plus), week44, mon, mon.plusWeeks(1));
+    eq("주 44h → 1일 초과 0, 주 40h 초과 240분", 240, r44.overtimeMinutes);
+    eq("주 44h → 연장 가산 20,640원", 20640L, r44.overtimeExtra);
+    eq("주 44h → 기본급 454,080원", 454080L, r44.basePay);
+    eq("주 44h → 주휴 82,560원", 82560L, r44.weeklyAllowance);
+    eq("주 44h → 세전 557,280원", 557280L, r44.gross);
+
+    // ---- 휴일(성탄절 2026-12-25 금) 10h
+    LocalDate xmas = LocalDate.of(2026, 12, 25);
+    Shift hol = new Shift("h1", "w", xmas.toString(), 9 * 60, 20 * 60, 60);
+    PayCalculator.Result rHol = PayCalculator.calculate(list(plus), one(hol), xmas, xmas.plusDays(1));
+    eq("휴일 10h → 휴일 8h 이내 480분", 480, rHol.holidayMinutes);
+    eq("휴일 10h → 8h 초과 120분", 120, rHol.holidayOverMinutes);
+    eq("휴일 10h → 휴일 가산 61,920원 (480×0.5 + 120×1.0)", 61920L, rHol.holidayExtra);
+    eq("휴일 10h → 기본급 103,200원", 103200L, rHol.basePay);
+    eq("휴일 10h → 연장 가산은 따로 없음", 0, rHol.overtimeMinutes);
+    eq("휴일 10h (5인 이상) → 세전 165,120원", 165120L, rHol.gross);
+    PayCalculator.Result rHolMinus = PayCalculator.calculate(list(baseWorkplace("w", "가게", 10320)), one(hol), xmas, xmas.plusDays(1));
+    eq("휴일 10h (5인 미만) → 휴일 가산 0 · 세전 103,200원", 103200L, rHolMinus.gross);
+
+    Shift holShort = new Shift("h2", "w", xmas.toString(), 9 * 60, 15 * 60, 0);
+    PayCalculator.Result rHolShort = PayCalculator.calculate(list(plus), one(holShort), xmas, xmas.plusDays(1));
+    eq("휴일 6h → 휴일 360분", 360, rHolShort.holidayMinutes);
+    eq("휴일 6h → 가산 30,960원 (6h × 0.5)", 30960L, rHolShort.holidayExtra);
+    eq("휴일 6h → 세전 92,880원 (6h × 1.5)", 92880L, rHolShort.gross);
+
+    // 휴일은 아니지만 토요일(2026-12-26) 근무 → 일반 근무
+    LocalDate sat = LocalDate.of(2026, 12, 26);
+    Shift satShift = new Shift("s1", "w", sat.toString(), 9 * 60, 15 * 60, 0);
+    PayCalculator.Result rSat = PayCalculator.calculate(list(plus), one(satShift), sat, sat.plusDays(1));
+    eq("토요일 6h → 휴일 가산 없음 (주말 휴일 아님)", 0L, rSat.holidayExtra);
+
+    // 휴일 + 야간: 성탄절 22:00~02:00 (4h) → 기본 + 휴일 0.5 + 야간 0.5
+    Shift holNight = new Shift("h3", "w", xmas.toString(), 22 * 60, 26 * 60, 0);
+    PayCalculator.Result rHolNight = PayCalculator.calculate(list(plus), one(holNight), xmas, xmas.plusDays(1));
+    eq("휴일 야간 4h → 야간 가산 20,640원", 20640L, rHolNight.nightExtra);
+    eq("휴일 야간 4h → 휴일 가산 20,640원", 20640L, rHolNight.holidayExtra);
+    eq("휴일 야간 4h → 세전 82,560원", 82560L, rHolNight.gross);
+  }
+
+  private static List<Shift> one(Shift s) {
+    List<Shift> l = new ArrayList<>();
+    l.add(s);
+    return l;
+  }
+
+  // ---------------------------------------------------------------- G. deductions, meal, absence, warnings
+
+  private static void deductionsAndWarnings() {
+    LocalDate mon = LocalDate.of(2026, 12, 7);
+    List<Shift> s20 = new ArrayList<>();
+    for (int i = 0; i < 5; i++) s20.add(weekShift("d" + i, "w", mon, i, 4)); // 주 20h → 기본 82,560 + 주휴 41,280 = 123,840
+
+    eq("floor10(123,456) = 123,450", 123450L, PayCalculator.floor10(123456));
+    eq("floor10(5) = 0", 0L, PayCalculator.floor10(5));
+
+    PayCalculator.Deduction dNone = PayCalculator.deductionsFor(PayRules.TAX_NONE, 1_000_000);
+    eq("공제 없음 → 0", 0L, dNone.total);
+
+    PayCalculator.Deduction d33 = PayCalculator.deductionsFor(PayRules.TAX_FREELANCE, 1_000_000);
+    eq("3.3% 소득세 30,000원", 30000L, d33.incomeTax);
+    eq("3.3% 지방소득세 3,000원", 3000L, d33.localTax);
+    eq("3.3% 합계 33,000원", 33000L, d33.total);
+
+    PayCalculator.Deduction dIns = PayCalculator.deductionsFor(PayRules.TAX_INSURANCE, 1_000_000);
+    eq("4대보험 국민연금 47,500원", 47500L, dIns.pension);
+    eq("4대보험 건강보험 35,950원", 35950L, dIns.health);
+    eq("4대보험 장기요양 4,720원 (건강보험료×13.14%)", 4720L, dIns.longTermCare);
+    eq("4대보험 고용보험 9,000원", 9000L, dIns.employment);
+    eq("4대보험 합계 97,170원 (약 9.72%)", 97170L, dIns.total);
+
+    PayCalculator.Deduction dInsEdge = PayCalculator.deductionsFor(PayRules.TAX_INSURANCE, 1_000_010);
+    eq("10원 미만 버림: 1,000,010원 → 연금 47,500", 47500L, dInsEdge.pension);
+    eq("10원 미만 버림: 장기요양 4,720", 4720L, dInsEdge.longTermCare);
+    eq("0원 과세 → 0", 0L, PayCalculator.deductionsFor(PayRules.TAX_INSURANCE, 0).total);
+
+    // 종합: 3.3% + 식대
+    Workplace w33 = baseWorkplace("w", "가게", 10320);
+    w33.taxMode = PayRules.TAX_FREELANCE;
+    PayCalculator.Result r33 = PayCalculator.calculate(list(w33), s20, mon, mon.plusWeeks(1));
+    eq("20h 세전 247,680원 (기본 206,400 + 주휴 41,280)", 247680L, r33.gross);
+    eq("3.3% 소득세 7,430원", 7430L, r33.deductions.incomeTax);
+    eq("3.3% 지방소득세 740원", 740L, r33.deductions.localTax);
+    eq("3.3% 공제 합계 8,170원", 8170L, r33.deduction);
+    eq("3.3% 실수령 239,510원", 239510L, r33.net);
+
+    w33.mealAllowance = 5000;
+    PayCalculator.Result rMeal = PayCalculator.calculate(list(w33), s20, mon, mon.plusWeeks(1));
+    eq("식대 5일 × 5,000 = 25,000원", 25000L, rMeal.mealAllowance);
+    eq("식대 포함 세전 272,680원", 272680L, rMeal.gross);
+    eq("식대는 비과세 → 과세표준 247,680원", 247680L, rMeal.taxable);
+    eq("식대는 공제 대상 아님 → 공제 8,170원 유지", 8170L, rMeal.deduction);
+    eq("식대 포함 실수령 264,510원", 264510L, rMeal.net);
+
+    // 4대보험 종합
+    Workplace wIns = baseWorkplace("w", "가게", 10320);
+    wIns.taxMode = PayRules.TAX_INSURANCE;
+    wIns.mealAllowance = 5000;
+    PayCalculator.Result rIns = PayCalculator.calculate(list(wIns), s20, mon, mon.plusWeeks(1));
+    eq("4대보험 연금 11,760원", 11760L, rIns.deductions.pension);
+    eq("4대보험 건강 8,900원", 8900L, rIns.deductions.health);
+    eq("4대보험 장기요양 1,160원", 1160L, rIns.deductions.longTermCare);
+    eq("4대보험 고용 2,220원", 2220L, rIns.deductions.employment);
+    eq("4대보험 공제 합계 24,040원", 24040L, rIns.deduction);
+    eq("4대보험 실수령 248,640원", 248640L, rIns.net);
+
+    // 결근 + 결근 차감
+    List<Shift> sAbsent = new ArrayList<>();
+    for (int i = 0; i < 5; i++) sAbsent.add(weekShift("d" + i, "w", mon, i, 4));
+    sAbsent.get(4).absent = true;
+    Workplace wAbs = baseWorkplace("w", "가게", 10320);
+    wAbs.absenceDeduct = 10000;
+    wAbs.mealAllowance = 5000;
+    PayCalculator.Result rAbs = PayCalculator.calculate(list(wAbs), sAbsent, mon, mon.plusWeeks(1));
+    eq("결근 1일 → 근무 16h 기본급 165,120원", 165120L, rAbs.basePay);
+    eq("결근 1일 → 주휴 0", 0L, rAbs.weeklyAllowance);
+    eq("결근 1일 → 식대는 출근 4일분만 20,000원", 20000L, rAbs.mealAllowance);
+    eq("결근 차감 10,000원", 10000L, rAbs.absenceDeduct);
+    eq("결근 포함 세전 175,120원 (165,120 + 20,000 − 10,000)", 175120L, rAbs.gross);
+
+    // 다중 근무지 공제 합산 (w1 3.3%, w2 4대보험)
+    Workplace a = baseWorkplace("w1", "카페", 10320);
+    a.taxMode = PayRules.TAX_FREELANCE;
+    Workplace b = baseWorkplace("w2", "편의점", 10320);
+    b.taxMode = PayRules.TAX_INSURANCE;
+    List<Shift> both = new ArrayList<>();
+    for (int i = 0; i < 5; i++) both.add(weekShift("a" + i, "w1", mon, i, 4));
+    for (int i = 0; i < 5; i++) both.add(weekShift("b" + i, "w2", mon, i, 4));
+    PayCalculator.Result rBoth = PayCalculator.calculate(list(a, b), both, mon, mon.plusWeeks(1));
+    eq("두 근무지 각 20h → 각각 주휴: 82,560원", 82560L, rBoth.weeklyAllowance);
+    eq("두 근무지 세전 495,360원", 495360L, rBoth.gross);
+    eq("공제 합산 = 3.3%(247,680) 8,170 + 4대보험(247,680) 24,040", 32210L, rBoth.deduction);
+    eq("합산 실수령 463,150원", 463150L, rBoth.net);
+    eq("주차 표 행: 근무지 2개", 2, rBoth.weeks.get(0).rows.size());
+
+    // ---- 정산 시작일 25일 커스텀 범위 + 2027년 최저임금 경고
+    Workplace w = baseWorkplace("w", "가게", 10320);
+    LocalDate[] dec25 = PayCycle.rangeFor(2026, 12, 25);
+    List<Shift> custom = new ArrayList<>();
+    custom.add(new Shift("c0", "w", "2026-12-24", 9 * 60, 15 * 60, 0)); // 기간 밖
+    custom.add(new Shift("c1", "w", "2026-12-25", 9 * 60, 15 * 60, 0)); // 기간 안
+    custom.add(new Shift("c2", "w", "2027-01-05", 9 * 60, 15 * 60, 0)); // 다음 해(2027) — 시급 10,320 < 10,700 경고
+    custom.add(new Shift("c3", "w", "2027-01-24", 9 * 60, 15 * 60, 0)); // 기간 마지막 날 포함
+    custom.add(new Shift("c4", "w", "2027-01-25", 9 * 60, 15 * 60, 0)); // 기간 밖
+    PayCalculator.Result rc = PayCalculator.calculate(list(w), custom, dec25[0], dec25[1]);
+    eq("정산 12/25~1/24 → 3건만 포함", 3, rc.shiftCount);
+    eq("정산 기간 근무 18h", 1080, rc.minutes);
+    boolean hasWarn = false;
+    for (String msg : rc.warnings) if (msg.contains("2027년 최저시급 10,700원")) hasWarn = true;
+    ok("2027년 근무에 시급 10,320원 → 최저임금 경고", hasWarn && !rc.warnings.isEmpty());
+    w.hourlyWage = 10700;
+    PayCalculator.Result rcOk = PayCalculator.calculate(list(w), custom, dec25[0], dec25[1]);
+    ok("2027 최저시급 10,700원 → 경고 없음", rcOk.warnings.isEmpty());
+    // 2026년만 있는 기간에서 시급 10,320 → 경고 없음
+    LocalDate[] dec = PayCycle.rangeFor(2026, 12, 1);
+    PayCalculator.Result rDec = PayCalculator.calculate(list(baseWorkplace("w", "가게", 10320)), custom, dec[0], dec[1]);
+    ok("2026년 근무 시급 10,320원 → 경고 없음", rDec.warnings.isEmpty());
+    // 시급 미설정
+    Workplace zero = baseWorkplace("w", "신규", 0);
+    PayCalculator.Result rZero = PayCalculator.calculate(list(zero), custom, dec25[0], dec25[1]);
+    ok("시급 0 → 미설정 경고", rZero.gross == 0 && !rZero.warnings.isEmpty() && rZero.warnings.get(0).contains("시급이 설정되지 않았습니다"));
+
+    // 날짜별 요약(달력용): 5인 이상 사업장이면 12/25(성탄절) 6h = 기본 61,920 + 휴일 가산 30,960 = 92,880
+    Workplace hplus = baseWorkplace("w", "가게", 10320);
+    hplus.fivePlus = true;
+    PayCalculator.Result rHp = PayCalculator.calculate(list(hplus), custom, dec25[0], dec25[1]);
+    PayCalculator.DaySummary ds = rHp.day(LocalDate.of(2026, 12, 25));
+    ok("DaySummary 12/25 존재", ds != null && ds.minutes == 360 && ds.holiday);
+    eq("DaySummary 12/25 휴일 가산 포함 예상 급여 92,880원 (6h × 1.5)", 92880L, ds.pay);
+    eq("DaySummary 2027-01-05 (평일) 급여 61,920원", 61920L, rHp.day(LocalDate.of(2027, 1, 5)).pay);
+    eq("5인 미만이면 12/25 예상 급여 61,920원 (가산 없음)", 61920L, rc.day(LocalDate.of(2026, 12, 25)).pay);
+    eq("기간 밖 12/24은 DaySummary 없음", null, rc.day(LocalDate.of(2026, 12, 24)));
+  }
+
+  // ---------------------------------------------------------------- H. CalendarGrid
+
+  private static void calendarGrid() {
+    Workplace w = baseWorkplace("w", "카페", 10320);
+    w.color = 5;
+    w.fivePlus = true;
+    List<Shift> shifts = new ArrayList<>();
+    shifts.add(new Shift("s1", "w", "2026-12-25", 9 * 60, 15 * 60, 0));
+    shifts.add(new Shift("s2", "w", "2026-12-26", 17 * 60, 23 * 60, 0));
+    LocalDate today = LocalDate.of(2026, 12, 26);
+    List<List<CalendarGrid.Cell>> weeks = CalendarGrid.build(2026, 12, today, list(w), shifts);
+    eq("2026년 12월 격자 5주", 5, weeks.size());
+    eq("weekRows(2026,12) == 5", 5, CalendarGrid.weekRows(2026, 12));
+    CalendarGrid.Cell first = weeks.get(0).get(0);
+    eq("첫 칸은 2026-11-29 (일, 이전 달)", "2026-11-29", first.date.toString());
+    ok("이전 달 칸 inMonth=false", !first.inMonth && first.sunday);
+
+    CalendarGrid.Cell dec1 = null, xmas = null, sat = null, todayCell = null, mon28 = null;
+    for (List<CalendarGrid.Cell> row : weeks) {
+      for (CalendarGrid.Cell c : row) {
+        if (c.date.equals(LocalDate.of(2026, 12, 1))) dec1 = c;
+        if (c.date.equals(LocalDate.of(2026, 12, 25))) xmas = c;
+        if (c.date.equals(LocalDate.of(2026, 12, 26))) sat = c;
+        if (c.date.equals(LocalDate.of(2026, 12, 21))) todayCell = c;
+        if (c.date.equals(LocalDate.of(2026, 12, 28))) mon28 = c;
+      }
+    }
+    ok("12/1 inMonth", dec1 != null && dec1.inMonth);
+    ok("12/25 성탄절 표시", xmas != null && xmas.holiday && "성탄절".equals(xmas.holidayName));
+    eq("dateTone(12/25 공휴일) == 1 (빨강)", 1, CalendarGrid.dateTone(xmas));
+    eq("dateTone(12/26 토요일) == 2 (파랑)", 2, CalendarGrid.dateTone(sat));
+    eq("dateTone(12/28 월요일) == 0 (기본)", 0, CalendarGrid.dateTone(mon28));
+    ok("12/26 오늘 표시 & 근무 칩 2개", sat.today && sat.shifts.size() == 1);
+    ok("12/25 근무 칩 1개 · 360분 · 휴일 가산 포함 pay 92,880", xmas.shifts.size() == 1 && xmas.minutes == 360 && xmas.pay == 92880L);
+    ok("오늘이 아닌 날 today=false", !todayCell.today);
+    ok("12/26 토요일=saturday true", sat.saturday && !sat.sunday);
+    eq("grid Sunday column tone: 2026-12-06 is sunday", 1, CalendarGrid.dateTone(weeks.get(1).get(0)));
+    ok("토요일 12/26 17~23시 pay 67,080 (기본 61,920 + 야간 1h 가산 5,160, 휴일 가산 없음)", sat.pay == 67080L && xmas.pay == 92880L);
+
+    // 2027년 2월 격자에서 대체공휴일·설날 표시
+    List<List<CalendarGrid.Cell>> feb = CalendarGrid.build(2027, 2, today, list(w), new ArrayList<Shift>());
+    CalendarGrid.Cell feb9 = null, feb7 = null;
+    for (List<CalendarGrid.Cell> row : feb) for (CalendarGrid.Cell c : row) {
+      if (c.date.equals(LocalDate.of(2027, 2, 9))) feb9 = c;
+      if (c.date.equals(LocalDate.of(2027, 2, 7))) feb7 = c;
+    }
+    ok("2027-02-09 대체·설날 & substitute true", feb9 != null && feb9.holiday && feb9.substitute && "대체·설날".equals(feb9.holidayName));
+    eq("2027-02-07 설날 (일요일 → 빨강 tone 1)", 1, CalendarGrid.dateTone(feb7));
+    ok("2027년 2월은 4주 또는 5주", feb.size() == 4 || feb.size() == 5);
+  }
+
+  // ---------------------------------------------------------------- I. JSON / store / CSV
+
+  private static void codecAndStore() {
+    // Json 기본
+    Object parsed = Json.parse("{\"a\":1,\"b\":[true,null,\"x\\\"y\"],\"c\":{\"d\":-2.5}}");
+    ok("Json.parse object", parsed instanceof Map);
+    @SuppressWarnings("unchecked")
+    Map<String, Object> m = (Map<String, Object>) parsed;
+    eq("Json num", 1L, Json.num(m, "a", -1));
+    eq("Json nested string", "x\"y", ((List<?>) m.get("b")).get(2));
+    ok("Json null value", ((List<?>) m.get("b")).get(1) == null);
+    ok("Json bad input throws", throwsIllegal(() -> Json.parse("{bad")));
+    eq("Json.quote escapes newline/quote", "\"a\\nb\\\"c\"", Json.quote("a\nb\"c"));
+
+    // PayData 왕복
+    PayData d = new PayData();
+    Workplace w1 = new Workplace("w1", "○○카페, 1호점", 3, 10320);
+    w1.breakMinutes = 30;
+    w1.fivePlus = true;
+    w1.weeklyAllowance = true;
+    w1.taxMode = PayRules.TAX_INSURANCE;
+    w1.payStartDay = 25;
+    w1.mealAllowance = 5000;
+    w1.absenceDeduct = 10000;
+    w1.memo = "사장님 \"김\" / 줄\n바꿈";
+    Workplace w2 = new Workplace("w2", "편의점", 5, 10700);
+    w2.taxMode = PayRules.TAX_FREELANCE;
+    d.workplaces.add(w1);
+    d.workplaces.add(w2);
+    Shift s1 = new Shift("s1", "w1", "2026-12-25", 22 * 60, 26 * 60, 30);
+    s1.absent = false;
+    s1.memo = "야간, 대타";
+    d.shifts.add(s1);
+    Shift s2 = new Shift("s2", "w2", "2026-12-26", 9 * 60, 15 * 60, 0);
+    s2.absent = true;
+    d.shifts.add(s2);
+    d.templates.add(new ShiftTemplate("tpl-x", "오픈", "w1", 9 * 60, 15 * 60, 30));
+
+    String json = PayStore.encode(d);
+    ok("encode contains schema", json.contains("\"schema\":\"paycal.v1\"") && json.contains("\"app\":\"PayCal\""));
+    PayData back = PayStore.decode(json);
+    eq("decode 근무지 2개", 2, back.workplaces.size());
+    eq("decode 근무 2건", 2, back.shifts.size());
+    eq("decode 템플릿 1개", 1, back.templates.size());
+    Workplace bw1 = back.workplace("w1");
+    ok("근무지 이름(콤마·특수문자) 왕복", bw1 != null && "○○카페, 1호점".equals(bw1.name));
+    ok("근무지 시급/휴게/5인/주휴/공제/정산일/식대/차감 왕복", bw1 != null && bw1.hourlyWage == 10320 && bw1.breakMinutes == 30 && bw1.fivePlus && bw1.weeklyAllowance
+        && PayRules.TAX_INSURANCE.equals(bw1.taxMode) && bw1.payStartDay == 25 && bw1.mealAllowance == 5000 && bw1.absenceDeduct == 10000);
+    ok("근무지 메모(따옴표·줄바꿈) 왕복", bw1 != null && w1.memo.equals(bw1.memo));
+    Shift bs1 = back.shift("s1");
+    ok("야간 근무(익일 종료) 왕복", bs1 != null && bs1.startMin == 1320 && bs1.endMin == 1560 && bs1.breakMinutes == 30 && "야간, 대타".equals(bs1.memo));
+    Shift bs2 = back.shift("s2");
+    ok("결근 표시 왕복", bs2 != null && bs2.absent);
+    ok("템플릿 왕복", back.template("tpl-x") != null && back.template("tpl-x").breakMinutes == 30 && "w1".equals(back.template("tpl-x").workplaceId));
+    eq("decode 후 재인코딩 동일(내용)", PayStore.encode(back).replaceAll("\"exportedAt\":\"[0-9-]+\"", ""), json.replaceAll("\"exportedAt\":\"[0-9-]+\"", ""));
+
+    // 깨진 백업
+    ok("깨진 JSON → IllegalArgumentException", throwsIllegal(() -> PayStore.decode("{not json")));
+    ok("workplaces 없는 JSON → 기본 근무지 생성", PayStore.decode("{\"schema\":\"paycal.v1\"}").workplaces.size() == 1);
+
+    // 저장소
+    final Map<String, String> mem = new HashMap<>();
+    PayStore.Storage st = new PayStore.Storage() {
+      @Override public String get(String key) { return mem.get(key); }
+      @Override public void put(String key, String value) { mem.put(key, value); }
+    };
+    PayData defaults = PayStore.load(st);
+    eq("빈 저장소 → 기본 근무지 1개", 1, defaults.workplaces.size());
+    eq("기본 근무지 시급 = 2026 최저시급", 10320L, defaults.workplaces.get(0).hourlyWage);
+    eq("기본 템플릿 2개 (오픈/마감)", 2, defaults.templates.size());
+    eq("기본 템플릿 이름1", "오픈 09:00~15:00", defaults.templates.get(0).name);
+    eq("기본 템플릿 이름2", "마감 17:00~23:00", defaults.templates.get(1).name);
+    ok("기본 템플릿 시간 09:00~15:00 / 17:00~23:00", defaults.templates.get(0).startMin == 540 && defaults.templates.get(0).endMin == 900
+        && defaults.templates.get(1).startMin == 1020 && defaults.templates.get(1).endMin == 1380);
+
+    PayData edited = defaults.copy();
+    edited.workplaces.get(0).name = "수정된 가게";
+    edited.shifts.add(new Shift("s1", edited.workplaces.get(0).id, "2026-12-07", 540, 900, 0));
+    PayStore.save(st, edited);
+    PayData reloaded = PayStore.load(st);
+    eq("저장 후 다시 불러오기: 이름", "수정된 가게", reloaded.workplaces.get(0).name);
+    eq("저장 후 다시 불러오기: 근무 1건", 1, reloaded.shifts.size());
+    mem.put(PayStore.KEY_DATA, "{broken");
+    eq("저장 데이터가 깨졌으면 기본값으로 복구", 1, PayStore.load(st).workplaces.size());
+
+    // ---- CSV
+    LocalDate mon = LocalDate.of(2026, 12, 7);
+    List<Shift> csvShifts = new ArrayList<>();
+    csvShifts.add(weekShift("c1", "w1", mon, 0, 4));
+    csvShifts.add(weekShift("c2", "w1", mon, 1, 4));
+    csvShifts.add(weekShift("c3", "w1", mon, 2, 4));
+    csvShifts.add(weekShift("c4", "w1", mon, 3, 4));
+    csvShifts.add(weekShift("c5", "w1", mon, 4, 4));
+    PayData csvData = new PayData();
+    Workplace cw = new Workplace("w1", "카페, \"본점\"", 0, 10320);
+    cw.taxMode = PayRules.TAX_FREELANCE;
+    csvData.workplaces.add(cw);
+    csvData.shifts.addAll(csvShifts);
+    LocalDate[] range = PayCycle.rangeFor(2026, 12, 1);
+    PayCalculator.Result res = PayCalculator.calculate(csvData.workplaces, csvData.shifts, range[0], range[1]);
+    String csv = PayStore.exportCsv(csvData, res, "2026년 12월 정산");
+    ok("CSV 헤더", csv.startsWith("PayCal 급여명세서,2026년 12월 정산"));
+    ok("CSV 근무기록 행", csv.contains("2026-12-07,월,"));
+    ok("CSV 따옴표·콤마 이스케이프", csv.contains("\"카페, \"\"본점\"\"\""));
+    ok("CSV 기본급/주휴수당/실수령액 행", csv.contains("기본급,206400") && csv.contains("주휴수당,41280") && csv.contains("예상 실수령액,239510"));
+    ok("CSV 공제 내역 (3.3%)", csv.contains("소득세,7430") && csv.contains("지방소득세,740") && csv.contains("공제 합계,8170"));
+    ok("CSV 주차별 표", csv.contains("주차별 주휴수당") && csv.contains("2주차,2026-12-07~2026-12-13,20시간,O,O,41280"));
+    ok("CSV 안내 행(최저임금 경고 없음)", !csv.contains("안내,"));
+    // CSV 두 번째 줄: 기간
+    ok("CSV 기간 행", csv.contains("기간,2026-12-01,2026-12-31"));
+  }
+
+  private interface ThrowingRunnable {
+    void run() throws Exception;
+  }
+
+  private static boolean throwsIllegal(ThrowingRunnable r) {
+    try {
+      r.run();
+      return false;
+    } catch (IllegalArgumentException e) {
+      return true;
+    } catch (Exception e) {
+      return false;
+    }
+  }
+
+  // ---------------------------------------------------------------- J. DocumentParser
+
+  private static final String PAYSLIP_SAMPLE =
+      "○○상회 급여명세서\n"
+      + "사업장명: ○○상회\n"
+      + "근로자 성명: 홍길동\n"
+      + "지급기간: 2026년 12월 1일 ~ 12월 31일\n"
+      + "시급: 10,320원\n"
+      + "기본급: 206,400원\n"
+      + "주휴수당: 41,280원\n"
+      + "연장근로수당: 15,480원\n"
+      + "야간근로수당: 0원\n"
+      + "휴일근로수당: 0원\n"
+      + "식대: 50,000원\n"
+      + "공제 내역\n"
+      + "국민연금: 12,300원\n"
+      + "건강보험: 9,300원\n"
+      + "장기요양보험: 1,220원\n"
+      + "고용보험: 2,320원\n"
+      + "소득세: 4,000원\n"
+      + "지방소득세: 400원\n"
+      + "공제 합계: 29,540원\n"
+      + "실수령액: 283,620원\n";
+
+  private static final String CONTRACT_SAMPLE =
+      "표준 근로계약서\n"
+      + "사용자(사업주) 상호: (주)행복카페  대표자: 김사장\n"
+      + "근로자 성명: 홍길동\n"
+      + "2. 근로시간: 09:00 ~ 15:00 (휴게시간 30분)\n"
+      + "3. 근무일: 월,화,수,목,금\n"
+      + "4. 임금: 시급 10,320원 (2026년 최저임금)\n"
+      + "5. 지급일: 매월 10일\n"
+      + "6. 정산 시작일: 매월 1일\n"
+      + "상시 5인 이상 사업장입니다.\n";
+
+  private static void documentParser() {
+    // ---- 급여명세서
+    DocumentParser.Parsed p = DocumentParser.parse(PAYSLIP_SAMPLE);
+    eq("명세서 → docKind payslip", DocumentParser.DOC_PAYSLIP, p.docKind);
+    eq("명세서 사업장명", "○○상회", p.workplaceName);
+    eq("명세서 시급", Long.valueOf(10320), p.hourlyWage);
+    ok("명세서 시급은 역산 아님", !p.hourlyDerivedFromMonthly);
+    eq("명세서 기본급", Long.valueOf(206400), p.basePay);
+    eq("명세서 주휴수당", Long.valueOf(41280), p.weeklyAllowancePay);
+    eq("명세서 연장수당", Long.valueOf(15480), p.overtimePay);
+    eq("명세서 야간수당 0", Long.valueOf(0), p.nightPay);
+    eq("명세서 휴일수당 0", Long.valueOf(0), p.holidayPay);
+    eq("명세서 식대", Long.valueOf(50000), p.mealAllowance);
+    eq("명세서 국민연금", Long.valueOf(12300), p.pension);
+    eq("명세서 건강보험", Long.valueOf(9300), p.health);
+    eq("명세서 장기요양", Long.valueOf(1220), p.longTermCare);
+    eq("명세서 고용보험", Long.valueOf(2320), p.employment);
+    eq("명세서 소득세", Long.valueOf(4000), p.incomeTax);
+    eq("명세서 지방소득세", Long.valueOf(400), p.localTax);
+    eq("명세서 공제 합계", Long.valueOf(29540), p.totalDeduction);
+    eq("명세서 실수령액", Long.valueOf(283620), p.netPay);
+    eq("명세서 공제 방식 추정 4대보험", PayRules.TAX_INSURANCE, p.taxMode);
+    ok("명세서 hasAny & filledCount ≥ 14", p.hasAny() && p.filledCount() >= 14);
+    String sm = DocumentParser.summary(p);
+    ok("summary에 사업장명·시급·실수령액·문서종류", sm.contains("문서 종류: 급여명세서") && sm.contains("사업장명: ○○상회") && sm.contains("시급: 10,320원") && sm.contains("실수령액: 283,620원"));
+    ok("shortLine 요약", DocumentParser.shortLine(p).contains("○○상회") && DocumentParser.shortLine(p).contains("시급 10,320원"));
+
+    // ---- 근로계약서
+    DocumentParser.Parsed c = DocumentParser.parse(CONTRACT_SAMPLE);
+    eq("계약서 → docKind contract", DocumentParser.DOC_CONTRACT, c.docKind);
+    eq("계약서 사업장명((주)행복카페)", "(주)행복카페", c.workplaceName);
+    eq("계약서 시급", Long.valueOf(10320), c.hourlyWage);
+    eq("계약서 시작 09:00", Integer.valueOf(540), c.startMin);
+    eq("계약서 종료 15:00", Integer.valueOf(900), c.endMin);
+    eq("계약서 휴게 30분", Integer.valueOf(30), c.breakMinutes);
+    ok("계약서 근무요일 월~금", c.workDays != null && c.workDays.length == 5 && c.workDays[0] == 1 && c.workDays[4] == 5);
+    eq("계약서 요일 라벨", "월,화,수,목,금", c.daysLabel());
+    eq("계약서 시간 라벨", "09:00~15:00", c.timeLabel());
+    eq("계약서 지급일 10", Integer.valueOf(10), c.payDay);
+    eq("계약서 정산 시작일 1", Integer.valueOf(1), c.payStartDay);
+    eq("계약서 5인 이상 true", Boolean.TRUE, c.fivePlus);
+    eq("계약서 공제 방식 없음 추정(null)", null, c.taxMode);
+    ok("계약서 hasAny", c.hasAny());
+    ok("계약서에는 월급·실수령액 없음(추측 안 함)", c.monthlyWage == null && c.netPay == null && c.monthlyWage == null);
+
+    // applyToWorkplace: 문서에 있던 값만 반영
+    Workplace w = new Workplace("w1", "기존 가게", 2, 10000);
+    w.weeklyAllowance = false;
+    w.taxMode = PayRules.TAX_FREELANCE;
+    w.breakMinutes = 15;
+    w.mealAllowance = 3000;
+    List<String> changed = DocumentParser.applyToWorkplace(c, w);
+    eq("계약서 반영: 이름", "(주)행복카페", w.name);
+    eq("계약서 반영: 시급", 10320L, w.hourlyWage);
+    eq("계약서 반영: 휴게 30분", 30, w.breakMinutes);
+    eq("계약서 반영: 5인 이상", Boolean.TRUE, Boolean.valueOf(w.fivePlus));
+    eq("계약서 반영: 정산 시작일 1", 1, w.payStartDay);
+    eq("문서에 없는 주휴 설정은 유지(false)", Boolean.FALSE, Boolean.valueOf(w.weeklyAllowance));
+    eq("문서에 없는 공제 방식은 유지(freelance)", PayRules.TAX_FREELANCE, w.taxMode);
+    eq("문서에 없는 식대는 유지(3000)", 3000L, w.mealAllowance);
+    ok("changed 목록에 근무지 이름·시급·휴게시간 포함", changed.contains("근무지 이름") && changed.contains("시급") && changed.contains("휴게시간"));
+    ok("changed 목록에 세금·공제 방식 없음", !changed.contains("세금·공제 방식"));
+
+    // 명세서 applyToWorkplace: 공제 방식(4대보험)·식대 반영
+    Workplace w2 = new Workplace("w2", "x", 0, 10000);
+    DocumentParser.applyToWorkplace(p, w2);
+    eq("명세서 반영: 이름", "○○상회", w2.name);
+    eq("명세서 반영: 세금 4대보험", PayRules.TAX_INSURANCE, w2.taxMode);
+    eq("명세서 반영: 식대 50,000", 50000L, w2.mealAllowance);
+
+    // ---- 월급만 있는 문서 → 시급 역산 + 사실 표시
+    DocumentParser.Parsed derived = DocumentParser.parse("근로계약서\n월급: 2,156,880원\n근무시간: 09:00~18:00 (휴게 1시간)\n");
+    ok("월급만 있으면 시급 역산 10,320원", derived.hourlyWage != null && derived.hourlyWage == 10320L && derived.hourlyDerivedFromMonthly);
+    eq("월급 파싱", Long.valueOf(2156880), derived.monthlyWage);
+    ok("역산 사실을 notes에 남김", derived.notes.size() == 1 && derived.notes.get(0).contains("역산"));
+    eq("휴게 1시간 → 60분", Integer.valueOf(60), derived.breakMinutes);
+    eq("09:00~18:00", "540/1080", derived.startMin + "/" + derived.endMin);
+
+    // ---- 3.3% 문서 + 야간 시간 + 요일 범위
+    DocumentParser.Parsed f = DocumentParser.parse("알바 계약\n시급 10,700원\n시간: 22:00 - 02:00\n근무요일: 월~금\n세금: 3.3% 원천징수\n5인 미만 사업장\n");
+    eq("3.3% → freelance", PayRules.TAX_FREELANCE, f.taxMode);
+    eq("야간 22:00~02:00 시작", Integer.valueOf(1320), f.startMin);
+    eq("야간 22:00~02:00 익일 종료", Integer.valueOf(1560), f.endMin);
+    eq("요일 범위 월~금", "월,화,수,목,금", f.daysLabel());
+    eq("5인 미만 → false", Boolean.FALSE, f.fivePlus);
+    eq("시급 10,700", Long.valueOf(10700), f.hourlyWage);
+
+    // ---- "입니다" 서술형 시간 & 요일 (월~토)
+    DocumentParser.Parsed k = DocumentParser.parse("근로계약서\n시급은 10,320원입니다.\n근무시간은 오전 9시부터 오후 6시까지입니다.\n근무요일: 월·화·수·목·금·토\n휴게시간은 1시간 30분입니다.\n");
+    eq("오전 9시~오후 6시", "540/1080", k.startMin + "/" + k.endMin);
+    eq("요일 6개 (월~토)", "월,화,수,목,금,토", k.daysLabel());
+    eq("휴게 1시간 30분 = 90분", Integer.valueOf(90), k.breakMinutes);
+    eq("시급 10,320 (원 표시)", Long.valueOf(10320), k.hourlyWage);
+
+    // ---- 잡음만 있는 글이나 비율은 금액으로 오인하지 않는다
+    DocumentParser.Parsed empty = DocumentParser.parse("안녕하세요 오늘 날씨가 좋네요.");
+    ok("라벨 없는 글 → hasAny false", !empty.hasAny() && empty.docKind == DocumentParser.DOC_UNKNOWN);
+    ok("null 입력 안전", !DocumentParser.parse(null).hasAny());
+    DocumentParser.Parsed rate = DocumentParser.parse("국민연금 4.75% 건강보험 3.595% 장기요양 13.14% 고용보험 0.9%\n시급 10,320원");
+    ok("요율 %는 금액으로 잡히지 않음", rate.pension == null && rate.health == null && rate.longTermCare == null && rate.employment == null);
+    eq("요율 문서에서 시급만 읽음", Long.valueOf(10320), rate.hourlyWage);
+    ok("요율 %는 공제 방식 추정에 쓰지 않음(4대보험 금액 없음)", rate.taxMode == null);
+
+    // ---- 0원/공란 라벨은 0으로 읽되, 문서에 없으면 null
+    DocumentParser.Parsed zero = DocumentParser.parse("급여명세서\n야간근로수당: 0원\n휴일근로수당: 0원\n시급: 10,320원");
+    eq("야간수당 0원 파싱", Long.valueOf(0), zero.nightPay);
+    eq("휴일수당 0원 파싱", Long.valueOf(0), zero.holidayPay);
+    eq("문서에 없는 연장수당은 null", null, zero.overtimePay);
+    eq("문서에 없는 실수령액은 null", null, zero.netPay);
+  }
+
+  // ---------------------------------------------------------------- K. icons / manifest / updater
+
+  private static void iconsManifestUpdater() {
+    List<IconChoice.Option> opts = IconChoice.options();
+    eq("5 icon options", 5, opts.size());
+    List<String> ids = new ArrayList<>();
+    Set<String> aliases = new HashSet<>();
+    boolean labelsOk = true;
+    for (IconChoice.Option o : opts) {
+      ids.add(o.id);
+      aliases.add(o.aliasClassName);
+      if (o.label.isEmpty()) labelsOk = false;
+    }
+    eq("icon ids", "[classic, dark, light, calendar, ledger]", ids.toString());
+    eq("5 unique alias class names", 5, aliases.size());
+    ok("all options labelled", labelsOk);
+    eq("labels", "클래식 페이캘 / 모노 다크 / 미니멀 화이트 / 네이버풍 캘린더 / 급여 원장", IconChoice.label("classic") + " / " + IconChoice.label("dark") + " / " + IconChoice.label("light") + " / " + IconChoice.label("calendar") + " / " + IconChoice.label("ledger"));
+    eq("default icon classic", "classic", IconChoice.DEFAULT_ID);
+    eq("normalize unknown → classic", "classic", IconChoice.normalize("nope"));
+    eq("calendar alias", "dev.warage.paycal.LauncherCalendar", IconChoice.aliasClassName("calendar"));
+    eq("ledger alias", "dev.warage.paycal.LauncherLedger", IconChoice.aliasClassName("ledger"));
+    Map<String, Boolean> states = IconChoice.statesFor("dark");
+    int enabledCount = 0;
+    for (Boolean b : states.values()) if (b) enabledCount++;
+    eq("exactly one alias enabled", 1, enabledCount);
+    List<String> order = IconChoice.enableOrder("ledger");
+    eq("enable order starts with chosen alias", "dev.warage.paycal.LauncherLedger", order.get(0));
+    eq("enable order covers all 5", 5, order.size());
+    eq("logo res name follows icon", "ic_launcher_calendar_round", IconChoice.logoResName("calendar"));
+    eq("preview res name", "ic_icon_preview_ledger", IconChoice.option("ledger").previewResName());
+    ok("switch notice mentions label", IconChoice.switchNotice("calendar").contains("네이버풍 캘린더"));
+
+    String manifest = read("AndroidManifest.xml");
+    int aliasCount = 0;
+    Matcher am = Pattern.compile("<activity-alias\\s").matcher(manifest);
+    while (am.find()) aliasCount++;
+    eq("manifest declares 5 activity-alias entries", 5, aliasCount);
+    ok("manifest alias names match IconChoice", manifest.contains(".LauncherClassic") && manifest.contains(".LauncherDark")
+        && manifest.contains(".LauncherLight") && manifest.contains(".LauncherCalendar") && manifest.contains(".LauncherLedger"));
+    ok("manifest classic enabled, others disabled", manifest.contains("android:name=\".LauncherClassic\"\n        android:targetActivity=\".MainActivity\"\n        android:enabled=\"true\"")
+        && manifest.contains("android:name=\".LauncherCalendar\"\n        android:targetActivity=\".MainActivity\"\n        android:enabled=\"false\""));
+    ok("package dev.warage.paycal / versionName 0.0.1 / versionCode 1", manifest.contains("package=\"dev.warage.paycal\"")
+        && manifest.contains("android:versionName=\"0.0.1\"") && manifest.contains("android:versionCode=\"1\""));
+    ok("minSdk 28 / targetSdk 35", manifest.contains("android:minSdkVersion=\"28\"") && manifest.contains("android:targetSdkVersion=\"35\""));
+    // 최소 권한: INTERNET + REQUEST_INSTALL_PACKAGES만
+    ok("permission INTERNET", manifest.contains("android.permission.INTERNET"));
+    ok("permission REQUEST_INSTALL_PACKAGES", manifest.contains("android.permission.REQUEST_INSTALL_PACKAGES"));
+    ok("no storage/location/contacts/camera permissions", !manifest.contains("READ_EXTERNAL_STORAGE") && !manifest.contains("WRITE_EXTERNAL_STORAGE")
+        && !manifest.contains("ACCESS_FINE_LOCATION") && !manifest.contains("READ_CONTACTS") && !manifest.contains("permission.CAMERA"));
+    int permCount = 0;
+    Matcher pm = Pattern.compile("<uses-permission\\b").matcher(manifest);
+    while (pm.find()) permCount++;
+    eq("exactly 2 uses-permission entries", 2, permCount);
+    ok("UpdateProvider authority dev.warage.paycal.updates", manifest.contains("android:authorities=\"dev.warage.paycal.updates\"") && AppUpdater.PROVIDER_AUTHORITY.equals("dev.warage.paycal.updates"));
+    ok("ScanProvider authority dev.warage.paycal.scan", manifest.contains("android:authorities=\"dev.warage.paycal.scan\"") && read("src/dev/warage/paycal/ScanProvider.java").contains("AUTHORITY = \"dev.warage.paycal.scan\""));
+    ok("both providers non-exported with grantUriPermissions", manifest.contains("android:name=\".UpdateProvider\"\n        android:authorities=\"dev.warage.paycal.updates\"\n        android:exported=\"false\"\n        android:grantUriPermissions=\"true\"")
+        && manifest.contains("android:name=\".ScanProvider\"\n        android:authorities=\"dev.warage.paycal.scan\"\n        android:exported=\"false\"\n        android:grantUriPermissions=\"true\""));
+    ok("adaptive icon xml for each variant exists",
+        new File("res/mipmap-anydpi-v26/ic_launcher_classic.xml").exists() && new File("res/mipmap-anydpi-v26/ic_launcher_dark.xml").exists()
+            && new File("res/mipmap-anydpi-v26/ic_launcher_light.xml").exists() && new File("res/mipmap-anydpi-v26/ic_launcher_calendar.xml").exists()
+            && new File("res/mipmap-anydpi-v26/ic_launcher_ledger.xml").exists());
+    ok("preview drawable for each variant exists",
+        new File("res/drawable-nodpi/ic_icon_preview_classic.png").exists() && new File("res/drawable-nodpi/ic_icon_preview_dark.png").exists()
+            && new File("res/drawable-nodpi/ic_icon_preview_light.png").exists() && new File("res/drawable-nodpi/ic_icon_preview_calendar.png").exists()
+            && new File("res/drawable-nodpi/ic_icon_preview_ledger.png").exists());
+    for (IconChoice.Option o : opts) {
+      ok("logo round bitmap exists for " + o.id, new File("res/mipmap-xxhdpi/" + o.logoResName() + ".png").exists());
+    }
+    String lightColors = read("res/values/colors.xml");
+    ok("icon background colors for all 5 variants", lightColors.contains("icon_bg_classic") && lightColors.contains("icon_bg_dark")
+        && lightColors.contains("icon_bg_light") && lightColors.contains("icon_bg_calendar") && lightColors.contains("icon_bg_ledger"));
+    ok("app_name is PayCal", read("res/values/strings.xml").contains("<string name=\"app_name\">PayCal</string>"));
+
+    // GlassSliderTrack
+    eq("thickness clamped to design 8", 8.0f, GlassSliderTrack.thickness(26f, 8f));
+    eq("top centres 8 in 26", 9.0f, GlassSliderTrack.top(0f, 26f, 8f));
+    eq("fillRight at 50% is mid", 50.0f, GlassSliderTrack.fillRight(0f, 100f, 5000, 26f, 8f));
+    eq("fillRight clamps at right", 100.0f, GlassSliderTrack.fillRight(0f, 100f, 10000, 26f, 8f));
+
+    // ThemeMode
+    eq("ThemeMode normalize unknown → dark", ThemeMode.DARK, ThemeMode.normalize("x"));
+    ok("system mode follows uiMode", ThemeMode.isDark(ThemeMode.SYSTEM, ThemeMode.NIGHT_YES) && !ThemeMode.isDark(ThemeMode.SYSTEM, ThemeMode.NIGHT_NO));
+    ok("light explicit always light", !ThemeMode.isDark(ThemeMode.LIGHT, ThemeMode.NIGHT_YES));
+    ok("dark explicit always dark", ThemeMode.isDark(ThemeMode.DARK, ThemeMode.NIGHT_NO));
+
+    // Palette of workplace colors
+    eq("8 workplace colors", 8, Workplace.Colors.FILL.length);
+    eq("color normalize(-1) → last index", 7, Workplace.Colors.normalize(-1));
+    eq("color normalize(9) → 1", 1, Workplace.Colors.normalize(9));
+    ok("onColor picks dark text on light/amber", Workplace.Colors.onColor(Workplace.Colors.FILL[2]) == 0xFF10161D);
+    ok("onColor picks white text on blue", Workplace.Colors.onColor(Workplace.Colors.FILL[5]) == 0xFFFFFFFF);
+
+    // AppUpdater — WaraGe/PayCal (trailing hyphen 없음)
+    eq("repo (no trailing hyphen)", "WaraGe/PayCal", AppUpdater.REPO);
+    eq("latest API endpoint", "https://api.github.com/repos/WaraGe/PayCal/releases/latest", AppUpdater.API_LATEST);
+    eq("latest web endpoint", "https://github.com/WaraGe/PayCal/releases/latest", AppUpdater.RELEASES_LATEST);
+    eq("download base", "https://github.com/WaraGe/PayCal/releases/download/", AppUpdater.RELEASES_DOWNLOAD_BASE);
+    eq("apk name", "PayCal-0.0.1.apk", AppUpdater.apkFileName("0.0.1"));
+    eq("apk name strips v", "PayCal-0.1.0.apk", AppUpdater.apkFileName("v0.1.0"));
+    ok("compareVersions 0.0.1 < 0.0.2", AppUpdater.compareVersions("0.0.1", "0.0.2") < 0);
+    ok("compareVersions 0.0.10 > 0.0.9", AppUpdater.compareVersions("0.0.10", "0.0.9") > 0);
+    ok("isNewer 0.0.1→0.0.2", AppUpdater.isNewer("0.0.1", "0.0.2") && !AppUpdater.isNewer("0.0.1", "0.0.1"));
+    eq("versionFromApkName", "0.0.1", AppUpdater.versionFromApkName("PayCal-0.0.1.apk"));
+    ok("shouldAutoCheck first time", AppUpdater.shouldAutoCheck(0L, true, 1000L));
+
+    String signerA = sha256("signer-a"), signerB = sha256("signer-b");
+    ok("sameSignerSets equal", AppUpdater.sameSignerSets(new String[] {signerA, signerB}, new String[] {signerB, signerA}));
+    ok("sameSignerSets different", !AppUpdater.sameSignerSets(new String[] {signerA}, new String[] {signerB}));
+    ok("signerSetCoveredBy accepts rotation lineage", AppUpdater.signerSetCoveredBy(new String[] {signerA}, new String[] {signerB, signerA}));
+
+    String json = "{\"tag_name\":\"v0.0.2\",\"name\":\"PayCal v0.0.2\",\"body\":\"첫 줄\\n둘째 줄\",\"html_url\":\"https://github.com/WaraGe/PayCal/releases/tag/v0.0.2\",\"prerelease\":false,\"draft\":false,"
+        + "\"assets\":[{\"name\":\"PayCal-0.0.2.apk\",\"browser_download_url\":\"https://example.invalid/PayCal-0.0.2.apk\",\"size\":500000,\"digest\":\"sha256:" + sha256("abc") + "\"},"
+        + "{\"name\":\"PayCal-0.0.2.apk.sha256\",\"browser_download_url\":\"https://example.invalid/PayCal-0.0.2.apk.sha256\",\"size\":90}]}";
+    AppUpdater.ReleaseInfo rel = AppUpdater.parseReleaseJson(json);
+    ok("parseReleaseJson ok", rel != null && rel.tag.equals("v0.0.2") && rel.version.equals("0.0.2"));
+    eq("parsed asset count", 2, rel.assets.size());
+    AppUpdater.Asset apk = AppUpdater.pickApkAsset(rel, "0.0.2");
+    ok("pickApkAsset", apk != null && apk.name.equals("PayCal-0.0.2.apk"));
+    AppUpdater.Asset sha = AppUpdater.pickShaAsset(rel, apk);
+    ok("pickShaAsset", sha != null && sha.name.equals("PayCal-0.0.2.apk.sha256"));
+    eq("expectedSha from API digest", sha256("abc"), AppUpdater.expectedSha(apk, null));
+    eq("reconcileSha both agree", sha256("abc"), AppUpdater.reconcileSha(sha256("abc"), sha256("abc") + "  PayCal-0.0.2.apk"));
+    eq("reconcileSha disagree → null", null, AppUpdater.reconcileSha(sha256("abc"), sha256("abd")));
+    eq("reconcileSha file only", sha256("abc"), AppUpdater.reconcileSha(null, sha256("abc") + "  PayCal-0.0.2.apk"));
+    eq("tagFromReleaseLocation (302 fallback Location 파싱)", "v1.2.3", AppUpdater.tagFromReleaseLocation("https://github.com/WaraGe/PayCal/releases/tag/v1.2.3?x=1"));
+    eq("tagFromReleaseLocation 릴리스 태그가 아닌 URL → null", null, AppUpdater.tagFromReleaseLocation("https://github.com/WaraGe/PayCal/releases/latest"));
+    AppUpdater.ReleaseInfo fb = AppUpdater.fallbackRelease("v0.0.1");
+    ok("fallbackRelease builds PayCal asset urls (403→302 대체 경로)", fb != null && fb.version.equals("0.0.1")
+        && fb.assets.get(0).url.equals("https://github.com/WaraGe/PayCal/releases/download/v0.0.1/PayCal-0.0.1.apk"));
+    ok("fallbackRelease includes sha asset", fb.assets.get(1).name.equals("PayCal-0.0.1.apk.sha256"));
+    ok("isSafeApkName accepts PayCal-0.0.1.apk", AppUpdater.isSafeApkName("PayCal-0.0.1.apk"));
+    ok("isSafeApkName rejects traversal", !AppUpdater.isSafeApkName("../PayCal-0.0.1.apk"));
+    ok("isSafeApkName rejects other prefix", !AppUpdater.isSafeApkName("Evil-0.0.1.apk"));
+    ok("sha256Hex abc known vector", sha256("abc").equals("ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad"));
+    ok("verifySha256 true", AppUpdater.verifySha256("abc".getBytes(StandardCharsets.UTF_8), sha256("abc")));
+    ok("verifySha256 false on mismatch", !AppUpdater.verifySha256("abc".getBytes(StandardCharsets.UTF_8), sha256("abd")));
+    eq("summarizeBody short body kept", "첫 줄\n둘째 줄", AppUpdater.summarizeBody("첫 줄\n둘째 줄", 100));
+    ok("summarizeBody truncates", AppUpdater.summarizeBody(repeat("가", 200), 20).length() <= 21);
+
+    // UpdatePopup
+    ok("popup enabled by default", UpdatePopup.enabled(null));
+    ok("popup disabled by 0", !UpdatePopup.enabled("0"));
+    ok("popup store 1/0", UpdatePopup.store(true).equals("1") && UpdatePopup.store(false).equals("0"));
+    ok("no launch check when toggle off", !UpdatePopup.shouldCheckOnLaunch(false, 0L, true, 1000L));
+    ok("launch check when enabled and never checked", UpdatePopup.shouldCheckOnLaunch(true, 0L, true, 1000L));
+    ok("launch cooldown blocks immediate recheck", !UpdatePopup.shouldCheckOnLaunch(true, 1000L, true, 1000L + 30_000L));
+    ok("shouldShowDialog only when ok+newer+not snoozed", UpdatePopup.shouldShowDialog(true, true, false)
+        && !UpdatePopup.shouldShowDialog(true, true, true) && !UpdatePopup.shouldShowDialog(false, true, false));
+
+    // 6개 언어 README
+    String[] readmes = {"README.md", "README.en.md", "README.zh-CN.md", "README.zh-TW.md", "README.ja.md", "README.th.md"};
+    boolean allExist = true, allLinked = true;
+    for (String r : readmes) {
+      String body = read(r);
+      if (body.isEmpty() || !body.contains("PayCal")) allExist = false;
+      for (String other : readmes) {
+        if (!r.equals(other) && !body.contains("](" + other + ")")) allLinked = false;
+      }
+    }
+    ok("6 language README files exist", allExist);
+    ok("each README links to all 5 other languages", allLinked);
+    ok("Korean README is primary and lists v0.0.1 + 485 checks", read("README.md").contains("v0.0.1") && read("README.md").contains("485"));
+
+    // 소스 규칙: 문서 스캔은 OCR을 가장하지 않는다
+    String mainSrc = read("src/dev/warage/paycal/MainActivity.java");
+    ok("MainActivity: OCR v0.0.2 안내 문구 존재", mainSrc.contains("v0.0.2"));
+    ok("MainActivity: 문서 파서 호출", mainSrc.contains("DocumentParser.parse("));
+    ok("MainActivity: 카메라/갤러리 픽커 연결", mainSrc.contains("ACTION_IMAGE_CAPTURE") && mainSrc.contains("ACTION_OPEN_DOCUMENT"));
+  }
+
+  private static String sha256(String s) {
+    return AppUpdater.sha256Hex(s.getBytes(StandardCharsets.UTF_8));
+  }
+
+  private static String repeat(String s, int n) {
+    StringBuilder sb = new StringBuilder();
+    for (int i = 0; i < n; i++) sb.append(s);
+    return sb.toString();
+  }
+}

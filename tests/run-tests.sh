@@ -1,0 +1,44 @@
+#!/usr/bin/env bash
+# SPDX-License-Identifier: GPL-3.0-only
+# PayCal v0.0.1 — desktop JVM unit tests (pure-Java core, no Android imports).
+set -eu
+
+ROOT=$(cd "$(dirname "$0")/.." && pwd)
+cd "$ROOT"
+JAVAC="${JAVAC:-javac}"
+JAVA="${JAVA:-java}"
+if ! command -v "$JAVAC" >/dev/null 2>&1 && [ -x /workspace/.cache/toolchain/jdk/bin/javac ]; then
+  JAVAC=/workspace/.cache/toolchain/jdk/bin/javac
+  JAVA=/workspace/.cache/toolchain/jdk/bin/java
+fi
+
+echo "== Compiling pure-Java core =="
+rm -rf build/test-classes
+mkdir -p build/test-classes
+"$JAVAC" -encoding UTF-8 --release 8 -nowarn -d build/test-classes \
+  src/dev/warage/paycal/Palette.java \
+  src/dev/warage/paycal/ThemeMode.java \
+  src/dev/warage/paycal/GlassOpacity.java \
+  src/dev/warage/paycal/GlassSliderTrack.java \
+  src/dev/warage/paycal/NarrowLayout.java \
+  src/dev/warage/paycal/IconChoice.java \
+  src/dev/warage/paycal/UpdatePopup.java \
+  src/dev/warage/paycal/AppUpdater.java \
+  src/dev/warage/paycal/PayRules.java \
+  src/dev/warage/paycal/Holiday.java \
+  src/dev/warage/paycal/Workplace.java \
+  src/dev/warage/paycal/Shift.java \
+  src/dev/warage/paycal/ShiftTemplate.java \
+  src/dev/warage/paycal/PayCycle.java \
+  src/dev/warage/paycal/PayCalculator.java \
+  src/dev/warage/paycal/CalendarGrid.java \
+  src/dev/warage/paycal/Json.java \
+  src/dev/warage/paycal/PayData.java \
+  src/dev/warage/paycal/PayStore.java \
+  src/dev/warage/paycal/DocumentParser.java \
+  tests/dev/warage/paycal/PayCalTest.java
+
+echo "== Running JVM unit tests =="
+"$JAVA" -cp build/test-classes dev.warage.paycal.PayCalTest
+echo ""
+echo "ALL TESTS PASSED"
