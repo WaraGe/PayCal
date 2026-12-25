@@ -47,7 +47,7 @@ public final class AppUpdater {
   public static final String RELEASES_DOWNLOAD_BASE =
       "https://github.com/" + REPO + "/releases/download/";
   /** User-Agent sent with every update request. */
-  public static final String USER_AGENT = "PayCal/0.0.7";
+  public static final String USER_AGENT = "PayCal/0.0.8";
   /** Connect/read timeout for the release check. */
   public static final int TIMEOUT_MS = 8000;
   /** Download timeout for the APK (bytes can be slower than the JSON check). */
@@ -695,7 +695,8 @@ public final class AppUpdater {
     if (text == null || text.isEmpty()) return null;
     String found = null;
     boolean bad = false;
-    String body = text.charAt(0) == '\uFEFF' ? Json.stripBom(text) : text;
+    // v0.0.8: 앞쪽 공백 뒤에 붙은 BOM("\n\uFEFF<hex>")도 제거한다.
+    String body = Json.stripLeadingBom(text);
     for (String raw : body.split("\r?\n")) {
       String line = raw.trim();
       if (line.isEmpty()) continue;
@@ -820,16 +821,22 @@ public final class AppUpdater {
   public static String tagFromHtml(String html, boolean truncatedAtEnd) {
     if (html == null || html.isEmpty()) return null;
     // v0.0.5: canonical 링크가 있으면 그 태그를 우선한다(본문 앞쪽의 다른 릴리스 링크에 속지 않게).
-    for (String rel : new String[] {"rel=\"canonical\"", "rel='canonical'", "rel=canonical"}) {
-      int at = html.indexOf(rel);
-      if (at < 0) continue;
+    // v0.0.8: rel 소문자만 찾던 것을 대소문자 무시(속성명·값 모두)로 바꾸고, data-rel 같은 다른 속성을
+    // canonical로 오인하지 않게 속성 경계를 확인한다. 위치를 그대로 쓰기 위해 길이가 같은 소문자 사본에서 찾는다.
+    String lower = html.toLowerCase(Locale.ROOT);
+    if (lower.length() != html.length()) lower = html;
+    int from = 0;
+    while (true) {
+      int at = findCanonicalRel(lower, from);
+      if (at < 0) break;
+      from = at + 3;
       int gt = html.indexOf('>', at);
       int end = gt < 0 ? Math.min(html.length(), at + 300) : Math.min(html.length(), gt + 1);
       boolean headCut = gt < 0 && at + 300 >= html.length() && truncatedAtEnd;
       String t = firstTagIn(html.substring(at, Math.max(at + 1, end)), headCut);
       if (t == null) {
-        int from = Math.max(0, at - 300);
-        t = firstTagIn(html.substring(from, at), truncatedAtEnd && at >= html.length());
+        int back = Math.max(0, at - 300);
+        t = firstTagIn(html.substring(back, at), truncatedAtEnd && at >= html.length());
       }
       if (t != null) return t;
     }
@@ -1070,11 +1077,44 @@ public final class AppUpdater {
     return isCanonicalElement(sb.toString()) ? c.tag : null;
   }
 
-  /** 요소 문자열에 rel="canonical"(따옴표·공백 변형 포함)이 있는지. */
+  /** 요소 문자열에 rel="canonical"(따옴표·공백·대소문자 변형 포함, data-rel 등은 제외)이 있는지. */
   private static boolean isCanonicalElement(String element) {
-    return element.contains("rel=\"canonical\"") || element.contains("rel='canonical'")
-        || element.contains("rel=canonical") || element.contains("rel = \"canonical\"")
-        || element.contains("rel = 'canonical'");
+    return findCanonicalRel(element.toLowerCase(Locale.ROOT), 0) >= 0;
+  }
+
+  /**
+   * v0.0.8: (소문자) HTML 문자열에서 rel 속성값이 canonical인 위치(속성명 'rel'의 시작)를 from 이후에서 찾는다.
+   * 속성 경계(앞이 공백·'<'·'/')와 인용부호·공백·대소문자를 모두 처리하고, data-rel·canonicalize 같은
+   * 다른 이름은 거부한다.
+   */
+  private static int findCanonicalRel(String lower, int from) {
+    int p = from;
+    while (true) {
+      int at = lower.indexOf("rel", p);
+      if (at < 0) return -1;
+      p = at + 3;
+      if (at > 0) {
+        char before = lower.charAt(at - 1);
+        if (!(Character.isWhitespace(before) || before == '<' || before == '/')) continue;
+      }
+      if (at + 3 < lower.length() && !Character.isWhitespace(lower.charAt(at + 3)) && lower.charAt(at + 3) != '=') continue;
+      int i = at + 3;
+      while (i < lower.length() && Character.isWhitespace(lower.charAt(i))) i++;
+      if (i >= lower.length() || lower.charAt(i) != '=') continue;
+      i++;
+      while (i < lower.length() && Character.isWhitespace(lower.charAt(i))) i++;
+      if (i >= lower.length()) return -1;
+      char q = lower.charAt(i);
+      if (q == '"' || q == '\'') {
+        int end = lower.indexOf(q, i + 1);
+        if (end >= 0 && end == i + 1 + "canonical".length() && lower.startsWith("canonical", i + 1)) return at;
+      } else {
+        int end = i;
+        while (end < lower.length() && !Character.isWhitespace(lower.charAt(end))
+            && lower.charAt(end) != '>' && lower.charAt(end) != '/') end++;
+        if (end == i + "canonical".length() && lower.startsWith("canonical", i)) return at;
+      }
+    }
   }
 
   /**
@@ -1245,18 +1285,53 @@ public final class AppUpdater {
     }
     File[] old = dir.listFiles();
     if (old != null) {
-      for (File f : old) {
-        String n = f.getName();
-        if (n.equals(fileName)) continue;
-        boolean oldApk = n.startsWith(APK_PREFIX) && n.endsWith(APK_SUFFIX);
-        boolean stalePart = n.endsWith(".part");
-        if (oldApk || stalePart) {
-          //noinspection ResultOfMethodCallIgnored
-          f.delete();
-        }
-      }
+      cleanupStaleApks(dir, fileName);
     }
     return dest;
+  }
+
+  /**
+   * v0.0.8: {@code cache/updates} 같은 업데이트 폴더에서 지금 쓰는 APK 하나만 남기고 오래된 것을 정리한다.
+   *
+   * <ul>
+   *   <li>{@code keepName}(지금 대기 중인 검증된 APK)이 아니면 지우는 대상: 다른 {@code PayCal-*.apk},
+   *       중단된 쓰기 조각 {@code *.part}, 남은 {@code *.apk.sha256}.</li>
+   *   <li>{@code keepName}이 null이거나 안전한 이름이 아니면 {@code PayCal-*.apk}를 모두 지운다.</li>
+   *   <li>일반 파일만 지우고 디렉터리·심볼릭 링크는 건드리지 않는다. 다운로드 중일 때는 호출부가 쉬게 지킨다.</li>
+   * </ul>
+   *
+   * @return 지운 파일 수
+   */
+  public static int cleanupStaleApks(File dir, String keepName) {
+    if (dir == null) return 0;
+    try {
+      if (!dir.isDirectory()) return 0;
+    } catch (SecurityException e) {
+      return 0;
+    }
+    String keep = keepName != null && isSafeApkName(keepName) ? keepName : null;
+    File[] files;
+    try {
+      files = dir.listFiles();
+    } catch (SecurityException e) {
+      return 0;
+    }
+    if (files == null) return 0;
+    int removed = 0;
+    for (File f : files) {
+      if (f == null) continue;
+      String n = f.getName();
+      if (keep != null && n.equals(keep)) continue;
+      boolean stalePart = n.endsWith(".part");
+      boolean staleApk = n.startsWith(APK_PREFIX) && n.endsWith(APK_SUFFIX);
+      boolean staleSha = n.endsWith(SHA_SUFFIX);
+      if (!stalePart && !staleApk && !staleSha) continue;
+      try {
+        if (f.isFile() && !f.isDirectory() && f.delete()) removed++;
+      } catch (SecurityException ignored) {
+      }
+    }
+    return removed;
   }
 
   // ---------------------------------------------------------------- update provider projection

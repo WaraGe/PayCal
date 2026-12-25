@@ -4,8 +4,10 @@ package dev.warage.paycal;
 
 import java.time.LocalDate;
 import java.util.ArrayList;
+import java.util.HashSet;
 import java.util.List;
 import java.util.Locale;
+import java.util.Set;
 
 /**
  * 선택한 정산 월을 기준으로 <b>최근 N개월(기본 6개월)</b>의 정산 결과를 나란히 비교하고,
@@ -106,11 +108,24 @@ public final class RecentMonths {
       return "최근 " + months.size() + "개월 추이 · " + span;
     }
 
+    /**
+     * v0.0.8: 연간 누적에 보여 줄 것이 있는지. 그 해 날짜의 근무가 하나도 없어도 12월 마지막 주
+     * (월~일)의 주휴수당은 일요일이 속한 다음 해 1월 정산에 붙으므로 금액이 남을 수 있다.
+     */
+    public boolean annualHasRecord() {
+      return annualMonths > 0 || annualShiftCount > 0 || annualGross > 0 || annualNet > 0;
+    }
+
     /** "2026년 누적 실수령 3,240,000원 · 근무 312시간 · 기록 5개월" (기록 없으면 "2026년 누적 기록 없음"). */
     public String annualLine() {
-      if (annualMonths <= 0) return annualYear + "년 누적 기록 없음";
-      return annualYear + "년 누적 실수령 " + PayRules.won(annualNet) + "원 · 근무 "
-          + PayRules.hoursLabel(annualMinutes) + " · 기록 " + annualMonths + "개월";
+      if (!annualHasRecord()) return annualYear + "년 누적 기록 없음";
+      StringBuilder sb = new StringBuilder();
+      sb.append(annualYear).append("년 누적 실수령 ").append(PayRules.won(annualNet)).append("원 · 근무 ")
+          .append(PayRules.hoursLabel(annualMinutes));
+      // v0.0.8: 해 넘김 주(12월 마지막 주 → 1월 정산)만 있으면 기록 0개월이 아니라 이유를 적는다.
+      if (annualMonths > 0) sb.append(" · 기록 ").append(annualMonths).append("개월");
+      else sb.append(" · 지난해 마지막 주 주휴 포함");
+      return sb.toString();
     }
 
     /** "최근 6개월 평균 실수령 648,000원 · 최고 12월 850,000원" */
@@ -230,13 +245,21 @@ public final class RecentMonths {
     t.annualGross = annual.gross;
     t.annualNet = annual.net;
     boolean[] monthSeen = new boolean[13];
+    // v0.0.8: 연간 '기록 N개월'도 정산 계산과 같은 근무지만 센다(등록된 근무지·필터, 결근 포함).
+    // 예전에는 삭제된 근무지의 근무까지 세어 실수령 0원인 달이 기록 달로 잡혔다.
+    Set<String> known = new HashSet<>();
+    if (workplaces != null) {
+      for (Workplace w : workplaces) {
+        if (w == null || w.id == null) continue;
+        if (filter != null && !filter.equals(w.id)) continue;
+        known.add(w.id);
+      }
+    }
     if (shifts != null) {
       for (Shift s : shifts) {
-        if (s == null || s.absent) continue;
-        if (filter != null && !filter.equals(s.workplaceId)) continue;
+        if (s == null || s.workplaceId == null || !known.contains(s.workplaceId)) continue;
         LocalDate d = s.day();
         if (d == null || d.getYear() != anchorYear) continue;
-        if (s.workedMinutes() <= 0) continue;
         monthSeen[d.getMonthValue()] = true;
       }
     }

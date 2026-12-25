@@ -123,6 +123,28 @@ public final class Json {
     return i == 0 ? text : text.substring(i);
   }
 
+  /**
+   * v0.0.8: 맨 앞뿐 아니라 <b>앞쪽 공백 사이에 섞인</b> BOM(U+FEFF)도 함께 제거한다.
+   * 예: {@code " \uFEFF{...}"} 같은 파일(공백·줄바꿈 뒤에 BOM)이 백업 검증과 .sha256 해석에서
+   * 서로 다르게 취급되던 문제 → 이제 양쪽이 같은 규칙을 쓴다. BOM이 앞쪽에 없으면 원본을 그대로 돌려준다.
+   */
+  public static String stripLeadingBom(String text) {
+    if (text == null) return null;
+    int i = 0;
+    boolean bom = false;
+    while (i < text.length() && (Character.isWhitespace(text.charAt(i)) || text.charAt(i) == '\uFEFF')) {
+      if (text.charAt(i) == '\uFEFF') bom = true;
+      i++;
+    }
+    if (!bom) return text;
+    StringBuilder sb = new StringBuilder(text.length());
+    for (int k = 0; k < i; k++) {
+      char c = text.charAt(k);
+      if (c != '\uFEFF') sb.append(c);
+    }
+    return sb.append(text, i, text.length()).toString();
+  }
+
   public static Object parse(String text) {
     if (text == null) throw new IllegalArgumentException("JSON이 비어 있습니다");
     Parser p = new Parser(text);

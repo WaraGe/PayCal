@@ -1,5 +1,51 @@
 # PayCal — Changelog
 
+## v0.0.8 — 2026-12-26
+
+`versionCode 8`. 급여·통계 탭의 정산 월 근무 기록 빠른 검색(`ShiftSearch`, 근무지 이름·메모·날짜, 검색어 회전·재생성 보존),
+백업·정산 파일 제안 이름에 날짜·시각(`PayCal-backup-YYYYMMDD-HHmm.json`, `PayCal-summary-YYYY-MM.csv`),
+그리고 백업 최상위 멤버만 읽기·공백 뒤 BOM·짝 없는 서로게이트·12,000건 왕복, 업데이트 `.sha256` BOM·canonical 대소문자/속성 경계·
+오래된/손상 APK 정리(`cleanupStaleApks`), 최근 6개월 연간 귀속·0원 달·목표 0원·연도 가중 최저임금, 야간/주간 전환 때 열린
+다이얼로그 팔레트 즉시 재적용의 심층 감사를 추가했습니다.
+
+### 새 기능
+- **근무 기록 빠른 검색(`ShiftSearch.java`)**: 급여·통계 `SUMMARY`(최근 6개월 카드) 아래 `SEARCH` 구역에 검색 카드를 넣어 현재 정산 기간(정산 월)의
+  근무를 근무지 이름·메모·날짜로 찾습니다. 정산 화면의 근무지 필터를 따르고 기간 밖 근무는 뺍니다. NFC·대소문자 무시·공백 낱말 AND(`카페 대타`),
+  `결근` 검색, 삭제된 근무지는 `알 수 없는 근무지` 표시. 결과 줄 `12/7 (월) 09:00~15:00 · 6시간 · 대타 근무`을 누르면 그 날짜 상세가 열리고,
+  위에 `검색 결과 2건 · 12시간 · 2일` 요약을 보여 줍니다. 검색어는 회전·재생성에도 유지(`shiftQuery`, 2,000자 상한)하며 입력할 때마다 카드 안 결과만
+  다시 그립니다(`검색어 지우기` 포함).
+- **파일 제안 이름에 날짜·시각(`PayStore.backupFileName`/`summaryFileName`)**: JSON 백업 `PayCal-backup-YYYYMMDD-HHmm.json`,
+  CSV 급여명세서 `PayCal-summary-YYYY-MM.csv`(정산 월 기준).
+
+### 심층 감사 — 버그 수정 (재현 + 회귀 테스트)
+- **공백 뒤 BOM 백업 거부(`BackupValidator`, `Json.stripLeadingBom`)**: `" \uFEFF{...}"`처럼 공백 뒤에 BOM이 붙은 백업을 `PayStore.decode`는 읽는데
+  검증은 `JSON 객체가 아닙니다`로 거부하던 문제 → 앞쪽 공백 사이 BOM을 함께 제거하는 `Json.stripLeadingBom`을 검증과 `.sha256` 해석이 함께 씁니다.
+- **최상위 멤버만 읽기 확인**: `{"meta":{"app":"OtherApp","shifts":[…]}}` 중첩 객체의 app·shifts는 스키마·앱 확인에도 근무 목록에도 쓰지 않습니다
+  (validator·decode 모두 최상위만 읽음). 짝 없는 서로게이트·제어문자 정리, 반쪽 이모지 U+FFFD 멱등 왕복, 12,000건 왕복을 회귀 테스트로 고정.
+- **`AppUpdater.parseSha256Text` 개행 뒤 BOM**: `"\n\uFEFF<hex>  파일"`처럼 BOM 앞에 공백이 있으면 null을 돌려주던 문제 → `Json.stripLeadingBom`으로 정리합니다.
+- **`AppUpdater` canonical 판정(`findCanonicalRel`)**: `REL="CANONICAL"`·`rel = "canonical"`·따옴표 없는 `rel=canonical` 인정,
+  `data-rel="canonical"`·`rel="canonicalize"` 오인 제거(스트림 스캐너와 `tagFromHtml` 공용).
+- **업데이트 APK 정리(`AppUpdater.cleanupStaleApks`, `UpdateCenter`)**: 대기 APK가 사라졌거나 이미 설치본·안전하지 않은 이름일 때 기록만 지우고
+  옛 `PayCal-*.apk`·`.part`·`.apk.sha256`이 쌓이던 문제 → `cleanupStaleApks(dir, keepName)`로 정리(검증된 대기 APK만 유지).
+  **기록된 SHA가 없거나 64자 hex가 아닌 대기 APK**를 검증 없이 설치 안내에 쓰던 문제 → 지우고 기록을 비웁니다. 다운로드 중에는 쓰고 있는 `.part`를
+  지우지 않도록 `isDownloadInFlight()` 가드, 앱 시작(`onCreate`)에서도 정리.
+- **`RecentMonths` 연간 기록 달 수**: 삭제된(등록되지 않은) 근무지의 근무까지 `기록 N개월`에 세던 문제 → 정산 계산과 같은 근무지만(등록된 근무지·필터,
+  결근 포함) 셉니다.
+- **`RecentMonths` 해 넘김 연간 누적**: 12월 마지막 주 주휴(예: 2026-12-28~31 → 66,048원)는 2027년 1월·연간에 붙는데, 그 해 날짜 근무가 없으면
+  `2027년 누적 기록 없음`으로 보이던 모순 → `annualHasRecord()`로 금액이 있으면 `2027년 누적 실수령 66,048원 · 근무 0분 · 지난해 마지막 주 주휴 포함`.
+- **`PayStats` 연도 가중 최저시급**: `r.workplaces`에 없는 근무지의 다음 해 근무까지 가중되어 2026년만 일한 사람이 `10,510원 · 98%`처럼 나오던 문제 →
+  `r.workplaces`의 근무지만 가중합니다(`10,320원 · 100% · +0원`).
+- **야간/주간 전환 때 열린 다이얼로그 즉시 재적용(`MainActivity.rethemeOpenDialog`)**: 닫기만 하던 것을 날짜 상세(같은 날짜)·근무 편집(입력칸 초안)·
+  확인/안내(같은 문구·동작, `activeDialogRebuilder`)·근무지/템플릿 편집(같은 대상)은 새 팔레트로 다시 띄웁니다. 회전·글꼴 변경에는 유지.
+- `AppUpdater.USER_AGENT` `PayCal/0.0.8`, `versionCode 8` / `versionName 0.0.8`.
+
+### 품질·문서
+- JVM 단위 테스트 **1,380/1,380 통과**(v0.0.7 1,295 + v0.0.8 85개 검사): ShiftSearch(NFC/NFD·대소문자·AND·날짜·결근·필터·기간 경계·삭제 근무지·빈 검색어·
+  문구·5,000건 성능), 파일 이름 형식, 백업 중첩 meta/app/schema·공백 뒤 BOM·반쪽 이모지 정리 5개·12,000건 왕복, `.sha256` BOM·canonical 대소문자/속성 경계·
+  `readHtmlTag` 1~24바이트 청크, `cleanupStaleApks`, RecentMonths 연간 귀속·0원 달·12개월 창, PayStats 가중, WeeklyAudit 시급 0원·제외·빈 기간,
+  GoalProgress 목표 0원·음수, PaydayCountdown 2월 말일·윤년, MainActivity 검색/테마 전환/재생성/onDestroy 소스, 360~599dp·WCAG(`op_surface_high`), 6개 언어 README.
+- `docs/releases/v0.0.8.md`, 6개 언어 README(v0.0.8·versionCode 8·`PayCal-0.0.8.apk`·1,380 검사·릴리스 노트 링크), 단색 배경·불투명 다이얼로그·권한 2개 규칙 유지.
+
 ## v0.0.7 — 2026-12-26
 
 `versionCode 7`. 최근 6개월 급여·근무시간 비교와 연간 누적 미니 카드(`RecentMonths`), 근무지 적용 상태 한 줄 배지(`Workplace.statusBadges`),

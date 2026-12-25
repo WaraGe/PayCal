@@ -32,6 +32,10 @@ import java.util.Set;
  *   <li>근무지가 없어 기본 근무지가 만들어짐</li>
  *   <li>허용 범위를 벗어난 숫자(시급·식대·목표 등은 {@link PayStore}가 상한으로 자름)</li>
  * </ul>
+ *
+ * <p>v0.0.8: 백업은 <b>최상위 멤버만</b> 읽는다(schema·app·workplaces·shifts·templates).
+ * {"meta":{"app":"OtherApp","shifts":[…]}} 처럼 다른 객체 안에 들어 있는 값은 앱 이름·스키마 확인에도,
+ * 근무 목록에도 쓰지 않는다(PayStore.decode도 최상위만 읽는다).
  */
 public final class BackupValidator {
   /** UTF-8 바이트 최대 크기. MainActivity의 파일 읽기 제한과 같다. */
@@ -128,9 +132,10 @@ public final class BackupValidator {
       res.errors.add("백업 내용이 비어 있습니다. JSON 백업 파일이나 복사한 글자를 넣어 주세요.");
       return res;
     }
-    String text = raw;
-    if (text.charAt(0) == '\uFEFF') {
-      text = Json.stripBom(text);
+    // v0.0.8: 앞쪽 공백 뒤에 붙은 BOM(" \uFEFF{...}")도 제거한다. 예전에는 text.charAt(0)만 봐서
+    // PayStore.decode는 읽는 백업을 검증만 'JSON 객체가 아닙니다'로 거부했다.
+    String text = Json.stripLeadingBom(raw);
+    if (text.length() != raw.length()) {
       res.bomRemoved = true;
       res.warnings.add("앞쪽의 UTF-8 BOM을 제거하고 읽었습니다.");
     }

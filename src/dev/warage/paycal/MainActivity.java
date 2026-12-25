@@ -59,6 +59,7 @@ import java.io.OutputStream;
 import java.nio.charset.StandardCharsets;
 import java.text.DateFormat;
 import java.time.LocalDate;
+import java.time.LocalDateTime;
 import java.time.LocalTime;
 import java.util.ArrayList;
 import java.util.Calendar;
@@ -103,6 +104,11 @@ public final class MainActivity extends Activity {
   private int payYear, payMonth;    // 급여 탭의 정산 월
   private String payFilter = "";    // "" = 전체
   private String activeWorkplaceId = "";
+  /** v0.0.8: 급여·통계 탭 근무 기록 검색어(회전·재생성에도 유지). */
+  private String shiftSearchQuery = "";
+  /** v0.0.8: 검색 결과를 카드 안에서만 새로 그리는 컨테이너와 입력칸. */
+  private EditText shiftSearchEdit;
+  private LinearLayout shiftSearchResults;
 
   // 타이머
   private TextView timerClockView;
@@ -154,6 +160,8 @@ public final class MainActivity extends Activity {
   private ShiftDraftCapture shiftDraftCapture;
   /** 자동 업데이트 안내가 다른 다이얼로그 뒤에 밀렸을 때 닫힌 뒤에 띄울 릴리스. */
   private AppUpdater.ReleaseInfo deferredUpdateDialog;
+  /** v0.0.8: 열린 다이얼로그를 새 팔레트로 다시 그리는 방법(야간/주간 모드 전환 때 즉시 재적용). */
+  private Runnable activeDialogRebuilder;
   /** 마지막으로 본 야간 모드 비트(설정 변경 때 다이얼로그 색이 낡지 않게 닫을지 판단). */
   private int lastNightMode;
 
@@ -200,6 +208,7 @@ public final class MainActivity extends Activity {
       payYear = state.getInt("payYear", payYear);
       payMonth = state.getInt("payMonth", payMonth);
       payFilter = state.getString("payFilter", "");
+      shiftSearchQuery = state.getString("shiftQuery", "");
       activeWorkplaceId = state.getString("activeWorkplaceId", "");
       iconNotice = state.getString("iconNotice");
       iconProblem = state.getString("iconProblem");
@@ -232,6 +241,8 @@ public final class MainActivity extends Activity {
     LauncherIcons.sync(this);
 
     handleIncomingShare(getIntent());
+    // v0.0.8: 지난번에 남은 오래된 업데이트 APK·중단된 쓰기 조각(.part)을 정리한다(대기 중인 검증 APK는 유지, 다운로드 중이면 건너뜀).
+    UpdateCenter.cleanupStaleApks(this);
 
     if (UpdateCenter.isDownloadInFlight()) {
       updateBusy = true;
@@ -256,10 +267,7 @@ public final class MainActivity extends Activity {
     if (draft != null) {
       main.post(() -> {
         if (!alive()) return;
-        String eid = draft.getString("existingId", "");
-        Shift ex = eid.isEmpty() ? null : data.shift(eid);
-        if (!eid.isEmpty() && ex == null) return; // 그 사이 지워진 근무면 되살리지 않는다
-        openShiftEditor(ex, draft.getString("date", LocalDate.now().toString()), draft);
+        reopenEditorFromDraft(draft);
       });
       return;
     }
@@ -271,6 +279,15 @@ public final class MainActivity extends Activity {
         if (d != null && activeDialog == null) showDayDialog(d);
       });
     }
+  }
+
+  /** v0.0.8: 입력칸 초안(Bundle)으로 근무 편집 창을 다시 연다(재생성·테마 전환 공용). */
+  private void reopenEditorFromDraft(final Bundle draft) {
+    if (draft == null || !alive()) return;
+    String eid = draft.getString("existingId", "");
+    Shift ex = eid.isEmpty() ? null : data.shift(eid);
+    if (!eid.isEmpty() && ex == null) return; // 그 사이 지워진 근무면 되살리지 않는다
+    openShiftEditor(ex, draft.getString("date", LocalDate.now().toString()), draft);
   }
 
   private Bundle shiftEditorDraftToRestore;
@@ -292,6 +309,8 @@ public final class MainActivity extends Activity {
     out.putInt("payYear", payYear);
     out.putInt("payMonth", payMonth);
     out.putString("payFilter", payFilter);
+    // v0.0.8: 회전·재생성에도 근무 기록 검색어를 그대로 되살린다(거대한 붙여넣기로 Bundle이 커지지 않게 상한).
+    out.putString("shiftQuery", shiftSearchQuery == null || shiftSearchQuery.length() > 2000 ? "" : shiftSearchQuery);
     out.putString("activeWorkplaceId", activeWorkplaceId);
     out.putString("iconNotice", iconNotice);
     out.putString("iconProblem", iconProblem);
@@ -335,13 +354,42 @@ public final class MainActivity extends Activity {
   @Override
   public void onConfigurationChanged(Configuration newConfig) {
     super.onConfigurationChanged(newConfig);
-    // v0.0.5: 야간/주간 모드가 바뀌면 침전한 색의 다이얼로그를 닫고 새 테마로 그린다(회전·글꼴 변경에는 닫지 않음).
+    // v0.0.5: 야간/주간 모드가 바뀌면 새 테마로 다시 그린다(회전·글꼴 변경에는 다이얼로그를 유지).
+    // v0.0.8: 열린 다이얼로그는 닫기만 하지 않고 같은 날짜·입력칸·문구 그대로 새 팔레트로 즉시 다시 그린다.
     int night = newConfig.uiMode & Configuration.UI_MODE_NIGHT_MASK;
-    if (lastNightMode != 0 && night != lastNightMode && activeDialog != null && activeDialog.isShowing()) {
-      activeDialog.dismiss();
-    }
+    boolean nightChanged = lastNightMode != 0 && night != lastNightMode;
     lastNightMode = night;
+    if (nightChanged) rethemeOpenDialog();
     render();
+  }
+
+  /**
+   * v0.0.8: 야간/주간 모드가 바뀌었을 때 열려 있는 다이얼로그의 팔레트를 즉시 다시 적용한다.
+   * 날짜 상세·근무 편집은 같은 날짜·입력값 그대로, 확인·안내 다이얼로그는 같은 문구·동작으로 다시 띄운다.
+   * 다시 그릴 방법이 없는 입력 폼은 예전처럼 닫는다.
+   */
+  private void rethemeOpenDialog() {
+    if (activeDialog == null || !activeDialog.isShowing()) return;
+    final Dialog dialog = activeDialog;
+    final boolean wasDay = dialog == dayDialogRef;
+    final boolean wasEditor = dialog == shiftEditorDialogRef;
+    final String dayText = openDayDialogDate;
+    final Bundle draft = wasEditor && shiftDraftCapture != null ? shiftDraftCapture.capture() : null;
+    final Runnable rebuild = activeDialogRebuilder;
+    activeDialogRebuilder = null;
+    dialog.dismiss();
+    if (!alive()) return;
+    main.post(() -> {
+      if (!alive() || activeDialog != null) return; // 그 사이 다른 다이얼로그를 열었으면 건드리지 않는다
+      if (draft != null) {
+        reopenEditorFromDraft(draft);
+      } else if (wasDay && dayText != null) {
+        LocalDate d = parseDateInput(dayText);
+        if (d != null) showDayDialog(d);
+      } else if (rebuild != null) {
+        rebuild.run();
+      }
+    });
   }
 
   @Override
@@ -350,9 +398,12 @@ public final class MainActivity extends Activity {
     main.removeCallbacks(timerTick);
     if (activeDialog != null && activeDialog.isShowing()) activeDialog.dismiss();
     activeDialog = null;
+    activeDialogRebuilder = null;
     dayDialogRef = null;
     shiftEditorDialogRef = null;
     shiftDraftCapture = null;
+    shiftSearchEdit = null;
+    shiftSearchResults = null;
     // v0.0.7: 다이얼로그 닫힘·삭제 확인 등으로 main에 대기 중인 다른 콜백(익명 Runnable이 Activity를 붙잡음)도
     // 모두 비운다. 예전에는 timerTick만 지워, 종료 직후 대기 중인 flushDeferredUpdateDialog·삭제 확인 등이
     // Activity 참조를 남겼다.
@@ -1892,12 +1943,22 @@ public final class MainActivity extends Activity {
    * 닫힐 때 참조를 비우고, 자동 업데이트 안내가 밀려 있으면 이어서 띄운다.
    */
   private void activateDialog(final Dialog dialog) {
+    activateDialog(dialog, null);
+  }
+
+  /**
+   * v0.0.8: rebuilder는 야간/주간 모드가 바뀔 때 이 다이얼로그를 같은 문구·동작으로 새 팔레트에
+   * 다시 그리는 방법이다(null이면 다시 그릴 수 없어 닫는다).
+   */
+  private void activateDialog(final Dialog dialog, final Runnable rebuilder) {
     if (activeDialog != null && activeDialog != dialog && activeDialog.isShowing()) {
       activeDialog.dismiss();
     }
     activeDialog = dialog;
+    activeDialogRebuilder = rebuilder;
     dialog.setOnDismissListener(d -> {
       if (activeDialog == dialog) activeDialog = null;
+      if (activeDialog == null) activeDialogRebuilder = null;
       if (dialog == dayDialogRef) {
         dayDialogRef = null;
         openDayDialogDate = null;
@@ -1978,7 +2039,8 @@ public final class MainActivity extends Activity {
       int width = Math.min(dp(520), getResources().getDisplayMetrics().widthPixels - dp(32));
       w.setLayout(Math.max(1, width), WindowManager.LayoutParams.WRAP_CONTENT);
     }
-    activateDialog(dialog);
+    // v0.0.8: 야간/주간 모드가 바뀌면 같은 문구·같은 동작으로 새 팔레트에 다시 띄운다.
+    activateDialog(dialog, () -> showGlassDialog(title, message, positiveLabel, negativeLabel, onPositive, onNegative, alwaysColumn));
   }
 
   /** 반환값이 true면 다이얼로그를 닫는다. */
@@ -2403,6 +2465,9 @@ public final class MainActivity extends Activity {
     // v0.0.7: 최근 6개월 급여·근무시간 비교와 연간 누적 미니 카드(같은 SUMMARY 구역 안)
     addRecentMonthsCard(page, payYear, payMonth, startDay, payFilter);
 
+    // v0.0.8: 현재 정산 월 근무 기록 빠른 검색(근무지·메모·날짜) — 검색어는 회전·재생성에도 유지된다.
+    buildShiftSearchSection(page, range[0], range[1]);
+
     // ---- 항목별 상세
     section(page, "BREAKDOWN", "항목별 상세", "기본급·가산 수당·공제를 항목별로 나눠 보여 줍니다.");
     LinearLayout detail = Views.card(page);
@@ -2536,7 +2601,8 @@ public final class MainActivity extends Activity {
       Intent i = new Intent(Intent.ACTION_CREATE_DOCUMENT);
       i.addCategory(Intent.CATEGORY_OPENABLE);
       i.setType("text/csv");
-      i.putExtra(Intent.EXTRA_TITLE, "PayCal-" + payYear + "-" + String.format(Locale.ROOT, "%02d", payMonth) + ".csv");
+      // v0.0.8: 정산 내역 파일 제안 이름 — PayCal-summary-YYYY-MM.csv
+      i.putExtra(Intent.EXTRA_TITLE, PayStore.summaryFileName(payYear, payMonth));
       try {
         startActivityForResult(i, REQ_CSV_SAVE);
       } catch (ActivityNotFoundException e) {
@@ -2572,7 +2638,8 @@ public final class MainActivity extends Activity {
       Intent i = new Intent(Intent.ACTION_CREATE_DOCUMENT);
       i.addCategory(Intent.CATEGORY_OPENABLE);
       i.setType("application/json");
-      i.putExtra(Intent.EXTRA_TITLE, "PayCal-backup-" + LocalDate.now() + ".json");
+      // v0.0.8: 백업 파일 제안 이름 — PayCal-backup-YYYYMMDD-HHmm.json
+      i.putExtra(Intent.EXTRA_TITLE, PayStore.backupFileName(LocalDateTime.now()));
       try {
         startActivityForResult(i, REQ_JSON_SAVE);
       } catch (ActivityNotFoundException e) {
@@ -2644,6 +2711,75 @@ public final class MainActivity extends Activity {
       card.addView(row);
     }
     Views.caption(card, "정산 기간 기준 · 선택한 근무지 필터 적용. 증감은 직전 달과 비교한 실수령액 차이(+/-)입니다.");
+  }
+
+  /**
+   * v0.0.8: 근무 기록 빠른 검색 카드. 검색어는 shiftSearchQuery에 담아 인스턴스 상태에 저장하고,
+   * 결과는 입력할 때마다 이 카드 안에서만 새로 그린다(화면 전체를 다시 그리지 않아 입력칸 포커스가 유지된다).
+   */
+  private void buildShiftSearchSection(LinearLayout page, final LocalDate from, final LocalDate toExclusive) {
+    section(page, "SEARCH", "근무 기록 검색",
+        "이 정산 기간(" + PayCycle.rangeLabel(from, toExclusive) + ")의 근무를 근무지 이름·메모·날짜로 찾습니다. 낱말을 여러 개 넣으면 모두 들어 있는 근무만 찾습니다.");
+    LinearLayout card = Views.card(page);
+    shiftSearchEdit = field("근무지 이름·메모·날짜 (예: 카페, 대타, 12-10)", shiftSearchQuery, InputType.TYPE_CLASS_TEXT);
+    shiftSearchEdit.setContentDescription("정산 기간 근무 기록 검색어");
+    card.addView(shiftSearchEdit);
+    LinearLayout actions = Views.actions(card);
+    Views.button(actions, "검색어 지우기", () -> {
+      if (shiftSearchEdit != null) shiftSearchEdit.setText("");
+    });
+    shiftSearchResults = new LinearLayout(this);
+    shiftSearchResults.setOrientation(LinearLayout.VERTICAL);
+    LinearLayout.LayoutParams rlp = new LinearLayout.LayoutParams(-1, -2);
+    rlp.setMargins(0, dp(6), 0, 0);
+    card.addView(shiftSearchResults, rlp);
+    shiftSearchEdit.addTextChangedListener(new TextWatcher() {
+      @Override public void beforeTextChanged(CharSequence s, int start, int count, int after) {}
+      @Override public void onTextChanged(CharSequence s, int start, int before, int count) {}
+      @Override public void afterTextChanged(Editable s) {
+        shiftSearchQuery = s == null ? "" : s.toString();
+        refreshShiftSearchResults(from, toExclusive);
+      }
+    });
+    refreshShiftSearchResults(from, toExclusive);
+  }
+
+  /** v0.0.8: 검색 결과를 카드 안에서 다시 그린다. 결과를 누르면 그 날짜 상세(수정·삭제)가 열린다. */
+  private void refreshShiftSearchResults(LocalDate from, LocalDate toExclusive) {
+    if (shiftSearchResults == null) return;
+    shiftSearchResults.removeAllViews();
+    ShiftSearch.Result res = ShiftSearch.search(data, from, toExclusive, payFilter, shiftSearchQuery);
+    TextView msg = textLabel(res.message(), Views.CAPTION,
+        res.hasHits() ? R.color.op_text : R.color.op_text_secondary, res.hasHits() || res.hasQuery());
+    msg.setLineSpacing(0, 1.15f);
+    shiftSearchResults.addView(msg);
+    for (final ShiftSearch.Hit hit : res.hits) {
+      LinearLayout row = horizontal();
+      row.setBackground(Views.rounded(this, ink(R.color.op_surface_high), 12));
+      row.setPadding(dp(10), dp(8), dp(10), dp(8));
+      LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(-1, -2);
+      lp.setMargins(0, dp(3), 0, dp(3));
+      row.setLayoutParams(lp);
+      int color = hit.workplace == null ? ink(R.color.op_text_muted) : Workplace.Colors.colorOf(hit.workplace.color);
+      row.addView(colorBar(hit.shift.absent ? ink(R.color.op_danger) : color, 4, 30), new LinearLayout.LayoutParams(dp(4), dp(30)));
+      LinearLayout words = new LinearLayout(this);
+      words.setOrientation(LinearLayout.VERTICAL);
+      LinearLayout.LayoutParams wlp = new LinearLayout.LayoutParams(0, -2, 1f);
+      wlp.setMargins(dp(10), 0, dp(6), 0);
+      row.addView(words, wlp);
+      TextView name = textLabel(hit.workplaceName(), Views.BODY, R.color.op_text, true);
+      name.setSingleLine(true);
+      name.setEllipsize(TextUtils.TruncateAt.END);
+      words.addView(name);
+      TextView line = textLabel(hit.line(), Views.CAPTION, R.color.op_text_secondary, false);
+      line.setLineSpacing(0, 1.15f);
+      words.addView(line);
+      row.setContentDescription(hit.accessibilityLabel());
+      row.setClickable(true);
+      row.setFocusable(true);
+      row.setOnClickListener(v -> showDayDialog(hit.date));
+      shiftSearchResults.addView(row);
+    }
   }
 
   private LinearLayout detailRow(String label, String sub, long amount, boolean strong) {
@@ -3545,6 +3681,10 @@ public final class MainActivity extends Activity {
       toast(isNew ? "근무지를 추가했습니다" : "근무지를 저장했습니다");
       return true;
     }, null, false);
+    if (editorRef[0] != null) {
+      // v0.0.8: 야간/주간 모드가 바뀌면 같은 대상으로 새 팔레트에 다시 연다.
+      activeDialogRebuilder = () -> openWorkplaceEditor(isNew ? null : existing);
+    }
   }
 
   private void restyleColorDots(List<View> dots, int selected) {
@@ -3650,7 +3790,7 @@ public final class MainActivity extends Activity {
     content.addView(breakEdit);
     attachBreakHelper(content, startEdit, endEdit, breakEdit);
 
-    showFormDialog("템플릿 추가", content, "추가", "취소", () -> {
+    Dialog tplDialog = showFormDialog("템플릿 추가", content, "추가", "취소", () -> {
       String name = nameEdit.getText().toString().trim();
       if (name.isEmpty()) {
         toast("템플릿 이름을 입력해 주세요");
@@ -3677,6 +3817,10 @@ public final class MainActivity extends Activity {
       toast("템플릿을 추가했습니다");
       return true;
     }, null, false);
+    if (tplDialog != null) {
+      // v0.0.8: 야간/주간 모드가 바뀌면 빈 입력칸으로 새 팔레트에 다시 연다.
+      activeDialogRebuilder = this::openTemplateEditor;
+    }
   }
 
   // ---- QUICK CLOCK

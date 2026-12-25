@@ -3,6 +3,7 @@
 package dev.warage.paycal;
 
 import java.time.LocalDate;
+import java.time.LocalDateTime;
 import java.util.ArrayList;
 import java.util.LinkedHashSet;
 import java.util.List;
@@ -13,6 +14,25 @@ import java.util.Set;
 public final class PayStore {
   public static final String KEY_DATA = "paycal_data_v1";
   public static final String APP_ID = "PayCal";
+  /** v0.0.8: JSON 백업 파일 제안 이름 접두·접미. */
+  public static final String BACKUP_FILE_PREFIX = "PayCal-backup-";
+  /** v0.0.8: CSV 정산 내역 파일 제안 이름 접두. */
+  public static final String SUMMARY_FILE_PREFIX = "PayCal-summary-";
+
+  /**
+   * v0.0.8: 백업 파일 제안 이름 — {@code PayCal-backup-YYYYMMDD-HHmm.json}.
+   * 같은 날 여러 번 저장해도 파일이 서로 겹치지 않도록 분 단위 시각까지 넣는다. null이면 지금 시각.
+   */
+  public static String backupFileName(LocalDateTime at) {
+    LocalDateTime t = at == null ? LocalDateTime.now() : at;
+    return String.format(java.util.Locale.ROOT, "%s%04d%02d%02d-%02d%02d.json", BACKUP_FILE_PREFIX,
+        t.getYear(), t.getMonthValue(), t.getDayOfMonth(), t.getHour(), t.getMinute());
+  }
+
+  /** v0.0.8: 정산 CSV 파일 제안 이름 — {@code PayCal-summary-YYYY-MM.csv} (정산 월 기준). */
+  public static String summaryFileName(int year, int month) {
+    return String.format(java.util.Locale.ROOT, "%s%04d-%02d.csv", SUMMARY_FILE_PREFIX, year, month);
+  }
 
   /**
    * v0.0.4: 복원 시 허용하는 값의 상한. 손상되거나 악의적인 백업의 비정상 숫자(Long.MAX_VALUE 등)가

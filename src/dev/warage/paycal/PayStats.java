@@ -87,6 +87,12 @@ public final class PayStats {
 
     // ---- 연도별 근무시간으로 가중한 최저시급
     TreeMap<Integer, Long> yearMinutes = new TreeMap<>();
+    // v0.0.8: 정산 결과(r.workplaces)에 없는 근무지(삭제되었거나 필터 밖)의 근무는 연도 가중에서도 뺀다.
+    // 예전에는 삭제된 근무지의 다음 해 근무까지 가중되어 평균 시급이 최저임금보다 낮은 것으로 보였다.
+    java.util.Set<String> knownWorkplaces = new java.util.HashSet<>();
+    for (PayCalculator.WorkplaceTotal t : r.workplaces) {
+      if (t != null && t.workplaceId != null) knownWorkplaces.add(t.workplaceId);
+    }
     if (shifts != null && r.from != null && r.toExclusive != null) {
       for (Shift s : shifts) {
         if (s == null || s.absent) continue;
@@ -94,6 +100,7 @@ public final class PayStats {
         if (d == null) continue;
         if (d.isBefore(r.from) || !d.isBefore(r.toExclusive)) continue;
         if (filter != null && !filter.equals(s.workplaceId)) continue;
+        if (!knownWorkplaces.contains(s.workplaceId)) continue;
         int wm = s.workedMinutes();
         if (wm <= 0) continue;
         Long prev = yearMinutes.get(d.getYear());

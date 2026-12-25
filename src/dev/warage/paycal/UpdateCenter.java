@@ -251,24 +251,39 @@ final class UpdateCenter {
     int state = AppUpdater.pendingState(name, safe, exists, currentVersion(c));
     if (state == AppUpdater.PENDING_CLEAR) {
       prefs(c).edit().remove(KEY_PENDING_APK).remove(KEY_PENDING_SHA).apply();
+      // v0.0.8: 설치한 버전의 APK·안전하지 않은 이름·사라진 파일 → 남은 오래된 APK·.part도 정리한다.
+      cleanupStaleApks(c);
       return "";
     }
     if (state == AppUpdater.PENDING_USE) {
       // v0.0.4: the cache file may have been corrupted or swapped after it was verified. Check its
       // SHA-256 against the digest recorded at download time and delete a corrupt APK instead of
       // offering an install that would fail in the system installer.
+      // v0.0.8: 기록된 SHA가 없거나 64자 hex가 아니면 검증할 수 없는 APK다 — 설치 안내에 쓰지 않고 지운다.
       String sha = prefs(c).getString(KEY_PENDING_SHA, "");
-      if (AppUpdater.isSha256Hex(sha)) {
-        File pending = new File(UpdateProvider.updatesDir(c), name);
-        if (!AppUpdater.fileMatchesSha256(pending, sha)) {
-          //noinspection ResultOfMethodCallIgnored
-          pending.delete();
-          prefs(c).edit().remove(KEY_PENDING_APK).remove(KEY_PENDING_SHA).apply();
-          return "";
-        }
+      File pending = new File(UpdateProvider.updatesDir(c), name);
+      if (!AppUpdater.isSha256Hex(sha) || !AppUpdater.fileMatchesSha256(pending, sha)) {
+        //noinspection ResultOfMethodCallIgnored
+        pending.delete();
+        prefs(c).edit().remove(KEY_PENDING_APK).remove(KEY_PENDING_SHA).apply();
+        cleanupStaleApks(c);
+        return "";
       }
+      // v0.0.8: 검증된 이 APK만 남기고 지난 버전의 APK·중단된 .part를 정리한다(다운로드 중이면 건드리지 않음).
+      cleanupStaleApks(c);
     }
     return state == AppUpdater.PENDING_USE ? name : "";
+  }
+
+  /**
+   * v0.0.8: 대기 중인 APK(기록된 안전한 이름)만 남기고 cache/updates의 오래된 APK·.part·.sha256을 정리한다.
+   * 다운로드가 진행 중이면 쓰고 있는 .part를 지울 수 있으므로 아무것도 하지 않는다.
+   */
+  static int cleanupStaleApks(Context c) {
+    if (c == null || isDownloadInFlight()) return 0;
+    String name = prefs(c).getString(KEY_PENDING_APK, "");
+    String keep = UpdateProvider.isSafeName(name) ? name : null;
+    return AppUpdater.cleanupStaleApks(UpdateProvider.updatesDir(c), keep);
   }
 
   static String pendingSha(Context c) {
