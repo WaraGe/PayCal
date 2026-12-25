@@ -1044,6 +1044,37 @@ public final class MainActivity extends Activity {
     words.addView(pct);
   }
 
+  /**
+   * v0.0.4: 근무지 필터별 통계 요약 — 총 근무시간·평균 시급(시간 가중)·주휴수당 비중(세전 대비)·
+   * 최저임금 대비(연도별 최저시급 가중). 선택한 정산 기간과 근무지 필터의 결과 r로 계산한다.
+   */
+  private void addStatsSummary(LinearLayout card, PayCalculator.Result r, String filter) {
+    if (r == null) return;
+    PayStats st = PayStats.of(r, data.shifts, filter);
+    Views.divider(card);
+    Workplace fw = filter == null || filter.isEmpty() ? null : data.workplace(filter);
+    String who = fw == null ? "전체 근무지" : "'" + fw.name + "'만";
+    String period = r.from != null && r.toExclusive != null ? PayCycle.rangeLabel(r.from, r.toExclusive) : "";
+    TextView head = textLabel("통계 요약 · " + who + (period.isEmpty() ? "" : " (" + period + ")"), Views.CAPTION, R.color.op_text_secondary, true);
+    card.addView(head);
+    LinearLayout row1 = horizontal();
+    LinearLayout.LayoutParams r1p = new LinearLayout.LayoutParams(-1, -2);
+    r1p.setMargins(0, dp(8), 0, 0);
+    card.addView(row1, r1p);
+    row1.addView(statCell("평균 시급", st.averageHourlyLabel()), new LinearLayout.LayoutParams(0, -2, 1f));
+    row1.addView(statCell("주휴수당 비중", st.weeklyShareLabel()), new LinearLayout.LayoutParams(0, -2, 1f));
+    LinearLayout row2 = horizontal();
+    LinearLayout.LayoutParams r2p = new LinearLayout.LayoutParams(-1, -2);
+    r2p.setMargins(0, dp(8), 0, 0);
+    card.addView(row2, r2p);
+    row2.addView(statCell("최저임금 대비", st.minWageRatioLabel()), new LinearLayout.LayoutParams(0, -2, 1f));
+    row2.addView(statCell("총 근무시간", PayRules.hoursLabel(st.minutes)), new LinearLayout.LayoutParams(0, -2, 1f));
+    Views.caption(card, st.caption());
+    TextView sentence = textLabel(st.minWageSentence(), Views.CAPTION, R.color.op_text_secondary, false);
+    sentence.setLineSpacing(0, 1.15f);
+    card.addView(sentence);
+  }
+
   private LinearLayout statCell(String label, String value) {
     LinearLayout cell = new LinearLayout(this);
     cell.setOrientation(LinearLayout.VERTICAL);
@@ -1959,7 +1990,8 @@ public final class MainActivity extends Activity {
         int cur = parseIntOr(breakEdit.getText().toString(), 0);
         sug = BreakRule.suggestBreakMinutes(span);
         hint.setText(BreakRule.hint(span, cur));
-        hint.setTextColor(ink(BreakRule.isBelowMinimum(span, cur) ? R.color.op_warning : R.color.op_text_muted));
+        // v0.0.4: 법정 최소 미달뿐 아니라 휴게가 총 근무시간을 넘는 경우도 경고 색으로 안내한다.
+        hint.setTextColor(ink(BreakRule.warning(span, cur) != null ? R.color.op_warning : R.color.op_text_muted));
         auto.setText(sug > 0 ? ("권장 휴게 " + sug + "분 넣기") : "4시간 미만 · 휴게 기준 없음");
       }
       auto.setEnabled(sug > 0);
@@ -2089,6 +2121,7 @@ public final class MainActivity extends Activity {
     sums.addView(statCell("근무", r.workedDays + "일 · " + PayRules.hoursShort(r.minutes)), new LinearLayout.LayoutParams(0, -2, 1f));
     if (r.absentCount > 0) Views.caption(sum, "결근 " + r.absentCount + "건 포함");
     addGoalProgress(sum, GoalProgress.totalGoal(data.workplaces, payFilter), r.net);
+    addStatsSummary(sum, r, payFilter);
     if (r.minWageSpanNotice != null) Views.callout(sum, Views.Tone.INFO, "연도별 최저임금", r.minWageSpanNotice);
     for (String w : r.warnings) Views.callout(sum, Views.Tone.WARNING, "최저임금 확인", w);
 
@@ -2317,7 +2350,7 @@ public final class MainActivity extends Activity {
   private void openPasteRestoreDialog() {
     LinearLayout content = new LinearLayout(this);
     content.setOrientation(LinearLayout.VERTICAL);
-    Views.caption(content, "백업 JSON을 아래에 붙여넣고 [복원]을 누르세요. 지금 데이터를 덮어씁니다.");
+    Views.caption(content, "백업 JSON을 아래에 붙여넣고 [복원]을 누르세요. 지금 데이터를 덮어씁니다. 복원 전에 BOM·스키마·손상된 줄을 먼저 검사합니다.");
     final EditText edit = new EditText(this);
     edit.setHint("{\"schema\":\"paycal.v1\", ...}");
     edit.setTextSize(13);
@@ -2333,20 +2366,36 @@ public final class MainActivity extends Activity {
     LinearLayout.LayoutParams elp = new LinearLayout.LayoutParams(-1, -2);
     elp.setMargins(0, dp(10), 0, 0);
     content.addView(edit, elp);
+    final TextView errorView = textLabel("", Views.CAPTION, R.color.op_danger, true);
+    errorView.setLineSpacing(0, 1.15f);
+    errorView.setVisibility(View.GONE);
+    LinearLayout.LayoutParams errlp = new LinearLayout.LayoutParams(-1, -2);
+    errlp.setMargins(0, dp(8), 0, 0);
+    content.addView(errorView, errlp);
     showFormDialog("JSON 붙여넣어 복원", content, "복원", "취소", () -> {
-      try {
-        PayData restored = PayStore.decode(edit.getText().toString());
-        data = restored;
-        saveData();
-        if (data.workplaces.isEmpty()) activeWorkplaceId = "";
-        else if (data.workplace(activeWorkplaceId) == null) activeWorkplaceId = data.workplaces.get(0).id;
-        toast("백업을 복원했습니다 (근무지 " + data.workplaces.size() + " · 근무 " + data.shifts.size() + "건)");
-        return true;
-      } catch (RuntimeException e) {
-        toast("복원 실패: " + (e.getMessage() == null ? "JSON 형식이 아닙니다" : e.getMessage()));
+      BackupValidator.Result res = BackupValidator.validate(edit.getText().toString());
+      if (!res.ok) {
+        errorView.setText("복원할 수 없습니다\n" + res.errorText());
+        errorView.setVisibility(View.VISIBLE);
         return false;
       }
+      errorView.setVisibility(View.GONE);
+      applyRestoredBackup(res);
+      return true;
     }, null, false);
+  }
+
+  /** v0.0.4: 검증을 통과한 백업을 데이터에 반영한다. 경고가 있으면 복원 후 확인 다이얼로그로 알린다. */
+  private void applyRestoredBackup(BackupValidator.Result res) {
+    data = res.data;
+    saveData();
+    if (data.workplaces.isEmpty()) activeWorkplaceId = "";
+    else if (data.workplace(activeWorkplaceId) == null) activeWorkplaceId = data.workplaces.get(0).id;
+    String summary = "백업을 복원했습니다 (근무지 " + data.workplaces.size() + " · 근무 " + data.shifts.size() + "건 · 템플릿 " + data.templates.size() + "개)";
+    toast(summary);
+    if (res.hasWarnings()) {
+      showGlassDialog("백업 복원 완료 · 확인할 내용", summary + "\n\n" + res.warningText(), "확인", null, null, null, false);
+    }
   }
 
   @Override
@@ -2405,15 +2454,16 @@ public final class MainActivity extends Activity {
       int n;
       while ((n = is.read(buf)) > 0) {
         bos.write(buf, 0, n);
-        if (bos.size() > 4 * 1024 * 1024) throw new java.io.IOException("파일이 너무 큽니다");
+        if (bos.size() > BackupValidator.MAX_BYTES) throw new java.io.IOException("파일이 너무 큽니다(최대 4MB)");
       }
       String text = new String(bos.toByteArray(), java.nio.charset.StandardCharsets.UTF_8);
-      if (text.startsWith("\uFEFF")) text = text.substring(1);
-      PayData restored = PayStore.decode(text);
-      data = restored;
-      saveData();
-      if (data.workplace(activeWorkplaceId) == null) activeWorkplaceId = data.workplaces.isEmpty() ? "" : data.workplaces.get(0).id;
-      toast("백업을 복원했습니다 (근무지 " + data.workplaces.size() + " · 근무 " + data.shifts.size() + "건)");
+      // v0.0.4: 덮어쓰기 전에 사전 검증 — BOM·스키마·손상 줄·큰 파일을 상세 사유로 안내한다.
+      BackupValidator.Result res = BackupValidator.validate(text);
+      if (!res.ok) {
+        showGlassDialog("복원할 수 없는 백업", res.errorText(), "확인", null, null, null, false);
+        return;
+      }
+      applyRestoredBackup(res);
       render();
     } catch (RuntimeException | java.io.IOException e) {
       toast("복원 실패: " + (e.getMessage() == null ? "JSON 형식이 아닙니다" : e.getMessage()));

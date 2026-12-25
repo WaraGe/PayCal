@@ -34,7 +34,8 @@
   <color name="icon_bg_calendar">#FF03C75A</color>
   <color name="icon_bg_ledger">#FF16324F</color>
   <color name="op_choice_fill">#FF1B222C</color>
-  <color name="op_choice_stroke">#FF5A6A80</color>
-  <color name="op_slider_track">#FF55657A</color>
+  <!-- v0.0.4: non-text UI contrast >= 3:1 on op_choice_fill (#64758C = 3.40), op_slider_track (#667790 = 3.51) -->
+  <color name="op_choice_stroke">#FF64758C</color>
+  <color name="op_slider_track">#FF667790</color>
   <color name="op_slider_thumb_ring">#FF101419</color>
 </resources>

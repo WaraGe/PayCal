@@ -38,7 +38,11 @@ public final class GoalProgress {
     for (Workplace w : workplaces) {
       if (w == null) continue;
       if (filter && !filterWorkplaceId.equals(w.id)) continue;
-      if (w.monthlyGoal > 0) sum += w.monthlyGoal;
+      if (w.monthlyGoal > 0) {
+        // v0.0.4: 합이 long을 넘으면 Long.MAX_VALUE에서 멈춘다(음수로 돌아가지 않게).
+        if (sum > Long.MAX_VALUE - w.monthlyGoal) return Long.MAX_VALUE;
+        sum += w.monthlyGoal;
+      }
     }
     return sum;
   }
@@ -51,11 +55,18 @@ public final class GoalProgress {
     return goal > 0L && net >= goal;
   }
 
-  /** floor(실수령 ÷ 목표 × 100). 목표가 없으면 0. 100을 넘을 수 있다. */
+  /**
+   * floor(실수령 ÷ 목표 × 100). 목표가 없으면 0. 100을 넘을 수 있다.
+   * v0.0.4: net × 100이 long 범위를 넘어 음수로 돌아가던 버그 → BigInteger로 정확히 계산하고
+   * int 범위에서 멈춘다.
+   */
   public int percent() {
-    if (goal <= 0L) return 0;
-    long p = (net * 100L) / goal;
-    return p > Integer.MAX_VALUE ? Integer.MAX_VALUE : (int) p;
+    if (goal <= 0L || net <= 0L) return 0;
+    java.math.BigInteger p = java.math.BigInteger.valueOf(net)
+        .multiply(java.math.BigInteger.valueOf(100L))
+        .divide(java.math.BigInteger.valueOf(goal));
+    java.math.BigInteger max = java.math.BigInteger.valueOf(Integer.MAX_VALUE);
+    return p.compareTo(max) > 0 ? Integer.MAX_VALUE : p.intValue();
   }
 
   /** 막대에 채울 퍼센트(0~100으로 자름). */

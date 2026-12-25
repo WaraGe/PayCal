@@ -1,0 +1,302 @@
+// SPDX-License-Identifier: GPL-3.0-only
+// PayCal v0.0.4 — JSON 백업 복원 사전 검증(상세 거부 사유·경고) (순수 Java, Android 의존 없음).
+package dev.warage.paycal;
+
+import java.nio.charset.StandardCharsets;
+import java.util.ArrayList;
+import java.util.HashSet;
+import java.util.LinkedHashSet;
+import java.util.List;
+import java.util.Map;
+import java.util.Set;
+
+/**
+ * 복원하기 <b>전에</b> 백업 JSON을 검사해, 덮어쓰기 전에 사용자가 결과를 알 수 있게 한다.
+ *
+ * <p>거부(오류) 사유는 그대로 복원하지 않는다:
+ * <ul>
+ *   <li>비어 있는 내용 / JSON 객체가 아님</li>
+ *   <li>파일이 너무 큼(문자 2,000,000자 또는 UTF-8 4MB 초과)</li>
+ *   <li>JSON 문법이 깨짐 — {@link Json.ParseException}이 알려 주는 <b>줄·칸</b>을 함께 안내</li>
+ *   <li>schema 없음 / {@code paycal.v1}이 아님(다른 앱이거나 더 새로운 버전) / app이 PayCal이 아님</li>
+ *   <li>workplaces·shifts·templates 항목이 배열이 아님</li>
+ * </ul>
+ *
+ * <p>경고(복원은 진행) 사유:
+ * <ul>
+ *   <li>앞쪽 UTF-8 BOM을 제거하고 읽음</li>
+ *   <li>배열 안의 객체가 아닌 항목, 날짜가 잘못된 근무(복원에서 빠짐), 없는 근무지를 가리키는 근무</li>
+ *   <li>중복 id, 근무지가 없어 기본 근무지가 만들어짐</li>
+ *   <li>허용 범위를 벗어난 숫자(시급·식대·목표 등은 {@link PayStore}가 상한으로 자름)</li>
+ * </ul>
+ */
+public final class BackupValidator {
+  /** UTF-8 바이트 최대 크기. MainActivity의 파일 읽기 제한과 같다. */
+  public static final int MAX_BYTES = 4 * 1024 * 1024;
+  /** 문자열 길이 최대(문자). 이보다 길면 JSON 파싱 전에 거부한다. */
+  public static final int MAX_CHARS = 2_000_000;
+  /** 이 버전이 읽을 수 있는 백업 스키마. */
+  public static final String SUPPORTED_SCHEMA = PayData.SCHEMA;
+  public static final String EXPECTED_APP = PayStore.APP_ID;
+
+  private BackupValidator() {}
+
+  public static final class Result {
+    public boolean ok;
+    /** BOM을 제거한 정규화 JSON. */
+    public String text = "";
+    public String schema;
+    public boolean bomRemoved;
+    public PayData data;
+    public int workplaceCount;
+    public int shiftCount;
+    public int templateCount;
+    public int droppedShifts;
+    public final List<String> errors = new ArrayList<>();
+    public final List<String> warnings = new ArrayList<>();
+
+    public boolean hasWarnings() {
+      return !warnings.isEmpty();
+    }
+
+    /** 오류를 한 줄씩 "• " 목록으로. 없으면 빈 문자열. */
+    public String errorText() {
+      return bullets(errors);
+    }
+
+    public String warningText() {
+      return bullets(warnings);
+    }
+  }
+
+  private static String bullets(List<String> lines) {
+    StringBuilder sb = new StringBuilder();
+    for (String s : lines) {
+      if (sb.length() > 0) sb.append('\n');
+      sb.append("• ").append(s);
+    }
+    return sb.toString();
+  }
+
+  public static Result validate(String raw) {
+    Result res = new Result();
+    if (raw == null || raw.trim().isEmpty()) {
+      res.errors.add("백업 내용이 비어 있습니다. JSON 백업 파일이나 복사한 글자를 넣어 주세요.");
+      return res;
+    }
+    String text = raw;
+    if (text.charAt(0) == '\uFEFF') {
+      text = Json.stripBom(text);
+      res.bomRemoved = true;
+      res.warnings.add("앞쪽의 UTF-8 BOM을 제거하고 읽었습니다.");
+    }
+    res.text = text;
+
+    // 거대 입력 방어: 문자 수를 먼저 보고, 통과하면 UTF-8 바이트 수를 본다.
+    if (text.length() > MAX_CHARS) {
+      res.errors.add("백업이 너무 큽니다(최대 " + MB(MAX_BYTES) + ", 현재 " + PayRules.won(text.length())
+          + "자). PayCal 백업 JSON인지 확인해 주세요.");
+      return res;
+    }
+    long bytes = text.getBytes(StandardCharsets.UTF_8).length;
+    if (bytes > MAX_BYTES) {
+      res.errors.add("백업 파일이 너무 큽니다(최대 " + MB(MAX_BYTES) + ", 현재 " + PayRules.won(bytes)
+          + "바이트 " + oneDecimal(bytes / (1024.0 * 1024.0)) + "MB). PayCal 백업 JSON인지 확인해 주세요.");
+      return res;
+    }
+
+    int p = 0;
+    while (p < text.length() && Character.isWhitespace(text.charAt(p))) p++;
+    if (p >= text.length() || text.charAt(p) != '{') {
+      res.errors.add("JSON 객체({ ... })가 아닙니다. PayCal 백업 JSON을 넣어 주세요.");
+      return res;
+    }
+
+    Map<String, Object> root;
+    try {
+      root = Json.parseObject(text);
+    } catch (Json.ParseException e) {
+      res.errors.add("JSON이 손상되었거나 형식이 올바르지 않습니다: " + e.getMessage());
+      return res;
+    } catch (IllegalArgumentException e) {
+      res.errors.add("JSON을 읽을 수 없습니다: " + e.getMessage());
+      return res;
+    }
+
+    // ---- 스키마·앱 확인
+    Object schemaObj = root.get("schema");
+    if (schemaObj == null) {
+      res.errors.add("PayCal 백업이 아닙니다: schema 항목이 없습니다. PayCal에서 내보낸 JSON 백업을 사용해 주세요.");
+      return res;
+    }
+    String schema = String.valueOf(schemaObj);
+    res.schema = schema;
+    if (!SUPPORTED_SCHEMA.equals(schema)) {
+      if (schema.startsWith("paycal.")) {
+        res.errors.add("이 백업의 schema는 '" + schema + "'입니다. 이 버전(PayCal " + AppUpdater.USER_AGENT.replace("PayCal/", "")
+            + ")이 읽을 수 있는 schema는 '" + SUPPORTED_SCHEMA + "'뿐입니다. 더 새로운 버전에서 만든 백업이면 앱을 업데이트한 뒤 복원해 주세요.");
+      } else {
+        res.errors.add("PayCal 백업 스키마가 아닙니다(schema: '" + schema + "').");
+      }
+      return res;
+    }
+    Object appObj = root.get("app");
+    if (appObj != null && !EXPECTED_APP.equals(String.valueOf(appObj))) {
+      res.errors.add("PayCal 백업이 아닙니다(app: '" + appObj + "').");
+      return res;
+    }
+
+    // ---- 배열 종류 확인
+    for (String key : new String[] {"workplaces", "shifts", "templates"}) {
+      if (root.containsKey(key) && !(root.get(key) instanceof List)) {
+        res.errors.add("'" + key + "' 항목이 배열이 아닙니다. 백업 파일이 손상되었습니다.");
+        return res;
+      }
+    }
+
+    List<Object> wl = Json.list(root, "workplaces");
+    List<Object> sl = Json.list(root, "shifts");
+    List<Object> tl = Json.list(root, "templates");
+
+    // ---- 구조·참조·중복·범위 경고
+    int badW = 0;
+    int badS = 0;
+    int badT = 0;
+    int badDates = 0;
+    int unknownWorkplace = 0;
+    int dupW = 0, dupS = 0, dupT = 0;
+    int wageOut = 0, breakOut = 0, startDayOut = 0, payDayOut = 0, allowOut = 0, goalOut = 0;
+
+    Set<String> workplaceIds = new LinkedHashSet<>();
+    for (Object o : wl) {
+      if (!(o instanceof Map)) {
+        badW++;
+        continue;
+      }
+      Map<?, ?> m = (Map<?, ?>) o;
+      String id = str(m.get("id"));
+      if (!id.isEmpty()) workplaceIds.add(id);
+      if (outOfRange(Json.num(asMap(m), "hourlyWage", PayRules.MIN_WAGE_2026), 0, PayStore.MAX_HOURLY_WAGE)) wageOut++;
+      if (outOfRange(Json.num(asMap(m), "breakMinutes", 0), 0, 600)) breakOut++;
+      if (outOfRange(Json.num(asMap(m), "payStartDay", 1), 1, 28)) startDayOut++;
+      if (outOfRange(Json.num(asMap(m), "payDay", 0), 0, 31)) payDayOut++;
+      if (outOfRange(Json.num(asMap(m), "mealAllowance", 0), 0, PayStore.MAX_ALLOWANCE)
+          || outOfRange(Json.num(asMap(m), "absenceDeduct", 0), 0, PayStore.MAX_ALLOWANCE)) allowOut++;
+      if (outOfRange(Json.num(asMap(m), "monthlyGoal", 0), 0, PayStore.MAX_MONTHLY_GOAL)) goalOut++;
+    }
+    Set<String> seenW = new HashSet<>();
+    for (Object o : wl) {
+      if (!(o instanceof Map)) continue;
+      String id = str(((Map<?, ?>) o).get("id"));
+      if (!id.isEmpty() && !seenW.add(id)) dupW++;
+    }
+
+    Set<String> seenS = new HashSet<>();
+    for (Object o : sl) {
+      if (!(o instanceof Map)) {
+        badS++;
+        continue;
+      }
+      Map<?, ?> m = (Map<?, ?>) o;
+      String id = str(m.get("id"));
+      if (!id.isEmpty() && !seenS.add(id)) dupS++;
+      String d = str(m.get("date"));
+      if (parseDate(d) == null) {
+        badDates++;
+        continue;
+      }
+      String wid = str(m.get("workplaceId"));
+      if (wid.isEmpty() || !workplaceIds.contains(wid)) unknownWorkplace++;
+    }
+
+    Set<String> seenT = new HashSet<>();
+    for (Object o : tl) {
+      if (!(o instanceof Map)) {
+        badT++;
+        continue;
+      }
+      String id = str(((Map<?, ?>) o).get("id"));
+      if (!id.isEmpty() && !seenT.add(id)) dupT++;
+    }
+
+    if (badW > 0) res.warnings.add("workplaces 항목 중 " + badW + "개가 객체가 아니라서 건너뜁니다.");
+    if (badS > 0) res.warnings.add("shifts 항목 중 " + badS + "개가 객체가 아니라서 건너뜁니다.");
+    if (badT > 0) res.warnings.add("templates 항목 중 " + badT + "개가 객체가 아니라서 건너뜁니다.");
+    if (badDates > 0) res.warnings.add("날짜(yyyy-MM-dd)가 없거나 잘못된 근무 " + badDates + "건은 복원에서 빠집니다.");
+    if (unknownWorkplace > 0) res.warnings.add("등록되지 않은 근무지를 가리키는 근무 " + unknownWorkplace
+        + "건은 남아 있지만 정산 계산에는 들어가지 않습니다.");
+    if (dupW > 0) res.warnings.add("같은 id의 근무지가 " + dupW + "개 있습니다.");
+    if (dupS > 0) res.warnings.add("같은 id의 근무가 " + dupS + "건 있습니다.");
+    if (dupT > 0) res.warnings.add("같은 id의 템플릿이 " + dupT + "개 있습니다.");
+
+    List<String> rangeNotes = new ArrayList<>();
+    if (wageOut > 0) rangeNotes.add("시급 " + wageOut + "건(0~" + PayRules.won(PayStore.MAX_HOURLY_WAGE) + "원)");
+    if (breakOut > 0) rangeNotes.add("휴게시간 " + breakOut + "건(0~600분)");
+    if (startDayOut > 0) rangeNotes.add("정산 시작일 " + startDayOut + "건(1~28일)");
+    if (payDayOut > 0) rangeNotes.add("급여 지급일 " + payDayOut + "건(0~31일)");
+    if (allowOut > 0) rangeNotes.add("식대·결근 차감 " + allowOut + "건(최대 " + PayRules.won(PayStore.MAX_ALLOWANCE) + "원)");
+    if (goalOut > 0) rangeNotes.add("월 목표 " + goalOut + "건(최대 " + PayRules.won(PayStore.MAX_MONTHLY_GOAL) + "원)");
+    if (!rangeNotes.isEmpty()) {
+      res.warnings.add("허용 범위를 벗어난 숫자를 보정합니다: " + join(rangeNotes, ", ") + ".");
+    }
+    if (wl.isEmpty()) {
+      res.warnings.add("근무지가 없는 백업입니다. 복원하면 기본 근무지 '알바 가게'가 만들어집니다.");
+    }
+    if (tl.isEmpty()) {
+      res.warnings.add("템플릿이 없는 백업입니다. 기본 템플릿 2개(오픈·마감)가 들어갑니다.");
+    }
+
+    // ---- 실제 복원 데이터
+    try {
+      res.data = PayStore.decode(text);
+    } catch (RuntimeException e) {
+      res.errors.add("백업을 해석하지 못했습니다: " + (e.getMessage() == null ? e.getClass().getSimpleName() : e.getMessage()));
+      return res;
+    }
+    res.workplaceCount = res.data.workplaces.size();
+    res.shiftCount = res.data.shifts.size();
+    res.templateCount = res.data.templates.size();
+    res.droppedShifts = badDates;
+    res.ok = res.errors.isEmpty();
+    return res;
+  }
+
+  @SuppressWarnings("unchecked")
+  private static Map<String, Object> asMap(Map<?, ?> m) {
+    return (Map<String, Object>) m;
+  }
+
+  private static boolean outOfRange(long v, long min, long max) {
+    return v < min || v > max;
+  }
+
+  private static String str(Object o) {
+    return o == null ? "" : String.valueOf(o);
+  }
+
+  private static String join(List<String> parts, String sep) {
+    StringBuilder sb = new StringBuilder();
+    for (String s : parts) {
+      if (sb.length() > 0) sb.append(sep);
+      sb.append(s);
+    }
+    return sb.toString();
+  }
+
+  private static String MB(int bytes) {
+    return (bytes / (1024 * 1024)) + "MB";
+  }
+
+  private static String oneDecimal(double v) {
+    return String.format(java.util.Locale.ROOT, "%.1f", v);
+  }
+
+  private static java.time.LocalDate parseDate(String s) {
+    if (s == null || s.length() != 10) return null;
+    try {
+      return java.time.LocalDate.parse(s);
+    } catch (RuntimeException e) {
+      return null;
+    }
+  }
+}

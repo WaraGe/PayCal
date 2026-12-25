@@ -36,7 +36,7 @@ public final class ShiftTemplate {
   }
 
   public String timeLabel() {
-    int end = endMin >= 1440 ? endMin : (endMin <= startMin ? endMin + 1440 : endMin);
+    int end = endMin >= 1440 ? endMin : (endMin < startMin ? endMin + 1440 : endMin);
     return PayRules.clockLabel(startMin) + "~" + PayRules.clockLabel(end);
   }
 

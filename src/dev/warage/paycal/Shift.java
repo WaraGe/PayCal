@@ -58,10 +58,14 @@ public final class Shift {
     return endMin > 1440 || endMin >= 1440;
   }
 
-  /** 총 체류 시간(휴게 포함, 분). 종료가 시작보다 빠르면 다음 날로 본다. */
+  /**
+   * 총 체류 시간(휴게 포함, 분). 종료가 시작보다 빠르면 다음 날로 본다.
+   * v0.0.4: 시작=종료(0분)는 잘못된 입력이라 0분으로 본다(예전에는 +1440을 더해 24시간으로 처리).
+   */
   public int spanMinutes() {
+    if (endMin == startMin) return 0;
     int end = endMin;
-    if (end <= startMin) end += 1440;
+    if (end < startMin) end += 1440;
     return Math.max(0, end - startMin);
   }
 
@@ -76,7 +80,8 @@ public final class Shift {
     if (absent) return 0;
     int start = startMin;
     int end = endMin;
-    if (end <= start) end += 1440;
+    if (end == start) return 0;
+    if (end < start) end += 1440;
     return nightOverlap(start, end);
   }
 
@@ -113,7 +118,8 @@ public final class Shift {
     if (endMin >= 1440) {
       return PayRules.clockLabel(startMin) + "~" + PayRules.clockLabel(endMin);
     }
-    int end = endMin <= startMin ? endMin + 1440 : endMin;
+    if (endMin == startMin) return PayRules.clockLabel(startMin) + "~" + PayRules.clockLabel(endMin);
+    int end = endMin < startMin ? endMin + 1440 : endMin;
     return PayRules.clockLabel(startMin) + "~" + PayRules.clockLabel(end);
   }
 }

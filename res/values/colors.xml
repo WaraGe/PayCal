@@ -23,9 +23,10 @@
   <color name="op_warning_container">#FFFDF0D5</color>
   <color name="op_scrim">#80000000</color>
   <!-- Calendar accents (Naver-Calendar inspired high-contrast date colors). -->
-  <color name="cal_sunday">#FFD32F2F</color>
+  <!-- v0.0.4: WCAG AA on every surface incl. op_surface_high (#EDEFF2): #C62828 = 4.88:1 -->
+  <color name="cal_sunday">#FFC62828</color>
   <color name="cal_saturday">#FF1E5BB8</color>
-  <color name="cal_holiday_text">#FFD32F2F</color>
+  <color name="cal_holiday_text">#FFC62828</color>
   <color name="cal_today_bg">#FF1B5FA8</color>
   <color name="cal_today_text">#FFFFFFFF</color>
   <color name="cal_cell_line">#FFE3E7EC</color>
@@ -39,6 +40,7 @@
   <color name="icon_bg_ledger">#FF16324F</color>
   <color name="op_choice_fill">#FFEBF0F6</color>
   <color name="op_choice_stroke">#FF74879D</color>
-  <color name="op_slider_track">#FF8C9DB1</color>
+  <!-- v0.0.4: non-text UI contrast >= 3:1 on op_surface and op_choice_fill (#6E8096 = 4.05 / 3.53) -->
+  <color name="op_slider_track">#FF6E8096</color>
   <color name="op_slider_thumb_ring">#FFFFFFFF</color>
 </resources>

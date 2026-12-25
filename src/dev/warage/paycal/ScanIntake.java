@@ -16,7 +16,8 @@ public final class ScanIntake {
   public static boolean looksLikeDocument(String clipboardText) {
     if (clipboardText == null) return false;
     String text = clipboardText.trim();
-    if (text.length() < 10 || text.length() > 200000) return false;
+    // v0.0.4: DocumentParser.MAX_TEXT_CHARS와 같은 상한 — 거대 글자는 해석하지 않고 후보에서 뺀다.
+    if (text.length() < 10 || text.length() > DocumentParser.MAX_TEXT_CHARS) return false;
     DocumentParser.Parsed parsed = DocumentParser.parse(text);
     return parsed.hasAny() && parsed.filledCount() >= 2;
   }

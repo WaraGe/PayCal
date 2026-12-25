@@ -23,6 +23,12 @@ public final class DocumentParser {
   public static final int DOC_PAYSLIP = 1;
   public static final int DOC_CONTRACT = 2;
 
+  /**
+   * v0.0.4: 한 번에 해석하는 문서 글자의 최대 길이(문자). 사진·문서에서 복사한 글자가 수십만 자로
+   * 커도 정규식 검색으로 화면이 멈추지 않도록 앞부분만 분석하고 참고 안내를 남긴다.
+   */
+  public static final int MAX_TEXT_CHARS = 100_000;
+
   private DocumentParser() {}
 
   /** 파싱 결과. 값이 없는 항목은 null. */
@@ -118,8 +124,10 @@ public final class DocumentParser {
   // 금액: 1,234,567 또는 1234567 뒤에 원(선택). 퍼센트가 바로 뒤에 오면 금액이 아니다.
   private static final String AMT = "([0-9][0-9,\\.]{0,14})(\\s*원)?(?!\\s*%)";
 
+  // v0.0.4: 라벨 주변 공백은 같은 줄의 수평 공백만 허용한다(줄을 넘어 다음 항목 값을 먹던 오탐 방지).
+  // "(근무지) ○○편의점"처럼 라벨이 괄호 안에 있는 형태도 읽는다.
   private static final Pattern P_WORKPLACE_LABEL = Pattern.compile(
-      "(?:사업장\\s*명칭|사업장명|사업체\\s*명|상호\\s*명|상호|회사명|근무지\\s*명|근무지)\\s*[:：]?\\s*([^\\n]{1,50})");
+      "(?:사업장\\s*명칭|사업장명|사업체\\s*명|상호\\s*명|상호|회사명|근무지\\s*명|근무지)[ \\t\\u00a0]*[)\\]\\uFF09]?[ \\t\\u00a0]*[:：]?[ \\t\\u00a0]*([^\\n]{1,50})");
   private static final Pattern P_WORKPLACE_HEADER = Pattern.compile(
       "^\\s*([^\\n]{2,30}?)\\s+(?:급여\\s*명세서|임금\\s*명세서)");
   private static final Pattern P_HOURLY = Pattern.compile(
@@ -218,7 +226,13 @@ public final class DocumentParser {
   public static Parsed parse(String rawText) {
     Parsed p = new Parsed();
     if (rawText == null) return p;
-    String compact = normalizeInput(rawText);
+    String input = rawText;
+    if (input.length() > MAX_TEXT_CHARS) {
+      input = input.substring(0, MAX_TEXT_CHARS);
+      p.notes.add("글자가 너무 길어(원래 " + PayRules.won(rawText.length()) + "자) 앞 "
+          + PayRules.won(MAX_TEXT_CHARS) + "자만 분석했습니다.");
+    }
+    String compact = normalizeInput(input);
     if (DOC_PAYSLIP_WORD.matcher(compact).find()) p.docKind = DOC_PAYSLIP;
     else if (DOC_CONTRACT_WORD.matcher(compact).find()) p.docKind = DOC_CONTRACT;
 
@@ -307,6 +321,10 @@ public final class DocumentParser {
     return null;
   }
 
+  /** 라벨 뒤에 붙은 다른 항목 이름(값이 아님)인지 — "근무지 주소: ..." 같은 줄을 근무지 이름으로 오인하지 않는다. */
+  private static final Pattern WORKPLACE_FIELD_WORDS = Pattern.compile(
+      "^(주소|소재지|위치|근무(?:요일|시간|형태|일|지|처)|연락처|전화(?:번호)?|성명|이름|대표(?:자)?|사업자(?:등록)?번호|직책|부서|담당|업무(?:내용|장소)?|급여(?:일|지급일)?|지급일|입사일|퇴사일|계약(?:기간|일|직종)?|기간|명칭|명|변경|삭제|추가)$");
+
   private static String parseWorkplace(String text) {
     Matcher m = P_WORKPLACE_LABEL.matcher(text);
     while (m.find()) {
@@ -321,10 +339,11 @@ public final class DocumentParser {
       }
       Matcher tail = P_CLEAN_TAIL.matcher(v);
       if (tail.find() && tail.start() > 0) v = v.substring(0, tail.start()).trim();
-      v = v.replaceAll("^[·•\\-]+", "").trim();
+      v = v.replaceAll("^[·•\\-)\\]\\s]+", "").trim();
       if (v.length() >= 2 && v.length() <= 30 && !v.matches("^[0-9,\\.원\\s]+$")) {
         // "사업장명" 라벨 뒤에 실제 이름이 비어 있어 다음 라벨을 먹은 경우 방지
         if (v.equals("명칭") || v.equals("명") || v.equals("근무지")) continue;
+        if (WORKPLACE_FIELD_WORDS.matcher(v).matches()) continue;
         return v;
       }
     }

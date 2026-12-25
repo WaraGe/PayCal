@@ -253,6 +253,21 @@ final class UpdateCenter {
       prefs(c).edit().remove(KEY_PENDING_APK).remove(KEY_PENDING_SHA).apply();
       return "";
     }
+    if (state == AppUpdater.PENDING_USE) {
+      // v0.0.4: the cache file may have been corrupted or swapped after it was verified. Check its
+      // SHA-256 against the digest recorded at download time and delete a corrupt APK instead of
+      // offering an install that would fail in the system installer.
+      String sha = prefs(c).getString(KEY_PENDING_SHA, "");
+      if (AppUpdater.isSha256Hex(sha)) {
+        File pending = new File(UpdateProvider.updatesDir(c), name);
+        if (!AppUpdater.fileMatchesSha256(pending, sha)) {
+          //noinspection ResultOfMethodCallIgnored
+          pending.delete();
+          prefs(c).edit().remove(KEY_PENDING_APK).remove(KEY_PENDING_SHA).apply();
+          return "";
+        }
+      }
+    }
     return state == AppUpdater.PENDING_USE ? name : "";
   }
 

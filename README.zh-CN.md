@@ -9,7 +9,7 @@
 PayCal 像 **Naver 日历一样清晰**的月历上记录班次，并按韩国 2026·2027 年最低工资、法定公休日、《劳动基准法》
 的周休津贴（주휴수당）与加班/夜间/休息日加成、3.3% 或四大保险扣除，计算出预计实发工资。
 
-当前版本：**v0.0.3**（`versionCode 3`）· 包名 `dev.warage.paycal` · 许可证 GPL-3.0-only
+当前版本：**v0.0.4**（`versionCode 4`）· 包名 `dev.warage.paycal` · 许可证 GPL-3.0-only
 
 ## 标签页与分区
 
@@ -19,13 +19,19 @@ PayCal 像 **Naver 日历一样清晰**的月历上记录班次，并按韩国 2
 | **급여·통계（工资·统计）** | `SUMMARY` · `BREAKDOWN` · `BY WORKPLACE` · `WEEKLY ALLOWANCE` · `EXPORT · BACKUP` | 按结算月与工作单位筛选的结算摘要（税前、预计实发、扣除、天数/工时）、逐项明细（基本工资、周休津贴、加班、夜间、休息日加成、餐补、缺勤扣款、扣除）、按工作单位汇总、每周周休津贴表（是否满 15 小时、是否全勤、金额）、CSV 工资单复制/保存、JSON 备份复制/保存/恢复。 |
 | **근무지·설정（工作单位·设置）** | `DOCUMENT SCAN` · `WORKPLACES` · `TEMPLATES` · `QUICK CLOCK` · `THEME` · `LIQUID GLASS` · `ICON` · `UPDATE` | 照片附加 + 设备自带文字提取复制后的剪贴板自动检测·文字分享·解析自动填写（见下）、多工作单位管理（颜色·时薪·休息·5 人以上·周休津贴·税扣方式·结算起始日·**发薪日**·餐补·缺勤扣款）、班次模板、打卡计时器、主题（深色/浅色/自动）、两个 Liquid Glass 滑块、5 种应用图标、应用内更新。 |
 
-## v0.0.3 新功能
+## v0.0.4 新功能
 
-- **月目标工资进度条**：在每个工作单位设置 `월 목표 실수령액`（月目标实领额）后，日历·工资摘要会显示 `목표 2,000,000원 중 67% · 650,000원 남음` 与进度条（未达成蓝色 / 达成绿色）。全部显示时汇总设置了目标的工作单位金额。
-- **结算明细文本·CSV 分享**：`[정산 내역 텍스트 복사]` `[정산 내역 텍스트 공유]` `[CSV 급여명세서 공유]`（`ACTION_SEND text/plain`，不增加权限）。CSV 对 `=` `+` `-` `@` 开头的文本单元格加 `'` 以防止公式注入，并加入 `공제 계산: 항목별 원 단위 버림 후 10원 미만 절사` 行。
-- **休息时间自动建议（劳动基准法第54条）**：班次与模板编辑中，按起止时间建议法定休息（4 小时以上 30 分钟、8 小时以上 60 分钟），用 `[권장 휴게 N분 넣기]` 一键填入。短于法定最小值时以警告色提示但不阻止保存。
-- **文档解析器增强**：支持无标签的 `월~금 09:00~18:00 (휴게 1시간)`、`(근무요일) 월~금`、`화,목 17:30~23:00`、`휴게시간은 12:00~13:00`（休息时间段）、`급여 지급일: 2027년 1월 10일`、无逗号的 `시급 10700원`、`2027.01.01` 日期范围；`12월~1월` / `1월~3월` 不会被当作星期。
-- **错误修正**：**凌晨班次（00:00~06:00、05:00~06:00）夜间加班津贴被算成 0 分钟**（补上前一天 22:00~06:00 窗口）、同一天分段班次的餐补与缺勤扣款被算两次（改为按日期数）、开始=结束时间不再存成 24 小时班次、启动自动更新检查在 2 分钟后每次启动都执行（成功 24 小时、失败 15 分钟后重试）、浅色/深色灰字 WCAG AA 对比度（≥ 4.5:1）、380~412dp 日历节假日名称最大宽度、文件保存窗口期间画面重建丢失待保存文本。扣款 10 韩元以下截断规则已写入金额明细。
+- **JSON 备份恢复前校验**：覆盖当前数据前，`BackupValidator` 先检查 BOM、schema（`paycal.v1`）、损坏的行（给出行·列）和过大的文件（200 万字符 / 4MB），并显示详细的拒绝原因。带 UTF-8 BOM 的备份也能读取；无法识别的条目、错误日期、不存在的工作单位与超出范围的数字（如时薪 1,000 万韩元）会先警告再修正。
+- **按工作单位筛选的统计摘要**：工资·统计的结算摘要显示**平均时薪**（按工时加权）、**周休津贴占比**（占税前）、**相对最低工资**（按各年度工时加权）和**总工时**，结算文本导出也增加 `[통계]` 行。全部视图与工作单位筛选分别计算。
+- **深度审计修复**
+  - 目标进度因实发×100 溢出显示 `-100%`，以及目标合计溢出。
+  - CSV 公式注入：以 `\r`/`\n` 开头或前导空格后为 `=` 的单元格也加 `'`；换行按 RFC 4180 保留在引号内。
+  - 带 UTF-8 BOM 的 JSON 备份恢复失败（解析器停在 BOM）已修复；JSON 语法错误给出第几行第几列。
+  - 200 HTML 更新回退因 HTML 引号失败已修复；缓存更新 APK 的 SHA-256 不一致时删除损坏文件。
+  - 休息时间等于或超过总工时时误报“满足标准”（改为警告）；开始=结束的班次被算成 24 小时（改为 0 分）。
+  - 文档解析器把 `근무지 주소` 误当名称 `주소`、`(근무지) ○○편의점` 处理不当，以及超长文档上限（前 100,000 字并提示）。
+  - WCAG 非文本对比度 3:1：深色选择标签边框（2.90→3.40）、浅色/深色滑块轨道（2.42/2.69→3.53/3.51）、浅色周日红（`#C62828`，surface_high 4.88）。
+- **JVM 检查 1,009 项**（v0.0.3 823 项 + v0.0.4 186 项）。
 
 ## 文档扫描 · 自动填写（如实说明 v0.0.2 范围）
 
@@ -63,7 +69,7 @@ PayCal 像 **Naver 日历一样清晰**的月历上记录班次，并按韩国 2
 
 ## 下载与安装
 
-- Releases：<https://github.com/WaraGe/PayCal/releases/latest> — `PayCal-0.0.3.apk` 与 `PayCal-0.0.3.apk.sha256`
+- Releases：<https://github.com/WaraGe/PayCal/releases/latest> — `PayCal-0.0.4.apk` 与 `PayCal-0.0.4.apk.sha256`
 - 安装前请校验 SHA-256。签名：仅 APK Signature Scheme v3（minSdk 28）。
 - 应用内 `[근무지 · 설정] → 앱 업데이트` 检查 GitHub `WaraGe/PayCal`，校验 SHA-256 后才打开安装界面。
 
@@ -79,7 +85,7 @@ PayCal 像 **Naver 日历一样清晰**的月历上记录班次，并按韩国 2
 
 ```bash
 ./build.sh                 # → paycal-unsigned.apk（使用 ANDROID_HOME 或 /workspace/.cache/toolchain/sdk）
-sh tests/run-tests.sh      # 桌面 JVM 单元测试（823 项检查）
+sh tests/run-tests.sh      # 桌面 JVM 单元测试（1009 项检查）
 ```
 
 签名（仅 v3）：
@@ -89,7 +95,7 @@ set -a; . /workspace/paycal-keystore/keystore.env; set +a
 apksigner sign --ks "$PAYCAL_KEYSTORE" --ks-type JKS --ks-key-alias "$PAYCAL_KEY_ALIAS" \
   --ks-pass env:PAYCAL_STORE_PASS --key-pass env:PAYCAL_KEY_PASS \
   --v1-signing-enabled false --v2-signing-enabled false --v3-signing-enabled true \
-  --min-sdk-version 28 --out PayCal-0.0.3.apk paycal-unsigned.apk
+  --min-sdk-version 28 --out PayCal-0.0.4.apk paycal-unsigned.apk
 ```
 
 发布用密钥库位于仓库外 `/workspace/paycal-keystore/`（切勿提交 `*.jks`、`keystore.env`）。
@@ -115,6 +121,8 @@ src/dev/warage/paycal/
   PaydayCountdown.java / MonthComparison.java   发薪日 D-day·较上月徽章（纯 Java）
   GoalProgress.java        月目标实领额进度条（纯 Java，v0.0.3）
   BreakRule.java           劳动基准法第54条休息时间自动建议（纯 Java，v0.0.3）
+  BackupValidator.java     JSON 备份恢复前校验（详细拒绝原因·警告）（纯 Java，v0.0.4）
+  PayStats.java            按工作单位筛选的统计摘要（平均时薪·周休占比·最低工资对比）（纯 Java，v0.0.4）
   ShiftPlanner.java        复制上周同星期·按星期重复登记（纯 Java）
   ScanIntake.java          剪贴板文档检测·摘要（纯 Java）
   CalendarGrid.java        月历格（公休日、今天、班次标签）
@@ -125,17 +133,18 @@ src/dev/warage/paycal/
   AppUpdater/UpdateCenter/UpdatePopup/UpdateProvider.java   应用内更新（GitHub Releases + SHA-256）
   IconChoice/LauncherIcons.java  5 种可选启动图标
 res/                       values(-night) colors/styles、矢量图标、5 套 mipmap 图标
-tests/                     PayCalTest.java + run-tests.sh（823 项检查）
+tests/                     PayCalTest.java + run-tests.sh（1009 项检查）
 tools/make_icons.py        生成 5 种图标（PIL）
 docs/SOURCES.md            官方来源、公休日表、竞品基准
 docs/OCR_DECISION.md       OCR 评估结果与设备文字提取联动
-docs/releases/v0.0.3.md    v0.0.3 发行说明
-CHANGELOG.md               v0.0.3 变更记录
+docs/releases/v0.0.4.md    v0.0.4 发行说明
+CHANGELOG.md               v0.0.4 变更记录
 ```
 
-## v0.0.3 未验证的内容
+## v0.0.4 未验证的内容
 
-- 真机（OPPO Pad Mini OPD2515 等）或模拟器的界面渲染与触控行为未在此构建环境验证（无 KVM）。仅验证了 823 项 JVM 单元测试、构建与签名。
+- v0.0.4 的备份预校验提示（粘贴·文件）、工作单位筛选统计摘要、损坏 APK 删除、200 HTML 更新回退仅通过 JVM 测试、本地 HTTP 服务器与源码连接验证，未在真机画面运行验证。
+- 真机（OPPO Pad Mini OPD2515 等）或模拟器的界面渲染与触控行为未在此构建环境验证（无 KVM）。仅验证了 1009 项 JVM 单元测试、构建与签名。
 - 360dp 日历压缩规则通过数值（格子 45.7dp、标签文字余量 36.7dp）和源码检查，但实际字体渲染与触控区域需真机确认。较长公休日名称在格内省略，完整名称显示在详情对话框。
 - 剪贴板自动检测、文字分享 Intent（`ACTION_SEND`）和设备自带文字提取应用的组合未在真机运行验证。
 - v0.0.3 的目标进度条、休息助手实时更新、分享面板（`ACTION_SEND`）、文件保存窗口期间画面重建的状态保留仅通过 JVM 计算与源码连接验证，未在真机画面运行验证。

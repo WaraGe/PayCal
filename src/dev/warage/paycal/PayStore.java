@@ -12,6 +12,19 @@ public final class PayStore {
   public static final String KEY_DATA = "paycal_data_v1";
   public static final String APP_ID = "PayCal";
 
+  /**
+   * v0.0.4: 복원 시 허용하는 값의 상한. 손상되거나 악의적인 백업의 비정상 숫자(Long.MAX_VALUE 등)가
+   * 계산을 넘치게 하지 않도록 여기서 자르고, BackupValidator가 경고로 알린다.
+   */
+  public static final long MAX_HOURLY_WAGE = 10_000_000L;
+  public static final long MAX_ALLOWANCE = 100_000_000L;
+  public static final long MAX_MONTHLY_GOAL = 1_000_000_000L;
+
+  static long clamp(long v, long min, long max) {
+    if (v < min) return min;
+    return Math.min(v, max);
+  }
+
   private PayStore() {}
 
   /** 플랫폼 저장소 추상화(테스트에서는 Map 기반). */
@@ -95,7 +108,8 @@ public final class PayStore {
   }
 
   public static PayData decode(String json) {
-    Map<String, Object> root = Json.parseObject(json);
+    // v0.0.4: 앞의 UTF-8 BOM은 JSON 공백이 아니라 파서가 숫자로 오인하던 문제 → 먼저 제거한다.
+    Map<String, Object> root = Json.parseObject(Json.stripBom(json));
     if (root == null) throw new IllegalArgumentException("백업 내용이 비어 있습니다");
     PayData data = new PayData();
     for (Object o : Json.list(root, "workplaces")) {
@@ -107,16 +121,16 @@ public final class PayStore {
       if (w.id.isEmpty()) w.id = PayData.newId("w", data.workplaceIds());
       w.name = Json.str(m, "name", "근무지");
       w.color = Workplace.Colors.normalize((int) Json.num(m, "color", 0));
-      w.hourlyWage = Math.max(0, Json.num(m, "hourlyWage", PayRules.MIN_WAGE_2026));
+      w.hourlyWage = clamp(Json.num(m, "hourlyWage", PayRules.MIN_WAGE_2026), 0, MAX_HOURLY_WAGE);
       w.breakMinutes = (int) Math.max(0, Math.min(600, Json.num(m, "breakMinutes", 0)));
       w.fivePlus = Json.bool(m, "fivePlus", false);
       w.weeklyAllowance = Json.bool(m, "weeklyAllowance", true);
       w.taxMode = PayRules.normalizeTaxMode(Json.str(m, "taxMode", PayRules.TAX_NONE));
-      w.payStartDay = PayCycle.normalizeStartDay((int) Json.num(m, "payStartDay", 1));
-      w.payDay = PayCycle.normalizePayDay((int) Json.num(m, "payDay", 0));
-      w.mealAllowance = Math.max(0, Json.num(m, "mealAllowance", 0));
-      w.absenceDeduct = Math.max(0, Json.num(m, "absenceDeduct", 0));
-      w.monthlyGoal = Math.max(0, Json.num(m, "monthlyGoal", 0));
+      w.payStartDay = PayCycle.normalizeStartDay((int) Math.max(0, Math.min(99, Json.num(m, "payStartDay", 1))));
+      w.payDay = PayCycle.normalizePayDay((int) Math.max(0, Math.min(99, Json.num(m, "payDay", 0))));
+      w.mealAllowance = clamp(Json.num(m, "mealAllowance", 0), 0, MAX_ALLOWANCE);
+      w.absenceDeduct = clamp(Json.num(m, "absenceDeduct", 0), 0, MAX_ALLOWANCE);
+      w.monthlyGoal = clamp(Json.num(m, "monthlyGoal", 0), 0, MAX_MONTHLY_GOAL);
       w.memo = Json.str(m, "memo", "");
       data.workplaces.add(w);
     }
@@ -163,15 +177,29 @@ public final class PayStore {
 
   // ---------------------------------------------------------------- CSV
 
-  private static String csv(String v) {
-    if (v == null) return "";
-    String s = v.replace("\r", " ").replace("\n", " ");
-    // v0.0.3: 스프레드시트 수식 주입 방지 — =, +, -, @ 로 시작하는 글자 셀은 앞에 ' 를 붙여 일반 문자열로 만든다.
-    if (!s.isEmpty()) {
-      char c = s.charAt(0);
-      if (c == '=' || c == '+' || c == '-' || c == '@' || c == '\t') s = "'" + s;
+  /**
+   * v0.0.4: 스프레드시트 수식 주입 방지 판정. 값이 =,+,-,@, 탭, CR/LF로 시작하거나
+   * 앞쪽 공백·탭을 건너뛴 첫 글자가 =,+,-,@면 위험으로 본다.
+   */
+  public static boolean startsLikeFormula(String v) {
+    if (v == null || v.isEmpty()) return false;
+    char first = v.charAt(0);
+    if (first == '\t' || first == '\r' || first == '\n') return true;
+    for (int i = 0; i < v.length(); i++) {
+      char c = v.charAt(i);
+      if (c == ' ' || c == '\t' || c == '\r' || c == '\n') continue;
+      return c == '=' || c == '+' || c == '-' || c == '@';
     }
-    if (s.indexOf(',') >= 0 || s.indexOf('"') >= 0) {
+    return false;
+  }
+
+  public static String csv(String v) {
+    if (v == null) return "";
+    // v0.0.4: 줄바꿈을 공백으로 뭉개지 않고 RFC 4180대로 따옴표 안에 그대로 보존한다(아래에서 따옴표 처리).
+    String s = v;
+    // v0.0.3: 스프레드시트 수식 주입 방지 — 위험한 글자로 시작하는 셀은 앞에 ' 를 붙여 일반 문자열로 만든다.
+    if (startsLikeFormula(s)) s = "'" + s;
+    if (s.indexOf(',') >= 0 || s.indexOf('"') >= 0 || s.indexOf('\n') >= 0 || s.indexOf('\r') >= 0) {
       return "\"" + s.replace("\"", "\"\"") + "\"";
     }
     return s;
@@ -290,6 +318,12 @@ public final class PayStore {
     if (r.deductions.health > 0) line(sb, "건강보험(3.595%)", -r.deductions.health);
     if (r.deductions.longTermCare > 0) line(sb, "장기요양", -r.deductions.longTermCare);
     if (r.deductions.employment > 0) line(sb, "고용보험(0.9%)", -r.deductions.employment);
+    // v0.0.4: 근무지 필터별 통계 요약(평균 시급·주휴수당 비중·최저임금 대비).
+    PayStats stats = PayStats.of(r, data == null ? null : data.shifts, r.filterWorkplaceId);
+    if (stats.hasRecord()) {
+      sb.append("\n[통계] ").append(stats.summaryLine()).append('\n');
+      sb.append(stats.minWageSentence()).append('\n');
+    }
     if (!r.workplaces.isEmpty()) {
       sb.append("\n[근무지별]\n");
       for (PayCalculator.WorkplaceTotal t : r.workplaces) {

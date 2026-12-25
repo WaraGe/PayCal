@@ -45,7 +45,7 @@ public final class AppUpdater {
   public static final String RELEASES_DOWNLOAD_BASE =
       "https://github.com/" + REPO + "/releases/download/";
   /** User-Agent sent with every update request. */
-  public static final String USER_AGENT = "PayCal/0.0.3";
+  public static final String USER_AGENT = "PayCal/0.0.4";
   /** Connect/read timeout for the release check. */
   public static final int TIMEOUT_MS = 8000;
   /** Download timeout for the APK (bytes can be slower than the JSON check). */
@@ -641,10 +641,26 @@ public final class AppUpdater {
     return fromApi != null ? fromApi : fromFile;
   }
 
+  /** 태그에 허용되는 글자인지(영문·숫자·. _ - +). */
+  private static boolean tagChar(char ch) {
+    return (ch >= 'a' && ch <= 'z')
+        || (ch >= 'A' && ch <= 'Z')
+        || (ch >= '0' && ch <= '9')
+        || ch == '.'
+        || ch == '_'
+        || ch == '-'
+        || ch == '+';
+  }
+
   /**
    * Extracts the tag (e.g. "v1.1.2") from a github.com {@code /releases/tag/<tag>} location.
-   * Returns null when the location is not a release-tag URL. Query, fragment and extra path
-   * parts are ignored.
+   * Returns null when the location is not a release-tag URL. Query, fragment, extra path
+   * parts and trailing markup (HTML quote, tag, whitespace) end the tag.
+   *
+   * <p>v0.0.4: the 200-HTML fallback passes the whole page tail here. The old version demanded
+   * every remaining character be a tag character, so an HTML anchor {@code /releases/tag/v0.0.4">}
+   * returned null and the 200 fallback never worked. Now reading stops at the first character
+   * that cannot be part of a tag.
    */
   public static String tagFromReleaseLocation(String location) {
     if (location == null) return null;
@@ -652,26 +668,28 @@ public final class AppUpdater {
     int i = l.indexOf("/releases/tag/");
     if (i < 0) return null;
     String t = l.substring(i + "/releases/tag/".length());
-    int cut = t.length();
-    for (char stop : new char[] {'?', '#', '/'}) {
-      int k = t.indexOf(stop);
-      if (k >= 0 && k < cut) cut = k;
-    }
-    t = t.substring(0, cut).trim();
+    int cut = 0;
+    while (cut < t.length() && tagChar(t.charAt(cut))) cut++;
+    t = t.substring(0, cut);
     if (t.isEmpty()) return null;
-    for (int k = 0; k < t.length(); k++) {
-      char ch = t.charAt(k);
-      boolean ok =
-          (ch >= 'a' && ch <= 'z')
-              || (ch >= 'A' && ch <= 'Z')
-              || (ch >= '0' && ch <= '9')
-              || ch == '.'
-              || ch == '_'
-              || ch == '-'
-              || ch == '+';
-      if (!ok) return null;
-    }
     return t;
+  }
+
+  /**
+   * Finds a release tag in a github.com HTML page (200 response after a proxy resolved the
+   * /releases/latest redirect): looks for {@code /releases/tag/<tag>} in canonical links or
+   * anchors. Returns null when the page has none.
+   */
+  public static String tagFromHtml(String html) {
+    if (html == null || html.isEmpty()) return null;
+    int from = 0;
+    while (true) {
+      int i = html.indexOf("/releases/tag/", from);
+      if (i < 0) return null;
+      String t = tagFromReleaseLocation(html.substring(i));
+      if (t != null) return t;
+      from = i + "/releases/tag/".length();
+    }
   }
 
   /**
@@ -732,6 +750,38 @@ public final class AppUpdater {
     if (!isSha256Hex(expectedHex)) return false;
     String actual = sha256Hex(data);
     return actual.equalsIgnoreCase(expectedHex);
+  }
+
+  /**
+   * v0.0.4: checks a cached pending APK on disk against the SHA-256 recorded when it was verified.
+   * A file that is missing, empty, larger than {@link #MAX_APK_BYTES}, or whose bytes no longer
+   * match is reported false so {@code UpdateCenter.pendingApk} can delete the corrupt file.
+   */
+  public static boolean fileMatchesSha256(File file, String expectedHex) {
+    if (file == null || !file.isFile() || !isSha256Hex(expectedHex)) return false;
+    long len = file.length();
+    if (len <= 0L || len > MAX_APK_BYTES) return false;
+    InputStream in = null;
+    try {
+      in = new java.io.FileInputStream(file);
+      ByteArrayOutputStream out = new ByteArrayOutputStream((int) Math.min(len, 1_048_576L));
+      byte[] buf = new byte[16 * 1024];
+      int n;
+      while ((n = in.read(buf)) > 0) {
+        out.write(buf, 0, n);
+        if (out.size() > MAX_APK_BYTES) return false;
+      }
+      return verifySha256(out.toByteArray(), expectedHex);
+    } catch (Exception e) {
+      return false;
+    } finally {
+      if (in != null) {
+        try {
+          in.close();
+        } catch (IOException ignored) {
+        }
+      }
+    }
   }
 
   private static final Pattern SAFE_APK_NAME = Pattern.compile("PayCal-[0-9A-Za-z._-]+\\.apk");
@@ -964,12 +1014,10 @@ public final class AppUpdater {
       }
       if (code == HttpURLConnection.HTTP_OK) {
         // Some networks/proxies already resolve the redirect: look for /releases/tag/<tag> in the body.
+        // v0.0.4: parse the tag out of HTML markup (quotes, tags) — see tagFromHtml.
         String body = readText(c.getInputStream());
-        int i = body.indexOf("/releases/tag/");
-        if (i >= 0) {
-          String t = tagFromReleaseLocation("https://github.com" + body.substring(i));
-          if (t != null) return t;
-        }
+        String t = tagFromHtml(body);
+        if (t != null) return t;
         throw new IOException("latest release tag not found in page");
       }
       throw new IOException("redirect HTTP " + code);

@@ -41,6 +41,8 @@ mkdir -p build/test-classes
   src/dev/warage/paycal/Json.java \
   src/dev/warage/paycal/PayData.java \
   src/dev/warage/paycal/PayStore.java \
+  src/dev/warage/paycal/BackupValidator.java \
+  src/dev/warage/paycal/PayStats.java \
   src/dev/warage/paycal/DocumentParser.java \
   tests/dev/warage/paycal/PayCalTest.java
 

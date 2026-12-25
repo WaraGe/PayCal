@@ -82,13 +82,37 @@ public final class Json {
 
   // ---------------------------------------------------------------- parse
 
+  /**
+   * v0.0.4: JSON 문법 오류. 몇 번째 줄·칸에서 무엇이 잘못됐는지 함께 담는다(백업 복원 사전 검증 안내용).
+   */
+  public static final class ParseException extends IllegalArgumentException {
+    public final int position;
+    public final int line;
+    public final int column;
+
+    ParseException(String message, int position, int line, int column) {
+      super(message + " (" + line + "번째 줄 " + column + "번째 칸)");
+      this.position = position;
+      this.line = line;
+      this.column = column;
+    }
+  }
+
+  /** 앞쪽의 UTF-8 BOM(U+FEFF)을 제거한 문자열. BOM은 JSON 문법의 공백이 아니다. */
+  public static String stripBom(String text) {
+    if (text == null) return null;
+    int i = 0;
+    while (i < text.length() && text.charAt(i) == '\uFEFF') i++;
+    return i == 0 ? text : text.substring(i);
+  }
+
   public static Object parse(String text) {
     if (text == null) throw new IllegalArgumentException("JSON이 비어 있습니다");
     Parser p = new Parser(text);
     p.skipWs();
     Object v = p.readValue();
     p.skipWs();
-    if (p.pos < p.s.length()) throw new IllegalArgumentException("JSON 끝에 불필요한 글자가 있습니다 (" + p.pos + ")");
+    if (p.pos < p.s.length()) throw p.err("JSON 끝에 불필요한 글자가 있습니다", p.pos);
     return v;
   }
 
@@ -144,13 +168,31 @@ public final class Json {
       this.s = s;
     }
 
+    /** 문법 오류 위치를 줄·칸으로 바꿔 ParseException을 만든다. */
+    ParseException err(String message, int at) {
+      int p = Math.max(0, Math.min(at, s.length()));
+      int line = 1;
+      int col = 1;
+      for (int i = 0; i < p; i++) {
+        if (s.charAt(i) == '\n') {
+          line++;
+          col = 1;
+        } else {
+          col++;
+        }
+      }
+      return new ParseException(message, p, line, col);
+    }
+
     void skipWs() {
-      while (pos < s.length() && Character.isWhitespace(s.charAt(pos))) pos++;
+      // v0.0.4: UTF-8 BOM(U+FEFF)도 공백처럼 건너뛴다(파일로 저장한 백업에 BOM이 붙어 있어도 읽는다).
+      while (pos < s.length()
+          && (Character.isWhitespace(s.charAt(pos)) || s.charAt(pos) == '\uFEFF')) pos++;
     }
 
     Object readValue() {
       skipWs();
-      if (pos >= s.length()) throw new IllegalArgumentException("JSON이 예상보다 빨리 끝났습니다");
+      if (pos >= s.length()) throw err("JSON이 예상보다 빨리 끝났습니다", pos);
       char c = s.charAt(pos);
       if (c == '{') return readObject();
       if (c == '[') return readArray();
@@ -161,7 +203,7 @@ public final class Json {
           pos += 4;
           return null;
         }
-        throw new IllegalArgumentException("알 수 없는 값 (" + pos + ")");
+        throw err("알 수 없는 값", pos);
       }
       return readNumber();
     }
@@ -176,14 +218,14 @@ public final class Json {
       }
       while (true) {
         skipWs();
-        if (pos >= s.length() || s.charAt(pos) != '"') throw new IllegalArgumentException("객체 키가 문자열이 아닙니다 (" + pos + ")");
+        if (pos >= s.length() || s.charAt(pos) != '"') throw err("객체 키가 문자열이 아닙니다", pos);
         String k = readString();
         skipWs();
-        if (pos >= s.length() || s.charAt(pos) != ':') throw new IllegalArgumentException("':'가 없습니다 (" + pos + ")");
+        if (pos >= s.length() || s.charAt(pos) != ':') throw err("':'가 없습니다", pos);
         pos++;
         m.put(k, readValue());
         skipWs();
-        if (pos >= s.length()) throw new IllegalArgumentException("객체가 닫히지 않았습니다");
+        if (pos >= s.length()) throw err("객체가 닫히지 않았습니다", pos);
         char c = s.charAt(pos);
         if (c == ',') {
           pos++;
@@ -193,7 +235,7 @@ public final class Json {
           pos++;
           return m;
         }
-        throw new IllegalArgumentException("객체 구분자가 잘못됐습니다 (" + pos + ")");
+        throw err("객체 구분자가 잘못됐습니다", pos);
       }
     }
 
@@ -208,7 +250,7 @@ public final class Json {
       while (true) {
         l.add(readValue());
         skipWs();
-        if (pos >= s.length()) throw new IllegalArgumentException("배열이 닫히지 않았습니다");
+        if (pos >= s.length()) throw err("배열이 닫히지 않았습니다", pos);
         char c = s.charAt(pos);
         if (c == ',') {
           pos++;
@@ -218,7 +260,7 @@ public final class Json {
           pos++;
           return l;
         }
-        throw new IllegalArgumentException("배열 구분자가 잘못됐습니다 (" + pos + ")");
+        throw err("배열 구분자가 잘못됐습니다", pos);
       }
     }
 
@@ -242,9 +284,11 @@ public final class Json {
                 try {
                   sb.append((char) Integer.parseInt(s.substring(pos, pos + 4), 16));
                 } catch (NumberFormatException ex) {
-                  throw new IllegalArgumentException("잘못된 \\u 이스케이프");
+                  throw err("잘못된 \\u 이스케이프", pos);
                 }
                 pos += 4;
+              } else {
+                throw err("\\u 이스케이프가 잘렸습니다", pos);
               }
               break;
             default: sb.append(e);
@@ -253,7 +297,7 @@ public final class Json {
           sb.append(c);
         }
       }
-      throw new IllegalArgumentException("문자열이 닫히지 않았습니다");
+      throw err("문자열이 닫히지 않았습니다", s.length());
     }
 
     Boolean readBool() {
@@ -265,7 +309,7 @@ public final class Json {
         pos += 5;
         return Boolean.FALSE;
       }
-      throw new IllegalArgumentException("불리언이 아닙니다 (" + pos + ")");
+      throw err("불리언이 아닙니다", pos);
     }
 
     Object readNumber() {
@@ -276,13 +320,13 @@ public final class Json {
         if ((c >= '0' && c <= '9') || c == '.' || c == 'e' || c == 'E' || c == '+' || c == '-') pos++;
         else break;
       }
-      if (start == pos) throw new IllegalArgumentException("숫자가 아닙니다 (" + pos + ")");
+      if (start == pos) throw err("숫자가 아닙니다", pos);
       String num = s.substring(start, pos);
       try {
         if (num.indexOf('.') < 0 && num.indexOf('e') < 0 && num.indexOf('E') < 0) return Long.parseLong(num);
         return Double.parseDouble(num);
       } catch (NumberFormatException e) {
-        throw new IllegalArgumentException("잘못된 숫자: " + num);
+        throw err("잘못된 숫자: " + num, start);
       }
     }
   }

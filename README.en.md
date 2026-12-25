@@ -10,7 +10,7 @@ PayCal records your shifts on a **monthly calendar as clear as Naver Calendar** 
 minimum wage, statutory public holidays, the Labor Standards Act's weekly holiday allowance (주휴수당) and
 overtime / night / holiday premiums, plus 3.3% or four major insurances, down to your estimated take-home pay.
 
-Current version: **v0.0.3** (`versionCode 3`) · package `dev.warage.paycal` · license GPL-3.0-only
+Current version: **v0.0.4** (`versionCode 4`) · package `dev.warage.paycal` · license GPL-3.0-only
 
 ## Tabs & sections
 
@@ -20,13 +20,19 @@ Current version: **v0.0.3** (`versionCode 3`) · package `dev.warage.paycal` · 
 | **급여·통계 (Pay & stats)** | `SUMMARY` · `BREAKDOWN` · `BY WORKPLACE` · `WEEKLY ALLOWANCE` · `EXPORT · BACKUP` | Period summary by pay cycle and workplace filter (gross, estimated net, deductions, days/hours), itemised breakdown (base, weekly allowance, overtime, night, holiday, meal allowance, absence deduction, deductions), per-workplace totals, weekly allowance table (15-hour test, full attendance, amount), CSV payslip copy/save, JSON backup copy/save/restore. |
 | **근무지·설정 (Workplaces & settings)** | `DOCUMENT SCAN` · `WORKPLACES` · `TEMPLATES` · `QUICK CLOCK` · `THEME` · `LIQUID GLASS` · `ICON` · `UPDATE` | Photo attach + clipboard auto-detect / text share / parser auto-fill from the device's built-in text extraction (see below), multi-workplace CRUD (colour · wage · break · 5+ employees · weekly allowance · tax mode · pay-cycle start day · **payday** · meal allowance · absence deduction), shift templates, clock timer, theme (dark/light/auto), two Liquid Glass sliders, 5 app icons, in-app update. |
 
-## What's new in v0.0.3
+## What's new in v0.0.4
 
-- **Monthly goal progress bar**: set a `월 목표 실수령액` (monthly net-pay goal) per workplace and the calendar / pay summary shows `목표 2,000,000원 중 67% · 650,000원 남음` with a progress bar (blue before the goal, green once reached). In the all-workplaces view the goals of workplaces that have one are summed.
-- **Settlement text & CSV share**: `[정산 내역 텍스트 복사]`, `[정산 내역 텍스트 공유]`, `[CSV 급여명세서 공유]` (`ACTION_SEND text/plain`, no extra permission). Text cells starting with `=` `+` `-` `@` get a leading `'` to block spreadsheet formula injection, and the CSV adds a `공제 계산: 항목별 원 단위 버림 후 10원 미만 절사` row.
-- **Break-time helper (Labor Standards Act Art. 54)**: the shift and template editors suggest the statutory break (30 min for 4 h+, 60 min for 8 h+) and fill it with `[권장 휴게 N분 넣기]`. A shorter break is flagged in warning colour but not blocked.
-- **Stronger document parser**: unlabelled `월~금 09:00~18:00 (휴게 1시간)`, `(근무요일) 월~금`, `화,목 17:30~23:00`, `휴게시간은 12:00~13:00` (break time range), `급여 지급일: 2027년 1월 10일`, `시급 10700원` without comma, `2027.01.01` date ranges. `12월~1월` / `1월~3월` are not read as weekdays.
-- **Bug fixes**: **night premium missing for pre-dawn shifts (00:00–06:00, 05:00–06:00)** (the 22:00–06:00 window now also covers the previous night), meal allowance and absence deduction counted twice for split shifts on one day (now per date), start = end time no longer saved as a 24-hour shift, launch auto-update check running on every launch after 2 minutes (now once a day after success, 15 min after failure), light/dark muted text WCAG AA contrast (≥ 4.5:1), holiday label max width at 380–412 dp, and pending CSV/JSON text lost when the screen is recreated during the file picker. The 10-won truncation rule for deductions is now stated in the breakdown card.
+- **JSON backup restore pre-check**: before overwriting, `BackupValidator` checks the BOM, schema (`paycal.v1`), broken lines (with line·column) and oversized files (2,000,000 chars / 4 MB) and shows detailed rejection reasons. Backups with a leading UTF-8 BOM are accepted; malformed entries, bad dates, unknown workplaces and out-of-range numbers (e.g. a 10,000,000 KRW hourly wage) are warned about and clamped.
+- **Per-workplace-filter stats summary**: the pay summary now shows **average hourly wage** (time-weighted), **weekly-allowance share** (of gross), **vs. minimum wage** (weighted by worked minutes per year) and **total hours**, and the settlement text adds a `[통계]` line. It recalculates for the all-workplaces view or the selected workplace filter chip.
+- **Deep-audit bug fixes**
+  - Goal progress showing `-100%` when `net × 100` overflowed, and goal-sum overflow.
+  - CSV formula injection: cells starting with `\r`/`\n` or `=` after leading spaces now get a leading `'`; newlines are preserved inside quoted fields (RFC 4180).
+  - Restoring a JSON backup with a leading UTF-8 BOM failed (the parser stopped at the BOM); JSON syntax errors now report line and column.
+  - The 200-HTML update fallback failed on HTML quotes; a corrupted cached update APK is now deleted when its SHA-256 no longer matches.
+  - A break equal to or longer than the total span was reported as "meets minimum" (now warned); a start = end shift was counted as 24 h (now 0 min).
+  - Parser false positives for workplace names (`근무지 주소` → `주소`, `(근무지) ○○편의점`) and a length cap for huge documents (first 100,000 chars with a note).
+  - WCAG non-text contrast 3:1: dark choice-chip stroke (2.90→3.40), light/dark slider tracks (2.42/2.69→3.53/3.51), light Sunday red (`#C62828`, 4.88 on surface_high).
+- **1,009 JVM checks** (823 from v0.0.3 + 186 for v0.0.4): split/overnight/holiday stacking, boundary weeks and cross-year cycles, item-wise deduction truncation, document parser, CSV/BOM/backup validation, update 403→302 · 200 HTML · corrupt APK · clock rollback, WCAG contrast, 360 dp narrow layout, six-language READMEs.
 
 ## Document scan · auto-fill (honest about v0.0.2)
 
@@ -65,8 +71,8 @@ Current version: **v0.0.3** (`versionCode 3`) · package `dev.warage.paycal` · 
 
 ## Download & install
 
-- Releases: <https://github.com/WaraGe/PayCal/releases/latest> — `PayCal-0.0.3.apk` and `PayCal-0.0.3.apk.sha256`
-- Release notes: [docs/releases/v0.0.3.md](docs/releases/v0.0.3.md)
+- Releases: <https://github.com/WaraGe/PayCal/releases/latest> — `PayCal-0.0.4.apk` and `PayCal-0.0.4.apk.sha256`
+- Release notes: [docs/releases/v0.0.4.md](docs/releases/v0.0.4.md)
 - Verify SHA-256 before installing. Signature: APK Signature Scheme v3 only (minSdk 28).
 - In-app: `[근무지 · 설정] → 앱 업데이트` checks GitHub `WaraGe/PayCal` and verifies SHA-256 before opening the installer.
 
@@ -82,7 +88,7 @@ Requirements: JDK 17, Android SDK platform 35 + build-tools 35.0.0 (`aapt2`, `d8
 
 ```bash
 ./build.sh                 # → paycal-unsigned.apk (uses ANDROID_HOME or /workspace/.cache/toolchain/sdk)
-sh tests/run-tests.sh      # desktop JVM unit tests (823 checks)
+sh tests/run-tests.sh      # desktop JVM unit tests (1009 checks)
 ```
 
 Signing (v3 only):
@@ -92,7 +98,7 @@ set -a; . /workspace/paycal-keystore/keystore.env; set +a
 apksigner sign --ks "$PAYCAL_KEYSTORE" --ks-type JKS --ks-key-alias "$PAYCAL_KEY_ALIAS" \
   --ks-pass env:PAYCAL_STORE_PASS --key-pass env:PAYCAL_KEY_PASS \
   --v1-signing-enabled false --v2-signing-enabled false --v3-signing-enabled true \
-  --min-sdk-version 28 --out PayCal-0.0.3.apk paycal-unsigned.apk
+  --min-sdk-version 28 --out PayCal-0.0.4.apk paycal-unsigned.apk
 ```
 
 The release keystore stays outside the repo at `/workspace/paycal-keystore/` (never commit `*.jks` or `keystore.env`).
@@ -118,6 +124,8 @@ src/dev/warage/paycal/
   PaydayCountdown.java / MonthComparison.java   payday D-day and month-over-month badge (pure Java)
   GoalProgress.java        monthly goal progress bar (pure Java, v0.0.3)
   BreakRule.java           Labor Standards Act Art. 54 break-time helper (pure Java, v0.0.3)
+  BackupValidator.java     JSON backup restore pre-check (detailed reasons · warnings) (pure Java, v0.0.4)
+  PayStats.java            per-filter stats summary (average wage · weekly share · vs. minimum wage) (pure Java, v0.0.4)
   ShiftPlanner.java        copy same weekday last week, weekday repeat fill (pure Java)
   ScanIntake.java          clipboard document detection and summary (pure Java)
   CalendarGrid.java        monthly grid (holidays, today, shift chips)
@@ -128,17 +136,18 @@ src/dev/warage/paycal/
   AppUpdater/UpdateCenter/UpdatePopup/UpdateProvider.java   in-app updater (GitHub Releases + SHA-256)
   IconChoice/LauncherIcons.java  5 selectable launcher icons
 res/                       values(-night) colors/styles, vector icons, 5 mipmap icon sets
-tests/                     PayCalTest.java + run-tests.sh (823 checks)
+tests/                     PayCalTest.java + run-tests.sh (1009 checks)
 tools/make_icons.py        generates the 5 icon variants (PIL)
 docs/SOURCES.md            official sources, holiday tables, benchmark notes
 docs/OCR_DECISION.md       OCR feasibility decision and device text-extraction flow
-docs/releases/v0.0.3.md    v0.0.3 release notes
-CHANGELOG.md               v0.0.3 change log
+docs/releases/v0.0.4.md    v0.0.4 release notes
+CHANGELOG.md               v0.0.4 change log
 ```
 
-## Not verified at v0.0.3
+## Not verified at v0.0.4
 
-- On-device UI rendering and touch behaviour (OPPO Pad Mini OPD2515, emulator) were not verified in this build environment (no KVM). Only the 823-check JVM test suite, build and signing were verified.
+- The v0.0.4 backup pre-check dialogs (paste and file), stats summary, corrupt-APK deletion and 200-HTML update fallback were verified by JVM tests, a local HTTP test server and source checks only, not on a real device screen.
+- On-device UI rendering and touch behaviour (OPPO Pad Mini OPD2515, emulator) were not verified in this build environment (no KVM). Only the 1009-check JVM test suite, build and signing were verified.
 - The 360 dp compact calendar rules were checked numerically (45.7 dp cell, 36.7 dp chip text budget) and in source, but actual font rendering and touch targets need real-device confirmation. Long holiday names ellipsize in the cell; the full name appears in the day dialog.
 - Clipboard auto-detection, the text share intent (`ACTION_SEND`) and device text-extraction app combinations were not runtime-verified on a device.
 - The v0.0.3 goal progress bar, break helper live updates, share sheet (`ACTION_SEND`) and state preservation across recreation during the file picker were verified only by JVM logic and source checks, not on a real device screen.
