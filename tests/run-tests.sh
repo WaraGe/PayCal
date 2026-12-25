@@ -23,6 +23,7 @@ mkdir -p build/test-classes
   src/dev/warage/paycal/NarrowLayout.java \
   src/dev/warage/paycal/IconChoice.java \
   src/dev/warage/paycal/UpdatePopup.java \
+  src/dev/warage/paycal/AppFacts.java \
   src/dev/warage/paycal/AppUpdater.java \
   src/dev/warage/paycal/PayRules.java \
   src/dev/warage/paycal/Holiday.java \

@@ -1,5 +1,43 @@
 # PayCal — Changelog
 
+## v0.1.0 — 2026-12-26
+
+`versionCode 10`. 설정 탭 **앱 정보 카드**(`AppFacts`: 버전 `v0.1.0` · 권한 2개 · 저장된 근무지/근무/템플릿 수 한 줄 배지),
+SAF 파일 저장 성공 안내를 EXPORT 카드에 유지(`exportNotice`), 그리고 `AppUpdater` HTML 주석·DOCTYPE·PI 건너뛰기·인용 속성 안 `>` 방어·
+증분 선형 스캔·예산 조각 방어·`\u` 4자리 hex 엄격·`cleanupStaleApks` `PayCal-` 접두 보호, 종합 회귀 감사를 추가했습니다.
+
+### 새 기능
+- **설정 탭 앱 정보 카드 (`AppFacts`, `buildAppInfoCard`)**: `[근무지 · 설정]` 맨 아래 `ABOUT · 앱 정보` 구역에
+  `v0.1.0 · 권한 2개 · 근무지 2개 · 근무 30건 · 템플릿 2개`처럼 **버전 · 권한(2개) · 저장된 기록 수**를 한 줄 배지로 보여 줍니다
+  (360dp 좁은 화면에서는 줄바꿈). 아래에 `버전 v0.1.0 · 권한 2개 · INTERNET · REQUEST_INSTALL_PACKAGES`, 권한별 용도
+  (`INTERNET(GitHub 최신 버전 확인) · REQUEST_INSTALL_PACKAGES(업데이트 설치 화면 열기)`), 저장된 기록 요약을 적습니다.
+  `AppFacts`는 순수 Java이고 `PERMISSIONS`는 매니페스트 선언 순서와 테스트로 대조합니다.
+- **SAF 파일 저장 성공 안내 유지 (`exportNotice`)**: JSON 백업·CSV 급여명세서 저장 뒤 토스트가 사라져도 `EXPORT · BACKUP` 카드 안
+  초록 안내(`파일로 저장했습니다`)로 `…바이트 · 근무지 N개 · 근무 N건 · 템플릿 N개`(CSV는 `근무 N건 기준`)를 남깁니다.
+  회전·재생성에도 유지(300자 상한)하고 복원으로 데이터가 바뀌면 지웁니다.
+
+### 종합 회귀 감사 — 버그 수정 (재현 + 회귀 테스트)
+- **`AppUpdater` HTML 주석·선언·처리 명령어**: `<!-- … -->` 안의 canonical 링크·`<!DOCTYPE …>`·`<?…?>` 안 링크를 태그로 오인하던 문제 →
+  `htmlSkip`(스트림)·`htmlConstructEnd`(문자열)로 건너뜁니다(닫히지 않은 주석은 문서 끝까지).
+- **`AppUpdater` 인용 속성 안 `>`**: `title="a>b"`가 요소를 일찍 끝내 canonical을 못 읽던 문제 → 요소 끝 `>`를 따옴표 바깥에서만
+  찾습니다(`findElementEnd`, `elementQuoteAt`, `advanceCandidate`; 마커가 href 인용 안일 때 따옴표 상태를 이어 씀).
+- **`AppUpdater` 적대적 비선형 스캔**: canonical 판정을 후보별 증분 상태(`stage`·`scanPos`·`quote`)로 선형화(1.5MB 태그 실행·2MB 주석·
+  2MB 마커·인용 열린 `>` 반복 <2초). 예산 중단 조각 태그 방어를 전 컷·청크에서 재확인, peek 0바이트 재시도.
+- **`\u` 4자리 hex 엄격 (`Json.isHex4`)**: `\u+041`·`\u-001`처럼 부호가 붙은 이스케이프를 거부(AppUpdater·Json 파서 모두).
+- **`cleanupStaleApks` `PayCal-` 접두 보호**: `*.part`·`*.apk.sha256`이면 다른 앱 파일까지 지우던 문제 → `PayCal-` 접두 파일만 정리.
+- **회귀 재확인**: exportedAt ISO-8601 오프셋·분수 초·최상위 전용·중첩 64/65, 짝 없는 서로게이트·DEL·U+FFFE/U+FFFF·BOM,
+  삭제 근무지·월 경계 주·해 넘김 주휴·0원 달·목표 포화·윤년·5인 이상 주 45h·평일 16:00~02:00 가산, `rethemeOpenDialog`·SAF 잔류 정리·
+  `onDestroy`·360~599dp·WCAG 30+7쌍, 6개 언어 README 구조·링크·v0.1.0 일치.
+- `AppUpdater.USER_AGENT` `PayCal/0.1.0`, `versionCode 10` / `versionName 0.1.0`.
+
+### 검증
+- JVM 단위 테스트 **1,496/1,496 통과** (`sh tests/run-tests.sh`, v0.0.9 1,448 + v0.1.0 48개 검사).
+- 서명: 기존 PayCal 릴리스 키스토어, APK Signature Scheme v3 전용(v1/v2 비활성), signer cert SHA-256
+  `AC:E3:65:E5:D0:D6:14:DA:51:16:E4:D5:36:9A:2E:E5:63:21:D5:F6:1A:27:5A:6A:19:F7:B7:9D:67:A0:64:70`.
+- `zipalign -c 4`·`apksigner verify`·`aapt dump badging`(versionCode 10 / versionName 0.1.0 / minSdk 28 / targetSdk 35),
+  권한 `INTERNET`, `REQUEST_INSTALL_PACKAGES` 2개만.
+- 릴리스 자산 `PayCal-0.1.0.apk` (**581,609 bytes**) SHA-256 `e93400d8fd09bd8a15231c1f221dd8c0d568f883c4d4c5eb6f92c838b3ae8642`, `PayCal-0.1.0.apk.sha256` (GitHub Releases `Latest`).
+
 ## v0.0.9 — 2026-12-26
 
 `versionCode 9`. 급여·통계 탭 근무 기록 검색의 **결과 합계 한 줄 배지(건수·시간·세전 추정액)** 와 2026/2027 최저임금 참고 캡션,

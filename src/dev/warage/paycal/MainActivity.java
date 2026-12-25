@@ -130,6 +130,8 @@ public final class MainActivity extends Activity {
    * 660KB가 넘어 onSaveInstanceState Bundle에 넣으면 TransactionTooLargeException으로 죽는다.
    */
   private String pendingExportKind;
+  /** v0.1.0: SAF 파일 저장 성공 안내(내보낸 건수·근무지 수 요약). 회전·재생성에도 유지하고 복원하면 지운다. */
+  private String exportNotice;
   private String clipboardDocText;
   private String clipboardDocSummary;
   private String pendingSharedText;
@@ -222,6 +224,7 @@ public final class MainActivity extends Activity {
       // v0.0.3: 파일 저장 창(SAF)을 띄운 사이 화면이 재생성돼도 보낼 텍스트를 잃지 않는다.
       // v0.0.6: 작은 종류 표시만 상태에 담고 내용은 캐시 파일에서 다시 읽는다(대용량 Bundle 방지).
       pendingExportKind = state.getString("pendingExportKind");
+      exportNotice = state.getString("exportNotice");
       pendingCsvText = state.getString("pendingCsvText");
       pendingJsonText = state.getString("pendingJsonText");
       pendingScrollY = state.getInt("scrollY", 0);
@@ -323,6 +326,8 @@ public final class MainActivity extends Activity {
     out.putString("pendingCsvText", pendingCsvText == null || pendingCsvText.length() > 64 * 1024 ? null : pendingCsvText);
     out.putString("pendingJsonText", pendingJsonText == null || pendingJsonText.length() > 64 * 1024 ? null : pendingJsonText);
     out.putString("pendingExportKind", pendingExportKind);
+    // v0.1.0: 파일 저장 성공 안내(내보낸 근무·근무지 수)는 짧은 한 줄이라 Bundle 상한 안에서 그대로 보존한다.
+    out.putString("exportNotice", exportNotice == null || exportNotice.length() > 300 ? null : exportNotice);
     out.putInt("scrollY", currentScrollY());
     // v0.0.5: 열어 둔 날짜 상세·근무 편집 입력칸 보존
     out.putString("dayDialogDate", openDayDialogDate);
@@ -2684,6 +2689,10 @@ public final class MainActivity extends Activity {
       }
     });
     Views.button(er3, "JSON 붙여넣어 복원", this::openPasteRestoreDialog);
+    // v0.1.0: SAF 파일 저장 성공 안내 — 내보낸 근무지 수·근무 건수·템플릿 수(또는 CSV 근무 건수)를 카드에 남긴다.
+    if (exportNotice != null && !exportNotice.isEmpty()) {
+      Views.callout(ex, Views.Tone.SUCCESS, "파일로 저장했습니다", exportNotice);
+    }
     Views.caption(ex, "복원하면 지금 기기의 PayCal 데이터를 백업 내용으로 덮어씁니다. 복사·공유는 기기 안에서만 처리되며 외부로 자동 전송되지 않습니다.");
   }
 
@@ -2959,6 +2968,8 @@ public final class MainActivity extends Activity {
   /** v0.0.4: 검증을 통과한 백업을 데이터에 반영한다. v0.0.6: 경고 유무와 상관없이 상세 요약 카드로 결과를 보여 준다. */
   private void applyRestoredBackup(BackupValidator.Result res) {
     data = res.data;
+    // v0.1.0: 복원으로 데이터가 바뀌면 예전 내보내기 안내의 건수는 더 이상 맞지 않는다.
+    exportNotice = null;
     saveData();
     if (data.workplaces.isEmpty()) activeWorkplaceId = "";
     else if (data.workplace(activeWorkplaceId) == null) activeWorkplaceId = data.workplaces.get(0).id;
@@ -3082,6 +3093,8 @@ public final class MainActivity extends Activity {
     }
     writeTextToUri(result.getData(), text, kind);
     clearPendingExport();
+    // v0.1.0: 저장 성공 안내(exportNotice)를 EXPORT 카드에 남기려면 다시 그린다.
+    if (exportNotice != null && alive()) render();
   }
 
   private void writeTextToUri(Uri uri, String text) {
@@ -3105,6 +3118,8 @@ public final class MainActivity extends Activity {
         }
       }
       String summary = exportSavedSummary(kind, bytes.length);
+      // v0.1.0: 토스트는 금방 사라지므로 내보낸 근무 건수·근무지 수 요약을 EXPORT 카드 안내로도 남긴다.
+      exportNotice = summary;
       toast(summary);
     } catch (Exception e) {
       toast("저장 실패: " + (e.getMessage() == null ? e.getClass().getSimpleName() : e.getMessage()));
@@ -3446,6 +3461,32 @@ public final class MainActivity extends Activity {
 
     section(page, "UPDATE", "앱 업데이트", "GitHub WaraGe/PayCal Releases의 최신 버전을 확인합니다.");
     buildUpdateCard(page);
+
+    section(page, "ABOUT", "앱 정보", "설치된 버전·허용 권한 2개·지금 기기에 저장된 기록 수를 요약합니다.");
+    buildAppInfoCard(page);
+  }
+
+  // ---- ABOUT (v0.1.0)
+
+  /**
+   * v0.1.0: 앱 정보 카드 — 버전(v0.1.0) · 권한(2개) · 저장된 근무지/근무/템플릿 수를 한 줄 배지와
+   * 설명 줄로 보여 준다. 권한 목록은 AppFacts(매니페스트와 같은 순서)에서 가져온다.
+   */
+  private void buildAppInfoCard(LinearLayout page) {
+    LinearLayout card = Views.card(page);
+    Views.cardHeader(card, "ABOUT", "PayCal 정보", "설치된 버전과 허용 권한, 지금 기기에 저장된 기록 수입니다.");
+    String ver = UpdateCenter.currentVersion(this);
+    TextView badge = tag(AppFacts.summaryBadge(ver, data.workplaces.size(), data.shifts.size(), data.templates.size()),
+        R.color.op_text, R.color.op_choice_fill);
+    badge.setSingleLine(false);
+    badge.setLineSpacing(0, 1.15f);
+    LinearLayout.LayoutParams blp = new LinearLayout.LayoutParams(-1, -2);
+    blp.setMargins(0, dp(6), 0, dp(6));
+    card.addView(badge, blp);
+    Views.body(card, "버전 " + AppFacts.versionLabel(ver) + " · " + AppFacts.permissionsLine());
+    Views.caption(card, "권한 용도: " + AppFacts.permissionsDetail() + ". 저장소·카메라·위치·연락처 권한은 요청하지 않습니다.");
+    Views.caption(card, "기기에 저장된 기록: " + AppFacts.dataLine(data.workplaces.size(), data.shifts.size(), data.templates.size())
+        + ". 기록은 이 기기에만 저장되며 외부로 자동 전송되지 않습니다.");
   }
 
   // ---- SCAN

@@ -9,7 +9,7 @@
 PayCal은 **네이버 캘린더처럼 한눈에 들어오는 월간 달력**에 근무를 기록하고, 2026·2027 대한민국 최저임금과
 법정공휴일, 근로기준법의 주휴수당·연장·야간·휴일 가산, 3.3%·4대보험 공제를 계산해 예상 실수령액까지 보여 주는 앱입니다.
 
-현재 버전: **v0.0.9** (`versionCode 9`) · 패키지 `dev.warage.paycal` · 라이선스 GPL-3.0-only
+현재 버전: **v0.1.0** (`versionCode 10`) · 패키지 `dev.warage.paycal` · 라이선스 GPL-3.0-only
 
 ## 탭과 섹션
 
@@ -17,7 +17,18 @@ PayCal은 **네이버 캘린더처럼 한눈에 들어오는 월간 달력**에 
 | --- | --- | --- |
 | **캘린더** | `오늘` · 이달 요약 · 월간 달력 · `WEEKS` · `QUICK ADD` | 네이버 캘린더풍 격자(일~토). **일요일·공휴일은 빨간 날짜**, **토요일은 파란 날짜**, **오늘은 진한 원형 강조**. 날짜 칸 안에 공휴일 이름(`삼일절`, `대체·삼일절`, `추석`…)과 근무지 색 막대가 붙은 근무 칩(`6h`)·예상 급여(`6.5만`). 요약 카드에 이달 예상 실수령액·총 근무시간·주휴수당·근무일 + **지난달 대비 ±N원 배지** + **다음 급여일 `D-N`/`지급일!` 배지**. 주별 요약 칩(월~일 온전한 주, 주휴 지급·15시간까지 부족 시간·결근·제외 설정 사유). **날짜 길게 누르기 → 그날 근무를 내일·모레·다음 주 같은 요일 등 다른 날로 빠른 복사**. 날짜 상세에서 근무 수정/삭제, `+ 근무 추가`, **지난주 같은 요일 복사**, 오늘이면 `지금 출근/퇴근`. 템플릿 원탭 등록·**요일 반복 등록(월~금 등, 1·2·4·8주)**, 출퇴근 타이머. |
 | **급여·통계** | `SUMMARY` · `BREAKDOWN` · `BY WORKPLACE` · `WEEKLY ALLOWANCE` · `SEARCH` · `EXPORT · BACKUP` | 정산 월·근무지 필터 기준 정산 요약(세전·예상 실수령액·공제액·근무일/시간·지난달 대비), 항목별 상세(기본급·주휴수당·연장·야간·휴일 가산·식대·결근 차감·공제), 근무지별 집계, 주차별 주휴수당 표(온전한 주 기준 15시간·개근·금액, **주휴 누수 점검**: 15시간까지 부족 시간·더 일하면 받을 주휴·결근/제외로 놓친 주휴), 해 넘기는 정산 기간의 연도별 최저임금 안내, **근무지 필터별 통계 요약**(평균 시급·주휴수당 비중·최저임금 대비), **최근 6개월 비교·연간 누적 미니 카드**(`RecentMonths`), **근무지 적용 상태 배지**, CSV 급여명세서 복사/파일 저장, JSON 백업 복사/저장/**복원 전 상세 검증**. **근무 기록 검색**(`ShiftSearch`: 이 정산 기간의 근무를 근무지 이름·메모·날짜로 찾고 결과를 눌러 날짜 상세 열기). |
-| **근무지·설정** | `DOCUMENT SCAN` · `WORKPLACES` · `TEMPLATES` · `QUICK CLOCK` · `THEME` · `LIQUID GLASS` · `ICON` · `UPDATE` | 사진 첨부 + 기기 기본 글자 추출로 복사한 문서 글자 자동 감지·공유 인텐트·파서 자동 기입(아래 참고), 다중 근무지 CRUD(색상·시급·휴게·5인 이상·주휴수당·공제 방식·정산 시작일·**급여 지급일**·식대·결근 차감), 근무 템플릿, 출퇴근 타이머, 테마(다크/라이트/자동), 리퀴드 글래스 슬라이더 2개, 앱 아이콘 5종, 앱 업데이트. |
+| **근무지·설정** | `DOCUMENT SCAN` · `WORKPLACES` · `TEMPLATES` · `QUICK CLOCK` · `THEME` · `LIQUID GLASS` · `ICON` · `UPDATE` · `ABOUT` | 사진 첨부 + 기기 기본 글자 추출로 복사한 문서 글자 자동 감지·공유 인텐트·파서 자동 기입(아래 참고), 다중 근무지 CRUD(색상·시급·휴게·5인 이상·주휴수당·공제 방식·정산 시작일·**급여 지급일**·식대·결근 차감), 근무 템플릿, 출퇴근 타이머, 테마(다크/라이트/자동), 리퀴드 글래스 슬라이더 2개, 앱 아이콘 5종, 앱 업데이트. |
+
+## v0.1.0 새 기능
+
+- **설정 탭 앱 정보 카드 (`AppFacts`, `buildAppInfoCard`)**: `[근무지 · 설정]` 맨 아래 `ABOUT · 앱 정보` 구역에 **버전(`v0.1.0`) · 권한(2개) · 저장된 근무지/근무/템플릿 수**를 한 줄 배지로 보여 줍니다(예: `v0.1.0 · 권한 2개 · 근무지 2개 · 근무 30건 · 템플릿 2개`, 360dp 좁은 화면에서는 줄바꿈). 아래에 권한별 용도(`INTERNET(GitHub 최신 버전 확인) · REQUEST_INSTALL_PACKAGES(업데이트 설치 화면 열기)`)와 기기에 저장된 기록 요약을 적습니다. `AppFacts.PERMISSIONS`는 매니페스트 선언 순서와 테스트로 대조합니다.
+- **SAF 파일 저장 성공 안내 유지 (`exportNotice`)**: JSON 백업·CSV 급여명세서를 시스템 파일 저장창으로 저장한 뒤 `EXPORT · BACKUP` 카드 안 초록 안내(`파일로 저장했습니다`)로 `…바이트 · 근무지 N개 · 근무 N건 · 템플릿 N개`(CSV는 `근무 N건 기준`)를 남깁니다. 화면 회전·재생성에도 유지하고 백업을 복원해 데이터가 바뀌면 지웁니다.
+- **v0.1.0 종합 회귀 감사 (재현 + 회귀 테스트)**
+  - `AppUpdater`: HTML 주석(`<!-- … -->`)·선언(`<!DOCTYPE …>`)·처리 명령어(`<?…?>`) 무시, 인용 속성 안 `>`로 요소가 일찍 끝나지 않게(따옴표 바깥 `>`만), canonical 판정 증분 선형화(1.5MB 태그 실행·2MB 주석·2MB 마커·인용 열린 `>` 반복 <2초), 예산이 태그 중간에서 끊기면 조각 태그를 돌려주지 않음, `\u` 4자리 hex만 허용(부호 거부), `cleanupStaleApks`는 `PayCal-` 접두 파일만 정리(다른 앱 APK·`.part`·`.sha256` 보존).
+  - `BackupValidator`/`PayStore`: `exportedAt` ISO-8601 오프셋·분수 초·최상위 멤버만·날짜만 예전 값 호환, 중첩 64/65, 짝 없는 서로게이트·DEL·U+FFFE/U+FFFF·BOM.
+  - 계산 경계: 삭제 근무지, 월 경계 주(11/30~12/6)·해 넘김 주(12/28~1/3) 주휴, 0원 달, 목표 포화, 윤년, 5인 이상 주 45h·평일 16:00~02:00 중복 가산. UI: `rethemeOpenDialog` 입력 유지·SAF 잔류 정리·`onDestroy`·360~599dp·WCAG 텍스트 4.5:1 30쌍/비텍스트 3:1 7쌍.
+- **회귀 테스트 1,496개 검사**(v0.0.9 1,448개 + v0.1.0 48개): `AppFacts`·앱 정보 카드·`exportNotice` 소스, 주석·DOCTYPE·PI·인용 `>` 8종 페이지 ×1~24바이트 청크, 예산 전 컷·청크 조각 0, 적대적 페이지 <2초, `\u` 엄격, `PayCal-` 접두 정리, exportedAt·서로게이트·BOM, 계산 경계, 360~599dp·WCAG, 6개 언어 README(v0.1.0 절·versionCode 10·`PayCal-0.1.0.apk`).
+- 실기기 미검증: 앱 정보 카드 배지·권한 설명, 회전에도 남고 복원 시 사라지는 `파일로 저장했습니다` 안내, 실제 GitHub HTML 처리(주석·인용 `>`)는 JVM 순수 Java 테스트·소스 연결 검증만 했습니다.
 
 ## v0.0.9 새 기능
 
@@ -138,8 +149,8 @@ PayCal은 **네이버 캘린더처럼 한눈에 들어오는 월간 달력**에 
 
 ## 다운로드 · 설치
 
-- 릴리스: <https://github.com/WaraGe/PayCal/releases/latest> — `PayCal-0.0.9.apk` 와 `PayCal-0.0.8.apk.sha256`
-- 릴리스 노트: [docs/releases/v0.0.9.md](docs/releases/v0.0.9.md)
+- 릴리스: <https://github.com/WaraGe/PayCal/releases/latest> — `PayCal-0.1.0.apk` 와 `PayCal-0.1.0.apk.sha256`
+- 릴리스 노트: [docs/releases/v0.1.0.md](docs/releases/v0.1.0.md)
 - SHA-256 확인 후 설치하세요. 서명: APK Signature Scheme v3 전용(minSdk 28).
 - 앱 안 `[근무지 · 설정] → 앱 업데이트`에서 새 버전을 확인할 수 있습니다(GitHub `WaraGe/PayCal`, SHA-256 검증 후 설치 화면).
 
@@ -156,7 +167,7 @@ PayCal은 **네이버 캘린더처럼 한눈에 들어오는 월간 달력**에 
 
 ```bash
 ./build.sh                 # → paycal-unsigned.apk (ANDROID_HOME 또는 /workspace/.cache/toolchain/sdk 사용)
-sh tests/run-tests.sh      # 데스크톱 JVM 단위 테스트 (1448개 검사)
+sh tests/run-tests.sh      # 데스크톱 JVM 단위 테스트 (1496개 검사)
 ```
 
 서명(v3 전용):
@@ -166,7 +177,7 @@ set -a; . /workspace/paycal-keystore/keystore.env; set +a
 apksigner sign --ks "$PAYCAL_KEYSTORE" --ks-type JKS --ks-key-alias "$PAYCAL_KEY_ALIAS" \
   --ks-pass env:PAYCAL_STORE_PASS --key-pass env:PAYCAL_KEY_PASS \
   --v1-signing-enabled false --v2-signing-enabled false --v3-signing-enabled true \
-  --min-sdk-version 28 --out PayCal-0.0.9.apk paycal-unsigned.apk
+  --min-sdk-version 28 --out PayCal-0.1.0.apk paycal-unsigned.apk
 ```
 
 릴리스 키스토어는 저장소 밖 `/workspace/paycal-keystore/`에 있습니다(`*.jks`, `keystore.env` 커밋 금지).
@@ -199,6 +210,7 @@ src/dev/warage/paycal/
   WeeklyAudit.java         주별 주휴수당 브레이크다운·누수 점검(부족 시간·기회·결근/제외 놓친 주휴) (순수 Java, v0.0.5)
   RecentMonths.java       최근 6개월 비교·연간 누적 요약(평균·최고 달·연간 누적) (순수 Java, v0.0.7)
   ShiftSearch.java        정산 기간 근무 기록 빠른 검색(근무지 이름·메모·날짜, NFC·AND·세전 추정 배지) (순수 Java, v0.0.8/v0.0.9)
+  AppFacts.java            앱 정보 카드용 버전·권한·저장 기록 수 요약 (순수 Java, v0.1.0)
   ShiftPlanner.java        지난주 복사·날짜 복사(copyDay)·요일 반복 등록 (순수 Java)
   ScanIntake.java          클립보드 문서 감지·요약 (순수 Java)
   CalendarGrid.java        월간 달력 격자(공휴일·오늘·근무 칩)
@@ -209,14 +221,14 @@ src/dev/warage/paycal/
   AppUpdater/UpdateCenter/UpdatePopup/UpdateProvider.java   앱 내 업데이터 (GitHub Releases + SHA-256)
   IconChoice/LauncherIcons.java   선택 가능한 런처 아이콘 5종
 res/                       values(-night) colors/styles, vector icons, 5종 mipmap 아이콘
-tests/                     PayCalTest.java + run-tests.sh (1448개 검사)
+tests/                     PayCalTest.java + run-tests.sh (1496개 검사)
 tools/make_icons.py        5종 아이콘 생성 스크립트(PIL)
 docs/SOURCES.md            공식 출처·공휴일 표·벤치마크 기록
 docs/OCR_DECISION.md       OCR 검토 결과와 기기 글자 추출 연동 방식
-docs/releases/v0.0.9.md    v0.0.9 릴리스 노트 (v0.0.7 → v0.0.7.md, v0.0.6 → v0.0.6.md, v0.0.5 → v0.0.5.md, v0.0.4 → v0.0.4.md, v0.0.3 → v0.0.3.md, v0.0.2 → v0.0.2.md)
+docs/releases/v0.1.0.md    v0.1.0 릴리스 노트 (v0.0.7 → v0.0.7.md, v0.0.6 → v0.0.6.md, v0.0.5 → v0.0.5.md, v0.0.4 → v0.0.4.md, v0.0.3 → v0.0.3.md, v0.0.2 → v0.0.2.md)
 docs/releases/v0.0.7.md    v0.0.7 릴리스 노트 (v0.0.6 → v0.0.6.md, v0.0.5 → v0.0.5.md, v0.0.4 → v0.0.4.md, v0.0.3 → v0.0.3.md, v0.0.2 → v0.0.2.md)
 docs/releases/v0.0.5.md    v0.0.5 릴리스 노트 (v0.0.4 → v0.0.4.md, v0.0.3 → v0.0.3.md, v0.0.2 → v0.0.2.md)
-CHANGELOG.md               v0.0.9 변경 내역
+CHANGELOG.md               v0.1.0 변경 내역
 ```
 
 ## 확인하지 못한 것 (v0.0.7)
@@ -230,7 +242,7 @@ CHANGELOG.md               v0.0.9 변경 내역
 - v0.0.5의 주휴 누수 점검 상자·주별 칩 사유, 날짜 길게 누르기 복사 창, 다이얼로그 한 번에 하나·재생성 시 선택 날짜/편집 입력칸 복원, 800KB HTML 폴백은 JVM 순수 Java 테스트·로컬 HTTP 서버·소스 연결 검증만 했고 실기기 화면에서 실행 검증하지 못했습니다.
 - v0.0.4의 백업 사전 검증 안내(붙여넣기·파일), 근무지 필터별 통계 요약, 손상 APK 삭제, 200 HTML 업데이트 폴백은 JVM 테스트·로컬 HTTP 서버·소스 연결 검증만 했고 실기기 화면에서 실행 검증하지 못했습니다.
 - 실제 기기(OPPO Pad Mini OPD2515 등)나 에뮬레이터에서의 화면 렌더링·터치 동작은 이 빌드 환경에서 검증하지
-  못했습니다(KVM 없는 실행 환경). JVM 단위 테스트 1380개 검사와 빌드·서명만 확인했습니다.
+  못했습니다(KVM 없는 실행 환경). JVM 단위 테스트 1496개 검사와 빌드·서명만 확인했습니다.
 - 360dp 휴대폰 달력 압축 규칙은 순수 계산(칸 45.7dp·칸 글자 여유 36.7dp)과 소스 연결로 검증했지만 실제
   글꼴 렌더링·터치 영역은 실기기 확인이 필요합니다. 긴 공휴일 이름은 칸에서 말줄임되고 상세 창에 전체가 보입니다.
 - 클립보드 자동 감지, 텍스트 공유 인텐트(`ACTION_SEND`), 기기 기본 글자 추출 앱 조합은 실기기에서 실행 검증하지 못했습니다.

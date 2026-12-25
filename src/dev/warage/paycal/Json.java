@@ -104,6 +104,18 @@ public final class Json {
 
   // ---------------------------------------------------------------- parse
 
+  /** v0.1.0: {@code s[at..at+4)} 정확히 4자리 hex(0-9a-fA-F)인지. 부호(+/-)·공백·전각 문자는 거부한다. */
+  static boolean isHex4(String s, int at) {
+    if (s == null || at < 0 || at + 4 > s.length()) return false;
+    for (int i = 0; i < 4; i++) {
+      char c = s.charAt(at + i);
+      boolean hex = (c >= '0' && c <= '9') || (c >= 'a' && c <= 'f') || (c >= 'A' && c <= 'F');
+      if (!hex) return false;
+    }
+    return true;
+  }
+
+
   /**
    * v0.0.4: JSON 문법 오류. 몇 번째 줄·칸에서 무엇이 잘못됐는지 함께 담는다(백업 복원 사전 검증 안내용).
    */
@@ -346,11 +358,9 @@ public final class Json {
             case 'f': sb.append('\f'); break;
             case 'u':
               if (pos + 4 <= s.length()) {
-                try {
-                  sb.append((char) Integer.parseInt(s.substring(pos, pos + 4), 16));
-                } catch (NumberFormatException ex) {
-                  throw err("잘못된 \\u 이스케이프", pos);
-                }
+                // v0.1.0: 4자리 hex만 허용한다(Integer.parseInt는 부호 '+'/'-'도 받아 \\u-001이 깨진 글자가 됐다).
+                if (!isHex4(s, pos)) throw err("잘못된 \\u 이스케이프", pos);
+                sb.append((char) Integer.parseInt(s.substring(pos, pos + 4), 16));
                 pos += 4;
               } else {
                 throw err("\\u 이스케이프가 잘렸습니다", pos);

@@ -47,7 +47,7 @@ public final class AppUpdater {
   public static final String RELEASES_DOWNLOAD_BASE =
       "https://github.com/" + REPO + "/releases/download/";
   /** User-Agent sent with every update request. */
-  public static final String USER_AGENT = "PayCal/0.0.9";
+  public static final String USER_AGENT = "PayCal/0.1.0";
   /** Connect/read timeout for the release check. */
   public static final int TIMEOUT_MS = 8000;
   /** Download timeout for the APK (bytes can be slower than the JSON check). */
@@ -617,12 +617,9 @@ public final class AppUpdater {
             sb.append('\t');
             break;
           case 'u':
-            if (i + 4 > s.length()) throw new IllegalArgumentException("bad \\u escape");
-            try {
-              sb.append((char) Integer.parseInt(s.substring(i, i + 4), 16));
-            } catch (NumberFormatException ex) {
-              throw new IllegalArgumentException("bad \\u escape");
-            }
+            // v0.1.0: 4자리 hex만 허용한다(Integer.parseInt는 부호 '+'/'-'도 받아 \\u-001이 깨진 글자가 됐다).
+            if (!Json.isHex4(s, i)) throw new IllegalArgumentException("bad \\u escape");
+            sb.append((char) Integer.parseInt(s.substring(i, i + 4), 16));
             i += 4;
             break;
           default:
@@ -835,30 +832,72 @@ public final class AppUpdater {
    */
   public static String tagFromHtml(String html, boolean truncatedAtEnd) {
     if (html == null || html.isEmpty()) return null;
-    // v0.0.5: canonical 링크가 있으면 그 태그를 우선한다(본문 앞쪽의 다른 릴리스 링크에 속지 않게).
-    // v0.0.8: rel 소문자만 찾던 것을 대소문자 무시(속성명·값 모두)로 바꾸고, data-rel 같은 다른 속성을
-    // canonical로 오인하지 않게 속성 경계를 확인한다. 위치를 그대로 쓰기 위해 길이가 같은 소문자 사본에서 찾는다.
-    // v0.0.9: rel이 href보다 뒤에 오면 rel 위치부터가 아니라 그 rel이 속한 요소의 '<'부터 읽는다.
-    // 예전에는 rel 앞 300자로 되돌아가 찾다가 바로 앞의 옛 릴리스 링크(v0.0.1 등)를 canonical로 오인했다.
-    String lower = html.toLowerCase(Locale.ROOT);
-    if (lower.length() != html.length()) lower = html;
-    int from = 0;
-    while (true) {
-      int at = findCanonicalRel(lower, from);
-      if (at < 0) break;
-      from = at + 3;
-      int lt = html.lastIndexOf('<', at - 1);
-      int elemStart = lt >= 0 && at - lt <= CANONICAL_WINDOW ? lt : at;
-      int gt = html.indexOf('>', at);
-      // 요소의 '>'까지, 그리고 rel 위치에서 최대 CANONICAL_WINDOW(400)자까지만 본다(닫히지 않은 태그가
-      // 뒤의 다른 릴리스 링크를 canonical 요소 안으로 끌어들이지 않게).
-      int limit = Math.min(html.length(), at + CANONICAL_WINDOW);
-      int end = gt < 0 ? limit : Math.min(limit, gt + 1);
-      boolean headCut = gt < 0 && end >= html.length() && truncatedAtEnd;
-      String t = firstTagIn(html.substring(elemStart, Math.max(elemStart + 1, end)), headCut);
-      if (t != null) return t;
+    // v0.1.0: HTML 주석(<!-- … -->)·선언(<!DOCTYPE …>)·처리 명령어(<?…?>)는 요소가 아니므로 건너뛴다.
+    // v0.0.8: rel 대소문자·따옴표·공백 변형을 인정하고 data-rel·canonicalize는 거부한다.
+    // v0.0.9: rel이 href보다 뒤에 와도 그 rel이 속한 요소의 '<'부터 '>'까지를 본다.
+    final int n = html.length();
+    int i = 0;
+    while (i < n) {
+      int lt = html.indexOf('<', i);
+      if (lt < 0) break;
+      int constructEnd = htmlConstructEnd(html, lt);
+      if (constructEnd > 0) {
+        i = constructEnd;
+        continue;
+      }
+      // v0.1.0: 인용 속성 안의 '>'는 요소의 끝이 아니다(따옴표 바깥의 '>'만 요소를 닫는다).
+      int limit = Math.min(n, lt + CANONICAL_WINDOW);
+      int gt = findElementEnd(html, lt + 1, limit);
+      int elemEnd = gt < 0 ? limit : gt;
+      String elem = html.substring(lt, Math.max(lt + 1, elemEnd));
+      boolean headCut = gt < 0 && limit == n && truncatedAtEnd;
+      if (isCanonicalElement(elem)) {
+        String t = firstTagIn(elem, headCut);
+        if (t != null) return t;
+      }
+      if (gt < 0) {
+        i = lt + 1; // 닫히지 않은 요소(400자 초과): '<' 다음부터 다시 찾는다
+        continue;
+      }
+      i = gt + 1;
     }
-    return firstTagIn(html, truncatedAtEnd);
+    return firstTagInHtml(html, truncatedAtEnd);
+  }
+
+  /**
+   * v0.1.0: HTML 주석·선언·처리 명령어가 {@code lt}에서 시작하면 그 뒤 위치를, 요소('<tag …>')면 -1을
+   * 돌려준다. 닫히지 않은 주석·선언은 문서 끝까지 삼킨다(주석 안의 링크를 읽지 않게).
+   */
+  private static int htmlConstructEnd(String html, int lt) {
+    final int n = html.length();
+    if (html.startsWith("<!--", lt)) {
+      int end = html.indexOf("-->", lt + 4);
+      return end < 0 ? n : end + 3;
+    }
+    if (lt + 1 < n) {
+      char c = html.charAt(lt + 1);
+      if (c == '!' || c == '?') {
+        int gt = html.indexOf('>', lt + 2);
+        return gt < 0 ? n : gt + 1;
+      }
+    }
+    return -1;
+  }
+
+  /** v0.1.0: {@code from}부터 {@code limit} 앞까지에서 따옴표 바깥의 첫 '>' 위치. 없으면 -1. */
+  private static int findElementEnd(String s, int from, int limit) {
+    int quote = 0;
+    for (int i = from; i < limit; i++) {
+      char c = s.charAt(i);
+      if (quote != 0) {
+        if (c == quote) quote = 0;
+      } else if (c == '"' || c == '\'') {
+        quote = c;
+      } else if (c == '>') {
+        return i;
+      }
+    }
+    return -1;
   }
 
   private static String firstTagIn(String html, boolean truncatedAtEnd) {
@@ -876,6 +915,36 @@ public final class AppUpdater {
       }
       from = i + mlen;
     }
+  }
+
+  /**
+   * v0.1.0: canonical 폴백 — 주석·선언·처리 명령어 안의 링크를 건너뛰고 첫 완성 태그를 찾는다.
+   * '<'와 마커 위치를 앞으로만 훑어 O(n)로 끝난다.
+   */
+  private static String firstTagInHtml(String html, boolean truncatedAtEnd) {
+    final String marker = "/releases/tag/";
+    final int mlen = marker.length();
+    final int n = html.length();
+    int lt = html.indexOf('<', 0);
+    int m = html.indexOf(marker, 0);
+    while (m >= 0) {
+      if (lt < 0 || m < lt) {
+        String t = tagAt(html, m + mlen);
+        if (t != null) {
+          int tagEnd = m + mlen + t.length();
+          if (!(truncatedAtEnd && tagEnd >= n)) return t;
+        }
+        int from = m + mlen;
+        m = html.indexOf(marker, from);
+        if (lt >= 0 && lt < from) lt = html.indexOf('<', from);
+        continue;
+      }
+      int constructEnd = htmlConstructEnd(html, lt);
+      int next = constructEnd > 0 ? constructEnd : lt + 1;
+      lt = html.indexOf('<', next);
+      if (m < next) m = html.indexOf(marker, next);
+    }
+    return null;
   }
 
   private static final byte[] TAG_MARKER = "/releases/tag/".getBytes(StandardCharsets.US_ASCII);
@@ -908,6 +977,15 @@ public final class AppUpdater {
     final long markerStart;
     /** 태그 글자 바로 뒤의 비태그 바이트(또는 EOF면 total) 위치. */
     final long tagEnd;
+    /**
+     * v0.1.0: canonical 요소 판정 진행 상태. 0 = 요소 시작 찾는 중, 1 = 요소 끝 '>' 찾는 중,
+     * 2 = 끝 확인(요소 문자열 완성), 3 = 요소 밖(canonical 아님).
+     */
+    int stage;
+    long elemStart = -1;
+    long scanPos;
+    int quote;
+    long elemEnd = -1;
 
     TagCandidate(String tag, long markerStart, long tagEnd) {
       this.tag = tag;
@@ -918,33 +996,25 @@ public final class AppUpdater {
 
   /**
    * v0.0.6: github.com 릴리스 페이지 스트림에서 릴리스 태그를 <b>바이트 단위로 증분 검색</b>한다.
+   * 상한에 닿아 끝이 잘린 후보는 버리고, 완성된 후보만 쓴다. canonical 링크({@code rel="canonical"}이
+   * 같은 요소 안에 있음)가 완성되면 본문 앞쪽의 옛 릴리스 링크보다 우선해 바로 돌려준다.
    *
-   * <p>예전 {@code readText}는 스트림을 한 덩어리로 읽어 상한(MAX_HTML_BYTES)에서 자른 뒤
-   * {@link #tagFromHtml(String)}에 넘겼다. 상한에 걸린 지점이 {@code /releases/tag/v0.0.9}의
-   * 태그 한가운데면 {@code "v0.0."} 같은 <b>잘린 태그</b>를 돌려주어 엉뚱한 다운로드 URL을 만들거나
-   * 버전 비교를 어지럽혔다. 또 읽기 청크 경계가 마커(/releases/tag/)나 여러 바이트 UTF-8 글자
-   * 가운데에 걸리면 마커를 놓치거나 깨진 글자가 생겼다.
+   * <p>v0.0.7: KMP 실패 함수로 겹치는 접두를 O(n)로 찾고, 최근 1024바이트 링만 보고 canonical을
+   * 판정하며, 96자를 넘는 태그는 버리고, rel이 href 뒤에 와도 canonical로 인정한다.
    *
-   * <p>이 스캐너는 read()가 1바이트씩 돌려주든 8KB씩 돌려주든 같은 결과를 내도록 마커 일치
-   * 상태(matchLen)와 태그 글자를 청크 사이로 이어서 모은다. 상한에 닿아 끝이 잘린 후보는 버리고,
-   * 완성된 후보만 쓴다. canonical 링크({@code rel="canonical"}이 같은 요소 안에 있음)가 완성되면
-   * 본문 앞쪽의 옛 릴리스 링크보다 우선해 바로 돌려준다. 상한은 바이트 수이며 그 뒤 바이트가 더
-   * 있으면 '잘림'으로 본다.
-   *
-   * <p>v0.0.7 감사 수정:
+   * <p>v0.1.0 감사 수정:
    * <ul>
-   *   <li><b>겹치는 접두</b>: 예전에는 부분 일치 중 어긋나면 무조건 0/1로 되돌려
-   *       {@code /releases/releases/tag/v1} 같은 겹침 마커를 놓쳤다 → KMP 실패 함수로 되돌린다.</li>
-   *   <li><b>O(n) 선형</b>: 예전에는 후보가 완성될 때마다 지금까지 읽은 전체(raw)를 복사해
-   *       canonical 요소를 확인했다(태그 후보 N개 × 누적 크기 = O(n²)). 이제 마지막 1024바이트
-   *       링만 보고 판정하므로 2MB 페이지에 링크가 수만 개여도 선형 시간이다.</li>
-   *   <li><b>긴 태그</b>: 96자를 넘는 태그는 96자에서 잘라 돌려주지 않고 버린다.</li>
-   *   <li><b>rel이 href 뒤에 오는 canonical</b>: 후보 완성 글자 하나만 보던 탓에
-   *       {@code <link href="…/releases/tag/v1" rel="canonical">}의 rel을 보지 못했다 →
-   *       요소의 '>'까지(최대 400바이트) 읽은 뒤 canonical을 판정한다.</li>
+   *   <li><b>주석·선언·처리 명령어 무시</b>: {@code <!-- … -->}·{@code <!DOCTYPE …>}·{@code <?…?>} 안의
+   *       링크는 태그로 읽지 않는다(주석 처리된 canonical 링크가 이기지 않게).</li>
+   *   <li><b>인용 속성 안의 '>'</b>: 요소 끝 '>'를 따옴표 바깥에서만 찾아 {@code title="a>b"}가 요소를
+   *       일찍 끝내지 않는다.</li>
+   *   <li><b>선형 시간</b>: canonical 판정을 후보마다 바이트를 한 번씩만 읽는 증분 상태({@code stage}·
+   *       {@code scanPos}·{@code quote})로 이어 가 적대적 페이지에서도 O(n)이다.</li>
+   *   <li><b>예산 중단 조각 태그</b>: 상한이 태그 한가운데에서 끝나면 조각을 돌려주지 않고, 태그를
+   *       끝내는 구분 글자까지 실제로 읽었을 때만 후보로 인정한다.</li>
    * </ul>
    *
-   * @return 완성된 태그(예: "v0.0.7"), 없으면 null
+   * @return 완성된 태그(예: "v0.1.0"), 없으면 null
    */
   public static String readHtmlTag(InputStream in) throws IOException {
     return readHtmlTag(in, MAX_HTML_BYTES);
@@ -957,6 +1027,7 @@ public final class AppUpdater {
     final byte[] ring = new byte[RING_SIZE];
     final ArrayDeque<TagCandidate> pending = new ArrayDeque<>();
     final String[] firstTag = new String[1];
+    final int[] htmlState = new int[3]; // v0.1.0: 주석·선언·처리 명령어 건너뛰기 상태
     long total = 0;
     int matchLen = 0;
     boolean collecting = false;
@@ -978,9 +1049,12 @@ public final class AppUpdater {
         total++;
         ring[(int) (pos & (RING_SIZE - 1))] = b;
 
-        // 1) 이미 대기 중인 후보가 결과 확정되면 먼저 처리한다(매 바이트·최근 1024바이트 창만 봐 O(n)).
+        // 1) 이미 대기 중인 후보가 결과 확정되면 먼저 처리한다(증분 분석으로 O(n)).
         canonical = drainCandidates(pending, ring, total, false, firstTag);
         if (canonical != null) return canonical;
+
+        // v0.1.0: HTML 주석·선언·처리 명령어 안의 바이트는 태그·마커로 읽지 않는다.
+        if (htmlSkip(b, htmlState)) continue;
 
         // 2) 태그 수집 중이면
         if (collecting) {
@@ -1017,7 +1091,8 @@ public final class AppUpdater {
     boolean truncated = false;
     if (!eof && total >= cap) {
       // 상한에 딱 닿았다. 스트림에 바이트가 더 있으면 상한에서 잘린 것이다.
-      int peek = in.read(buf, 0, 1);
+      int peek = 0;
+      for (int tries = 0; tries < 8 && peek == 0; tries++) peek = in.read(buf, 0, 1);
       truncated = peek >= 0;
     }
     if (collecting) {
@@ -1032,6 +1107,50 @@ public final class AppUpdater {
     return canonical != null ? canonical : firstTag[0];
   }
 
+  /**
+   * v0.1.0: HTML 주석(<!-- … -->)·선언(<!DOCTYPE …>)·처리 명령어(<?…?>) 안의 바이트인지 추적한다.
+   * 안이면 true를 돌려주어 그 바이트를 태그·마커로 읽지 않게 한다(주석 처리된 canonical 링크 무시).
+   * state = {mode, sub, dashes}: mode 0 일반, 1 주석, 2 선언/처리 명령어. 여는 표시를 이루는 글자는
+   * 그대로 처리해 태그 수집을 정상적으로 끝낸다('<'). 상태를 int[]로 유지해 청크 경계에서도 선형이다.
+   */
+  private static boolean htmlSkip(byte b, int[] state) {
+    int mode = state[0];
+    int sub = state[1];
+    int dashes = state[2];
+    boolean skip;
+    if (mode == 1) {
+      if (b == '-') dashes++;
+      else if (b == '>' && dashes >= 2) {
+        mode = 0;
+        dashes = 0;
+      } else dashes = 0;
+      skip = true;
+    } else if (mode == 2) {
+      if (b == '>') mode = 0;
+      skip = true;
+    } else if (sub == 0) {
+      if (b == '<') { sub = 1; skip = false; } else skip = false;
+    } else if (sub == 1) {
+      if (b == '!') { sub = 2; skip = false; }
+      else if (b == '?') { mode = 2; sub = 0; skip = false; }
+      else if (b == '<') { sub = 1; skip = false; }
+      else { sub = 0; skip = false; }
+    } else if (sub == 2) {
+      if (b == '-') { sub = 3; skip = false; }
+      else if (b == '<') { sub = 1; skip = false; }
+      else { mode = 2; sub = 0; skip = true; }
+    } else {
+      if (b == '-') { mode = 1; sub = 0; dashes = 0; skip = false; }
+      else if (b == '<') { sub = 1; skip = false; }
+      else if (b == '>') { sub = 0; skip = false; }
+      else { mode = 2; sub = 0; skip = true; }
+    }
+    state[0] = mode;
+    state[1] = sub;
+    state[2] = dashes;
+    return skip;
+  }
+
   private static boolean isTagByte(byte b) {
     int c = b & 0xff;
     if (c >= 0x80) return false; // 태그는 ASCII 글자만 쓴다
@@ -1040,54 +1159,104 @@ public final class AppUpdater {
 
   /**
    * 대기 중인 후보 중 결과가 확정된 것을 완성 순서대로 판정한다.
-   * canonical 요소면 그 태그를 돌려주고, 아니면 firstTag[0]을 채운다. 아직 창이 덜 찼으면 null.
+   * canonical 요소면 그 태그를 돌려주고, 아니면 firstTag[0]을 채운다. 아직 요소 끝이 덜 왔으면 null.
    */
   private static String drainCandidates(ArrayDeque<TagCandidate> pending, byte[] ring, long total,
       boolean flush, String[] firstTag) {
     while (!pending.isEmpty()) {
       TagCandidate c = pending.peekFirst();
-      long avail = Math.min(total, c.tagEnd + CANONICAL_WINDOW);
-      boolean complete;
-      if (flush || total - c.tagEnd >= CANONICAL_WINDOW) {
-        complete = true;
-      } else {
-        complete = false;
-        for (long i = c.tagEnd; i < avail; i++) {
-          if (ringAt(ring, i) == '>') {
-            complete = true;
-            break;
-          }
-        }
+      advanceCandidate(c, ring, total);
+      if (c.stage == 1 && flush) {
+        c.elemEnd = Math.min(total, c.tagEnd + CANONICAL_WINDOW);
+        c.stage = 2;
       }
-      if (!complete) return null; // 뒤 후보들은 이 후보보다 더 좁은 구간만 보므로 아직 확정되지 않았다
+      boolean complete = flush || c.stage == 2 || c.stage == 3 || total - c.tagEnd >= CANONICAL_WINDOW;
+      if (!complete) return null; // 뒤 후보들은 이 후보보다 좁은 구간만 보므로 아직 확정되지 않았다
       pending.removeFirst();
-      String tag = canonicalTagOf(c, ring, avail);
-      if (tag != null) return tag; // canonical은 본문의 어떤 링크보다 우선한다
+      if (c.stage == 2) {
+        String tag = canonicalTagOf(c, ring);
+        if (tag != null) return tag; // canonical은 본문의 어떤 링크보다 우선한다
+      }
       if (firstTag[0] == null) firstTag[0] = c.tag;
     }
     return null;
   }
 
-  /** 후보가 속한 요소 [elemStart, elemEnd)가 rel="canonical"이면 그 태그, 아니면 null. */
-  private static String canonicalTagOf(TagCandidate c, byte[] ring, long avail) {
-    long maxEnd = Math.min(avail, c.tagEnd + CANONICAL_WINDOW);
-    long elemEnd = maxEnd;
-    for (long i = c.tagEnd; i < maxEnd; i++) {
-      if (ringAt(ring, i) == '>') {
-        elemEnd = i;
-        break;
+  /**
+   * v0.1.0: 후보의 canonical 요소 판정을 이어서 진행한다(한 후보가 읽는 바이트는 최대 한 번 → O(n)).
+   * 요소 시작 '<'는 마커 앞 400바이트 안에서 가장 먼(바깥) 것부터 찾아, 그 '<'부터 마커까지 따옴표 밖
+   * '>'가 없어야 한다. 요소 끝 '>'는 따옴표 바깥에서만 찾는다(인용 속성 안 '>' 무시).
+   */
+  private static void advanceCandidate(TagCandidate c, byte[] ring, long total) {
+    if (c.stage == 0) {
+      long from = Math.max(0L, c.markerStart - CANONICAL_WINDOW);
+      long found = -1;
+      int quoteAtMarker = 0;
+      for (long i = from; i < c.markerStart; i++) {
+        if (ringAt(ring, i) != '<') continue;
+        int q = elementQuoteAt(ring, i, c.markerStart);
+        if (q >= 0) {
+          found = i;
+          quoteAtMarker = q;
+          break;
+        }
+      }
+      c.elemStart = found;
+      if (found < 0) {
+        c.stage = 3;
+        return;
+      }
+      c.quote = quoteAtMarker;
+      c.scanPos = c.markerStart;
+      c.stage = 1;
+    }
+    if (c.stage == 1) {
+      long limit = Math.min(total, c.tagEnd + CANONICAL_WINDOW);
+      while (c.scanPos < limit) {
+        int v = ringAt(ring, c.scanPos) & 0xff;
+        if (c.quote != 0) {
+          if (v == c.quote) c.quote = 0;
+        } else if (v == '"' || v == '\'') {
+          c.quote = v;
+        } else if (v == '>') {
+          c.elemEnd = c.scanPos;
+          c.stage = 2;
+          return;
+        }
+        c.scanPos++;
+      }
+      if (total - c.tagEnd >= CANONICAL_WINDOW) {
+        c.elemEnd = limit;
+        c.stage = 2;
       }
     }
-    long from = Math.max(0, c.markerStart - CANONICAL_WINDOW);
-    long elemStart = -1;
-    for (long i = c.markerStart - 1; i >= from; i--) {
-      if (ringAt(ring, i) == '<') {
-        elemStart = i;
-        break;
+  }
+
+  /**
+   * v0.1.0: {@code lt}의 '<'부터 {@code markerStart}까지 따옴표 밖 '>'가 없으면 마커 위치의 따옴표
+   * 상태(0 / '"' / '\'')를, 중간에 요소가 끝나면('>'가 따옴표 밖) -1을 돌려준다.
+   */
+  private static int elementQuoteAt(byte[] ring, long lt, long markerStart) {
+    int quote = 0;
+    for (long i = lt + 1; i < markerStart; i++) {
+      int v = ringAt(ring, i) & 0xff;
+      if (quote != 0) {
+        if (v == quote) quote = 0;
+      } else if (v == '"' || v == '\'') {
+        quote = v;
+      } else if (v == '>') {
+        return -1;
       }
     }
+    return quote;
+  }
+
+  /** 요소 문자열 [elemStart, elemEnd)이 rel="canonical"을 담고 있으면 그 태그, 아니면 null. */
+  private static String canonicalTagOf(TagCandidate c, byte[] ring) {
+    long elemStart = c.elemStart;
+    long elemEnd = c.elemEnd;
     if (elemStart < 0 || elemEnd <= elemStart) return null;
-    StringBuilder sb = new StringBuilder((int) Math.min(elemEnd - elemStart, 2048));
+    StringBuilder sb = new StringBuilder((int) Math.min(elemEnd - elemStart, 2048L));
     for (long i = elemStart; i < elemEnd; i++) {
       int v = ringAt(ring, i) & 0xff;
       sb.append(v < 0x80 ? (char) v : ' ');
@@ -1340,9 +1509,11 @@ public final class AppUpdater {
       if (f == null) continue;
       String n = f.getName();
       if (keep != null && n.equals(keep)) continue;
-      boolean stalePart = n.endsWith(".part");
+      // v0.1.0: 우리 파일(PayCal- 접두)만 지운다. 예전에는 *.part·*.apk.sha256이면 다른 앱 파일까지
+      // 지워 cache/updates를 함께 쓰는 다른 앱의 받다 만 파일을 없앨 수 있었다.
+      boolean stalePart = n.startsWith(APK_PREFIX) && n.endsWith(".part");
       boolean staleApk = n.startsWith(APK_PREFIX) && n.endsWith(APK_SUFFIX);
-      boolean staleSha = n.endsWith(SHA_SUFFIX);
+      boolean staleSha = n.startsWith(APK_PREFIX) && n.endsWith(SHA_SUFFIX);
       if (!stalePart && !staleApk && !staleSha) continue;
       try {
         // v0.0.9: 심볼릭 링크는 지우지 않는다(문서대로 디렉터리·링크는 건드리지 않음).

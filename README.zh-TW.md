@@ -9,7 +9,7 @@
 PayCal 讓你在 **像 Naver 日曆一樣一目瞭然的月曆**上記錄班表，並依韓國 2026·2027 年最低工資、法定公休日、
 《勞動基準法》的週休津貼（주휴수당）與加班/夜間/休假加班加成、3.3% 或四大保險扣除，計算出預估實領金額。
 
-目前版本：**v0.0.9**（`versionCode 9`）· 套件 `dev.warage.paycal` · 授權 GPL-3.0-only
+目前版本：**v0.1.0**（`versionCode 10`）· 套件 `dev.warage.paycal` · 授權 GPL-3.0-only
 
 ## 分頁與區塊
 
@@ -17,7 +17,18 @@ PayCal 讓你在 **像 Naver 日曆一樣一目瞭然的月曆**上記錄班表�
 | --- | --- | --- |
 | **캘린더（日曆）** | 今天 · 本月摘要 · 月曆 · `WEEKS` · `QUICK ADD` | 週日～週六月曆格：**週日與公休日為紅色日期**、**週六為藍色**、**今天以實心圓標示**。格子內有公休日名稱（`삼일절`、`대체·삼일절`、`추석`…）與帶工作地點色條的班次標籤（`6h`）、當日預估（`6.5만`）。摘要卡顯示本月預估實領、總工時、週休津貼、出勤日、**較上月 ±韓元 徽章**、**下個發薪日 `D-N` / `지급일!` 徽章**。每週摘要（完整週一至週日，顯示週休津貼判定：已發放 · 距 15 小時差多久 · 缺勤 · 週休關閉原因）。**長按日期 → 把當天的班次快速複製到明天、後天、下週同星期等另一天**。點日期開啟不透明明細對話框（修改/刪除班次、`+ 근무 추가`、**複製上週同星期**，今天則有 `지금 출근/퇴근`）。範本一鍵登錄、**依星期批次重複登錄（週一至週五等，1·2·4·8 週）**、打卡計時器。 |
 | **급여·통계（薪資·統計）** | `SUMMARY` · `BREAKDOWN` · `BY WORKPLACE` · `WEEKLY ALLOWANCE` · `SEARCH` · `EXPORT · BACKUP` | 依結算月與工作地點篩選的結算摘要（稅前、預估實領、扣除、天數/工時）、逐項明細（基本工資、週休津貼、加班、夜間、休假日加成、餐費、缺勤扣款、扣除）、各地點彙總、每週週休津貼表（是否滿 15 小時、全勤、金額，以及**週休漏損檢查**：距 15 小時的不足時間、多做就能拿到的週休、因缺勤/週休關閉而損失的週休）、**最近6個月比較·年度累計迷你卡**（`RecentMonths`）、**工作地點狀態徽章**、CSV 薪資明細複製/儲存、JSON 備份複製/儲存/還原。 **工時記錄快速搜尋**（`ShiftSearch`：依工作地點名稱·備註·日期尋找本結算期間的工時，點選結果開啟當天詳情）。 |
-| **근무지·설정（工作地點·設定）** | `DOCUMENT SCAN` · `WORKPLACES` · `TEMPLATES` · `QUICK CLOCK` · `THEME` · `LIQUID GLASS` · `ICON` · `UPDATE` | 照片附加 + 裝置內建文字擷取複製後的剪貼簿自動偵測·文字分享·解析器自動填入（見下）、多地點管理（顏色·時薪·休息·5 人以上·週休津貼·課稅方式·結算起始日·**發薪日**·餐費·缺勤扣款）、班次範本、打卡計時器、主題（深色/淺色/自動）、兩條 Liquid Glass 滑桿、5 種應用程式圖示、應用程式內更新。 |
+| **근무지·설정（工作地點·設定）** | `DOCUMENT SCAN` · `WORKPLACES` · `TEMPLATES` · `QUICK CLOCK` · `THEME` · `LIQUID GLASS` · `ICON` · `UPDATE` · `ABOUT` | 照片附加 + 裝置內建文字擷取複製後的剪貼簿自動偵測·文字分享·解析器自動填入（見下）、多地點管理（顏色·時薪·休息·5 人以上·週休津貼·課稅方式·結算起始日·**發薪日**·餐費·缺勤扣款）、班次範本、打卡計時器、主題（深色/淺色/自動）、兩條 Liquid Glass 滑桿、5 種應用程式圖示、應用程式內更新。 |
+
+## v0.1.0 新功能
+
+- **設定頁應用資訊卡（`AppFacts`、`buildAppInfoCard`）**：在 `[근무지 · 설정]` 最下方的 `ABOUT` 區塊用一行徽章顯示**版本 `v0.1.0`、權限 2 個與已儲存的工作地點/工時/範本數量**（例：`v0.1.0 · 권한 2개 · 근무지 2개 · 근무 30건 · 템플릿 2개`，360dp 窄螢幕自動換行），下方說明各權限用途（`INTERNET(GitHub 最新版本檢查) · REQUEST_INSTALL_PACKAGES(更新安裝畫面)`）與裝置內紀錄摘要。`AppFacts.PERMISSIONS` 在測試中與清單宣告順序對照。
+- **在 EXPORT 卡片保留 SAF 匯出成功提示（`exportNotice`）**：透過系統檔案選擇器儲存 JSON 備份或 CSV 薪資單後，綠色提示「파일로 저장했습니다」會顯示位元組數 · 工作地點 · 工時 · 範本數量（CSV 為工時件數），旋轉/重建後仍保留，還原備份後自動清除。
+- **v0.1.0 綜合回歸稽核（重現 + 回歸測試）**
+  - `AppUpdater`：略過 HTML 註解（`<!-- … -->`）、宣告（`<!DOCTYPE …>`）、處理指令（`<?…?>`）；只在引號外尋找元素結束 `>`；以增量方式線性判斷 canonical（1.5MB 標籤長串、2MB 註解、2MB 標記、未閉合引號 `>` 重複均 <2 秒）；掃描預算在標籤中間截斷時絕不返回碎片標籤；`\u` 僅接受 4 位十六進位（拒絕正負號）；`cleanupStaleApks` 只清理 `PayCal-` 前綴檔案（保留其他應用程式的 APK/`.part`/`.sha256`）。
+  - `BackupValidator`/`PayStore`：`exportedAt` ISO-8601 位移與小數秒、僅頂層成員、相容舊日期值、巢狀 64/65、孤立代理、DEL、U+FFFE/U+FFFF 與 BOM。
+  - 計算邊界：已刪除工作地點、月邊界週（11/30~12/6）與跨年週（12/28~1/3）週休、0 元月、目標飽和、閏年、5 人以上週 45h 與平日 16:00~02:00 疊加加成。介面：`rethemeOpenDialog` 草稿保留、SAF 殘留清理、`onDestroy`、360~599dp、WCAG 文字 4.5:1 30 對/非文字 3:1 7 對。
+- **JVM 檢查 1,496 項**（v0.0.9 1,448 項 + v0.1.0 48 項）：AppFacts、應用資訊卡、`exportNotice` 原始碼、註解/DOCTYPE/PI/引號內 `>` 8 種頁面 ×1~24 位元組分塊、所有預算截斷碎片為 0、對抗頁面 <2 秒、嚴格 `\u`、`PayCal-` 前綴清理、exportedAt/代理/BOM、計算邊界、360~599dp、WCAG、6 種語言 README（v0.1.0 節、versionCode 10、`PayCal-0.1.0.apk`）。
+- 未在實機驗證：應用資訊卡徽章與權限說明、旋轉後保留且還原時清除的「파일로 저장했습니다」提示、真實 GitHub HTML 處理（註解、引號內 `>`）僅透過 JVM 純 Java 測試與原始碼連接驗證。
 
 ## v0.0.9 新功能
 
@@ -136,8 +147,8 @@ PayCal 讓你在 **像 Naver 日曆一樣一目瞭然的月曆**上記錄班表�
 
 ## 下載與安裝
 
-- Releases：<https://github.com/WaraGe/PayCal/releases/latest> — `PayCal-0.0.9.apk` 與 `PayCal-0.0.8.apk.sha256`
-- 版本說明：[docs/releases/v0.0.9.md](docs/releases/v0.0.9.md)
+- Releases：<https://github.com/WaraGe/PayCal/releases/latest> — `PayCal-0.1.0.apk` 與 `PayCal-0.1.0.apk.sha256`
+- 版本說明：[docs/releases/v0.1.0.md](docs/releases/v0.1.0.md)
 - 安裝前請驗證 SHA-256。簽章：僅 APK Signature Scheme v3（minSdk 28）。
 - 應用程式內 `[근무지 · 설정] → 앱 업데이트` 會檢查 GitHub `WaraGe/PayCal`，驗證 SHA-256 後才開啟安裝畫面。
 
@@ -153,7 +164,7 @@ PayCal 讓你在 **像 Naver 日曆一樣一目瞭然的月曆**上記錄班表�
 
 ```bash
 ./build.sh                 # → paycal-unsigned.apk（使用 ANDROID_HOME 或 /workspace/.cache/toolchain/sdk）
-sh tests/run-tests.sh      # 桌面 JVM 單元測試（1448 項檢查）
+sh tests/run-tests.sh      # 桌面 JVM 單元測試（1496 項檢查）
 ```
 
 簽章（僅 v3）：
@@ -163,7 +174,7 @@ set -a; . /workspace/paycal-keystore/keystore.env; set +a
 apksigner sign --ks "$PAYCAL_KEYSTORE" --ks-type JKS --ks-key-alias "$PAYCAL_KEY_ALIAS" \
   --ks-pass env:PAYCAL_STORE_PASS --key-pass env:PAYCAL_KEY_PASS \
   --v1-signing-enabled false --v2-signing-enabled false --v3-signing-enabled true \
-  --min-sdk-version 28 --out PayCal-0.0.9.apk paycal-unsigned.apk
+  --min-sdk-version 28 --out PayCal-0.1.0.apk paycal-unsigned.apk
 ```
 
 發布用金鑰庫位於儲存庫外 `/workspace/paycal-keystore/`（切勿提交 `*.jks`、`keystore.env`）。
@@ -194,6 +205,7 @@ src/dev/warage/paycal/
   WeeklyAudit.java         每週週休津貼明細·漏損檢查（不足時間·機會·缺勤/關閉損失）（純 Java，v0.0.5）
   RecentMonths.java        近6個月比較與年度累計摘要（平均·最高月·累計）(純 Java, v0.0.7)
   ShiftSearch.java        結算期間工時記錄快速搜尋（工作地點·備註·日期，NFC·AND·稅前估算徽章）(純 Java, v0.0.8/v0.0.9)
+  AppFacts.java            應用資訊卡用的版本·權限·已儲存紀錄數摘要 (純 Java, v0.1.0)
   ShiftPlanner.java        複製上週同星期·複製到其他日期(copyDay)·依星期重複登錄（純 Java）
   ScanIntake.java          剪貼簿文件偵測·摘要（純 Java）
   CalendarGrid.java        月曆格（公休日、今天、班次標籤）
@@ -204,14 +216,14 @@ src/dev/warage/paycal/
   AppUpdater/UpdateCenter/UpdatePopup/UpdateProvider.java   應用程式內更新（GitHub Releases + SHA-256）
   IconChoice/LauncherIcons.java  5 種可選啟動圖示
 res/                       values(-night) colors/styles、向量圖示、5 套 mipmap 圖示
-tests/                     PayCalTest.java + run-tests.sh（1448 項檢查）
+tests/                     PayCalTest.java + run-tests.sh（1496 項檢查）
 tools/make_icons.py        產生 5 種圖示（PIL）
 docs/SOURCES.md            官方來源、公休日表、競品基準
 docs/OCR_DECISION.md       OCR 評估結果與裝置文字擷取連動
-docs/releases/v0.0.9.md    v0.0.9 版本說明（v0.0.7 → v0.0.7.md, v0.0.6 → v0.0.6.md, v0.0.5 → v0.0.5.md, v0.0.4 → v0.0.4.md）
+docs/releases/v0.1.0.md    v0.1.0 版本說明（v0.0.7 → v0.0.7.md, v0.0.6 → v0.0.6.md, v0.0.5 → v0.0.5.md, v0.0.4 → v0.0.4.md）
 docs/releases/v0.0.7.md    v0.0.7 版本說明（v0.0.6 → v0.0.6.md, v0.0.5 → v0.0.5.md, v0.0.4 → v0.0.4.md）
 docs/releases/v0.0.5.md    v0.0.5 版本說明（v0.0.4 → v0.0.4.md）
-CHANGELOG.md               v0.0.9 變更紀錄
+CHANGELOG.md               v0.1.0 變更紀錄
 ```
 
 ## v0.0.7 未驗證事項

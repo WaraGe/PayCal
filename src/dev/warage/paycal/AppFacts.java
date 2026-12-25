@@ -1,0 +1,88 @@
+// SPDX-License-Identifier: GPL-3.0-only
+// PayCal v0.1.0 — 앱 정보 카드용 사실 요약(순수 Java, Android 의존 없음).
+package dev.warage.paycal;
+
+/**
+ * 설정 탭의 <b>앱 정보</b> 카드에 보여 줄 사실을 한곳에서 만든다.
+ *
+ * <p>버전 표시({@link #versionLabel}), 매니페스트에 선언된 권한 목록({@link #PERMISSIONS} — 순서까지
+ * {@code AndroidManifest.xml}과 같으며 테스트로 대조한다), 그리고 지금 기기에 저장된 근무지·근무·템플릿
+ * 수를 한 줄 배지({@link #summaryBadge})와 설명 줄({@link #permissionsLine}, {@link #dataLine})로 만든다.
+ */
+public final class AppFacts {
+  private AppFacts() {}
+
+  /** 매니페스트가 선언한 권한 정확히 2개(이 순서 그대로). 저장소·카메라·위치 권한은 없다. */
+  public static final String[] PERMISSIONS = {
+    "android.permission.INTERNET",
+    "android.permission.REQUEST_INSTALL_PACKAGES"
+  };
+
+  /** 권한마다 무엇에 쓰는지 짧은 설명. */
+  public static final String[] PERMISSION_USES = {
+    "GitHub 최신 버전 확인",
+    "업데이트 설치 화면 열기"
+  };
+
+  /** 설치된 versionName(예: "0.1.0")을 "v0.1.0"처럼 보여 준다. 비었으면 안내 문구. */
+  public static String versionLabel(String versionName) {
+    String v = versionName == null ? "" : versionName.trim();
+    if (v.isEmpty()) return "버전 정보 없음";
+    if (v.startsWith("v") || v.startsWith("V")) v = v.substring(1).trim();
+    if (v.isEmpty()) return "버전 정보 없음";
+    return "v" + v;
+  }
+
+  public static int permissionCount() {
+    return PERMISSIONS.length;
+  }
+
+  /** "권한 2개" */
+  public static String permissionCountLabel() {
+    return "권한 " + PERMISSIONS.length + "개";
+  }
+
+  /** "권한 2개 · INTERNET · REQUEST_INSTALL_PACKAGES" */
+  public static String permissionsLine() {
+    return permissionCountLabel() + " · " + shortNames();
+  }
+
+  /** 권한 짧은 이름을 " · "로 이은 목록(android.permission. 접두 제거). */
+  public static String shortNames() {
+    StringBuilder sb = new StringBuilder();
+    for (int i = 0; i < PERMISSIONS.length; i++) {
+      if (i > 0) sb.append(" · ");
+      sb.append(shortPermission(PERMISSIONS[i]));
+    }
+    return sb.toString();
+  }
+
+  /** "android.permission.INTERNET" → "INTERNET" */
+  public static String shortPermission(String permission) {
+    if (permission == null) return "";
+    int dot = permission.lastIndexOf('.');
+    return dot >= 0 && dot + 1 < permission.length() ? permission.substring(dot + 1) : permission;
+  }
+
+  /** "근무지 2개 · 근무 30건 · 템플릿 2개" (음수는 0으로 본다) */
+  public static String dataLine(int workplaces, int shifts, int templates) {
+    return "근무지 " + Math.max(0, workplaces) + "개 · 근무 " + Math.max(0, shifts) + "건 · 템플릿 "
+        + Math.max(0, templates) + "개";
+  }
+
+  /** 한 줄 요약 배지: "v0.1.0 · 권한 2개 · 근무지 2개 · 근무 30건 · 템플릿 2개" */
+  public static String summaryBadge(String versionName, int workplaces, int shifts, int templates) {
+    return versionLabel(versionName) + " · " + permissionCountLabel() + " · " + dataLine(workplaces, shifts, templates);
+  }
+
+  /** 권한별 용도 설명: "INTERNET(GitHub 최신 버전 확인) · REQUEST_INSTALL_PACKAGES(업데이트 설치 화면 열기)" */
+  public static String permissionsDetail() {
+    StringBuilder sb = new StringBuilder();
+    for (int i = 0; i < PERMISSIONS.length; i++) {
+      if (i > 0) sb.append(" · ");
+      sb.append(shortPermission(PERMISSIONS[i]));
+      if (i < PERMISSION_USES.length) sb.append('(').append(PERMISSION_USES[i]).append(')');
+    }
+    return sb.toString();
+  }
+}
