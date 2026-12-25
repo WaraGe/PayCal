@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: GPL-3.0-only
-// PayCal — 접근성 안내 문구(Views 공용). PayCal v0.0.1은 한국어 단일.
+// PayCal — 접근성 안내 문구(Views 공용). PayCal v0.0.2는 한국어 단일.
 package dev.warage.paycal;
 
 final class Lang {

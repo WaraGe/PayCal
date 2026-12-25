@@ -120,6 +120,8 @@ public final class PayCalculator {
     public final List<WeekSummary> weeks = new ArrayList<>();
     public final List<DaySummary> days = new ArrayList<>();
     public final List<String> warnings = new ArrayList<>();
+    /** 정산 기간이 해를 넘길 때 두 해의 최저시급을 함께 알리는 안내(경고 아님, 없으면 null). */
+    public String minWageSpanNotice;
 
     public int minutes;
     public int shiftCount;
@@ -169,7 +171,11 @@ public final class PayCalculator {
     return floor10(raw);
   }
 
-  /** 1주 주휴수당 = min(분, 40h) × 시급 ÷ 300 (분·원 정확히 반올림). */
+  /**
+   * 1주 주휴수당 = min(분, 40h) × 시급 ÷ 300.
+   * 원 · 10원 미만 절사 규정은 법에 없어 PayCal은 기본급과 같이 <b>원 단위 반올림</b>을 쓴다
+   * (예: 901분 × 10,700원 = 32,135.67원 → 32,136원). 15시간 미만은 0원.
+   */
   public static long weeklyAllowanceFor(int minutes, long hourlyWage) {
     if (minutes < PayRules.WEEKLY_ALLOWANCE_MIN_MINUTES || hourlyWage <= 0) return 0;
     int capped = Math.min(minutes, PayRules.WEEKLY_ALLOWANCE_CAP_MINUTES);
@@ -223,19 +229,25 @@ public final class PayCalculator {
         wmap.put(w.id, w);
       }
     }
+    List<PayCycle.Week> weeks = PayCycle.allowanceWeeksIn(from, toExclusive);
+    LocalDate weekFrom = weeks.isEmpty() ? from : weeks.get(0).start;
+    LocalDate weekToExclusive = weeks.isEmpty() ? toExclusive : weeks.get(weeks.size() - 1).end.plusDays(1);
+
     List<Shift> inRange = new ArrayList<>();
+    List<Shift> weeklyRelevant = new ArrayList<>();
     if (shifts != null && from != null && toExclusive != null) {
       for (Shift s : shifts) {
         if (s == null) continue;
         LocalDate d = s.day();
         if (d == null) continue;
         if (!wmap.containsKey(s.workplaceId)) continue;
-        if (d.isBefore(from) || !d.isBefore(toExclusive)) continue;
-        inRange.add(s);
+        boolean in = !d.isBefore(from) && d.isBefore(toExclusive);
+        if (in) inRange.add(s);
+        // 주휴·주 40시간 판정은 정산 기간에 걸친 주도 월~일 전체로 본다(기본급은 inRange만).
+        if (!weeks.isEmpty() && !d.isBefore(weekFrom) && d.isBefore(weekToExclusive)) weeklyRelevant.add(s);
       }
     }
 
-    List<PayCycle.Week> weeks = PayCycle.weeksIn(from, toExclusive);
     int weekCount = weeks.size();
     WeekWorkplace[][] weekRows = new WeekWorkplace[wmap.size()][weekCount];
     Map<String, Integer> wIndex = new LinkedHashMap<>();
@@ -260,6 +272,9 @@ public final class PayCalculator {
       for (Shift s : inRange) if (s.workplaceId.equals(w.id)) mine.add(s);
       t.shiftCount = mine.size();
 
+      List<Shift> weekMine = new ArrayList<>();
+      for (Shift s : weeklyRelevant) if (s.workplaceId.equals(w.id)) weekMine.add(s);
+
       // 날짜별 묶기
       Map<LocalDate, List<Shift>> byDay = new LinkedHashMap<>();
       for (Shift s : mine) {
@@ -271,11 +286,23 @@ public final class PayCalculator {
         }
         l.add(s);
       }
+      // 주휴·주 40시간 판정용: 정산 기간 밖이지만 같은 월~일 주에 걸친 근무도 포함
+      Map<LocalDate, List<Shift>> byWeekDay = new LinkedHashMap<>();
+      for (Shift s : weekMine) {
+        LocalDate d = s.day();
+        List<Shift> l = byWeekDay.get(d);
+        if (l == null) {
+          l = new ArrayList<>();
+          byWeekDay.put(d, l);
+        }
+        l.add(s);
+      }
+      List<LocalDate> weekDates = new ArrayList<>(byWeekDay.keySet());
+      Collections.sort(weekDates);
       // 날짜 순으로 정렬
       List<LocalDate> dates = new ArrayList<>(byDay.keySet());
       Collections.sort(dates);
 
-      Map<LocalDate, Integer> dayOvertime = new LinkedHashMap<>();
       for (LocalDate d : dates) {
         List<Shift> dayShifts = byDay.get(d);
         int worked = 0;
@@ -308,16 +335,7 @@ public final class PayCalculator {
           }
           t.nightMinutes += nightRaw;
         }
-        dayOvertime.put(d, dayOT); // 날짜별 1일 8시간 초과(주 40시간 계산에서 제외하기 위함)
-        t.overtimeMinutes += dayOT;
-
-        // 주차 누적
-        int wk = weekIndexOf(weeks, d);
-        if (wk >= 0) {
-          weekMin[idx][wk] += worked;
-          weekAbsent[idx][wk] += absent;
-          if (!dayShifts.isEmpty()) weekHas[idx][wk] = true;
-        }
+        t.overtimeMinutes += dayOT; // 날짜별 1일 8시간 초과(이 정산 기간 안의 날짜)
 
         // 그날의 예상 급여(기본+가산, 주휴 제외)
         long pay = 0;
@@ -345,21 +363,33 @@ public final class PayCalculator {
         ds.holiday = holiday || ds.holiday;
       }
 
-      // 주 40시간 초과 연장(1일 8시간 초과로 이미 센 시간은 빼고)
+      // 주휴 판정용 주차 누적 + 주 40시간 초과 연장(온전한 월~일 주 전체 기준;
+      // 1일 8시간 초과로 이미 센 시간은 빼고, 휴일 근무일은 주 40시간에서 제외).
       for (int wk = 0; wk < weekCount; wk++) {
-        if (weekMin[idx][wk] <= 0) continue;
         int nonHolidayMinutes = 0;
         int dailyOTInWeek = 0;
-        for (LocalDate d : dates) {
+        boolean hasAnyShift = false;
+        for (LocalDate d : weekDates) {
           int k = weekIndexOf(weeks, d);
           if (k != wk) continue;
-          if (Holiday.isHoliday(d)) continue;
+          List<Shift> dayShifts = byWeekDay.get(d);
+          if (dayShifts == null || dayShifts.isEmpty()) continue;
+          hasAnyShift = true;
           int workedOnDay = 0;
-          for (Shift s : byDay.get(d)) if (!s.absent) workedOnDay += s.workedMinutes();
-          nonHolidayMinutes += workedOnDay;
-          dailyOTInWeek += dayOvertime.get(d);
+          int absentOnDay = 0;
+          for (Shift s : dayShifts) {
+            if (s.absent) absentOnDay++;
+            else workedOnDay += s.workedMinutes();
+          }
+          weekMin[idx][wk] += workedOnDay;
+          weekAbsent[idx][wk] += absentOnDay;
+          if (!Holiday.isHoliday(d)) {
+            nonHolidayMinutes += workedOnDay;
+            if (w.fivePlus) dailyOTInWeek += Math.max(0, workedOnDay - PayRules.DAILY_FULL_MINUTES);
+          }
         }
-        if (w.fivePlus) {
+        if (hasAnyShift) weekHas[idx][wk] = true;
+        if (w.fivePlus && weekMin[idx][wk] > 0) {
           int weeklyOT = Math.max(0, nonHolidayMinutes - PayRules.WEEK_FULL_MINUTES - dailyOTInWeek);
           t.overtimeMinutes += weeklyOT;
         }
@@ -435,6 +465,10 @@ public final class PayCalculator {
       r.deduction += t.deduction;
       r.net += t.net;
       r.deductions.add(t.deductions);
+    }
+
+    if (r.shiftCount > 0) {
+      r.minWageSpanNotice = PayRules.crossYearMinWageNotice(from, toExclusive);
     }
 
     // 합계 주차 표

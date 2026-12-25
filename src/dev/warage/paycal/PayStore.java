@@ -58,6 +58,7 @@ public final class PayStore {
           "weeklyAllowance", w.weeklyAllowance,
           "taxMode", PayRules.normalizeTaxMode(w.taxMode),
           "payStartDay", PayCycle.normalizeStartDay(w.payStartDay),
+          "payDay", PayCycle.normalizePayDay(w.payDay),
           "mealAllowance", w.mealAllowance,
           "absenceDeduct", w.absenceDeduct,
           "memo", w.memo == null ? "" : w.memo));
@@ -111,6 +112,7 @@ public final class PayStore {
       w.weeklyAllowance = Json.bool(m, "weeklyAllowance", true);
       w.taxMode = PayRules.normalizeTaxMode(Json.str(m, "taxMode", PayRules.TAX_NONE));
       w.payStartDay = PayCycle.normalizeStartDay((int) Json.num(m, "payStartDay", 1));
+      w.payDay = PayCycle.normalizePayDay((int) Json.num(m, "payDay", 0));
       w.mealAllowance = Math.max(0, Json.num(m, "mealAllowance", 0));
       w.absenceDeduct = Math.max(0, Json.num(m, "absenceDeduct", 0));
       w.memo = Json.str(m, "memo", "");
@@ -245,6 +247,7 @@ public final class PayStore {
       row(sb, w.index + "주차", w.start + "~" + w.end, PayRules.hoursLabel(w.minutes),
           w.metMinimum ? "O" : "X", w.fullAttendance ? "O" : "X", w.allowance);
     }
+    if (r.minWageSpanNotice != null) row(sb, "안내", r.minWageSpanNotice);
     for (String warn : r.warnings) row(sb, "안내", warn);
     return sb.toString();
   }

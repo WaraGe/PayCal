@@ -2,6 +2,8 @@
 // PayCal — 2026·2027 최저임금, 4대보험·3.3% 공제 요율, 근로기준법 수당 기준 (순수 Java, Android 의존 없음).
 package dev.warage.paycal;
 
+import java.time.LocalDate;
+
 /**
  * PayCal의 법정 숫자와 기준값.
  *
@@ -104,6 +106,33 @@ public final class PayRules {
     long min = minWageForYear(year);
     if (hourlyWage >= min) return null;
     return minWageBasisYear(year) + "년 최저시급 " + won(min) + "원보다 " + won(min - hourlyWage) + "원 낮습니다";
+  }
+
+  /**
+   * 정산 기간이 해를 넘어가면(예: 2026-12-25 ~ 2027-01-24) 두 해의 최저시급을 함께 안내한다.
+   * 같은 기간이라도 근무일의 연도에 따라 2026년 10,320원·2027년 10,700원이 각각 적용된다.
+   */
+  public static String crossYearMinWageNotice(LocalDate from, LocalDate toExclusive) {
+    if (from == null || toExclusive == null || !toExclusive.isAfter(from)) return null;
+    int firstYear = from.getYear();
+    int lastYear = toExclusive.minusDays(1).getYear();
+    if (firstYear == lastYear) return null;
+    StringBuilder years = new StringBuilder();
+    StringBuilder wages = new StringBuilder();
+    int lastWarnedYear = Integer.MIN_VALUE;
+    for (int y = firstYear; y <= lastYear; y++) {
+      int basis = minWageBasisYear(y);
+      if (basis == lastWarnedYear) continue; // 고시가 없는 이후 연도는 같은 기준값을 반복하지 않는다
+      lastWarnedYear = basis;
+      if (years.length() > 0) {
+        years.append("·");
+        wages.append(" · ");
+      }
+      years.append(basis).append("년");
+      wages.append(basis).append("년 최저시급 ").append(won(minWageForYear(y))).append("원");
+    }
+    return "정산 기간이 " + firstYear + "·" + lastYear + "년에 걸쳐 있습니다(" + years
+        + " 기준). " + wages + "을 각 근무일의 연도 기준으로 확인합니다.";
   }
 
   /** 1000 단위 콤마가 들어간 원 표시(예: 1,234,500). */

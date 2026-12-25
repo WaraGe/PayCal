@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: GPL-3.0-only
-// PayCal v0.0.1 — 근무시간 · 시급 · 주휴수당 캘린더.
+// PayCal v0.0.2 — 근무시간 · 시급 · 주휴수당 캘린더.
 // UI: PadFont/PadCTS/NextStop 계열의 Liquid Glass 프레임(단색 무채색 배경, 플로팅 독, 불투명 다이얼로그).
 package dev.warage.paycal;
 
@@ -84,6 +84,7 @@ public final class MainActivity extends Activity {
   private static final int REQ_SCAN_GALLERY = 6105;
 
   private static final String[] WEEKDAY_KO = {"일", "월", "화", "수", "목", "금", "토"};
+  private static final String[] WEEKDAY_MON_KO = {"월", "화", "수", "목", "금", "토", "일"};
 
   // ---- state
   private String tab = TAB_CALENDAR;
@@ -110,6 +111,9 @@ public final class MainActivity extends Activity {
   private boolean scanMessageError;
   private String pendingCsvText;
   private String pendingJsonText;
+  private String clipboardDocText;
+  private String clipboardDocSummary;
+  private String pendingSharedText;
 
   // 아이콘
   private String iconChoice = IconChoice.DEFAULT_ID;
@@ -183,6 +187,8 @@ public final class MainActivity extends Activity {
     iconChoice = LauncherIcons.selected(this);
     LauncherIcons.sync(this);
 
+    handleIncomingShare(getIntent());
+
     if (UpdateCenter.isDownloadInFlight()) {
       updateBusy = true;
       updateBusyText = "업데이트 내려받는 중…";
@@ -195,6 +201,15 @@ public final class MainActivity extends Activity {
     }
     render();
     maybeAutoUpdateCheck();
+    consumePendingShare();
+  }
+
+  @Override
+  protected void onNewIntent(Intent intent) {
+    super.onNewIntent(intent);
+    setIntent(intent);
+    handleIncomingShare(intent);
+    consumePendingShare();
   }
 
   @Override
@@ -228,6 +243,7 @@ public final class MainActivity extends Activity {
       launchPendingInstall();
     }
     scheduleTimerTick();
+    if (refreshClipboardDoc() && TAB_SETTINGS.equals(tab)) render();
   }
 
   @Override
@@ -335,6 +351,44 @@ public final class MainActivity extends Activity {
     } catch (RuntimeException ignored) {
     }
     return "";
+  }
+
+  /** 다른 앱에서 글자를 공유해 PayCal로 보낸 경우(ACTION_SEND text/plain) 붙여넣기 창으로 연다. */
+  private void handleIncomingShare(Intent intent) {
+    if (intent == null || !Intent.ACTION_SEND.equals(intent.getAction())) return;
+    String type = intent.getType();
+    if (type != null && !type.startsWith("text/")) return;
+    CharSequence shared = intent.getCharSequenceExtra(Intent.EXTRA_TEXT);
+    if (shared == null) return;
+    String text = shared.toString().trim();
+    if (text.length() < 4) return;
+    pendingSharedText = text;
+  }
+
+  private void consumePendingShare() {
+    final String text = pendingSharedText;
+    if (text == null || text.isEmpty()) return;
+    pendingSharedText = null;
+    tab = TAB_SETTINGS;
+    scrollToTopNext = true;
+    render();
+    main.post(() -> {
+      if (alive()) openPasteScanDialog(text);
+    });
+  }
+
+  /**
+   * 클립보드에서 급여명세서·근로계약서로 보이는 글자를 감지한다. Android 10+는 앱이 화면에
+   * 있을 때만 읽을 수 있으므로 onResume/설정 화면 그리기에서만 호출한다. 반환값은 후보 변경 여부.
+   */
+  private boolean refreshClipboardDoc() {
+    String clip = readClipboard();
+    String next = ScanIntake.looksLikeDocument(clip) ? clip.trim() : null;
+    boolean same = next == null ? clipboardDocText == null : next.equals(clipboardDocText);
+    if (same) return false;
+    clipboardDocText = next;
+    clipboardDocSummary = next == null ? null : ScanIntake.documentSummary(next);
+    return true;
   }
 
   private static long parseMoney(String raw) {
@@ -832,14 +886,17 @@ public final class MainActivity extends Activity {
     // ---- 이달 요약 (달력 월 기준)
     LocalDate[] monthRange = PayCycle.calendarMonth(year, month);
     PayCalculator.Result monthResult = PayCalculator.calculate(data.workplaces, data.shifts, monthRange[0], monthRange[1]);
-    buildMonthSummary(page, monthResult);
+    LocalDate prevMonth = LocalDate.of(year, month, 1).minusMonths(1);
+    LocalDate[] prevRange = PayCycle.calendarMonth(prevMonth.getYear(), prevMonth.getMonthValue());
+    PayCalculator.Result prevResult = PayCalculator.calculate(data.workplaces, data.shifts, prevRange[0], prevRange[1]);
+    buildMonthSummary(page, monthResult, prevResult);
 
     // ---- 달력
     buildCalendarGrid(page, today, monthResult);
 
     // ---- 주차별 요약 칩
     if (!monthResult.weeks.isEmpty()) {
-      section(page, "WEEKS", "주별 요약", "월~일 한 주 단위로 근무시간과 주휴수당 충족 여부를 봅니다.");
+      section(page, "WEEKS", "주별 요약", "월~일 온전한 한 주 기준으로 근무시간과 주휴수당을 봅니다. 주휴수당은 그 주 일요일이 속한 달에 반영합니다.");
       LinearLayout row = chipRow();
       for (PayCalculator.WeekSummary w : monthResult.weeks) {
         row.addView(weekChip(w));
@@ -848,19 +905,29 @@ public final class MainActivity extends Activity {
     }
 
     // ---- 빠른 등록 (템플릿)
-    section(page, "QUICK ADD", "오늘 근무 원탭 등록", "템플릿을 누르면 오늘 날짜로 근무가 바로 추가됩니다.");
+    section(page, "QUICK ADD", "오늘 근무 원탭 등록", "템플릿을 누르면 오늘 날짜로 근무가 바로 추가됩니다. 반복 근무는 요일을 골라 한 번에 채울 수 있습니다.");
     LinearLayout quickCard = Views.card(page);
     buildTemplateQuickRow(quickCard, today);
     LinearLayout qa = Views.actions(quickCard);
     Views.button(qa, "+ " + today.getMonthValue() + "월 " + today.getDayOfMonth() + "일 근무 직접 추가", () -> openShiftEditor(null, today.toString()));
+    Views.button(qa, "요일 반복 등록 (월~금 등)", this::openWeeklyRepeatDialog);
     buildTimerStrip(quickCard);
   }
 
-  private void buildMonthSummary(LinearLayout page, PayCalculator.Result r) {
+  private void buildMonthSummary(LinearLayout page, PayCalculator.Result r, PayCalculator.Result previous) {
     LinearLayout card = Views.card(page);
+    LinearLayout head = horizontal();
     TextView over = textLabel(PayCycle.monthTitle(year, month) + " 예상", Views.CAPTION, R.color.op_text_secondary, true);
     over.setLetterSpacing(0.06f);
-    card.addView(over);
+    head.addView(over, new LinearLayout.LayoutParams(0, -2, 1f));
+    PaydayCountdown payday = PaydayCountdown.nearest(data.workplaces, LocalDate.now());
+    if (payday != null) {
+      TextView badge = tag(payday.badgeLabel(), R.color.op_on_primary_container, R.color.op_primary_container);
+      badge.setContentDescription(payday.accessibilityLabel());
+      head.addView(badge);
+    }
+    card.addView(head);
+
     TextView net = new TextView(this);
     net.setText(PayRules.won(r.net) + "원");
     net.setTextSize(30);
@@ -873,6 +940,28 @@ public final class MainActivity extends Activity {
         Views.CAPTION, R.color.op_text_secondary, false);
     card.addView(sub);
 
+    LinearLayout pills = horizontal();
+    LinearLayout.LayoutParams plp = new LinearLayout.LayoutParams(-1, -2);
+    plp.setMargins(0, dp(8), 0, 0);
+    card.addView(pills, plp);
+    String delta = MonthComparison.label(previous.net, previous.shiftCount, r.net);
+    TextView deltaPill = tag(delta, R.color.op_text, R.color.op_choice_fill);
+    deltaPill.setContentDescription(delta);
+    pills.addView(deltaPill);
+    if (payday != null) {
+      TextView payCaption = textLabel(payday.caption(), 11, R.color.op_text_secondary, false);
+      payCaption.setGravity(Gravity.END);
+      LinearLayout.LayoutParams pclp = new LinearLayout.LayoutParams(0, -2, 1f);
+      pclp.setMargins(dp(8), 0, 0, 0);
+      pills.addView(payCaption, pclp);
+    } else {
+      TextView payHint = textLabel("근무지 설정에서 급여일을 넣으면 D-day 배지가 표시됩니다", 11, R.color.op_text_muted, false);
+      payHint.setGravity(Gravity.END);
+      LinearLayout.LayoutParams phlp = new LinearLayout.LayoutParams(0, -2, 1f);
+      phlp.setMargins(dp(8), 0, 0, 0);
+      pills.addView(payHint, phlp);
+    }
+
     LinearLayout stats = horizontal();
     LinearLayout.LayoutParams sp = new LinearLayout.LayoutParams(-1, -2);
     sp.setMargins(0, dp(12), 0, 0);
@@ -883,6 +972,9 @@ public final class MainActivity extends Activity {
 
     if (r.absentCount > 0) {
       Views.caption(card, "결근 " + r.absentCount + "건은 근무시간에서 빠지고 그 주 주휴수당을 깎습니다.");
+    }
+    if (r.minWageSpanNotice != null) {
+      Views.callout(card, Views.Tone.INFO, "연도별 최저임금", r.minWageSpanNotice);
     }
     for (String w : r.warnings) {
       Views.callout(card, Views.Tone.WARNING, "최저임금 확인", w);
@@ -903,7 +995,8 @@ public final class MainActivity extends Activity {
 
   private void buildCalendarGrid(LinearLayout page, LocalDate today, PayCalculator.Result monthResult) {
     boolean wide = Views.wide(this);
-    LinearLayout card = tightCard(page, wide ? 12 : 6, wide ? 14 : 10);
+    int widthDp = getResources().getConfiguration().screenWidthDp;
+    LinearLayout card = tightCard(page, wide ? 12 : NarrowLayout.calendarCardPadDp(widthDp), wide ? 14 : 10);
 
     // 요일 머리글 (일~토)
     LinearLayout head = horizontal();
@@ -939,9 +1032,12 @@ public final class MainActivity extends Activity {
   }
 
   private View buildDayCell(final CalendarGrid.Cell cell, int minHeightDp, int maxChips) {
+    boolean wide = Views.wide(this);
+    int widthDp = getResources().getConfiguration().screenWidthDp;
+    int cellPad = (int) NarrowLayout.calendarCellPadDp(widthDp);
     LinearLayout cellBox = new LinearLayout(this);
     cellBox.setOrientation(LinearLayout.VERTICAL);
-    cellBox.setPadding(dp(2), dp(4), dp(2), dp(4));
+    cellBox.setPadding(dp(cellPad), dp(4), dp(cellPad), dp(4));
     cellBox.setMinimumHeight(dp(minHeightDp));
     cellBox.setGravity(Gravity.TOP | Gravity.CENTER_HORIZONTAL);
     GradientDrawable bg = new GradientDrawable();
@@ -962,13 +1058,13 @@ public final class MainActivity extends Activity {
     // 날짜 숫자
     TextView day = new TextView(this);
     day.setText(String.valueOf(cell.date.getDayOfMonth()));
-    day.setTextSize(Views.wide(this) ? 15 : 14);
+    day.setTextSize(wide ? 15 : 14);
     day.setTypeface(Views.medium());
     day.setGravity(Gravity.CENTER);
     int tone = CalendarGrid.dateTone(cell);
     int colorRes = tone == 1 ? R.color.cal_sunday : tone == 2 ? R.color.cal_saturday : R.color.op_text;
     day.setTextColor(ink(colorRes));
-    int size = dp(26);
+    int size = dp(NarrowLayout.calendarDayCircleDp(widthDp));
     day.setWidth(size);
     day.setHeight(size);
     if (cell.today && cell.inMonth) {
@@ -988,13 +1084,13 @@ public final class MainActivity extends Activity {
     if (cell.inMonth && cell.holidayName != null) {
       TextView h = new TextView(this);
       h.setText(cell.holidayName);
-      h.setTextSize(Views.wide(this) ? 10 : 8.5f);
+      h.setTextSize(wide ? 10 : (widthDp < 380 ? 8f : 8.5f));
       h.setTextColor(ink(R.color.cal_holiday_text));
       h.setTypeface(Views.medium());
       h.setSingleLine(true);
       h.setEllipsize(TextUtils.TruncateAt.END);
       h.setGravity(Gravity.CENTER);
-      h.setMaxWidth(dp(60));
+      h.setMaxWidth(dp(NarrowLayout.calendarHolidayMaxWidthDp(widthDp)));
       LinearLayout.LayoutParams hlp = new LinearLayout.LayoutParams(-1, -2);
       hlp.setMargins(0, 0, 0, dp(1));
       cellBox.addView(h, hlp);
@@ -1012,7 +1108,7 @@ public final class MainActivity extends Activity {
       if (cell.shifts.size() > shown) {
         TextView more = new TextView(this);
         more.setText("+" + (cell.shifts.size() - shown));
-        more.setTextSize(8.5f);
+        more.setTextSize(NarrowLayout.calendarChipTextSp(widthDp));
         more.setTextColor(ink(R.color.op_text_secondary));
         more.setGravity(Gravity.CENTER);
         cellBox.addView(more);
@@ -1020,7 +1116,7 @@ public final class MainActivity extends Activity {
       if (cell.minutes > 0) {
         TextView pay = new TextView(this);
         pay.setText(PayRules.manwon(cell.pay));
-        pay.setTextSize(Views.wide(this) ? 10 : 8.5f);
+        pay.setTextSize(wide ? 10 : NarrowLayout.calendarChipTextSp(widthDp));
         pay.setTypeface(Views.medium());
         pay.setTextColor(ink(R.color.op_text_secondary));
         pay.setSingleLine(true);
@@ -1046,14 +1142,17 @@ public final class MainActivity extends Activity {
     bg.setCornerRadius(dp(4));
     bg.setColor(s.absent ? ink(R.color.op_danger_container) : Workplace.Colors.softFill(color));
     chip.setBackground(bg);
-    chip.setPadding(dp(2), dp(1), dp(3), dp(1));
+    int widthDp = getResources().getConfiguration().screenWidthDp;
+    boolean compact = !Views.wide(this) && widthDp < 380;
+    int barW = compact ? 2 : 3;
+    chip.setPadding(dp(compact ? 1 : 2), dp(1), dp(compact ? 2 : 3), dp(1));
     // 색 막대
     View bar = new View(this);
     GradientDrawable bd = new GradientDrawable();
     bd.setColor(s.absent ? ink(R.color.op_danger) : color);
     bd.setCornerRadius(dp(2));
     bar.setBackground(bd);
-    chip.addView(bar, new LinearLayout.LayoutParams(dp(3), dp(12)));
+    chip.addView(bar, new LinearLayout.LayoutParams(dp(barW), dp(compact ? 10 : 12)));
     TextView t = new TextView(this);
     if (s.absent) {
       t.setText("결근");
@@ -1062,13 +1161,13 @@ public final class MainActivity extends Activity {
       t.setText(PayRules.hoursShort(s.workedMinutes()));
       t.setTextColor(ink(R.color.op_text));
     }
-    t.setTextSize(Views.wide(this) ? 9.5f : 8.5f);
+    t.setTextSize(NarrowLayout.calendarChipTextSp(widthDp));
     t.setTypeface(Views.medium());
     t.setSingleLine(true);
     t.setEllipsize(TextUtils.TruncateAt.END);
     t.setGravity(Gravity.CENTER);
     LinearLayout.LayoutParams tlp = new LinearLayout.LayoutParams(0, -2, 1f);
-    tlp.setMargins(dp(3), 0, 0, 0);
+    tlp.setMargins(dp(compact ? 2 : 3), 0, 0, 0);
     chip.addView(t, tlp);
     return chip;
   }
@@ -1130,6 +1229,99 @@ public final class MainActivity extends Activity {
     saveData();
     toast(w.name + " · " + t.name + " 근무를 추가했습니다 (" + date.getMonthValue() + "/" + date.getDayOfMonth() + ")");
     render();
+  }
+
+  /** 템플릿 하나를 고른 요일(월~일)에 1·2·4·8주 반복 등록하는 다이얼로그. */
+  private void openWeeklyRepeatDialog() {
+    if (data.templates.isEmpty()) {
+      toast("먼저 [근무지 · 설정]에서 근무 템플릿을 추가해 주세요");
+      return;
+    }
+    if (data.workplaces.isEmpty()) {
+      toast("먼저 근무지를 추가해 주세요");
+      return;
+    }
+    LinearLayout content = new LinearLayout(this);
+    content.setOrientation(LinearLayout.VERTICAL);
+
+    content.addView(formLabel("반복할 템플릿"));
+    final String[] chosenTpl = {data.templates.get(0).id};
+    final List<TextView> tplChips = new ArrayList<>();
+    LinearLayout tplRow = chipRow();
+    for (final ShiftTemplate t : data.templates) {
+      TextView chip = choiceChip(t.name, t.id.equals(chosenTpl[0]), () -> {
+        chosenTpl[0] = t.id;
+        for (int i = 0; i < tplChips.size(); i++) restyleChip(tplChips.get(i), data.templates.get(i).id.equals(chosenTpl[0]));
+      });
+      tplChips.add(chip);
+      tplRow.addView(chip);
+    }
+    content.addView(scrollRow(tplRow), new LinearLayout.LayoutParams(-1, -2));
+    Views.caption(content, "템플릿에 근무지가 없으면 지금 기본 근무지로 등록합니다.");
+
+    content.addView(formLabel("반복할 요일"));
+    final boolean[] days = {true, true, true, true, true, false, false}; // 월~금
+    final List<TextView> dayChips = new ArrayList<>();
+    LinearLayout dayRow = chipRow();
+    for (int i = 0; i < 7; i++) {
+      final int idx = i;
+      TextView chip = choiceChip(WEEKDAY_MON_KO[i], days[i], () -> {
+        days[idx] = !days[idx];
+        restyleChip(dayChips.get(idx), days[idx]);
+      });
+      dayChips.add(chip);
+      dayRow.addView(chip);
+    }
+    content.addView(scrollRow(dayRow), new LinearLayout.LayoutParams(-1, -2));
+
+    content.addView(formLabel("기간"));
+    final int[] weeks = {4};
+    final int[] weekOptions = {1, 2, 4, 8};
+    final List<TextView> weekChips = new ArrayList<>();
+    LinearLayout weekRow = chipRow();
+    for (int i = 0; i < weekOptions.length; i++) {
+      final int w = weekOptions[i];
+      TextView chip = choiceChip(w + "주", w == weeks[0], () -> {
+        weeks[0] = w;
+        for (int k = 0; k < weekChips.size(); k++) restyleChip(weekChips.get(k), weekOptions[k] == weeks[0]);
+      });
+      weekChips.add(chip);
+      weekRow.addView(chip);
+    }
+    content.addView(scrollRow(weekRow), new LinearLayout.LayoutParams(-1, -2));
+
+    LocalDate today = LocalDate.now();
+    content.addView(formLabel("기준 날짜 (이 날이 속한 주의 월요일부터)"));
+    final EditText dateEdit = field("2026-12-26", today.toString(), InputType.TYPE_CLASS_DATETIME | InputType.TYPE_DATETIME_VARIATION_DATE);
+    content.addView(dateEdit);
+    Views.caption(content, "이미 같은 날·근무지·시간의 근무가 있는 날은 건너뜁니다. 바뀐 날은 달력 상세에서 고치거나 삭제하세요.");
+
+    showFormDialog("요일 반복 등록", content, "반복 등록", "취소", () -> {
+      LocalDate base = parseDateInput(dateEdit.getText().toString());
+      if (base == null) {
+        toast("날짜를 2026-12-26 형식으로 입력해 주세요");
+        return false;
+      }
+      boolean any = false;
+      for (boolean d : days) if (d) any = true;
+      if (!any) {
+        toast("반복할 요일을 하나 이상 고르세요");
+        return false;
+      }
+      ShiftTemplate tpl = data.template(chosenTpl[0]);
+      if (tpl == null) {
+        toast("템플릿을 찾을 수 없습니다");
+        return false;
+      }
+      int added = ShiftPlanner.fillTemplate(data, tpl, base, days, weeks[0], activeWorkplaceId);
+      if (added <= 0) {
+        toast("추가할 근무가 없습니다(이미 같은 근무가 있거나 근무지가 없음)");
+        return false;
+      }
+      saveData();
+      toast(tpl.name + " 근무 " + added + "건을 반복 등록했습니다");
+      return true;
+    }, null, false);
   }
 
   // ---- quick timer strip (shared)
@@ -1362,6 +1554,17 @@ public final class MainActivity extends Activity {
       dialog.dismiss();
       openShiftEditor(null, date.toString());
     });
+    Views.button(buttons, "지난주 복사 (같은 요일)", () -> {
+      dialog.dismiss();
+      int copied = ShiftPlanner.copySameWeekdayLastWeek(data, date);
+      if (copied > 0) {
+        saveData();
+        toast("지난주 같은 요일 근무 " + copied + "건을 복사했습니다");
+        render();
+      } else {
+        toast("지난주 같은 요일에 복사할 근무가 없습니다");
+      }
+    });
     Views.button(buttons, "닫기", dialog::dismiss);
 
     dialog.setContentView(box);
@@ -1441,9 +1644,9 @@ public final class MainActivity extends Activity {
   }
 
   /** 제목 + (스크롤되는) 내용 + 버튼의 불투명 다이얼로그. */
-  private void showFormDialog(String title, View content, String positiveLabel, String negativeLabel,
+  private Dialog showFormDialog(String title, View content, String positiveLabel, String negativeLabel,
       final DialogAction onPositive, final Runnable onNegative, final boolean alwaysColumn) {
-    if (!alive()) return;
+    if (!alive()) return null;
     final Dialog dialog = new Dialog(this);
     dialog.requestWindowFeature(Window.FEATURE_NO_TITLE);
     LinearLayout box = new LinearLayout(this);
@@ -1489,6 +1692,7 @@ public final class MainActivity extends Activity {
       w.setLayout(Math.max(1, width), WindowManager.LayoutParams.WRAP_CONTENT);
     }
     dialog.show();
+    return dialog;
   }
 
   private TextView formLabel(String text) {
@@ -1595,6 +1799,10 @@ public final class MainActivity extends Activity {
     Views.caption(content, "시작·종료가 09:00~02:00처럼 자정을 넘기면 자동으로 다음 날로 계산합니다.");
 
     showFormDialog(existing == null ? "근무 추가" : "근무 수정", content, existing == null ? "추가" : "저장", "취소", () -> {
+      if (existing != null && !data.shifts.contains(existing)) {
+        toast("이미 삭제된 근무 기록입니다");
+        return true;
+      }
       LocalDate date = parseDateInput(dateEdit.getText().toString());
       if (date == null) {
         toast("날짜를 2026-12-25 형식으로 입력해 주세요");
@@ -1681,6 +1889,9 @@ public final class MainActivity extends Activity {
     int startDay = payStartDayFor(filterW);
     LocalDate[] range = PayCycle.rangeFor(payYear, payMonth, startDay);
     PayCalculator.Result r = PayCalculator.calculate(data.workplaces, data.shifts, range[0], range[1], payFilter);
+    LocalDate prevPayMonth = LocalDate.of(payYear, payMonth, 1).minusMonths(1);
+    LocalDate[] prevRange = PayCycle.rangeFor(prevPayMonth.getYear(), prevPayMonth.getMonthValue(), startDay);
+    PayCalculator.Result prevR = PayCalculator.calculate(data.workplaces, data.shifts, prevRange[0], prevRange[1], payFilter);
 
     LinearLayout switcher = horizontal();
     switcher.addView(Views.iconButton(this, R.drawable.op_ic_chevron_left, "이전 정산 월", () -> shiftPayMonth(-1)));
@@ -1727,6 +1938,12 @@ public final class MainActivity extends Activity {
     net.setTypeface(Typeface.create("sans-serif", Typeface.BOLD));
     net.setTextColor(ink(R.color.op_text));
     sum.addView(net);
+    LinearLayout deltaRow = horizontal();
+    LinearLayout.LayoutParams drlp = new LinearLayout.LayoutParams(-1, -2);
+    drlp.setMargins(0, dp(8), 0, 0);
+    sum.addView(deltaRow, drlp);
+    String delta = MonthComparison.label(prevR.net, prevR.shiftCount, r.net);
+    deltaRow.addView(tag(delta, R.color.op_text, R.color.op_choice_fill));
     LinearLayout sums = horizontal();
     LinearLayout.LayoutParams sp = new LinearLayout.LayoutParams(-1, -2);
     sp.setMargins(0, dp(12), 0, 0);
@@ -1735,6 +1952,7 @@ public final class MainActivity extends Activity {
     sums.addView(statCell("공제액", PayRules.won(r.deduction) + "원"), new LinearLayout.LayoutParams(0, -2, 1f));
     sums.addView(statCell("근무", r.workedDays + "일 · " + PayRules.hoursShort(r.minutes)), new LinearLayout.LayoutParams(0, -2, 1f));
     if (r.absentCount > 0) Views.caption(sum, "결근 " + r.absentCount + "건 포함");
+    if (r.minWageSpanNotice != null) Views.callout(sum, Views.Tone.INFO, "연도별 최저임금", r.minWageSpanNotice);
     for (String w : r.warnings) Views.callout(sum, Views.Tone.WARNING, "최저임금 확인", w);
 
     // ---- 항목별 상세
@@ -1815,8 +2033,8 @@ public final class MainActivity extends Activity {
         }
       }
     }
-    Views.caption(weekCard, "주휴수당 = min(주 근무시간, 40시간) ÷ 40 × 8 × 시급. 1주 15시간 이상이고 결근이 없어야 지급됩니다(사업장 규모 무관).");
-    Views.caption(weekCard, "정산 기간에 걸친 첫·마지막 주는 기간 안의 근무 시간으로만 판정합니다.");
+    Views.caption(weekCard, "주휴수당 = min(주 근무시간, 40시간) ÷ 40 × 8 × 시급(원 단위 반올림). 1주 15시간 이상이고 결근이 없어야 지급됩니다(사업장 규모 무관).");
+    Views.caption(weekCard, "주휴·주 40시간은 월~일 온전한 한 주 전체로 판정하고 그 주 일요일이 속한 정산 기간에 한 번만 반영합니다. 기간 밖 근무는 이 판정에만 쓰고 기본급에는 넣지 않습니다.");
 
     // ---- 내보내기 · 백업
     section(page, "EXPORT · BACKUP", "내보내기 · 백업", "CSV 급여명세서와 JSON 백업. 저장 권한은 묻지 않으며, 시스템 파일 선택창으로 고른 파일만 씁니다.");
@@ -2108,7 +2326,7 @@ public final class MainActivity extends Activity {
       if (bm == null) throw new java.io.IOException("사진 형식을 읽을 수 없습니다");
       scanBitmap = bm;
       scanNote = note + " · " + Math.max(1, bytes.length / 1024) + " KB · " + bm.getWidth() + "×" + bm.getHeight();
-      scanMessage = "사진을 첨부했습니다. 사진 속 글자를 읽는 OCR 엔진은 v0.0.2에서 연결됩니다. 지금은 아이폰 라이브 텍스트·갤럭시 텍스트 추출로 복사한 글자를 [글자 붙여넣기]에 넣으면 즉시 자동 기입됩니다.";
+      scanMessage = "사진을 첨부했습니다. 앱에 OCR 엔진을 내장하지 않은 대신, 기기 기본 글자 추출(라이브 텍스트·텍스트 추출·Google 렌즈)로 사진 속 글자를 복사한 뒤 PayCal로 돌아오면 클립보드에서 자동 감지합니다. [글자 붙여넣기로 자동 기입]을 누르면 즉시 분석합니다.";
     } catch (Exception e) {
       scanBitmap = null;
       scanNote = null;
@@ -2119,6 +2337,11 @@ public final class MainActivity extends Activity {
   }
 
   private void openPasteScanDialog() {
+    openPasteScanDialog(null);
+  }
+
+  /** @param prefill 다른 앱에서 공유받은 글자(없으면 현재 클립보드를 읽는다). */
+  private void openPasteScanDialog(String prefill) {
     LinearLayout content = new LinearLayout(this);
     content.setOrientation(LinearLayout.VERTICAL);
     Views.caption(content, "급여명세서·근로계약서에서 복사한 글자를 그대로 붙여넣으세요. 사업장명·시급·월급·수당·공제·근무시간·요일·휴게시간·지급일을 찾아냅니다.");
@@ -2133,12 +2356,12 @@ public final class MainActivity extends Activity {
     edit.setMinLines(6);
     edit.setMaxLines(12);
     edit.setGravity(Gravity.TOP);
-    String clip = readClipboard();
-    if (clip != null && clip.trim().length() >= 10) edit.setText(clip);
+    String clip = prefill != null && !prefill.trim().isEmpty() ? prefill : readClipboard();
+    if (clip != null && clip.trim().length() >= 4) edit.setText(clip);
     LinearLayout.LayoutParams elp = new LinearLayout.LayoutParams(-1, -2);
     elp.setMargins(0, dp(10), 0, 0);
     content.addView(edit, elp);
-    Views.caption(content, "OCR 없이도 지금 바로 동작합니다. 문서에 없는 값은 비워 두고 추측하지 않습니다.");
+    Views.caption(content, "기기 기본 글자 추출로 복사한 글자를 그대로 붙여넣으세요. 문서에 없는 값은 비워 두고 추측하지 않습니다.");
     showFormDialog("문서 글자 붙여넣기", content, "자동 분석", "취소", () -> {
       String text = edit.getText().toString();
       if (text.trim().length() < 4) {
@@ -2240,10 +2463,18 @@ public final class MainActivity extends Activity {
     content.addView(formLabel("식대·수당 (원/출근일, 선택)"));
     final EditText mealEdit = field("0", String.valueOf(p.mealAllowance != null ? p.mealAllowance : (base != null ? base.mealAllowance : 0)), InputType.TYPE_CLASS_NUMBER);
     content.addView(mealEdit);
+    if (p.mealAllowance != null) {
+      Views.caption(content, "명세서의 식대·수당은 월 합계일 수 있습니다. PayCal은 출근일당 금액으로 계산하니 1일 금액인지 확인하세요.");
+    }
 
     content.addView(formLabel("정산 시작일 (1~28)"));
     final EditText startDayEdit = field("1", String.valueOf(p.payStartDay != null ? p.payStartDay : (base != null ? base.payStartDay : 1)), InputType.TYPE_CLASS_NUMBER);
     content.addView(startDayEdit);
+
+    content.addView(formLabel("급여 지급일 (1~31, 비우면 미설정)"));
+    int initialPayDay = p.payDay != null ? p.payDay : (base != null ? base.payDay : 0);
+    final EditText payDayEdit = field("예: 10", initialPayDay > 0 ? String.valueOf(initialPayDay) : "", InputType.TYPE_CLASS_NUMBER);
+    content.addView(payDayEdit);
 
     content.addView(formLabel("세금·공제 방식"));
     final String[] taxMode = {PayRules.normalizeTaxMode(p.taxMode != null ? p.taxMode : (base != null ? base.taxMode : PayRules.TAX_NONE))};
@@ -2269,10 +2500,7 @@ public final class MainActivity extends Activity {
     if (addTemplate[0]) {
       Views.toggleRow(content, "근무 템플릿으로도 저장", "이 근무 시간(" + p.timeLabel() + ")을 자주 쓰는 근무 템플릿에 추가", true, (buttonView, isChecked) -> addTemplate[0] = isChecked);
     }
-    if (p.payDay != null) {
-      Views.caption(content, "급여 지급일: 매월 " + p.payDay + "일 (정산 시작일과 다를 수 있어 자동 반영하지 않았습니다)");
-    }
-    Views.caption(content, "급여명세서의 지급·공제 금액은 확인용이며 따로 저장하지 않습니다.");
+    Views.caption(content, "급여 지급일은 달력 요약의 D-day 배지에 쓰입니다. 급여명세서의 지급·공제 금액은 확인용이며 따로 저장하지 않습니다.");
 
     showFormDialog("문서에서 읽은 내용 확인", content, "반영", "취소", () -> {
       String name = nameEdit.getText().toString().trim();
@@ -2287,6 +2515,7 @@ public final class MainActivity extends Activity {
       w.breakMinutes = Math.max(0, Math.min(600, parseIntOr(breakEdit.getText().toString(), 0)));
       w.mealAllowance = parseMoney(mealEdit.getText().toString());
       w.payStartDay = PayCycle.normalizeStartDay(parseIntOr(startDayEdit.getText().toString(), 1));
+      w.payDay = PayCycle.normalizePayDay(parseIntOr(payDayEdit.getText().toString(), 0));
       w.taxMode = taxMode[0];
       w.fivePlus = fivePlus[0];
       if (addTemplate[0] && p.startMin != null && p.endMin != null) {
@@ -2333,7 +2562,7 @@ public final class MainActivity extends Activity {
   private void buildScanCard(LinearLayout page) {
     LinearLayout card = Views.card(page);
     Views.cardHeader(card, "SCAN", "사진 첨부 · 글자 자동 기입",
-        "명세표·근로계약서 사진을 붙이고, 사진 속 글자를 복사해 넣으면 근무지 설정에 자동으로 채워집니다.");
+        "명세표·근로계약서 사진을 붙이고, 기기 기본 글자 추출로 사진 속 글자를 복사해 넣으면 근무지 설정에 자동으로 채워집니다.");
     LinearLayout row = Views.actions(card);
     Views.primaryButton(row, "사진 촬영", this::onScanCamera);
     Views.button(row, "사진 선택", this::onScanGallery);
@@ -2351,14 +2580,24 @@ public final class MainActivity extends Activity {
     if (scanNote != null) Views.caption(card, "첨부한 사진: " + scanNote);
     if (scanMessage != null) {
       Views.callout(card, scanMessageError ? Views.Tone.WARNING : Views.Tone.INFO,
-          scanMessageError ? "사진 첨부 문제" : "사진 인식(OCR)은 v0.0.2에서 연결됩니다", scanMessage);
+          scanMessageError ? "사진 첨부 문제" : "사진 글자 읽기 안내", scanMessage);
     } else {
-      Views.callout(card, Views.Tone.INFO, "사진 인식(OCR)은 v0.0.2에서 연결됩니다",
-          "지금은 사진 속 글자를 아이폰 라이브 텍스트·갤럭시 텍스트 추출로 복사한 뒤 [글자 붙여넣기로 자동 기입]에 넣으면 즉시 근무지 설정으로 자동 기입됩니다. 사진은 기기 안에만 머물며 외부로 보내지 않습니다.");
+      Views.callout(card, Views.Tone.INFO, "사진 글자 읽기 안내",
+          "앱에 OCR 엔진을 내장하지 않았습니다. 기기 기본 글자 추출(갤럭시 텍스트 추출·Google 렌즈·아이폰 라이브 텍스트·ColorOS 스마트 텍스트)로 사진 속 글자를 복사한 뒤 PayCal로 돌아오면 클립보드에서 감지합니다. 사진은 기기 안에만 머물며 외부로 보내지 않습니다.");
+    }
+
+    // 기기 기본 글자 추출로 복사해 온 문서 후보(2개 이상 항목을 읽을 수 있는 글)를 배너로 제안한다.
+    refreshClipboardDoc();
+    if (clipboardDocText != null) {
+      Views.callout(card, Views.Tone.INFO, "복사한 문서 글자를 감지했습니다", clipboardDocSummary == null ? "" : clipboardDocSummary);
+      LinearLayout clipRow = Views.actions(card);
+      final String clip = clipboardDocText;
+      Views.primaryButton(clipRow, "복사한 글자로 자동 기입", () -> openPasteScanDialog(clip));
     }
 
     LinearLayout row2 = Views.actions(card);
     Views.primaryButton(row2, "글자 붙여넣기로 자동 기입", this::openPasteScanDialog);
+    Views.button(row2, "사진에서 글자 복사하는 방법", this::openCopyGuideDialog);
     Views.caption(card, "인식 결과는 항상 미리보기·확인 다이얼로그에서 직접 고친 뒤 [반영]을 눌러야 저장됩니다. 문서에 없는 값은 추측해 채우지 않습니다.");
     if (scanBitmap != null || scanMessage != null) {
       LinearLayout row3 = Views.actions(card);
@@ -2370,6 +2609,29 @@ public final class MainActivity extends Activity {
         render();
       });
     }
+  }
+
+  /** 사진에서 글자를 복사해 오는 기기 기본 기능 안내(앱 내 OCR 아님을 솔직히 밝힌다). */
+  private void openCopyGuideDialog() {
+    LinearLayout content = new LinearLayout(this);
+    content.setOrientation(LinearLayout.VERTICAL);
+    String[] steps = {
+        "1. [사진 촬영] 또는 [사진 선택]으로 급여명세서·근로계약서 사진을 엽니다.",
+        "2. 갤러리·공유·Google 렌즈 등 기기 기본 글자 추출로 사진 속 글자를 복사합니다. (갤럭시: 텍스트 추출 / OPPO·ColorOS: 스마트 텍스트 / 아이폰: 라이브 텍스트)",
+        "3. PayCal로 돌아오면 복사한 문서 글자를 클립보드에서 자동 감지해 안내 배너로 보여 줍니다.",
+        "4. [글자 붙여넣기로 자동 기입]을 누르면 사업장명·시급·근무시간·공제를 분석해 확인 창에 채웁니다.",
+        "다른 앱에서 글자를 공유할 때 PayCal을 고르면 붙여넣기 창이 바로 열립니다."
+    };
+    for (int i = 0; i < steps.length; i++) {
+      TextView t = textLabel(steps[i], i == steps.length - 1 ? Views.CAPTION : Views.BODY,
+          i == steps.length - 1 ? R.color.op_text_secondary : R.color.op_text, false);
+      t.setLineSpacing(0, 1.2f);
+      LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(-1, -2);
+      lp.setMargins(0, i == 0 ? 0 : dp(10), 0, 0);
+      content.addView(t, lp);
+    }
+    Views.caption(content, "PayCal v0.0.2에는 사진을 앱 안에서 바로 읽는 OCR 엔진이 없습니다. 기기 기본 글자 추출을 거쳐야 하며, 사진과 글자는 외부 서버로 보내지 않습니다.");
+    showFormDialog("사진에서 글자 복사하기", content, "확인", null, null, null, false);
   }
 
   // ---- WORKPLACES
@@ -2393,7 +2655,8 @@ public final class MainActivity extends Activity {
       words.addView(textLabel(w.name + (w.id.equals(activeWorkplaceId) ? " · 기본" : ""), Views.BODY, R.color.op_text, true));
       String line = "시급 " + PayRules.won(w.hourlyWage) + "원 · " + PayRules.taxModeLabel(w.taxMode)
           + " · " + (w.fivePlus ? "5인 이상" : "5인 미만") + " · " + (w.weeklyAllowance ? "주휴 적용" : "주휴 제외")
-          + " · 정산 " + w.payStartDay + "일~ · 휴게 " + w.breakMinutes + "분";
+          + " · 정산 " + w.payStartDay + "일~" + (w.payDay > 0 ? " · 지급 " + w.payDay + "일" : "")
+          + " · 휴게 " + w.breakMinutes + "분";
       TextView l2 = textLabel(line, Views.CAPTION, R.color.op_text_secondary, false);
       l2.setLineSpacing(0, 1.15f);
       words.addView(l2);
@@ -2430,6 +2693,9 @@ public final class MainActivity extends Activity {
       }
       if (w.id.equals(activeWorkplaceId)) {
         activeWorkplaceId = data.workplaces.isEmpty() ? "" : data.workplaces.get(0).id;
+      }
+      if (w.id.equals(clockInWorkplace())) {
+        appPrefs().edit().remove(KEY_CLOCKIN_AT).remove(KEY_CLOCKIN_WORKPLACE).apply();
       }
       if (w.id.equals(payFilter)) payFilter = "";
       saveData();
@@ -2533,6 +2799,12 @@ public final class MainActivity extends Activity {
     content.addView(startDayEdit);
     Views.caption(content, "1이면 1일~말일, 25면 매월 25일~다음 달 24일을 한 정산 기간으로 계산합니다.");
 
+    content.addView(formLabel("급여 지급일 (1~31일, 비우면 미설정)"));
+    int initPayDay = isNew ? 0 : existing.payDay;
+    final EditText payDayEdit = field("예: 10", initPayDay > 0 ? String.valueOf(initPayDay) : "", InputType.TYPE_CLASS_NUMBER);
+    content.addView(payDayEdit);
+    Views.caption(content, "설정하면 달력 요약에 다음 급여일 D-day 배지가 표시됩니다. 29~31일은 짧은 달의 말일로 당겨집니다.");
+
     content.addView(formLabel("식대·수당 (원/출근일, 선택)"));
     final EditText mealEdit = field("0", String.valueOf(isNew ? 0 : existing.mealAllowance), InputType.TYPE_CLASS_NUMBER);
     content.addView(mealEdit);
@@ -2546,15 +2818,22 @@ public final class MainActivity extends Activity {
     final EditText memoEdit = field("예: 사장님 연락처, 급여일", isNew ? "" : existing.memo, InputType.TYPE_CLASS_TEXT);
     content.addView(memoEdit);
 
+    // 수정 다이얼로그에서 삭제를 누르면 부모 수정 창을 먼저 닫은 뒤 삭제 확인을 띄운다.
+    // 부모가 남아 있으면 삭제 후 [저장]을 눌러 이미 지워진 근무지를 저장하는 버그가 생긴다.
+    final Dialog[] editorRef = new Dialog[1];
     if (!isNew) {
       LinearLayout delRow = Views.actions(content);
       Views.dangerButton(delRow, "이 근무지 삭제", () -> {
-        // 다이얼로그 안에서는 바로 삭제하지 않고 확인 다이얼로그를 띄운다.
+        if (editorRef[0] != null) editorRef[0].dismiss();
         main.post(() -> confirmDeleteWorkplace(existing));
       });
     }
 
-    showFormDialog(isNew ? "근무지 추가" : "근무지 수정", content, isNew ? "추가" : "저장", "취소", () -> {
+    editorRef[0] = showFormDialog(isNew ? "근무지 추가" : "근무지 수정", content, isNew ? "추가" : "저장", "취소", () -> {
+      if (!isNew && !data.workplaces.contains(existing)) {
+        toast("이미 삭제된 근무지입니다");
+        return true;
+      }
       String name = nameEdit.getText().toString().trim();
       if (name.isEmpty()) {
         toast("근무지 이름을 입력해 주세요");
@@ -2576,6 +2855,7 @@ public final class MainActivity extends Activity {
       w.weeklyAllowance = weeklyAllowance[0];
       w.taxMode = taxMode[0];
       w.payStartDay = startDay;
+      w.payDay = PayCycle.normalizePayDay(parseIntOr(payDayEdit.getText().toString(), 0));
       w.mealAllowance = parseMoney(mealEdit.getText().toString());
       w.absenceDeduct = parseMoney(absentEdit.getText().toString());
       w.memo = memoEdit.getText().toString().trim();

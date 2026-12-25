@@ -2,8 +2,8 @@
 <!-- SPDX-License-Identifier: GPL-3.0-only -->
 <manifest xmlns:android="http://schemas.android.com/apk/res/android"
     package="dev.warage.paycal"
-    android:versionCode="1"
-    android:versionName="0.0.1">
+    android:versionCode="2"
+    android:versionName="0.0.2">
   <uses-sdk android:minSdkVersion="28" android:targetSdkVersion="35"/>
 
   <!-- Minimal permissions only:
@@ -38,7 +38,15 @@
         android:name=".MainActivity"
         android:exported="true"
         android:launchMode="singleTask"
-        android:configChanges="uiMode|orientation|screenSize|screenLayout|smallestScreenSize|keyboardHidden|fontScale|density|locale|layoutDirection"/>
+        android:configChanges="uiMode|orientation|screenSize|screenLayout|smallestScreenSize|keyboardHidden|fontScale|density|locale|layoutDirection">
+      <!-- v0.0.2: another app can share copied document text (e.g. from the device's built-in
+           text extraction) straight into PayCal's paste-and-parse screen. No permission needed. -->
+      <intent-filter>
+        <action android:name="android.intent.action.SEND"/>
+        <category android:name="android.intent.category.DEFAULT"/>
+        <data android:mimeType="text/plain"/>
+      </intent-filter>
+    </activity>
 
     <activity-alias
         android:name=".LauncherClassic"

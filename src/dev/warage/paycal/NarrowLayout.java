@@ -196,4 +196,67 @@ public final class NarrowLayout {
   public static float tabCellWidthDp(int screenWidthDp) {
     return (Math.min(520f, screenWidthDp - 40f) - 8f) / 3f;
   }
+
+  // ---------------------------------------------------------------- calendar grid (v0.0.2)
+  // At 360 dp the calendar has 7 columns inside page side padding 16 × 2 and the tight card's
+  // horizontal padding. The compact mode below 380 dp trims card padding to 4 dp, cell padding
+  // to 1 dp, the day circle to 24 dp and the shift chip font to 8 sp so hour chips never clip.
+
+  /** From this width down the calendar uses the compact cell metrics. */
+  public static final int CALENDAR_COMPACT_MAX_DP = 379;
+
+  public static boolean calendarCompact(int screenWidthDp) {
+    return screenWidthDp <= CALENDAR_COMPACT_MAX_DP;
+  }
+
+  /** Horizontal padding inside the calendar tight card. */
+  public static int calendarCardPadDp(int screenWidthDp) {
+    if (screenWidthDp >= WIDE_MIN_DP) return 12;
+    return calendarCompact(screenWidthDp) ? 4 : 6;
+  }
+
+  /** Horizontal padding inside one date cell. */
+  public static float calendarCellPadDp(int screenWidthDp) {
+    return calendarCompact(screenWidthDp) ? 1f : 2f;
+  }
+
+  /** Width of the today circle behind the date number. */
+  public static int calendarDayCircleDp(int screenWidthDp) {
+    return calendarCompact(screenWidthDp) ? 24 : 26;
+  }
+
+  /** Maximum width of the single-line holiday label inside a cell. */
+  public static int calendarHolidayMaxWidthDp(int screenWidthDp) {
+    if (screenWidthDp >= WIDE_MIN_DP) return 80;
+    return calendarCompact(screenWidthDp) ? 42 : 48;
+  }
+
+  /** Width of one of the 7 equal calendar columns. */
+  public static float calendarCellWidthDp(int screenWidthDp) {
+    float pageContent = screenWidthDp - 2f * pageSideDp(screenWidthDp);
+    return (pageContent - 2f * calendarCardPadDp(screenWidthDp)) / 7f;
+  }
+
+  /** Width left for the date number circle / holiday label inside the cell padding. */
+  public static float calendarCellContentWidthDp(int screenWidthDp) {
+    return calendarCellWidthDp(screenWidthDp) - 2f * calendarCellPadDp(screenWidthDp);
+  }
+
+  /**
+   * Width left for the text of a shift chip (e.g. "12.5h" / "결근") in the compact or regular
+   * cell: cell content − chip padding (1+2 compact, 2+3 regular) − colour bar (2/3) − text gap.
+   */
+  public static float calendarChipTextWidthDp(int screenWidthDp) {
+    boolean compact = calendarCompact(screenWidthDp) && screenWidthDp < WIDE_MIN_DP;
+    float outer = compact ? 3f : 5f;
+    float bar = compact ? 2f : 3f;
+    float gap = compact ? 2f : 3f;
+    return calendarCellContentWidthDp(screenWidthDp) - outer - bar - gap;
+  }
+
+  /** Font size (sp) for the shift chip and daily pay text inside a calendar cell. */
+  public static float calendarChipTextSp(int screenWidthDp) {
+    if (screenWidthDp >= WIDE_MIN_DP) return 9.5f;
+    return calendarCompact(screenWidthDp) ? 8f : 8.5f;
+  }
 }

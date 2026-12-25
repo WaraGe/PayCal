@@ -13,8 +13,8 @@ import java.util.regex.Pattern;
 /**
  * 급여명세서·근로계약서에서 읽은 <b>한국어 텍스트</b>를 분석해 근무지 설정값으로 바꾼다.
  *
- * <p>이 클래스는 OCR이 아니다. 사용자가 사진 속 글자를 복사해 붙여넣거나(아이폰 라이브 텍스트,
- * 갤럭시 텍스트 추출 등), 앞으로 붙을 온디바이스 인식(v0.0.2+)이 넘겨준 글자만 해석한다. 문서에
+ * <p>이 클래스는 OCR이 아니다. 사용자가 사진 속 글자를 기기 기본 글자 추출(아이폰 라이브 텍스트,
+ * 갤럭시 텍스트 추출, Google 렌즈 등)로 복사·공유해 넘겨준 글자만 해석한다. 문서에
  * 적혀 있지 않은 값은 <b>추측해서 채우지 않고</b> null로 둔다(월급만 있고 시급이 없을 때는 월 209시간
  * 기준으로 역산하되 결과에 그 사실을 남긴다).
  */
@@ -170,6 +170,11 @@ public final class DocumentParser {
       "매\\s*월\\s*([0-9]{1,2})\\s*일\\s*(?:에\\s*)?(?:지급|급여)");
   private static final Pattern P_STARTDAY = Pattern.compile(
       "(?:정산\\s*시작\\s*일|급여\\s*정산\\s*시작\\s*일|정산\\s*기간\\s*시작)\\s*[:：]?\\s*(?:매월\\s*)?([0-9]{1,2})\\s*일");
+  private static final Pattern P_STARTDAY2 = Pattern.compile(
+      "(?:정산\\s*기간|급여\\s*계산\\s*기간|정산\\s*주기)[^\\n]{0,24}?(?:매월\\s*)?([0-9]{1,2})\\s*일\\s*(?:~|-|–|부터)");
+  // OCR이 숫자 사이의 O/o·I/l/|를 잘못 읽은 토큰(예: 1O,320 / lO7OO). 실제 숫자가 섞인 토큰만 고친다.
+  private static final Pattern OCR_NUM_TOKEN = Pattern.compile(
+      "(?<![A-Za-z0-9])[0-9OoIl|][0-9OoIl|,. ]*[0-9OoIl|](?![A-Za-z0-9])");
   private static final Pattern P_FIVEPLUS = Pattern.compile("상시\\s*5\\s*인\\s*이상|5\\s*인\\s*이상\\s*사업장|상시\\s*근로자\\s*(?:수)?\\s*[:：]?\\s*([5-9]|[1-9][0-9]+)\\s*명");
   private static final Pattern P_UNDER_FIVE = Pattern.compile("5\\s*인\\s*미만|상시\\s*근로자\\s*(?:수)?\\s*[:：]?\\s*([1-4])\\s*명");
   private static final Pattern P_DAYS_LABEL = Pattern.compile(
@@ -180,11 +185,31 @@ public final class DocumentParser {
 
   // ---------------------------------------------------------------- parse
 
+  /** 탭·NBSP·OCR 숫자 오인(O→0, l/I→1, `10, 320` 콤마 주변 공백)을 정리한다. */
+  static String normalizeInput(String rawText) {
+    String text = rawText.replace('\u00a0', ' ').replace("\r\n", "\n").replace('\r', '\n').replace('\t', ' ');
+    Matcher m = OCR_NUM_TOKEN.matcher(text);
+    StringBuffer sb = new StringBuffer();
+    while (m.find()) {
+      String tok = m.group();
+      String fixed = tok;
+      if (tok.matches(".*[0-9].*")) {
+        fixed = tok.replace('O', '0').replace('o', '0')
+            .replace('I', '1').replace('l', '1').replace('|', '1');
+        fixed = fixed.replaceAll("\\s*,\\s*", ",").replaceAll("\\s*\\.\\s*", ".");
+        // "10 320" · "1 000 000"처럼 공백으로 나뉜 천 단위는 이어 붙인다.
+        if (fixed.matches("[0-9]{1,3}( [0-9]{3})+")) fixed = fixed.replace(" ", "");
+      }
+      m.appendReplacement(sb, Matcher.quoteReplacement(fixed));
+    }
+    m.appendTail(sb);
+    return sb.toString().replaceAll("[ \\u3000]+", " ");
+  }
+
   public static Parsed parse(String rawText) {
     Parsed p = new Parsed();
     if (rawText == null) return p;
-    String text = rawText.replace('\u00a0', ' ').replace("\r\n", "\n").replace('\r', '\n').replace('\t', ' ');
-    String compact = text.replaceAll("[ \\u3000]+", " ");
+    String compact = normalizeInput(rawText);
     if (DOC_PAYSLIP_WORD.matcher(compact).find()) p.docKind = DOC_PAYSLIP;
     else if (DOC_CONTRACT_WORD.matcher(compact).find()) p.docKind = DOC_CONTRACT;
 
@@ -192,7 +217,7 @@ public final class DocumentParser {
     p.workplaceName = parseWorkplace(compact);
 
     // 2) 금액 (라벨 + 금액)
-    p.hourlyWage = amount(P_HOURLY, compact, 100, 1000000);
+    p.hourlyWage = amount(P_HOURLY, compact, 100, 1000000, true);
     p.monthlyWage = amount(P_MONTHLY, compact, 10000, 100000000);
     p.basePay = amount(P_BASE, compact, 1000, 100000000);
     p.weeklyAllowancePay = amount(P_WEEKLY_PAY, compact, 0, 100000000);
@@ -243,6 +268,7 @@ public final class DocumentParser {
     p.payDay = intOf(P_PAYDAY, compact, 1, 31);
     if (p.payDay == null) p.payDay = intOf(P_PAYDAY2, compact, 1, 31);
     p.payStartDay = intOf(P_STARTDAY, compact, 1, 28);
+    if (p.payStartDay == null) p.payStartDay = intOf(P_STARTDAY2, compact, 1, 28);
 
     // 8) 5인 이상
     if (P_UNDER_FIVE.matcher(compact).find()) p.fivePlus = false;
@@ -302,8 +328,16 @@ public final class DocumentParser {
   }
 
   private static Long amount(Pattern p, String text, long min, long max) {
+    return amount(p, text, min, max, false);
+  }
+
+  private static Long amount(Pattern p, String text, long min, long max, boolean skipMinimumWageClause) {
     Matcher m = p.matcher(text);
     while (m.find()) {
+      if (skipMinimumWageClause) {
+        int from = Math.max(0, m.start() - 5);
+        if (text.substring(from, m.start()).contains("최저")) continue; // "2027년 최저시급 10,700원" 안내 문구
+      }
       String num = m.group(1);
       if (num == null) continue;
       // "10,320원" 같은 정상 금액. 소수점이 섞인 비율(4.75 등)은 금액 범위에서 걸러진다.
@@ -475,7 +509,7 @@ public final class DocumentParser {
     int cut = s.length();
     for (int i = 0; i < s.length(); i++) {
       char c = s.charAt(i);
-      if (c == '(' || c == ':') {
+      if (c == '(' || c == ':' || (c >= '0' && c <= '9')) {
         cut = i;
         break;
       }
@@ -532,6 +566,10 @@ public final class DocumentParser {
     if (p.payStartDay != null) {
       w.payStartDay = PayCycle.normalizeStartDay(p.payStartDay);
       changed.add("정산 시작일");
+    }
+    if (p.payDay != null) {
+      w.payDay = PayCycle.normalizePayDay(p.payDay);
+      changed.add("급여 지급일");
     }
     if (p.breakMinutes != null) {
       w.breakMinutes = p.breakMinutes;

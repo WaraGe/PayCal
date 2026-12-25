@@ -20,6 +20,8 @@ public final class Workplace {
   public String taxMode;
   /** 월급 정산 시작일(1~28). 1이면 달력형(1일~말일). */
   public int payStartDay;
+  /** 급여 지급일(1~31, 0이면 미설정). 달력 요약의 지급일 D-day 배지에 쓴다. */
+  public int payDay;
   /** 식대·수당(원/출근일, 비과세로 보고 공제 대상에서 뺀다). 0이면 없음. */
   public long mealAllowance;
   /** 결근 차감(원/결근일). 0이면 없음. */
@@ -36,6 +38,7 @@ public final class Workplace {
     this.weeklyAllowance = true;
     this.taxMode = PayRules.TAX_NONE;
     this.payStartDay = 1;
+    this.payDay = 0;
     this.mealAllowance = 0;
     this.absenceDeduct = 0;
     this.memo = "";
@@ -60,6 +63,7 @@ public final class Workplace {
     w.weeklyAllowance = weeklyAllowance;
     w.taxMode = PayRules.normalizeTaxMode(taxMode);
     w.payStartDay = PayCycle.normalizeStartDay(payStartDay);
+    w.payDay = PayCycle.normalizePayDay(payDay);
     w.mealAllowance = mealAllowance;
     w.absenceDeduct = absenceDeduct;
     w.memo = memo == null ? "" : memo;
