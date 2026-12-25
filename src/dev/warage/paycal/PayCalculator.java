@@ -98,7 +98,10 @@ public final class PayCalculator {
     public LocalDate start;
     public LocalDate end;
     public int minutes;
-    public int allowance;
+    /** v0.0.5: 주차 합계 주휴수당. 근무지 여럿·상한 시급(1천만 원)이면 int를 넘어 long으로 둔다. */
+    public long allowance;
+    /** 그 주에 근무 기록이 하나라도 있는지(없는 주는 "개근 X"가 아니라 "근무 없음"·"—"로 표시). */
+    public boolean anyShift;
     public boolean metMinimum;
     public boolean fullAttendance;
     public boolean anyEligible;
@@ -491,12 +494,13 @@ public final class PayCalculator {
         if (ww == null) continue;
         ws.rows.add(ww);
         ws.minutes += ww.minutes;
-        ws.allowance += (int) ww.allowance;
+        ws.allowance += ww.allowance;
         if (ww.metMinimum) ws.metMinimum = true;
         if (ww.hasShift) anyShift = true;
         if (!ww.fullAttendance) ws.fullAttendance = false;
         if (ww.eligible) ws.anyEligible = true;
       }
+      ws.anyShift = anyShift;
       if (!anyShift) ws.fullAttendance = false;
       r.weeks.add(ws);
     }

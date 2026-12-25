@@ -45,7 +45,7 @@ public final class AppUpdater {
   public static final String RELEASES_DOWNLOAD_BASE =
       "https://github.com/" + REPO + "/releases/download/";
   /** User-Agent sent with every update request. */
-  public static final String USER_AGENT = "PayCal/0.0.4";
+  public static final String USER_AGENT = "PayCal/0.0.5";
   /** Connect/read timeout for the release check. */
   public static final int TIMEOUT_MS = 8000;
   /** Download timeout for the APK (bytes can be slower than the JSON check). */
@@ -169,10 +169,18 @@ public final class AppUpdater {
     return APK_PREFIX + normalizeVersion(version) + APK_SUFFIX;
   }
 
+  /** v0.0.5: HTML 본문을 읽는 최대 크기(2MB). 그 이상은 앞부분만 보고 태그를 찾는다. */
+  public static final int MAX_HTML_BYTES = 2 * 1024 * 1024;
+
   /**
    * Compares two dotted versions numerically: negative when {@code a < b}, zero when equal,
    * positive when {@code a > b}. A pre-release suffix ("-beta.2" / "+build") sorts before the
    * plain release of the same core version; missing numeric parts count as 0.
+   *
+   * <p>v0.0.5: pre-release identifiers are compared by SemVer 2.0.0 rules instead of plain string
+   * order — dot-separated parts, numeric parts numerically (beta.2 &lt; beta.10), numeric before
+   * alphanumeric (alpha.1 &lt; alpha.beta), a shorter list first when its prefix matches
+   * (alpha &lt; alpha.1). Build metadata (+…) is ignored.
    */
   public static int compareVersions(String a, String b) {
     String va = normalizeVersion(a);
@@ -190,8 +198,51 @@ public final class AppUpdater {
     boolean preA = hasPrerelease(va);
     boolean preB = hasPrerelease(vb);
     if (preA != preB) return preA ? -1 : 1;
-    if (preA) return preSuffix(va).compareTo(preSuffix(vb));
+    if (preA) return comparePrerelease(preSuffix(va), preSuffix(vb));
     return 0;
+  }
+
+  /** SemVer 2.0.0 §11 pre-release 비교: 점으로 나눈 식별자를 숫자끼리는 숫자로, 숫자는 문자보다 먼저, 짧은 쪽이 먼저. */
+  private static int comparePrerelease(String a, String b) {
+    String[] ia = a.split("\\.");
+    String[] ib = b.split("\\.");
+    int n = Math.max(ia.length, ib.length);
+    for (int i = 0; i < n; i++) {
+      if (i >= ia.length) return -1; // "alpha" < "alpha.1"
+      if (i >= ib.length) return 1;
+      String x = ia[i];
+      String y = ib[i];
+      boolean nx = allDigits(x);
+      boolean ny = allDigits(y);
+      if (nx && ny) {
+        int c = compareDigitStrings(x, y);
+        if (c != 0) return c;
+      } else if (nx != ny) {
+        return nx ? -1 : 1; // 숫자 식별자가 문자 식별자보다 항상 먼저
+      } else {
+        int c = x.compareTo(y);
+        if (c != 0) return c < 0 ? -1 : 1;
+      }
+    }
+    return 0;
+  }
+
+  private static boolean allDigits(String s) {
+    if (s == null || s.isEmpty()) return false;
+    for (int i = 0; i < s.length(); i++) {
+      char c = s.charAt(i);
+      if (c < '0' || c > '9') return false;
+    }
+    return true;
+  }
+
+  /** 자릿수가 긴 숫자 식별자도 int 범위를 넘지 않고 비교한다. */
+  private static int compareDigitStrings(String a, String b) {
+    String x = a.replaceFirst("^0+(?=.)", "");
+    String y = b.replaceFirst("^0+(?=.)", "");
+    if (x.length() != y.length()) return x.length() < y.length() ? -1 : 1;
+    int c = x.compareTo(y);
+    return c == 0 ? 0 : (c < 0 ? -1 : 1);
   }
 
   /** True when {@code latest} is strictly newer than {@code current}. */
@@ -606,8 +657,44 @@ public final class AppUpdater {
   }
 
   /**
+   * v0.0.5: .sha256 파일 본문을 엄격하게 해석한다. sha256sum 형식의 줄
+   * ({@code <64자 hex>} + 끝/공백/\* + 파일 이름)만 받아들이고, 64자가 아닌 해시·설명 글 사이에
+   * 박힌 해시·서로 다른 해시 여러 개·다른 글자가 섞인 줄은 거부(null)한다.
+   */
+  public static String parseSha256Text(String text) {
+    if (text == null) return null;
+    String found = null;
+    boolean bad = false;
+    String body = text.charAt(0) == '\uFEFF' ? Json.stripBom(text) : text;
+    for (String raw : body.split("\r?\n")) {
+      String line = raw.trim();
+      if (line.isEmpty()) continue;
+      boolean validLine = line.length() >= 64 && isSha256Hex(line.substring(0, 64))
+          && (line.length() == 64 || line.charAt(64) == ' ' || line.charAt(64) == '\t' || line.charAt(64) == '*');
+      if (!validLine) {
+        if (SHA256_HEX.matcher(line).find()) bad = true;
+        continue;
+      }
+      String rest = line.length() > 64 ? line.substring(65) : "";
+      if (SHA256_HEX.matcher(rest).find()) {
+        bad = true; // 파일 이름 자리에 또 다른 해시가 들어 있음
+        continue;
+      }
+      String hex = line.substring(0, 64).toLowerCase(Locale.ROOT);
+      if (found != null && !found.equals(hex)) return null; // 서로 다른 해시가 두 개 이상
+      found = hex;
+    }
+    return bad ? null : found;
+  }
+
+  /** Brief/legacy name for {@link #parseSha256Text}. */
+  public static String parseSha256File(String text) {
+    return parseSha256Text(text);
+  }
+
+  /**
    * Resolves the expected SHA-256 hex digest: the API {@code digest} field ("sha256:…") when
-   * present, otherwise the first 64-hex token from the downloaded {@code .sha256} file.
+   * present, otherwise the strictly-parsed 64-hex digest from the downloaded {@code .sha256} file.
    */
   public static String expectedSha(Asset apk, String shaFileText) {
     if (apk != null && apk.digest != null) {
@@ -615,11 +702,7 @@ public final class AppUpdater {
       if (d.toLowerCase(Locale.ROOT).startsWith("sha256:")) d = d.substring(7).trim();
       if (isSha256Hex(d)) return d.toLowerCase(Locale.ROOT);
     }
-    if (shaFileText != null) {
-      Matcher m = SHA256_HEX.matcher(shaFileText);
-      if (m.find()) return m.group().toLowerCase(Locale.ROOT);
-    }
-    return null;
+    return parseSha256Text(shaFileText);
   }
 
   /**
@@ -630,11 +713,7 @@ public final class AppUpdater {
    */
   public static String reconcileSha(String apiDigestHex, String shaFileText) {
     String fromApi = isSha256Hex(apiDigestHex) ? apiDigestHex.toLowerCase(Locale.ROOT) : null;
-    String fromFile = null;
-    if (shaFileText != null) {
-      Matcher m = SHA256_HEX.matcher(shaFileText);
-      if (m.find()) fromFile = m.group().toLowerCase(Locale.ROOT);
-    }
+    String fromFile = parseSha256Text(shaFileText);
     if (fromApi != null && fromFile != null) {
       return fromApi.equals(fromFile) ? fromApi : null;
     }
@@ -682,6 +761,20 @@ public final class AppUpdater {
    */
   public static String tagFromHtml(String html) {
     if (html == null || html.isEmpty()) return null;
+    // v0.0.5: canonical 링크가 있으면 그 태그를 우선한다(본문 앞쪽의 다른 릴리스 링크에 속지 않게).
+    for (String rel : new String[] {"rel=\"canonical\"", "rel='canonical'", "rel=canonical"}) {
+      int at = html.indexOf(rel);
+      if (at < 0) continue;
+      int gt = html.indexOf('>', at);
+      int end = gt < 0 ? Math.min(html.length(), at + 300) : Math.min(html.length(), gt + 1);
+      String t = firstTagIn(html.substring(at, Math.max(at + 1, end)));
+      if (t == null) t = firstTagIn(html.substring(Math.max(0, at - 300), at)); // href가 rel 앞에 있는 형식
+      if (t != null) return t;
+    }
+    return firstTagIn(html);
+  }
+
+  private static String firstTagIn(String html) {
     int from = 0;
     while (true) {
       int i = html.indexOf("/releases/tag/", from);
@@ -1078,7 +1171,7 @@ public final class AppUpdater {
       int n;
       while ((n = in.read(buf)) > 0) {
         out.write(buf, 0, n);
-        if (out.size() > 2 * 1024 * 1024) break;
+        if (out.size() >= MAX_HTML_BYTES) break;
       }
       return new String(out.toByteArray(), "UTF-8");
     } finally {

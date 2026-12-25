@@ -8,6 +8,7 @@ import java.time.LocalDate;
  * 반복되는 알바 근무를 빠르게 채운다.
  * <ul>
  *   <li>{@link #copySameWeekdayLastWeek} — 고른 날짜의 7일 전(지난주 같은 요일) 근무를 복사.</li>
+ *   <li>{@link #copyDay} — v0.0.5: 한 날의 근무 전부를 다른 날(내일·모레·다음 주 같은 요일 등)로 복사.</li>
  *   <li>{@link #fillTemplate} — 템플릿 하나를 고른 요일들(월~일)에 지정한 주 수만큼 채움.</li>
  * </ul>
  * 같은 날짜·근무지·시작·종료·결근 여부가 이미 있으면 중복 등록하지 않는다.
@@ -18,19 +19,31 @@ public final class ShiftPlanner {
   /** 날짜의 7일 전 근무들을 그 날짜로 복사한다. 새로 추가한 건수를 돌려준다. */
   public static int copySameWeekdayLastWeek(PayData data, LocalDate date) {
     if (data == null || date == null) return 0;
-    String source = date.minusDays(7).toString();
-    String target = date.toString();
+    return copyDay(data, date.minusDays(7), date);
+  }
+
+  /**
+   * v0.0.5: {@code source} 날짜의 근무 전부를 {@code target} 날짜로 복사한다(달력 날짜 길게 누르기).
+   * 근무지·시작·종료·휴게·결근·메모를 그대로 옮기고 새 id를 준다. 같은 대상 날짜에 같은 근무가
+   * 이미 있거나 근무지가 없어진 기록은 건너뛴다. 같은 날짜끼리의 복사는 하지 않는다.
+   *
+   * @return 새로 추가한 건수
+   */
+  public static int copyDay(PayData data, LocalDate source, LocalDate target) {
+    if (data == null || source == null || target == null || source.equals(target)) return 0;
+    String src = source.toString();
+    String tgt = target.toString();
     java.util.List<Shift> sources = new java.util.ArrayList<>();
     for (Shift s : data.shifts) {
-      if (s != null && source.equals(s.date)) sources.add(s);
+      if (s != null && src.equals(s.date)) sources.add(s);
     }
     int added = 0;
     for (Shift s : sources) {
       if (data.workplace(s.workplaceId) == null) continue;
-      if (hasShift(data, target, s.workplaceId, s.startMin, s.endMin, s.absent)) continue;
+      if (hasShift(data, tgt, s.workplaceId, s.startMin, s.endMin, s.absent)) continue;
       Shift copy = s.copy();
       copy.id = PayData.newId("s", data.shiftIds());
-      copy.date = target;
+      copy.date = tgt;
       data.shifts.add(copy);
       added++;
     }

@@ -22,11 +22,14 @@ import java.util.Set;
  *   <li>workplaces·shifts·templates 항목이 배열이 아님</li>
  * </ul>
  *
- * <p>경고(복원은 진행) 사유:
+ * <p>경상(복원은 진행) 사유:
  * <ul>
  *   <li>앞쪽 UTF-8 BOM을 제거하고 읽음</li>
  *   <li>배열 안의 객체가 아닌 항목, 날짜가 잘못된 근무(복원에서 빠짐), 없는 근무지를 가리키는 근무</li>
- *   <li>중복 id, 근무지가 없어 기본 근무지가 만들어짐</li>
+ *   <li>중복 id(v0.0.5: 첫 항목만 id를 유지하고 나머지는 새 id로 바꿈)</li>
+ *   <li>v0.0.5: 제어문자·DEL·짝 없는 서로게이트(반쪽 이모지)는 정리하고 알림</li>
+ *   <li>v0.0.5: 범위를 벗어난 근무 시각(시작 0~1439분, 종료 1~2879분)은 보정</li>
+ *   <li>근무지가 없어 기본 근무지가 만들어짐</li>
  *   <li>허용 범위를 벗어난 숫자(시급·식대·목표 등은 {@link PayStore}가 상한으로 자름)</li>
  * </ul>
  */
@@ -166,6 +169,8 @@ public final class BackupValidator {
     int unknownWorkplace = 0;
     int dupW = 0, dupS = 0, dupT = 0;
     int wageOut = 0, breakOut = 0, startDayOut = 0, payDayOut = 0, allowOut = 0, goalOut = 0;
+    int unsafeChars = 0;
+    int shiftTimeOut = 0, templateTimeOut = 0;
 
     Set<String> workplaceIds = new LinkedHashSet<>();
     for (Object o : wl) {
@@ -176,6 +181,8 @@ public final class BackupValidator {
       Map<?, ?> m = (Map<?, ?>) o;
       String id = str(m.get("id"));
       if (!id.isEmpty()) workplaceIds.add(id);
+      unsafeChars += PayStore.unsafeCharCount(id) + PayStore.unsafeCharCount(str(m.get("name")))
+          + PayStore.unsafeCharCount(str(m.get("memo")));
       if (outOfRange(Json.num(asMap(m), "hourlyWage", PayRules.MIN_WAGE_2026), 0, PayStore.MAX_HOURLY_WAGE)) wageOut++;
       if (outOfRange(Json.num(asMap(m), "breakMinutes", 0), 0, 600)) breakOut++;
       if (outOfRange(Json.num(asMap(m), "payStartDay", 1), 1, 28)) startDayOut++;
@@ -200,6 +207,9 @@ public final class BackupValidator {
       Map<?, ?> m = (Map<?, ?>) o;
       String id = str(m.get("id"));
       if (!id.isEmpty() && !seenS.add(id)) dupS++;
+      unsafeChars += PayStore.unsafeCharCount(id) + PayStore.unsafeCharCount(str(m.get("workplaceId")))
+          + PayStore.unsafeCharCount(str(m.get("memo")));
+      if (timeOutOfRange(asMap(m))) shiftTimeOut++;
       String d = str(m.get("date"));
       if (parseDate(d) == null) {
         badDates++;
@@ -215,8 +225,12 @@ public final class BackupValidator {
         badT++;
         continue;
       }
+      Map<?, ?> m = (Map<?, ?>) o;
       String id = str(((Map<?, ?>) o).get("id"));
       if (!id.isEmpty() && !seenT.add(id)) dupT++;
+      unsafeChars += PayStore.unsafeCharCount(id) + PayStore.unsafeCharCount(str(m.get("name")))
+          + PayStore.unsafeCharCount(str(m.get("workplaceId")));
+      if (timeOutOfRange(asMap(m))) templateTimeOut++;
     }
 
     if (badW > 0) res.warnings.add("workplaces 항목 중 " + badW + "개가 객체가 아니라서 건너뜁니다.");
@@ -225,9 +239,12 @@ public final class BackupValidator {
     if (badDates > 0) res.warnings.add("날짜(yyyy-MM-dd)가 없거나 잘못된 근무 " + badDates + "건은 복원에서 빠집니다.");
     if (unknownWorkplace > 0) res.warnings.add("등록되지 않은 근무지를 가리키는 근무 " + unknownWorkplace
         + "건은 남아 있지만 정산 계산에는 들어가지 않습니다.");
-    if (dupW > 0) res.warnings.add("같은 id의 근무지가 " + dupW + "개 있습니다.");
-    if (dupS > 0) res.warnings.add("같은 id의 근무가 " + dupS + "건 있습니다.");
-    if (dupT > 0) res.warnings.add("같은 id의 템플릿이 " + dupT + "개 있습니다.");
+    if (dupW > 0) res.warnings.add("같은 id의 근무지가 " + dupW + "개 있습니다. 첫 항목만 id를 유지하고 나머지는 새 id로 바꿉니다.");
+    if (dupS > 0) res.warnings.add("같은 id의 근무가 " + dupS + "건 있습니다. 첫 기록만 id를 유지하고 나머지는 새 id로 바꿉니다.");
+    if (dupT > 0) res.warnings.add("같은 id의 템플릿이 " + dupT + "개 있습니다. 첫 항목만 id를 유지하고 나머지는 새 id로 바꿉니다.");
+    if (unsafeChars > 0) res.warnings.add("제어문자·깨진 글자(반쪽 이모지) " + unsafeChars + "개를 정리했습니다(데이터 손실을 막기 위해 탭·줄바꿈만 남깁니다).");
+    if (shiftTimeOut > 0) res.warnings.add("범위를 벗어난 근무 시각 " + shiftTimeOut + "건을 보정했습니다(시작 0~1439분, 종료 1~2879분).");
+    if (templateTimeOut > 0) res.warnings.add("범위를 벗어난 템플릿 시각 " + templateTimeOut + "건을 보정했습니다(시작 0~1439분, 종료 1~2879분).");
 
     List<String> rangeNotes = new ArrayList<>();
     if (wageOut > 0) rangeNotes.add("시급 " + wageOut + "건(0~" + PayRules.won(PayStore.MAX_HOURLY_WAGE) + "원)");
@@ -268,6 +285,12 @@ public final class BackupValidator {
 
   private static boolean outOfRange(long v, long min, long max) {
     return v < min || v > max;
+  }
+
+  /** 시작(min 0~1439)·종료(min 1~2879) 시각이 있어서 허용 범위를 벗어났는지. 값이 없으면 위가 아니다. */
+  private static boolean timeOutOfRange(Map<String, Object> m) {
+    if (m.containsKey("startMin") && outOfRange(Json.num(m, "startMin", 0), 0, 1439)) return true;
+    return m.containsKey("endMin") && outOfRange(Json.num(m, "endMin", 900), 1, 2879);
   }
 
   private static String str(Object o) {

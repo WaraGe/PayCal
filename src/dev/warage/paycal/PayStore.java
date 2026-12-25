@@ -4,8 +4,10 @@ package dev.warage.paycal;
 
 import java.time.LocalDate;
 import java.util.ArrayList;
+import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 
 /** 기기 저장(SharedPreferences 문자열 한 칸)과 JSON 백업·CSV 내보내기. */
 public final class PayStore {
@@ -23,6 +25,87 @@ public final class PayStore {
   static long clamp(long v, long min, long max) {
     if (v < min) return min;
     return Math.min(v, max);
+  }
+
+  /**
+   * v0.0.5: 저장·복원해도 안전한 글자로 정리한다. 탭(\t)·줄바꿈(\n)만 남기고 C0 제어문자와 DEL을
+   * 지우며, 짝이 없는 서로게이트(반쪽 이모지)는 U+FFFD로 바꾼다.
+   *
+   * <p>이유: SharedPreferences는 문자열을 XML로 저장하는데 NUL·제어문자가 들어가면 XML이 깨져
+   * 다시 읽을 때 전체 데이터가 기본값으로 초기화될 수 있다. 백업 복원으로 들어온 제어문자도 같은
+   * 위험을 막기 위해 여기서 정리한다.
+   */
+  public static String cleanText(String s) {
+    if (s == null) return "";
+    StringBuilder sb = null;
+    int n = s.length();
+    for (int i = 0; i < n; i++) {
+      char c = s.charAt(i);
+      if (Character.isHighSurrogate(c) && i + 1 < n && Character.isLowSurrogate(s.charAt(i + 1))) {
+        if (sb != null) sb.append(c).append(s.charAt(i + 1));
+        i++;
+        continue;
+      }
+      boolean changed;
+      char out = c;
+      if (c == 0x7F || (c < 0x20 && c != '\n' && c != '\t')) {
+        changed = true;
+        out = 0;
+      } else if (Character.isHighSurrogate(c) || Character.isLowSurrogate(c)) {
+        changed = true;
+        out = '\uFFFD';
+      } else {
+        changed = false;
+      }
+      if (!changed) {
+        if (sb != null) sb.append(c);
+        continue;
+      }
+      if (sb == null) {
+        sb = new StringBuilder(n);
+        sb.append(s, 0, i);
+      }
+      if (out != 0) sb.append(out);
+    }
+    return sb == null ? s : sb.toString();
+  }
+
+  /** cleanText가 바꿀 글자 수(제어문자·DEL·짝 없는 서로게이트). BackupValidator 경고용. */
+  public static int unsafeCharCount(String s) {
+    if (s == null) return 0;
+    int count = 0;
+    int n = s.length();
+    for (int i = 0; i < n; i++) {
+      char c = s.charAt(i);
+      if (Character.isHighSurrogate(c)) {
+        if (i + 1 < n && Character.isLowSurrogate(s.charAt(i + 1))) {
+          i++;
+          continue;
+        }
+        count++;
+      } else if (Character.isLowSurrogate(c)) {
+        count++;
+      } else if (c == 0x7F || (c < 0x20 && c != '\n' && c != '\t')) {
+        count++;
+      }
+    }
+    return count;
+  }
+
+  /** v0.0.5: 시작 시각을 0..1439로 정리한다(범위 밖은 끝값으로 자름). */
+  static int normalizeStartMin(long raw) {
+    return (int) Math.max(0L, Math.min(1439L, raw));
+  }
+
+  /**
+   * v0.0.5: 종료 시각 정리. 종료가 시작보다 작으면 자정을 넘긴 근무(예: 22:00~02:00 → 1320, 120)로
+   * 보고 +1440을 더한다. 0 이하면 기본 종료(15:00), 같으면 최소 1분으로 보정한다.
+   */
+  static int normalizeEndMin(int startMin, long rawEnd) {
+    long e = rawEnd <= 0L ? 900L : Math.min(1439L + 1440L, rawEnd);
+    if (e < startMin) e += 1440L;
+    if (e <= startMin) e = Math.min(1439L + 1440L, startMin + 1L);
+    return (int) e;
   }
 
   private PayStore() {}
@@ -112,15 +195,22 @@ public final class PayStore {
     Map<String, Object> root = Json.parseObject(Json.stripBom(json));
     if (root == null) throw new IllegalArgumentException("백업 내용이 비어 있습니다");
     PayData data = new PayData();
+    Set<String> seenW = new LinkedHashSet<>();
+    Set<String> seenS = new LinkedHashSet<>();
+    Set<String> seenT = new LinkedHashSet<>();
     for (Object o : Json.list(root, "workplaces")) {
       if (!(o instanceof Map)) continue;
       @SuppressWarnings("unchecked")
       Map<String, Object> m = (Map<String, Object>) o;
       Workplace w = new Workplace();
-      w.id = Json.str(m, "id", "");
-      if (w.id.isEmpty()) w.id = PayData.newId("w", data.workplaceIds());
-      w.name = Json.str(m, "name", "근무지");
-      w.color = Workplace.Colors.normalize((int) Json.num(m, "color", 0));
+      // v0.0.5: 빈 id·중복 id는 새 id로 바꿔 모든 근무지 id가 서로 다르게 한다(왕복 무결성).
+      w.id = cleanText(Json.str(m, "id", ""));
+      if (w.id.isEmpty() || !seenW.add(w.id)) {
+        w.id = PayData.newId("w", seenW);
+        seenW.add(w.id);
+      }
+      w.name = cleanText(Json.str(m, "name", "근무지"));
+      w.color = Workplace.Colors.normalize((int) Math.max(Integer.MIN_VALUE, Math.min(Integer.MAX_VALUE, Json.num(m, "color", 0))));
       w.hourlyWage = clamp(Json.num(m, "hourlyWage", PayRules.MIN_WAGE_2026), 0, MAX_HOURLY_WAGE);
       w.breakMinutes = (int) Math.max(0, Math.min(600, Json.num(m, "breakMinutes", 0)));
       w.fivePlus = Json.bool(m, "fivePlus", false);
@@ -131,7 +221,7 @@ public final class PayStore {
       w.mealAllowance = clamp(Json.num(m, "mealAllowance", 0), 0, MAX_ALLOWANCE);
       w.absenceDeduct = clamp(Json.num(m, "absenceDeduct", 0), 0, MAX_ALLOWANCE);
       w.monthlyGoal = clamp(Json.num(m, "monthlyGoal", 0), 0, MAX_MONTHLY_GOAL);
-      w.memo = Json.str(m, "memo", "");
+      w.memo = cleanText(Json.str(m, "memo", ""));
       data.workplaces.add(w);
     }
     for (Object o : Json.list(root, "shifts")) {
@@ -139,17 +229,19 @@ public final class PayStore {
       @SuppressWarnings("unchecked")
       Map<String, Object> m = (Map<String, Object>) o;
       Shift s = new Shift();
-      s.id = Json.str(m, "id", "");
-      if (s.id.isEmpty()) s.id = PayData.newId("s", data.shiftIds());
-      s.workplaceId = Json.str(m, "workplaceId", "");
-      s.date = Json.str(m, "date", "");
+      s.id = cleanText(Json.str(m, "id", ""));
+      if (s.id.isEmpty() || !seenS.add(s.id)) {
+        s.id = PayData.newId("s", seenS);
+        seenS.add(s.id);
+      }
+      s.workplaceId = cleanText(Json.str(m, "workplaceId", ""));
+      s.date = cleanText(Json.str(m, "date", ""));
       if (s.day() == null) continue;
-      s.startMin = (int) Math.max(0, Math.min(1439, Json.num(m, "startMin", 540)));
-      int end = (int) Json.num(m, "endMin", 900);
-      s.endMin = Math.max(s.startMin + 1, Math.min(1439 + 1440, end));
+      s.startMin = normalizeStartMin(Json.num(m, "startMin", 540));
+      s.endMin = normalizeEndMin(s.startMin, Json.num(m, "endMin", 900));
       s.breakMinutes = (int) Math.max(0, Math.min(600, Json.num(m, "breakMinutes", 0)));
       s.absent = Json.bool(m, "absent", false);
-      s.memo = Json.str(m, "memo", "");
+      s.memo = cleanText(Json.str(m, "memo", ""));
       data.shifts.add(s);
     }
     for (Object o : Json.list(root, "templates")) {
@@ -157,13 +249,15 @@ public final class PayStore {
       @SuppressWarnings("unchecked")
       Map<String, Object> m = (Map<String, Object>) o;
       ShiftTemplate t = new ShiftTemplate();
-      t.id = Json.str(m, "id", "");
-      if (t.id.isEmpty()) t.id = PayData.newId("tpl", data.templateIds());
-      t.name = Json.str(m, "name", "근무");
-      t.workplaceId = Json.str(m, "workplaceId", "");
-      t.startMin = (int) Math.max(0, Math.min(1439, Json.num(m, "startMin", 540)));
-      int end = (int) Json.num(m, "endMin", 900);
-      t.endMin = Math.max(t.startMin + 1, Math.min(1439 + 1440, end));
+      t.id = cleanText(Json.str(m, "id", ""));
+      if (t.id.isEmpty() || !seenT.add(t.id)) {
+        t.id = PayData.newId("tpl", seenT);
+        seenT.add(t.id);
+      }
+      t.name = cleanText(Json.str(m, "name", "근무"));
+      t.workplaceId = cleanText(Json.str(m, "workplaceId", ""));
+      t.startMin = normalizeStartMin(Json.num(m, "startMin", 540));
+      t.endMin = normalizeEndMin(t.startMin, Json.num(m, "endMin", 900));
       t.breakMinutes = (int) Math.max(0, Math.min(600, Json.num(m, "breakMinutes", 0)));
       data.templates.add(t);
     }
@@ -277,10 +371,16 @@ public final class PayStore {
     }
     row(sb);
     row(sb, "주차별 주휴수당");
-    row(sb, "주차", "기간", "근무시간", "15시간 충족", "개근", "주휴수당(원)");
-    for (PayCalculator.WeekSummary w : r.weeks) {
+    row(sb, "주차", "기간", "근무시간", "15시간 충족", "개근", "주휴수당(원)", "판정");
+    WeeklyAudit.Summary audit = WeeklyAudit.of(r, data == null ? null : data.workplaces);
+    for (int i = 0; i < r.weeks.size(); i++) {
+      PayCalculator.WeekSummary w = r.weeks.get(i);
+      String verdict = i < audit.weeks.size() ? audit.weeks.get(i).reason() : "";
+      if (verdict.isEmpty() && i < audit.weeks.size() && audit.weeks.get(i).status == WeeklyAudit.STATUS_ELIGIBLE) {
+        verdict = "주휴 지급";
+      }
       row(sb, w.index + "주차", w.start + "~" + w.end, PayRules.hoursLabel(w.minutes),
-          w.metMinimum ? "O" : "X", w.fullAttendance ? "O" : "X", w.allowance);
+          w.metMinimum ? "O" : "X", w.fullAttendance ? "O" : "X", w.allowance, verdict);
     }
     row(sb, "공제 계산", "항목별 원 단위 버림 후 10원 미만 절사");
     if (r.minWageSpanNotice != null) row(sb, "안내", r.minWageSpanNotice);
@@ -335,6 +435,14 @@ public final class PayStore {
     long goal = GoalProgress.totalGoal(data == null ? null : data.workplaces, r.filterWorkplaceId);
     if (goal > 0) {
       sb.append("\n[목표] ").append(GoalProgress.of(goal, r.net).label()).append('\n');
+    }
+    // v0.0.5: 주별 주휴 브레이크다운·누수 점검(어느 주가 몇 시간 부족한지, 결근·제외로 무엇을 못 받았는지).
+    WeeklyAudit.Summary audit = WeeklyAudit.of(r, data == null ? null : data.workplaces);
+    if (!audit.weeks.isEmpty()) {
+      sb.append("\n[주별 주휴] ").append(audit.headline()).append('\n');
+      for (WeeklyAudit.Week w : audit.weeks) {
+        sb.append("- ").append(w.summaryLine()).append('\n');
+      }
     }
     if (r.minWageSpanNotice != null) sb.append("\n안내: ").append(r.minWageSpanNotice).append('\n');
     for (String warn : r.warnings) sb.append("안내: ").append(warn).append('\n');

@@ -22,13 +22,18 @@ public final class ScanIntake {
     return parsed.hasAny() && parsed.filledCount() >= 2;
   }
 
-  /** 배너용 한 줄 요약: 공백을 접고 길면 자른다. */
+  /**
+   * 배너용 한 줄 요약: 공백을 접고 길면 자른다.
+   * v0.0.5: 자를 위치가 이모지(서로게이트 쌍)의 반쪽이면 한 글자 덜덜어 깨진 글자를 만들지 않는다.
+   */
   public static String snippet(String text, int maxChars) {
     if (text == null) return "";
     String one = text.replaceAll("\\s+", " ").trim();
     int max = Math.max(4, maxChars);
     if (one.length() <= max) return one;
-    return one.substring(0, max - 1).trim() + "…";
+    int cut = max - 1;
+    if (cut > 0 && Character.isHighSurrogate(one.charAt(cut - 1))) cut--;
+    return one.substring(0, cut).trim() + "…";
   }
 
   /** 배너에 보여 줄 요약(파서 결과가 있으면 핵심 값, 없으면 앞부분). */

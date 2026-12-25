@@ -60,11 +60,17 @@ public final class PayStats {
     }
     String filter = filterWorkplaceId == null || filterWorkplaceId.isEmpty() ? null : filterWorkplaceId;
 
-    // ---- 시간 가중 평균 시급
+    // ---- 시간 가중 평균 시급 · 세전 · 주휴수당 (모두 같은 필터 기준으로 합산)
+    // v0.0.5: 주휴수당 비중이 r 전체의 gross/weeklyAllowance를 쓰던 문제 — 필터를 넘기면
+    // 평균 시급·분은 필터로 걸렀는데 비중만 전체 기준으로 계산됐다. 이제 모든 값이 같은 필터 기준이다.
     long weighted = 0L;
     long totalMin = 0L;
+    long filteredGross = 0L;
+    long filteredWeekly = 0L;
     for (PayCalculator.WorkplaceTotal t : r.workplaces) {
       if (filter != null && !filter.equals(t.workplaceId)) continue;
+      filteredGross += Math.max(0L, t.gross);
+      filteredWeekly += Math.max(0L, t.weeklyAllowance);
       if (t.minutes <= 0) continue;
       weighted += t.hourlyWage * (long) t.minutes;
       totalMin += t.minutes;
@@ -73,8 +79,8 @@ public final class PayStats {
 
     // ---- 주휴수당 비중(세전 대비, 0.1% 단위)
     int share = 0;
-    if (r.gross > 0 && r.weeklyAllowance > 0) {
-      double pct = r.weeklyAllowance * 100.0 / r.gross;
+    if (filteredGross > 0 && filteredWeekly > 0) {
+      double pct = filteredWeekly * 100.0 / filteredGross;
       long tenths = Math.round(pct * 10.0);
       share = (int) Math.max(0, Math.min(1000, tenths));
     }
@@ -135,10 +141,10 @@ public final class PayStats {
     }
 
     return new PayStats(
-        filter == null ? Math.max(0, r.minutes) : (int) Math.min(Integer.MAX_VALUE, Math.max(0L, totalMin)),
+        (int) Math.min(Integer.MAX_VALUE, Math.max(0L, totalMin)),
         avg,
-        Math.max(0, r.weeklyAllowance),
-        Math.max(0, r.gross),
+        filteredWeekly,
+        filteredGross,
         share,
         minWage,
         ratio,

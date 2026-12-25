@@ -82,6 +82,8 @@ public final class PayCalTest {
     v003FeaturesAndBugs();
     System.out.println("== v0.0.4 — 백업 사전 검증·통계 요약·심층 감사 회귀");
     v004FeaturesAndAudit();
+    System.out.println("== v0.0.5 — 주별 주휴 누수 점검·날짜 복사·심층 감사 회귀");
+    v005FeaturesAndAudit();
     System.out.println("== IconChoice / manifest / AppUpdater");
     iconsManifestUpdater();
 
@@ -1576,7 +1578,7 @@ public final class PayCalTest {
     ok("실패 후 14분 → 안 함", !UpdatePopup.shouldCheckOnLaunch(true, t0, false, t0 + 14 * 60_000L));
     ok("실패 후 15분 → 재시도", UpdatePopup.shouldCheckOnLaunch(true, t0, false, t0 + AppUpdater.FAILED_RETRY_MS));
     ok("팝업 꺼짐 → 언제나 자동 확인 안 함", !UpdatePopup.shouldCheckOnLaunch(false, 0L, true, t0));
-    eq("User-Agent 0.0.4", "PayCal/0.0.4", AppUpdater.USER_AGENT);
+    eq("User-Agent 0.0.5", "PayCal/0.0.5", AppUpdater.USER_AGENT);
 
     // ---- WCAG 대비 (라이트·다크 핵심 글자/배경 쌍 ≥ 4.5:1)
     ok("contrastRatio(흰색, 검정) ≈ 21", Math.abs(Palette.contrastRatio(0xFFFFFFFF, 0xFF000000) - 21.0) < 0.01);
@@ -1689,8 +1691,8 @@ public final class PayCalTest {
         && manifest.contains(".LauncherLight") && manifest.contains(".LauncherCalendar") && manifest.contains(".LauncherLedger"));
     ok("manifest classic enabled, others disabled", manifest.contains("android:name=\".LauncherClassic\"\n        android:targetActivity=\".MainActivity\"\n        android:enabled=\"true\"")
         && manifest.contains("android:name=\".LauncherCalendar\"\n        android:targetActivity=\".MainActivity\"\n        android:enabled=\"false\""));
-    ok("package dev.warage.paycal / versionName 0.0.4 / versionCode 4", manifest.contains("package=\"dev.warage.paycal\"")
-        && manifest.contains("android:versionName=\"0.0.4\"") && manifest.contains("android:versionCode=\"4\""));
+    ok("package dev.warage.paycal / versionName 0.0.5 / versionCode 5", manifest.contains("package=\"dev.warage.paycal\"")
+        && manifest.contains("android:versionName=\"0.0.5\"") && manifest.contains("android:versionCode=\"5\""));
     ok("manifest text/plain SEND filter for shared document text", manifest.contains("<action android:name=\"android.intent.action.SEND\"/>")
         && manifest.contains("<data android:mimeType=\"text/plain\"/>"));
     ok("minSdk 28 / targetSdk 35", manifest.contains("android:minSdkVersion=\"28\"") && manifest.contains("android:targetSdkVersion=\"35\""));
@@ -2276,8 +2278,502 @@ public final class PayCalTest {
     }
     ok("6개 언어 README 모두 v0.0.4 + 상호 링크", allV4);
     ok("CHANGELOG v0.0.4·릴리스 노트 존재", read("CHANGELOG.md").contains("## v0.0.4") && read("docs/releases/v0.0.4.md").contains("versionCode 4"));
-    ok("AppUpdater.USER_AGENT 0.0.4", AppUpdater.USER_AGENT.equals("PayCal/0.0.4"));
+    ok("AppUpdater.USER_AGENT 0.0.5", AppUpdater.USER_AGENT.equals("PayCal/0.0.5"));
     ok("run-tests.sh: v0.0.4 새 클래스 포함", read("tests/run-tests.sh").contains("BackupValidator.java") && read("tests/run-tests.sh").contains("PayStats.java"));
+  }
+
+  // ---------------------------------------------------------------- M. v0.0.5 audit & features
+
+  private static boolean hasLoneSurrogate(String s) {
+    if (s == null) return false;
+    for (int i = 0; i < s.length(); i++) {
+      char c = s.charAt(i);
+      if (Character.isHighSurrogate(c)) {
+        if (i + 1 >= s.length() || !Character.isLowSurrogate(s.charAt(i + 1))) return true;
+        i++;
+      } else if (Character.isLowSurrogate(c)) {
+        return true;
+      }
+    }
+    return false;
+  }
+
+  private static void v005FeaturesAndAudit() {
+    String mainSrc = read("src/dev/warage/paycal/MainActivity.java");
+    String storeSrc = read("src/dev/warage/paycal/PayStore.java");
+    String validatorSrc = read("src/dev/warage/paycal/BackupValidator.java");
+    String parserSrc = read("src/dev/warage/paycal/DocumentParser.java");
+    String updaterSrc = read("src/dev/warage/paycal/AppUpdater.java");
+    LocalDate mon = LocalDate.of(2026, 12, 7);
+    Workplace w = baseWorkplace("w", "카페", 10320);
+
+    // ---- [1] WeeklyAudit — 주별 주휴 브레이크다운·누수 점검
+    List<Shift> s20 = new ArrayList<>();
+    for (int i = 0; i < 5; i++) s20.add(weekShift("a" + i, "w", mon, i, 4)); // 20h
+    PayCalculator.Result r20 = PayCalculator.calculate(list(w), s20, mon, mon.plusWeeks(1));
+    WeeklyAudit.Summary a20 = WeeklyAudit.of(r20, list(w));
+    ok("주휴 점검: 20h 개근 → ELIGIBLE·기회/누수 없음", a20.weeks.size() == 1 && a20.weeks.get(0).status == WeeklyAudit.STATUS_ELIGIBLE
+        && a20.eligibleWeeks == 1 && !a20.hasLeak() && a20.earned == 41280L && a20.forfeited == 0L && a20.opportunity == 0L);
+    eq("주휴 점검: 20h 한 줄 요약", "주휴 1주 · 41,280원 · 누수 없음", a20.headline());
+    ok("주휴 점검: 누수 없음 안내", a20.detail().contains("모든 주가 15시간 이상") && a20.weeks.get(0).reason().isEmpty() && a20.weeks.get(0).hint().isEmpty());
+    eq("주휴 점검: 주차 요약 줄", "1주차 12/7~12/13 · 20시간 · 주휴 41,280원", a20.weeks.get(0).summaryLine());
+    ok("주휴 점검: 근무지 행 사유", a20.weeks.get(0).rows.get(0).status == WeeklyAudit.STATUS_ELIGIBLE && a20.weeks.get(0).rows.get(0).reason.equals("15시간 이상 · 개근"));
+
+    // 14시간 54분(894분) → 6분 부족
+    List<Shift> s894 = new ArrayList<>();
+    s894.add(new Shift("b1", "w", mon.toString(), 9 * 60, 9 * 60 + 474, 0));
+    s894.add(new Shift("b2", "w", mon.plusDays(1).toString(), 9 * 60, 9 * 60 + 420, 0));
+    PayCalculator.Result r894 = PayCalculator.calculate(list(w), s894, mon, mon.plusWeeks(1));
+    WeeklyAudit.Summary a894 = WeeklyAudit.of(r894, list(w));
+    WeeklyAudit.Week w894 = a894.weeks.get(0);
+    ok("주휴 점검: 894분 → SHORT·6분 부족·기회 30,960원", w894.status == WeeklyAudit.STATUS_SHORT && w894.primary.shortMinutes == 6
+        && w894.opportunity == 30960L && w894.reason().equals("15시간까지 6분 부족"));
+    eq("주휴 점검: 부족 안내 문장", "'카페'에서 6분 더 일하면 주휴수당 30,960원", w894.hint());
+    ok("주휴 점검: 894분 요약(headline·detail)", a894.opportunityWeeks == 1 && a894.opportunity == 30960L && a894.hasLeak()
+        && a894.headline().equals("주휴 0원 · 15시간 부족 1주(더 일하면 최대 +30,960원)")
+        && a894.detail().contains("12/7~12/13 · '카페'에서 6분 더 일하면 주휴수당 30,960원"));
+    eq("주휴 점검: 894분 주차 줄", "1주차 12/7~12/13 · 14시간 54분 · 15시간까지 6분 부족 · 주휴 기회 30,960원", w894.summaryLine());
+
+    // 경계: 899분(1분 부족) ↔ 정확히 900분(3일 6h+6h+3h)
+    List<Shift> s899 = new ArrayList<>();
+    s899.add(new Shift("c1", "w", mon.toString(), 9 * 60, 15 * 60, 0));
+    s899.add(new Shift("c2", "w", mon.plusDays(1).toString(), 9 * 60, 15 * 60, 0));
+    s899.add(new Shift("c3", "w", mon.plusDays(2).toString(), 9 * 60, 9 * 60 + 179, 0));
+    PayCalculator.Result r899 = PayCalculator.calculate(list(w), s899, mon, mon.plusWeeks(1));
+    WeeklyAudit.Summary a899 = WeeklyAudit.of(r899, list(w));
+    ok("주휴 경계: 899분 → 1분 부족·기회 30,960원", r899.minutes == 899 && r899.weeklyAllowance == 0L
+        && a899.weeks.get(0).status == WeeklyAudit.STATUS_SHORT && a899.weeks.get(0).primary.shortMinutes == 1 && a899.opportunity == 30960L);
+    List<Shift> s900 = new ArrayList<>();
+    for (Shift s : s899) s900.add(s.copy());
+    s900.get(2).endMin = 9 * 60 + 180; // 12:00 → 900분
+    PayCalculator.Result r900 = PayCalculator.calculate(list(w), s900, mon, mon.plusWeeks(1));
+    ok("주휴 경계: 정확히 900분 → ELIGIBLE 30,960원", r900.minutes == 900 && r900.weeklyAllowance == 30960L
+        && WeeklyAudit.of(r900, list(w)).weeks.get(0).status == WeeklyAudit.STATUS_ELIGIBLE);
+
+    // 결근(16h) → ABSENT·놓친 주휴 33,024원
+    List<Shift> sAbs = new ArrayList<>();
+    for (int i = 0; i < 5; i++) sAbs.add(weekShift("d" + i, "w", mon, i, 4));
+    sAbs.get(2).absent = true;
+    PayCalculator.Result rAbs = PayCalculator.calculate(list(w), sAbs, mon, mon.plusWeeks(1));
+    WeeklyAudit.Summary aAbs = WeeklyAudit.of(rAbs, list(w));
+    WeeklyAudit.Week wAbs = aAbs.weeks.get(0);
+    ok("주휴 점검: 결근 16h → ABSENT·놓친 주휴 33,024원", wAbs.status == WeeklyAudit.STATUS_ABSENT && wAbs.forfeited == 33024L
+        && wAbs.primary.forfeited == 33024L && wAbs.reason().equals("결근 1일로 주휴 제외"));
+    eq("주휴 점검: 결근 누수 안내", "'카페'은 결근 1일 때문에 주휴수당 33,024원을 못 받았습니다", wAbs.hint());
+    ok("주휴 점검: 결근 headline·detail·absentWeeks", aAbs.forfeited == 33024L && aAbs.absentWeeks == 1
+        && aAbs.headline().equals("주휴 0원 · 놓친 주휴 33,024원") && aAbs.detail().contains("놓친 주휴 33,024원") && aAbs.opportunity == 0L);
+
+    // 결근 + 지각 조합: 16h + 1h 지각 → 총 15h인데 개근이 깨져 0원
+    List<Shift> mix = new ArrayList<>();
+    for (int i = 0; i < 5; i++) mix.add(weekShift("m" + i, "w", mon, i, 4));
+    mix.get(4).absent = true;
+    mix.get(3).startMin = 10 * 60; // 목요일 1시간 지각 → 3h
+    PayCalculator.Result rMix = PayCalculator.calculate(list(w), mix, mon, mon.plusWeeks(1));
+    WeeklyAudit.Summary aMix = WeeklyAudit.of(rMix, list(w));
+    ok("결근+지각(총 15h): 개근 깨져 주휴 0·놓친 주휴 30,960원", rMix.minutes == 900 && rMix.weeklyAllowance == 0L && !rMix.weeks.get(0).fullAttendance
+        && aMix.weeks.get(0).status == WeeklyAudit.STATUS_ABSENT && aMix.forfeited == 30960L && aMix.weeks.get(0).reason().equals("결근 1일로 주휴 제외"));
+    // 지각만(1시간) → 주 19h 개근 유지, 주휴는 19h 기준으로 줄어든다
+    List<Shift> late = new ArrayList<>();
+    for (int i = 0; i < 5; i++) late.add(weekShift("l" + i, "w", mon, i, 4));
+    late.get(2).startMin = 10 * 60;
+    PayCalculator.Result rLate = PayCalculator.calculate(list(w), late, mon, mon.plusWeeks(1));
+    ok("지각 1시간 → 주 19h 개근 유지·주휴 39,216원(1140분 기준)", rLate.minutes == 1140 && rLate.weeklyAllowance == 39216L
+        && rLate.weeks.get(0).fullAttendance && rLate.weeks.get(0).anyEligible);
+
+    // 주휴 제외 설정: 15h 이상이면 놓친 금액 표시, 15h 미만이면 기회도 없다
+    Workplace noW = baseWorkplace("w", "카페", 10320);
+    noW.weeklyAllowance = false;
+    PayCalculator.Result rDis = PayCalculator.calculate(list(noW), s20, mon, mon.plusWeeks(1));
+    WeeklyAudit.Summary aDis = WeeklyAudit.of(rDis, list(noW));
+    ok("주휴 점검: 제외 설정 20h → DISABLED·놓친 주휴 41,280원·기회 없음", aDis.weeks.get(0).status == WeeklyAudit.STATUS_DISABLED
+        && aDis.weeks.get(0).forfeited == 41280L && aDis.weeks.get(0).opportunity == 0L && aDis.disabledWeeks == 1);
+    eq("주휴 점검: 제외 설정 사유", "주휴 제외 설정", aDis.weeks.get(0).reason());
+    ok("주휴 점검: 제외 설정 안내", aDis.weeks.get(0).hint().contains("'카페'이 15시간 이상 일했지만 주휴수당이 꺼져 있어 41,280원을 못 받았습니다"));
+    List<Shift> ten = new ArrayList<>();
+    ten.add(weekShift("t1", "w", mon, 0, 5));
+    ten.add(weekShift("t2", "w", mon, 1, 5));
+    WeeklyAudit.Summary aDis10 = WeeklyAudit.of(PayCalculator.calculate(list(noW), ten, mon, mon.plusWeeks(1)), list(noW));
+    ok("주휴 점검: 제외 설정 10h → 기회 없음·놓친 금액 0", aDis10.weeks.get(0).status == WeeklyAudit.STATUS_DISABLED
+        && aDis10.opportunity == 0L && aDis10.forfeited == 0L && aDis10.weeks.get(0).hint().isEmpty());
+    // 결근 + 제외 설정
+    Workplace noW2 = baseWorkplace("w", "카페", 10320);
+    noW2.weeklyAllowance = false;
+    WeeklyAudit.Summary aAbsDis = WeeklyAudit.of(PayCalculator.calculate(list(noW2), sAbs, mon, mon.plusWeeks(1)), list(noW2));
+    ok("주휴 점검: 결근+제외 설정 → ABSE로 결근 사유·놓친 금액 0", aAbsDis.weeks.get(0).status == WeeklyAudit.STATUS_ABSENT
+        && aAbsDis.weeks.get(0).reason().equals("결근 1일 · 주휴 제외 설정") && aAbsDis.forfeited == 0L);
+
+    // 근무 없는 주 → EMPTY("근무 없음"), anyShift=false
+    List<Shift> twoWk = new ArrayList<>(s20);
+    PayCalculator.Result rTwoWk = PayCalculator.calculate(list(w), twoWk, mon, mon.plusWeeks(2));
+    WeeklyAudit.Summary aTwoWk = WeeklyAudit.of(rTwoWk, list(w));
+    ok("주휴 점검: 근무 없는 주 → EMPTY·anyShift false·개근 깨짐 아님", aTwoWk.weeks.size() == 2 && aTwoWk.weeks.get(1).status == WeeklyAudit.STATUS_EMPTY
+        && !aTwoWk.weeks.get(1).anyShift && !rTwoWk.weeks.get(1).anyShift && aTwoWk.weeks.get(1).reason().equals("근무 없음")
+        && aTwoWk.emptyWeeks == 1 && !aTwoWk.hasLeak());
+    eq("주휴 점검: 근무 없는 주 요약 줄", "2주차 12/14~12/20 · 근무 없음", aTwoWk.weeks.get(1).summaryLine());
+
+    // 다중 근무지: 받는 주 + 다른 근무지 부족 기회, 기회는 합이 아니라 주당 가장 가까운 한 곳
+    Workplace w1 = baseWorkplace("w1", "카페", 10320);
+    Workplace w2 = baseWorkplace("w2", "편의점", 10700);
+    List<Shift> multi = new ArrayList<>();
+    for (int i = 0; i < 3; i++) multi.add(weekShift("mw1" + i, "w1", mon, i, 5)); // w1 15h
+    for (int i = 0; i < 2; i++) multi.add(weekShift("mw2" + i, "w2", mon, 3 + i, 5)); // w2 10h
+    PayCalculator.Result rMulti = PayCalculator.calculate(list(w1, w2), multi, mon, mon.plusWeeks(1));
+    WeeklyAudit.Summary aMulti = WeeklyAudit.of(rMulti, list(w1, w2));
+    WeeklyAudit.Week wMulti = aMulti.weeks.get(0);
+    ok("주휴 점검: 다중 근무지 → 받는 주 ELIGIBLE + 다른 근무지 기회 32,100원", wMulti.status == WeeklyAudit.STATUS_ELIGIBLE
+        && wMulti.allowance == 30960L && wMulti.opportunity == 32100L && wMulti.forfeited == 0L
+        && wMulti.rows.get(0).status == WeeklyAudit.STATUS_ELIGIBLE && wMulti.rows.get(1).status == WeeklyAudit.STATUS_SHORT);
+    ok("주휴 점검: 다중 headline·detail", aMulti.eligibleWeeks == 1 && aMulti.opportunityWeeks == 1
+        && aMulti.headline().equals("주휴 1주 · 30,960원 · 15시간 부족 1주(더 일하면 최대 +32,100원)")
+        && aMulti.detail().contains("'편의점'에서 5시간 더 일하면 주휴수당 32,100원")
+        && wMulti.summaryLine().contains("주휴 30,960원") && wMulti.summaryLine().contains("다른 근무지 더 일하면 +32,100원"));
+    Workplace sA = baseWorkplace("sa", "A가게", 10320);
+    Workplace sB = baseWorkplace("sb", "B가게", 10700);
+    List<Shift> twoShort = new ArrayList<>();
+    twoShort.add(weekShift("ta", "sa", mon, 0, 7));
+    twoShort.add(weekShift("tb", "sb", mon, 1, 7));
+    WeeklyAudit.Summary aTwoShort = WeeklyAudit.of(PayCalculator.calculate(list(sA, sB), twoShort, mon, mon.plusWeeks(1)), list(sA, sB));
+    ok("주휴 점검: 두 근무지 모두 짧아도 기회는 합산 아닌 최대 32,100원", aTwoShort.weeks.get(0).status == WeeklyAudit.STATUS_SHORT
+        && aTwoShort.weeks.get(0).primary.shortMinutes == 480 && aTwoShort.opportunity == 32100L
+        && aTwoShort.weeks.get(0).rows.get(0).opportunity == 30960L && aTwoShort.weeks.get(0).rows.get(1).opportunity == 32100L);
+    // 시급 0원
+    Workplace zeroW = baseWorkplace("w", "Z가게", 0);
+    WeeklyAudit.Summary aZero = WeeklyAudit.of(PayCalculator.calculate(list(zeroW), s20, mon, mon.plusWeeks(1)), list(zeroW));
+    ok("주휴 점검: 시급 0 → NO_WAGE·0원 안내", aZero.weeks.get(0).status == WeeklyAudit.STATUS_NO_WAGE
+        && aZero.weeks.get(0).rows.get(0).reason.equals("시급이 0원이라 주휴수당 0원") && aZero.weeks.get(0).reason().equals("시급 미설정")
+        && aZero.weeks.get(0).hint().contains("시급을 입력하면") && !aZero.hasLeak());
+
+    // 해를 넘기는 정산 기간(2026-12-25~2027-01-24): 5주 판정 + 2027 시급 기회 32,100원
+    LocalDate[] cyr = PayCycle.rangeFor(2026, 12, 25);
+    Workplace cyW = baseWorkplace("cy", "연말가게", 10700);
+    List<Shift> cyS = new ArrayList<>();
+    cyS.add(new Shift("cy1", "cy", "2026-12-29", 9 * 60, 14 * 60, 0));
+    cyS.add(new Shift("cy2", "cy", "2026-12-31", 9 * 60, 14 * 60, 0)); // 2주차 10h 부족
+    for (int i = 0; i < 5; i++) cyS.add(new Shift("cyk" + i, "cy", LocalDate.of(2027, 1, 4).plusDays(i).toString(), 9 * 60, 13 * 60, 0)); // 3주차 20h
+    PayCalculator.Result rCy = PayCalculator.calculate(list(cyW), cyS, cyr[0], cyr[1]);
+    WeeklyAudit.Summary aCy = WeeklyAudit.of(rCy, list(cyW));
+    ok("해 넘김 주휴 점검: 5주 중 1주 지급 42,800원·1주 5시간 부족(기회 32,100원)", aCy.weeks.size() == 5
+        && aCy.weeks.get(0).status == WeeklyAudit.STATUS_EMPTY && aCy.weeks.get(1).status == WeeklyAudit.STATUS_SHORT
+        && aCy.weeks.get(1).primary.shortMinutes == 300 && aCy.weeks.get(1).opportunity == 32100L
+        && aCy.weeks.get(2).status == WeeklyAudit.STATUS_ELIGIBLE && aCy.weeks.get(2).allowance == 42800L
+        && aCy.earned == 42800L && aCy.opportunity == 32100L);
+    ok("해 넘김 주휴 점검: headline에 2026·2027 주차 포함", aCy.headline().equals("주휴 1주 · 42,800원 · 15시간 부족 1주(더 일하면 최대 +32,100원)")
+        && aCy.weeks.get(1).label().equals("12/28~1/3"));
+    ok("주휴 점검: null 결과 안전", WeeklyAudit.of(null, null).weeks.isEmpty()
+        && WeeklyAudit.of(null, null).headline().equals("주휴 판정 대상 주가 없습니다"));
+
+    // 주차 합계 주휴수당 int 오버풀로 보정 (30곳 × 40h × 최대 시급 1천만 원)
+    List<Workplace> manyW = new ArrayList<>();
+    List<Shift> manyS = new ArrayList<>();
+    for (int k = 0; k < 30; k++) {
+      String id = "hw" + k;
+      manyW.add(baseWorkplace(id, "가게" + k, 10_000_000L));
+      for (int d = 0; d < 5; d++) manyS.add(weekShift("hs" + k + "-" + d, id, mon, d, 8));
+    }
+    PayCalculator.Result rHuge = PayCalculator.calculate(manyW, manyS, mon, mon.plusWeeks(1));
+    ok("주차 합계 주휴수당 int 넘어도 long으로 정확(30곳 × 8천만 = 24억)", rHuge.weeks.get(0).allowance == 2_400_000_000L
+        && rHuge.weeklyAllowance == 2_400_000_000L && rHuge.weeks.get(0).allowance > 0);
+
+    // ---- [2] PayStats — 필터 기준 주휴 비중 불일치 수정
+    Workplace p1 = baseWorkplace("p1", "A", 10320);
+    Workplace p2 = baseWorkplace("p2", "B", 10320);
+    List<Shift> ps = new ArrayList<>();
+    for (int i = 0; i < 5; i++) ps.add(weekShift("pm1" + i, "p1", mon, i, 4)); // p1 20h → 주휴 발생
+    ps.add(weekShift("pm2", "p2", mon, 2, 8)); // p2 8h → 주휴 없음
+    PayCalculator.Result prAll = PayCalculator.calculate(list(p1, p2), ps, mon, mon.plusWeeks(1));
+    PayStats pAll = PayStats.of(prAll, ps, null);
+    PayStats pOnly2 = PayStats.of(prAll, ps, "p2");
+    PayStats pOnly1 = PayStats.of(prAll, ps, "p1");
+    ok("통계 수정: 전체 주휴 비중 12.5%", pAll.weeklyAllowance == 41280L && pAll.gross == 330240L && pAll.weeklyShareTenths == 125);
+    ok("통계 수정: 필터 p2 → 주휴 0·비중 0.0%·세전 82,560·8시간", pOnly2.weeklyAllowance == 0L && pOnly2.weeklyShareTenths == 0
+        && pOnly2.weeklyShareLabel().equals("0.0%") && pOnly2.gross == 82560L && pOnly2.minutes == 480 && pOnly2.averageHourlyWage == 10320L);
+    ok("통계 수정: 필터 p1 → 주휴 41,280·비중 16.7%·세전 247,680·20시간", pOnly1.weeklyAllowance == 41280L && pOnly1.weeklyShareTenths == 167
+        && pOnly1.gross == 247680L && pOnly1.minutes == 1200);
+    PayCalculator.Result prF2 = PayCalculator.calculate(list(p1, p2), ps, mon, mon.plusWeeks(1), "p2");
+    PayStats pF2b = PayStats.of(prF2, ps, "p2");
+    ok("통계 수정: 필터된 결과와 일치", pF2b.weeklyAllowance == 0L && pF2b.weeklyShareTenths == 0 && pF2b.gross == 82560L && pF2b.minutes == 480);
+
+    // ---- [3] ShiftPlanner.copyDay — 달력 날짜 길게 누르기 빠른 복사
+    PayData cp = new PayData();
+    Workplace cw = baseWorkplace("w", "카페", 10320);
+    cp.workplaces.add(cw);
+    Shift c1 = new Shift("s1", "w", "2026-12-07", 9 * 60, 15 * 60, 30);
+    c1.memo = "오픈";
+    Shift c2 = new Shift("s2", "w", "2026-12-07", 18 * 60, 22 * 60, 0);
+    c2.absent = true;
+    c2.memo = "결근메모";
+    cp.shifts.add(c1);
+    cp.shifts.add(c2);
+    int copied = ShiftPlanner.copyDay(cp, LocalDate.of(2026, 12, 7), LocalDate.of(2026, 12, 8));
+    ok("copyDay: 12/7 두 건 → 12/8에 두 건 복사", copied == 2 && cp.shifts.size() == 4);
+    Shift cc1 = cp.shifts.get(2);
+    Shift cc2 = cp.shifts.get(3);
+    ok("copyDay: 내용·메모·결근·휴게 복사 + 새 id", cc1.date.equals("2026-12-08") && cc1.startMin == 540 && cc1.endMin == 900 && cc1.breakMinutes == 30
+        && cc1.memo.equals("오픈") && !cc1.absent && cc2.absent && cc2.memo.equals("결근메모")
+        && !cc1.id.equals("s1") && !cc1.id.equals("s2") && !cc1.id.equals(cc2.id) && c1.id.equals("s1"));
+    ok("copyDay: 같은 대상에 두 번 복사하면 중복 0", ShiftPlanner.copyDay(cp, LocalDate.of(2026, 12, 7), LocalDate.of(2026, 12, 8)) == 0 && cp.shifts.size() == 4);
+    ok("copyDay: 같은 날짜끼리는 0", ShiftPlanner.copyDay(cp, LocalDate.of(2026, 12, 7), LocalDate.of(2026, 12, 7)) == 0);
+    ok("copyDay: 복사한 날을 다시 3일 후로 복사(2건)", ShiftPlanner.copyDay(cp, LocalDate.of(2026, 12, 8), LocalDate.of(2026, 12, 11)) == 2);
+    cp.shifts.add(new Shift("sx", "없는근무지", "2026-12-07", 9 * 60, 12 * 60, 0));
+    ok("copyDay: 근무지가 없는 기록은 건너뜀", ShiftPlanner.copyDay(cp, LocalDate.of(2026, 12, 7), LocalDate.of(2026, 12, 14)) == 2);
+    ok("copyDay: null 입력 안전", ShiftPlanner.copyDay(null, LocalDate.of(2026, 12, 7), LocalDate.of(2026, 12, 8)) == 0
+        && ShiftPlanner.copyDay(cp, null, LocalDate.of(2026, 12, 8)) == 0 && ShiftPlanner.copyDay(cp, LocalDate.of(2026, 12, 7), null) == 0);
+    PayData cp2 = new PayData();
+    cp2.workplaces.add(baseWorkplace("w", "카페", 10320));
+    cp2.shifts.add(new Shift("lw", "w", "2026-12-01", 9 * 60, 15 * 60, 0));
+    ok("지난주 같은 요일 복사는 copyDay를 재사용", ShiftPlanner.copySameWeekdayLastWeek(cp2, LocalDate.of(2026, 12, 8)) == 1
+        && cp2.shifts.get(1).date.equals("2026-12-08"));
+
+    // ---- [4] Json / PayStore / BackupValidator — 중첩·제어문자·중복 id·자정 넘김·거대 배열
+    boolean deep = throwsIllegal(() -> Json.parse(repeat("[", 500) + repeat("]", 500)));
+    String deepMsg = "";
+    try {
+      Json.parse(repeat("[", 500) + repeat("]", 500));
+    } catch (RuntimeException e) {
+      deepMsg = e.getMessage() == null ? "" : e.getMessage();
+    }
+    ok("Json: 500단계 중첩 → 예외와 깊이 안내(StackOverflow 없음)", deep && deepMsg.contains("중첩") && deepMsg.contains("64"));
+    ok("Json: 63단계 중첩은 허용", Json.parse(repeat("[", 63) + "1" + repeat("]", 63)) instanceof List);
+    BackupValidator.Result vdeep = BackupValidator.validate("{\"schema\":\"paycal.v1\",\"workplaces\":"
+        + repeat("[", 5000) + repeat("]", 5000) + "}");
+    ok("Backup: 거대 중첩(5000단계)은 StackOverflow 없이 거부", !vdeep.ok && vdeep.errorText().contains("중첩"));
+
+    String half = "a" + (char) 0xD83D + "b";
+    eq("cleanText: NUL·제어문자 제거", "카페", PayStore.cleanText("카" + (char) 0 + "페" + (char) 7));
+    eq("cleanText: 탭·줄바꿈 유지", "줄1\n줄2\t탭", PayStore.cleanText("줄1\n줄2\t탭"));
+    eq("cleanText: CR 제거(CRLF → LF)", "a\nb", PayStore.cleanText("a\r\nb"));
+    eq("cleanText: DEL 제거", "ab", PayStore.cleanText("a" + (char) 0x7F + "b"));
+    eq("cleanText: 정상 이모지 유지", "😀카페", PayStore.cleanText("😀카페"));
+    eq("cleanText: 짝 없는 서로게이트 → U+FFFD", "a" + (char) 0xFFFD + "b", PayStore.cleanText(half));
+    eq("cleanText(null) → 빈 문자열", "", PayStore.cleanText(null));
+    eq("unsafeCharCount: 제어문자 2 + 반쪽 이모지 1", 3, PayStore.unsafeCharCount("a" + (char) 0 + "b" + (char) 0x7F + (char) 0xD83D));
+    eq("unsafeCharCount: 정상 이모지·탭·줄바꿈은 0", 0, PayStore.unsafeCharCount("😀\t\n"));
+
+    PayData cd = new PayData();
+    Workplace cdw = baseWorkplace("w1", "카" + (char) 0 + "페😀", 10320);
+    cdw.memo = "줄1\n줄2\t탭" + (char) 7;
+    cd.workplaces.add(cdw);
+    Shift cds = new Shift("s1", "w1", "2026-12-07", 9 * 60, 15 * 60, 0);
+    cds.memo = "메" + (char) 0 + "모";
+    cd.shifts.add(cds);
+    String enc = PayStore.encode(cd);
+    ok("encode: 제어문자는 \\u 이스케이프로 기록", enc.contains("\\u0000") && enc.contains("\\u0007"));
+    PayData back = PayStore.decode(enc);
+    eq("왕복: 이름 제어문자 제거 + 이모지 유지", "카페😀", back.workplace("w1").name);
+    eq("왕복: 메모 탭·줄바꿈 유지 + 제어문자 제거", "줄1\n줄2\t탭", back.workplace("w1").memo);
+    eq("왕복: 근무 메모 제어문자 제거", "메모", back.shift("s1").memo);
+    PayData sd = new PayData();
+    sd.workplaces.add(baseWorkplace("w", half, 10320));
+    String encS = PayStore.encode(sd);
+    ok("encode: 짝 없는 서로게이트는 U+FFFD로 출력", encS.contains("a" + (char) 0xFFFD + "b") && !encS.contains(String.valueOf((char) 0xD83D)));
+    eq("encode: UTF-8 바이트 왕복 무결", encS, new String(encS.getBytes(StandardCharsets.UTF_8), StandardCharsets.UTF_8));
+    ok("decode 결과 어디에도 짝 없는 서로게이트 없음", !hasLoneSurrogate(PayStore.decode(enc).workplace("w1").name)
+        && !hasLoneSurrogate(PayStore.decode("{\"schema\":\"paycal.v1\",\"workplaces\":[{\"id\":\"w\",\"name\":\"x\\ud83dy\"}]}").workplaces.get(0).name));
+
+    String ctrlJson = "{\"schema\":\"paycal.v1\",\"workplaces\":[{\"id\":\"w1\",\"name\":\"카\\u0000페\",\"hourlyWage\":10320},{\"id\":\"w1\",\"name\":\"둘째\",\"hourlyWage\":10320}],"
+        + "\"shifts\":[{\"id\":\"s1\",\"workplaceId\":\"w1\",\"date\":\"2026-12-07\",\"startMin\":1320,\"endMin\":120},"
+        + "{\"id\":\"s1\",\"workplaceId\":\"w1\",\"date\":\"2026-12-08\",\"startMin\":540,\"endMin\":900},"
+        + "{\"id\":\"s3\",\"workplaceId\":\"w1\",\"date\":\"2026-12-09\",\"startMin\":-5,\"endMin\":5000}],\"templates\":[]}";
+    BackupValidator.Result vc = BackupValidator.validate(ctrlJson);
+    ok("Backup: 제어문자·중복 id·범위 밖 시각 경고", vc.ok && vc.warningText().contains("제어문자") && vc.warningText().contains("새 id")
+        && vc.warningText().contains("근무 시각 1건"));
+    eq("Backup: 제어문자 정리된 이름", "카페", vc.data.workplaces.get(0).name);
+    ok("Backup: 중복 근무지 id → 서로 다른 id 2개(첫 항목 유지)", vc.data.workplaces.size() == 2 && "w1".equals(vc.data.workplaces.get(0).id)
+        && !vc.data.workplaces.get(0).id.equals(vc.data.workplaces.get(1).id));
+    ok("Backup: 중복 근무 id → 서로 다른 id(3건 유지)", vc.data.shifts.size() == 3 && !vc.data.shifts.get(0).id.equals(vc.data.shifts.get(1).id)
+        && "s1".equals(vc.data.shifts.get(0).id));
+    eq("Backup: 종료<시작 = 자정 넘김 22:00~02:00 → 1560·240분", "1560/240", vc.data.shifts.get(0).endMin + "/" + vc.data.shifts.get(0).workedMinutes());
+    ok("Backup: 범위 밖 시작·종료 시각 보정(0·2879)", vc.data.shifts.get(2).startMin == 0 && vc.data.shifts.get(2).endMin == 2879);
+    eq("Backup: 정상 백업에는 새 경고가 없음", 0, BackupValidator.validate(PayStore.encode(PayData.defaults())).warnings.size());
+    StringBuilder big = new StringBuilder("{\"schema\":\"paycal.v1\",\"workplaces\":[{\"id\":\"w1\",\"name\":\"가게\",\"hourlyWage\":10320}],\"shifts\":[");
+    for (int i = 0; i < 20000; i++) {
+      if (i > 0) big.append(',');
+      big.append(i % 2);
+    }
+    big.append("],\"templates\":[]}");
+    BackupValidator.Result vbigArr = BackupValidator.validate(big.toString());
+    ok("Backup: 거대 배열(20,000개 비객체 항목)도 예외 없이 경고", vbigArr.ok && vbigArr.warningText().contains("20000"));
+
+    // ---- [5] DocumentParser / ScanIntake — 이모지·특수문자 안전성
+    String emojiText = "12345678" + "😀" + "꼬리";
+    String snip = ScanIntake.snippet(emojiText, 10);
+    ok("ScanIntake.snippet: 이모지 반쪽으로 자르지 않음", !hasLoneSurrogate(snip) && snip.endsWith("…") && snip.equals("12345678…"));
+    eq("ScanIntake.snippet: 짧은 글은 그대로", "😀카페", ScanIntake.snippet("😀카페", 10));
+    String longEmoji = repeat("가", 99999) + "😀" + "끝";
+    String cut = DocumentParser.truncate(longEmoji);
+    ok("DocumentParser.truncate: 경계의 이모지를 통째로 버림(99999자)", cut.length() == 99999 && !hasLoneSurrogate(cut));
+    ok("DocumentParser.truncate: 상한 이하는 원본 그대로", DocumentParser.truncate("시급 10,320원").equals("시급 10,320원"));
+    DocumentParser.Parsed emo = DocumentParser.parse("급여명세서\n사업장명: 🍀카페\n시급 10,320원\n근무시간 09:00~15:00");
+    eq("DocumentParser: 사업장명 이모지 보존", "🍀카페", emo.workplaceName);
+    ok("DocumentParser: 이모지 요약·한 줄 안전", DocumentParser.summary(emo).contains("🍀카페") && DocumentParser.shortLine(emo).contains("🍀카페")
+        && !hasLoneSurrogate(DocumentParser.summary(emo)));
+    eq("DocumentParser: 사업장명 양끝 작은따옴표 제거", "○○카페", DocumentParser.parse("근로계약서\n사업장명: '○○카페'\n시급 10,320원").workplaceName);
+    eq("DocumentParser: 사업장명 「」 제거", "행복마트", DocumentParser.parse("사업장명: 「행복마트」\n시급 10,320원").workplaceName);
+    ok("ScanIntake: 이모지 섞인 문서도 후보로 감지", ScanIntake.looksLikeDocument("급여명세서 🧾\n사업장명: 🍀카페\n시급: 10,320원"));
+    ok("ScanIntake: 이모지만 있는 글은 후보 아님", !ScanIntake.looksLikeDocument("😀😀😀😀😀😀😀😀😀😀😀😀"));
+
+    // ---- [6] AppUpdater — SemVer 프리릴리스 숫자 비교·SHA-256 엄격 검증·대형 HTML 폴백
+    ok("SemVer: beta.10 > beta.2", AppUpdater.compareVersions("1.0.0-beta.10", "1.0.0-beta.2") > 0);
+    ok("SemVer: rc.10 > rc.2", AppUpdater.compareVersions("1.0.0-rc.10", "1.0.0-rc.2") > 0);
+    ok("SemVer: alpha.1 < alpha.beta (숫자 < 문자)", AppUpdater.compareVersions("1.0.0-alpha.1", "1.0.0-alpha.beta") < 0);
+    ok("SemVer: alpha < alpha.1 (짧은 쪽 먼저)", AppUpdater.compareVersions("1.0.0-alpha", "1.0.0-alpha.1") < 0);
+    ok("SemVer: beta.11 < rc.1", AppUpdater.compareVersions("1.0.0-beta.11", "1.0.0-rc.1") < 0);
+    ok("SemVer: 프리릴리스 < 정식", AppUpdater.compareVersions("1.0.0-beta.2", "1.0.0") < 0 && AppUpdater.isNewer("1.0.0-beta.2", "1.0.0"));
+    ok("SemVer: 2.0.0-alpha.1 > 1.9.9", AppUpdater.compareVersions("2.0.0-alpha.1", "1.9.9") > 0);
+    ok("SemVer: 빌드 메타데이터 무시", AppUpdater.compareVersions("1.0.0+build.5", "1.0.0+build.6") == 0);
+    ok("SemVer: 긴 프리릴리스 숫자도 안전", AppUpdater.compareVersions("1.0.0-alpha.99999999999999999999", "1.0.0-alpha.2") > 0);
+    String hexA = sha256("abc");
+    eq("parseSha256File: sha256sum 형식", hexA, AppUpdater.parseSha256File(hexA + "  PayCal-0.0.5.apk"));
+    eq("parseSha256File: * 이진 표시·개행", hexA, AppUpdater.parseSha256File(hexA + " *PayCal-0.0.5.apk\n"));
+    eq("parseSha256File: BOM·CRLF", hexA, AppUpdater.parseSha256File("\uFEFF" + hexA + "\r\n"));
+    eq("parseSha256File: 해시만 있는 파일", hexA, AppUpdater.parseSha256File(hexA));
+    eq("parseSha256File: 63자 → null", null, AppUpdater.parseSha256File(hexA.substring(1)));
+    eq("parseSha256File: 65자 → null", null, AppUpdater.parseSha256File(hexA + "a"));
+    eq("parseSha256File: 서로 다른 두 해시 → null", null, AppUpdater.parseSha256File(hexA + "  a.apk\n" + sha256("abd") + "  b.apk"));
+    eq("parseSha256File: 같은 해시 두 줄은 허용", hexA, AppUpdater.parseSha256File(hexA + "  a.apk\n" + hexA + "  b.apk"));
+    eq("parseSha256File: 글 사이 박힌 해시 거부", null, AppUpdater.parseSha256File("expected: " + hexA + " ok"));
+    eq("parseSha256File: 파일 이름 자리에 다른 해시 거부", null, AppUpdater.parseSha256File(hexA + "  " + sha256("abd")));
+    eq("parseSha256File: HTML 오류 페이지 → null", null, AppUpdater.parseSha256File("<html><body>404 — " + hexA + "</body></html>"));
+    eq("parseSha256File: 빈 파일·null → null", null, AppUpdater.parseSha256File("  \n\n"));
+    ok("reconcileSha: 깨진 .sha256 + API 해시 없음 → null", AppUpdater.reconcileSha(null, "not a sha file") == null
+        && AppUpdater.expectedSha(new AppUpdater.Asset("PayCal-0.0.5.apk", "u", 0, null), "junk") == null);
+    ok("reconcileSha: 일치하는 새 형식 파일 + API 해시", hexA.equals(AppUpdater.reconcileSha(hexA, hexA + "  PayCal-0.0.5.apk\n")));
+    eq("tagFromHtml: canonical 링크 우선(앞의 옛 태그 무시)", "v0.0.6",
+        AppUpdater.tagFromHtml("<a href=\"/WaraGe/PayCal/releases/tag/v0.0.1\">이전</a><link rel=\"canonical\" href=\"https://github.com/WaraGe/PayCal/releases/tag/v0.0.6\">"));
+    eq("tagFromHtml: href가 rel 앞에 와도 canonical 읽음", "v0.0.7",
+        AppUpdater.tagFromHtml("<link href=\"https://github.com/WaraGe/PayCal/releases/tag/v0.0.7\" rel=\"canonical\">"));
+    String bigCanon = "<!DOCTYPE html><html><head>" + repeat("<meta name=\"x\" content=\"pad\">", 20000)
+        + "<link rel=\"canonical\" href=\"https://github.com/WaraGe/PayCal/releases/tag/v0.0.9\"></head><body>"
+        + repeat("<p>pad</p>", 20000) + "</body></html>";
+    ok("대형 HTML 테스트 본문 > 512KB", bigCanon.length() > 512 * 1024 && bigCanon.length() < AppUpdater.MAX_HTML_BYTES);
+    Map<String, String[]> routes2 = new HashMap<>();
+    routes2.put("/api403", new String[] {"403 Forbidden", "", "rate limited"});
+    routes2.put("/latestbig", new String[] {"200 OK", "", bigCanon});
+    MiniHttp http2 = MiniHttp.start(routes2);
+    if (http2 == null) {
+      ok("512KB HTML 폴백 서버 시작", false);
+    } else {
+      try {
+        AppUpdater.CheckResult bigRes = AppUpdater.fetchLatestFromUrls(http2.url("/api403"), http2.url("/latestbig"));
+        ok("512KB 초과 200 HTML 폴백에서도 태그 추출", bigRes.ok && bigRes.release != null && "0.0.9".equals(bigRes.release.version));
+      } finally {
+        http2.close();
+      }
+    }
+    ok("AppUpdater: 상수·경계(MAX_HTML_BYTES 2MB)", AppUpdater.MAX_HTML_BYTES == 2 * 1024 * 1024 && updaterSrc.contains("MAX_HTML_BYTES")
+        && updaterSrc.contains("comparePrerelease") && updaterSrc.contains("parseSha256Text"));
+
+    // ---- [7] WCAG 대비 확장 검증 (글자 10종 × 배경 5종, 톤 컨테이너 쌍, 비텍스트 3:1)
+    Map<String, Integer> lc = colorMap(read("res/values/colors.xml"));
+    Map<String, Integer> dc = colorMap(read("res/values-night/colors.xml"));
+    String[] textTones = {"op_text", "op_text_secondary", "op_text_muted", "op_primary", "op_success", "op_danger", "op_warning", "cal_sunday", "cal_saturday", "cal_holiday_text"};
+    String[] surfaces = {"op_background", "op_surface", "op_surface_high", "op_choice_fill", "cal_cell_today_bg"};
+    int badPairs = 0;
+    String firstBadPair = "";
+    for (String t : textTones) {
+      for (String s : surfaces) {
+        if (Palette.contrastRatio(lc.get(t), lc.get(s)) < 4.5) {
+          badPairs++;
+          if (firstBadPair.isEmpty()) firstBadPair = "light " + t + "/" + s;
+        }
+        if (Palette.contrastRatio(dc.get(t), dc.get(s)) < 4.5) {
+          badPairs++;
+          if (firstBadPair.isEmpty()) firstBadPair = "dark " + t + "/" + s;
+        }
+      }
+    }
+    ok("WCAG: 글자 10종 × 배경 5종(라이트·다크) 모두 ≥ 4.5 (실패 " + firstBadPair + ")", badPairs == 0);
+    String[] tonePairs = {"op_success|op_success_container", "op_warning|op_warning_container", "op_danger|op_danger_container",
+        "op_primary|op_primary_container", "op_on_primary|op_primary", "op_on_primary_container|op_primary_container",
+        "cal_today_text|cal_today_bg", "op_text_muted|op_surface_high", "op_success|op_choice_fill"};
+    int badTone = 0;
+    for (String pair : tonePairs) {
+      String[] p = pair.split("\\|");
+      if (Palette.contrastRatio(lc.get(p[0]), lc.get(p[1])) < 4.5) badTone++;
+      if (Palette.contrastRatio(dc.get(p[0]), dc.get(p[1])) < 4.5) badTone++;
+    }
+    ok("WCAG: 톤 컨테이너·주간 칩 쌍 9종 ≥ 4.5", badTone == 0);
+    int badNonText = 0;
+    for (String pair : new String[] {"op_choice_stroke|op_choice_fill", "op_choice_stroke|op_surface", "op_slider_track|op_surface",
+        "op_slider_track|op_choice_fill", "op_primary|op_choice_fill", "op_primary|op_primary_container"}) {
+      String[] p = pair.split("\\|");
+      if (Palette.contrastRatio(lc.get(p[0]), lc.get(p[1])) < 3.0) badNonText++;
+      if (Palette.contrastRatio(dc.get(p[0]), dc.get(p[1])) < 3.0) badNonText++;
+    }
+    ok("WCAG 비텍스트(테두리·슬라이더·선택 표시) 6쌍 ≥ 3.0", badNonText == 0);
+
+    // ---- [8] 360~599dp 좁은 달력 셀 연속 검증
+    int badNarrow = 0;
+    String narrowWhy = "";
+    for (int wd = 360; wd <= 599; wd++) {
+      if (NarrowLayout.calendarCellContentWidthDp(wd) < 40f) {
+        badNarrow++;
+        if (narrowWhy.isEmpty()) narrowWhy = wd + "dp 칸 내용폭 < 40";
+      }
+      if (NarrowLayout.calendarHolidayMaxWidthDp(wd) > Math.floor(NarrowLayout.calendarCellContentWidthDp(wd))) {
+        badNarrow++;
+        if (narrowWhy.isEmpty()) narrowWhy = wd + "dp 공휴일 폭 > 칸";
+      }
+      if (NarrowLayout.calendarChipTextWidthDp(wd) < 32f) {
+        badNarrow++;
+        if (narrowWhy.isEmpty()) narrowWhy = wd + "dp 칩 글자폭 < 32";
+      }
+      if (NarrowLayout.calendarDayCircleDp(wd) > NarrowLayout.calendarCellContentWidthDp(wd)) {
+        badNarrow++;
+        if (narrowWhy.isEmpty()) narrowWhy = wd + "dp 날짜 원 > 칸";
+      }
+    }
+    ok("360~599dp 달력: 칸 내용폭 ≥40·공휴일/칩 글자/날짜 원이 칸 안에 (" + narrowWhy + ")", badNarrow == 0);
+    ok("380dp 칩 글자폭 33dp(최소 구간) 확인", NarrowLayout.calendarChipTextWidthDp(380) >= 32f && NarrowLayout.calendarCellContentWidthDp(380) >= 44f);
+
+    // ---- [9] 정산 텍스트·CSV에 주별 주휴 사유 포함
+    PayData td = new PayData();
+    td.workplaces.add(baseWorkplace("w", "카페", 10320));
+    td.shifts.add(new Shift("x1", "w", mon.toString(), 9 * 60, 9 * 60 + 474, 0));
+    td.shifts.add(new Shift("x2", "w", mon.plusDays(1).toString(), 9 * 60, 9 * 60 + 420, 0));
+    PayCalculator.Result tr = PayCalculator.calculate(td.workplaces, td.shifts, mon, mon.plusWeeks(1));
+    String txt = PayStore.exportSummaryText(td, tr, "12월 정산");
+    ok("텍스트 정산: [주별 주휴] 요약·주차 사유", txt.contains("[주별 주휴] 주휴 0원 · 15시간 부족 1주(더 일하면 최대 +30,960원)")
+        && txt.contains("- 1주차 12/7~12/13 · 14시간 54분 · 15시간까지 6분 부족 · 주휴 기회 30,960원"));
+    String csvAudit = PayStore.exportCsv(td, tr, "12월 정산");
+    ok("CSV 주차별 표: 판정 열에 부족 사유", csvAudit.contains("주차,기간,근무시간,15시간 충족,개근,주휴수당(원),판정")
+        && csvAudit.contains("1주차,2026-12-07~2026-12-13,14시간 54분,X,O,0,15시간까지 6분 부족"));
+
+    // ---- [10] MainActivity 연결·수명·재생성·복사 소스 검증
+    ok("MainActivity: 주별 주휴 누수 점검 연결", mainSrc.contains("WeeklyAudit.of(r, data.workplaces)") && mainSrc.contains("주휴 누수 점검")
+        && mainSrc.contains("weekNote(") && mainSrc.contains("WeeklyAudit.of(monthResult, data.workplaces)") && mainSrc.contains("aw.reason()"));
+    ok("MainActivity: 근무 없는 주는 — 표시(개근 X 오해 수정)", mainSrc.contains("w.anyShift)") && mainSrc.contains("!anyShift ? \"—\""));
+    ok("MainActivity: 날짜 길게 누르기 빠른 복사 연결", mainSrc.contains("setOnLongClickListener") && mainSrc.contains("openQuickCopyDialog")
+        && mainSrc.contains("ShiftPlanner.copyDay(data, source, target)") && mainSrc.contains("길게 누르면 그날 근무를 다른 날로 복사")
+        && mainSrc.contains("다음 주 같은 요일"));
+    ok("MainActivity: 다이얼로그 한 번에 하나·onDestroy 정리", mainSrc.contains("activateDialog(dialog)") && mainSrc.contains("private Dialog activeDialog")
+        && mainSrc.contains("protected void onDestroy()") && mainSrc.contains("if (activeDialog != null && activeDialog.isShowing()) activeDialog.dismiss();"));
+    ok("MainActivity: 자동 업데이트 안내는 다른 다이얼로그 뒤로 미룸", mainSrc.contains("deferredUpdateDialog = release") && mainSrc.contains("flushDeferredUpdateDialog")
+        && mainSrc.contains("if (activeDialog != null && activeDialog.isShowing()) {\n      deferredUpdateDialog = release;"));
+    ok("MainActivity: 재생성 시 선택 날짜·편집 입력칸 보존", mainSrc.contains("out.putString(\"dayDialogDate\"") && mainSrc.contains("out.putBundle(\"shiftEditorDraft\"")
+        && mainSrc.contains("restoreOpenDialogs()") && mainSrc.contains("draft.getString(\"start\"") && mainSrc.contains("openDayDialogDate = state.getString"));
+    ok("MainActivity: 타이머 콜백 alive 가드", mainSrc.contains("if (!alive()) {\n        main.removeCallbacks(this);\n        return;\n      }"));
+    ok("MainActivity: 야간 모드 변경 때 다이얼로그 닫고 다시 그림", mainSrc.contains("lastNightMode") && mainSrc.contains("UI_MODE_NIGHT_MASK"));
+    ok("MainActivity: 숫자 오버플로는 0이 아닌 상한 포화", mainSrc.contains("return Integer.MAX_VALUE;"));
+    ok("MainActivity: 저장 상한이 PayStore와 일치", mainSrc.contains("Math.min(PayStore.MAX_HOURLY_WAGE") && mainSrc.contains("w.monthlyGoal > PayStore.MAX_MONTHLY_GOAL"));
+    ok("MainActivity: 복원한 근무지 필터가 사라졌으면 초기화", mainSrc.contains("data.workplace(payFilter) == null) payFilter = \"\""));
+    ok("PayStore/BackupValidator/DocumentParser 소스 마크", storeSrc.contains("public static String cleanText") && storeSrc.contains("normalizeEndMin")
+        && validatorSrc.contains("제어문자·깨진 글자") && parserSrc.contains("stripWrapping") && parserSrc.contains("static String truncate"));
+
+    // ---- [11] 6개 언어 README·문서·버전
+    String[] readmes5 = {"README.md", "README.en.md", "README.zh-CN.md", "README.zh-TW.md", "README.ja.md", "README.th.md"};
+    boolean allV5 = true, links5 = true;
+    for (String r : readmes5) {
+      String body = read(r);
+      if (!body.contains("v0.0.5") || !body.contains("versionCode 5") || !body.contains("PayCal-0.0.5.apk") || !body.contains("docs/releases/v0.0.5.md")) allV5 = false;
+      for (String other : readmes5) if (!r.equals(other) && !body.contains("](" + other + ")")) links5 = false;
+    }
+    ok("6개 언어 README 모두 v0.0.5·versionCode 5·APK·릴리스 노트 링크", allV5);
+    ok("6개 언어 README 상호 링크 유지", links5);
+    ok("CHANGELOG·v0.0.5 릴리스 노트", read("CHANGELOG.md").contains("## v0.0.5") && read("docs/releases/v0.0.5.md").contains("versionCode 5"));
+    ok("run-tests.sh: WeeklyAudit 포함", read("tests/run-tests.sh").contains("WeeklyAudit.java"));
+    ok("manifest versionCode 5 / versionName 0.0.5", read("AndroidManifest.xml").contains("android:versionCode=\"5\"")
+        && read("AndroidManifest.xml").contains("android:versionName=\"0.0.5\""));
   }
 
   /** 테스트용 최소 HTTP 서버(ServerSocket 직접 구현, 외부 의존 없음). */

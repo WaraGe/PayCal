@@ -11,13 +11,30 @@ import java.util.Map;
 public final class Json {
   private Json() {}
 
-  /** JSON 문자열 리터럴(따옴표 포함). */
+  /**
+   * JSON 문자열 리터럴(따옴표 포함).
+   * v0.0.5: 짝이 없는 서로게이트(깨진 UTF-8에서 읽은 U+FFFD 대신 남은 반쪽 이모지 등)는
+   * U+FFFD로 바꿔 출력이 언제나 올바른 UTF-8이 되게 한다. 정상 이모지(서로게이트 쌍)는 그대로 둔다.
+   */
   public static String quote(String s) {
     if (s == null) return "\"\"";
     StringBuilder sb = new StringBuilder(s.length() + 2);
     sb.append('"');
     for (int i = 0; i < s.length(); i++) {
       char c = s.charAt(i);
+      if (Character.isHighSurrogate(c)) {
+        if (i + 1 < s.length() && Character.isLowSurrogate(s.charAt(i + 1))) {
+          sb.append(c).append(s.charAt(i + 1));
+          i++;
+        } else {
+          sb.append('\uFFFD');
+        }
+        continue;
+      }
+      if (Character.isLowSurrogate(c)) {
+        sb.append('\uFFFD');
+        continue;
+      }
       switch (c) {
         case '"': sb.append("\\\""); break;
         case '\\': sb.append("\\\\"); break;
@@ -161,8 +178,11 @@ public final class Json {
   }
 
   private static final class Parser {
+    /** v0.0.5: 거대하게 중첩된 배열([[[…])로 인한 StackOverflowError를 막는 깊이 상한. */
+    static final int MAX_DEPTH = 64;
     final String s;
     int pos;
+    int depth;
 
     Parser(String s) {
       this.s = s;
@@ -209,6 +229,15 @@ public final class Json {
     }
 
     Map<String, Object> readObject() {
+      if (++depth > MAX_DEPTH) throw err("JSON 중첩이 너무 깊습니다(최대 " + MAX_DEPTH + "단계)", pos);
+      try {
+        return readObjectBody();
+      } finally {
+        depth--;
+      }
+    }
+
+    private Map<String, Object> readObjectBody() {
       Map<String, Object> m = new LinkedHashMap<>();
       pos++; // {
       skipWs();
@@ -240,6 +269,15 @@ public final class Json {
     }
 
     List<Object> readArray() {
+      if (++depth > MAX_DEPTH) throw err("JSON 중첩이 너무 깊습니다(최대 " + MAX_DEPTH + "단계)", pos);
+      try {
+        return readArrayBody();
+      } finally {
+        depth--;
+      }
+    }
+
+    private List<Object> readArrayBody() {
       List<Object> l = new ArrayList<>();
       pos++; // [
       skipWs();

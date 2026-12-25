@@ -226,11 +226,10 @@ public final class DocumentParser {
   public static Parsed parse(String rawText) {
     Parsed p = new Parsed();
     if (rawText == null) return p;
-    String input = rawText;
-    if (input.length() > MAX_TEXT_CHARS) {
-      input = input.substring(0, MAX_TEXT_CHARS);
+    String input = truncate(rawText);
+    if (input.length() < rawText.length()) {
       p.notes.add("글자가 너무 길어(원래 " + PayRules.won(rawText.length()) + "자) 앞 "
-          + PayRules.won(MAX_TEXT_CHARS) + "자만 분석했습니다.");
+          + PayRules.won(MAX_TEXT_CHARS) + "자까지 분석했습니다.");
     }
     String compact = normalizeInput(input);
     if (DOC_PAYSLIP_WORD.matcher(compact).find()) p.docKind = DOC_PAYSLIP;
@@ -307,6 +306,18 @@ public final class DocumentParser {
     return p;
   }
 
+  /**
+   * v0.0.5: 분석할 앞부분만 남긴다. 자를 경계가 이모지(서로게이트 쌍)의 앞쪽 절반이면 그 이모지를
+   * 통째로 버려 반쪽 이모지(깨진 글자)가 결과·정규식에 남지 않게 한다.
+   */
+  static String truncate(String rawText) {
+    if (rawText == null) return "";
+    if (rawText.length() <= MAX_TEXT_CHARS) return rawText;
+    int cut = MAX_TEXT_CHARS;
+    if (cut > 0 && Character.isHighSurrogate(rawText.charAt(cut - 1))) cut--;
+    return rawText.substring(0, cut);
+  }
+
   private static String guessNameBeforeKeyword(String text) {
     for (String line : text.split("\n")) {
       String t = line.trim();
@@ -340,6 +351,7 @@ public final class DocumentParser {
       Matcher tail = P_CLEAN_TAIL.matcher(v);
       if (tail.find() && tail.start() > 0) v = v.substring(0, tail.start()).trim();
       v = v.replaceAll("^[·•\\-)\\]\\s]+", "").trim();
+      v = stripWrapping(v);
       if (v.length() >= 2 && v.length() <= 30 && !v.matches("^[0-9,\\.원\\s]+$")) {
         // "사업장명" 라벨 뒤에 실제 이름이 비어 있어 다음 라벨을 먹은 경우 방지
         if (v.equals("명칭") || v.equals("명") || v.equals("근무지")) continue;
@@ -353,6 +365,23 @@ public final class DocumentParser {
       if (g.length() >= 2 && !g.contains(":") && !g.matches(".*\\d{4}.*")) return g;
     }
     return null;
+  }
+
+  /** v0.0.5: 사업장명을 따옴표·괄호로 감싸 붙여넣은 문서("사업장명: '○○카페'", 「○○카페」)에서 양쪽을 덜어낸다. */
+  static String stripWrapping(String s) {
+    if (s == null) return "";
+    String v = s.trim();
+    while (v.length() >= 2) {
+      char a = v.charAt(0);
+      char b = v.charAt(v.length() - 1);
+      boolean pair = (a == '"' && b == '"') || (a == '\'' && b == '\'')
+          || (a == '“' && b == '”') || (a == '‘' && b == '’')
+          || (a == '「' && b == '」') || (a == '『' && b == '』')
+          || (a == '(' && b == ')') || (a == '[' && b == ']');
+      if (!pair) break;
+      v = v.substring(1, v.length() - 1).trim();
+    }
+    return v;
   }
 
   private static Long amount(Pattern p, String text, long min, long max) {
