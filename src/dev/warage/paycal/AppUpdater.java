@@ -10,6 +10,7 @@ import java.nio.charset.StandardCharsets;
 import java.net.HttpURLConnection;
 import java.net.URL;
 import java.security.MessageDigest;
+import java.util.ArrayDeque;
 import java.util.ArrayList;
 import java.util.Collections;
 import java.util.LinkedHashMap;
@@ -46,7 +47,7 @@ public final class AppUpdater {
   public static final String RELEASES_DOWNLOAD_BASE =
       "https://github.com/" + REPO + "/releases/download/";
   /** User-Agent sent with every update request. */
-  public static final String USER_AGENT = "PayCal/0.0.6";
+  public static final String USER_AGENT = "PayCal/0.0.7";
   /** Connect/read timeout for the release check. */
   public static final int TIMEOUT_MS = 8000;
   /** Download timeout for the APK (bytes can be slower than the JSON check). */
@@ -417,6 +418,9 @@ public final class AppUpdater {
       root = new JsonParser(json).parseValue();
     } catch (RuntimeException e) {
       return null;
+    } catch (StackOverflowError e) {
+      // v0.0.7: 깊이 제한(64)이 있어도 방어적으로 한 번 더 — 사이트 응답 때문에 앱이 죽지 않게 한다.
+      return null;
     }
     if (!(root instanceof Map)) return null;
     Map<?, ?> map = (Map<?, ?>) root;
@@ -475,8 +479,11 @@ public final class AppUpdater {
 
   /** Minimal recursive-descent JSON reader (objects → LinkedHashMap, arrays → ArrayList). */
   private static final class JsonParser {
+    /** v0.0.7: 거대하게 중첩된 배열·객체([[[… / {"a":{… )로 인한 StackOverflowError를 막는 깊이 상한. */
+    static final int MAX_JSON_DEPTH = 64;
     private final String s;
     private int i;
+    private int depth;
 
     JsonParser(String s) {
       this.s = s;
@@ -521,46 +528,56 @@ public final class AppUpdater {
     }
 
     private Map<String, Object> object() {
-      Map<String, Object> map = new LinkedHashMap<>();
-      i++; // {
-      ws();
-      if (i < s.length() && s.charAt(i) == '}') {
-        i++;
-        return map;
-      }
-      while (true) {
+      if (++depth > MAX_JSON_DEPTH) throw new IllegalArgumentException("json nested too deep (max " + MAX_JSON_DEPTH + ")");
+      try {
+        Map<String, Object> map = new LinkedHashMap<>();
+        i++; // {
         ws();
-        if (i >= s.length() || s.charAt(i) != '"')
-          throw new IllegalArgumentException("expected key at " + i);
-        String key = string();
-        ws();
-        if (i >= s.length() || s.charAt(i) != ':')
-          throw new IllegalArgumentException("expected : at " + i);
-        i++;
-        map.put(key, parseValue());
-        ws();
-        if (i >= s.length()) throw new IllegalArgumentException("unterminated object");
-        char c = s.charAt(i++);
-        if (c == '}') return map;
-        if (c != ',') throw new IllegalArgumentException("expected , or } at " + (i - 1));
+        if (i < s.length() && s.charAt(i) == '}') {
+          i++;
+          return map;
+        }
+        while (true) {
+          ws();
+          if (i >= s.length() || s.charAt(i) != '"')
+            throw new IllegalArgumentException("expected key at " + i);
+          String key = string();
+          ws();
+          if (i >= s.length() || s.charAt(i) != ':')
+            throw new IllegalArgumentException("expected : at " + i);
+          i++;
+          map.put(key, parseValue());
+          ws();
+          if (i >= s.length()) throw new IllegalArgumentException("unterminated object");
+          char c = s.charAt(i++);
+          if (c == '}') return map;
+          if (c != ',') throw new IllegalArgumentException("expected , or } at " + (i - 1));
+        }
+      } finally {
+        depth--;
       }
     }
 
     private List<Object> array() {
-      List<Object> list = new ArrayList<>();
-      i++; // [
-      ws();
-      if (i < s.length() && s.charAt(i) == ']') {
-        i++;
-        return list;
-      }
-      while (true) {
-        list.add(parseValue());
+      if (++depth > MAX_JSON_DEPTH) throw new IllegalArgumentException("json nested too deep (max " + MAX_JSON_DEPTH + ")");
+      try {
+        List<Object> list = new ArrayList<>();
+        i++; // [
         ws();
-        if (i >= s.length()) throw new IllegalArgumentException("unterminated array");
-        char c = s.charAt(i++);
-        if (c == ']') return list;
-        if (c != ',') throw new IllegalArgumentException("expected , or ] at " + (i - 1));
+        if (i < s.length() && s.charAt(i) == ']') {
+          i++;
+          return list;
+        }
+        while (true) {
+          list.add(parseValue());
+          ws();
+          if (i >= s.length()) throw new IllegalArgumentException("unterminated array");
+          char c = s.charAt(i++);
+          if (c == ']') return list;
+          if (c != ',') throw new IllegalArgumentException("expected , or ] at " + (i - 1));
+        }
+      } finally {
+        depth--;
       }
     }
 
@@ -674,7 +691,8 @@ public final class AppUpdater {
    * 박힌 해시·서로 다른 해시 여러 개·다른 글자가 섞인 줄은 거부(null)한다.
    */
   public static String parseSha256Text(String text) {
-    if (text == null) return null;
+    // v0.0.7: 빈 파일("")에서 charAt(0)이 StringIndexOutOfBoundsException을 던져 앱이 죽던 문제.
+    if (text == null || text.isEmpty()) return null;
     String found = null;
     boolean bad = false;
     String body = text.charAt(0) == '\uFEFF' ? Json.stripBom(text) : text;
@@ -753,17 +771,36 @@ public final class AppUpdater {
    * returned null and the 200 fallback never worked. Now reading stops at the first character
    * that cannot be part of a tag.
    */
+  /** v0.0.7: 태그 최대 길이(글자). 이보다 긴 태그는 잘라 돌려주지 않고 잘못된 후보로 버린다. */
+  public static final int MAX_TAG_CHARS = 96;
+
+  /**
+   * Extracts the tag (e.g. "v1.1.2") from a github.com {@code /releases/tag/<tag>} location.
+   * Returns null when the location is not a release-tag URL. Query, fragment, extra path
+   * parts and trailing markup (HTML quote, tag, whitespace) end the tag.
+   *
+   * <p>v0.0.4: the 200-HTML fallback passes the whole page tail here. The old version demanded
+   * every remaining character be a tag character, so an HTML anchor {@code /releases/tag/v0.0.4">}
+   * returned null and the 200 fallback never worked. Now reading stops at the first character
+   * that cannot be part of a tag.
+   *
+   * <p>v0.0.7: 태그가 {@link #MAX_TAG_CHARS}(96)자를 넘으면 앞 96자만 잘라 버전처럼 보이게
+   * 돌려주지 않고 null을 돌려준다(스트림 스캐너와 같은 규칙).
+   */
   public static String tagFromReleaseLocation(String location) {
     if (location == null) return null;
     String l = location.trim();
     int i = l.indexOf("/releases/tag/");
     if (i < 0) return null;
-    String t = l.substring(i + "/releases/tag/".length());
+    return tagAt(l, i + "/releases/tag/".length());
+  }
+
+  /** {@code start}부터 tagChar가 이어지는 만큼(최대 {@link #MAX_TAG_CHARS}자) 읽는다. 비었거나 너무 길면 null. */
+  private static String tagAt(String s, int start) {
     int cut = 0;
-    while (cut < t.length() && tagChar(t.charAt(cut))) cut++;
-    t = t.substring(0, cut);
-    if (t.isEmpty()) return null;
-    return t;
+    while (start + cut < s.length() && cut <= MAX_TAG_CHARS && tagChar(s.charAt(start + cut))) cut++;
+    if (cut == 0 || cut > MAX_TAG_CHARS) return null;
+    return s.substring(start, start + cut);
   }
 
   /**
@@ -805,7 +842,8 @@ public final class AppUpdater {
     while (true) {
       int i = html.indexOf("/releases/tag/", from);
       if (i < 0) return null;
-      String t = tagFromReleaseLocation(html.substring(i));
+      // v0.0.7: 나머지 전체를 substring으로 복사하지 않고 그 위치에서 바로 읽는다(O(n)).
+      String t = tagAt(html, i + mlen);
       if (t != null) {
         int tagEnd = i + mlen + t.length();
         // 상한/스트림 끝에서 태그가 잘렸으면 태그 뒤 글자가 없다 → 완성된 태그가 아니다.
@@ -816,6 +854,42 @@ public final class AppUpdater {
   }
 
   private static final byte[] TAG_MARKER = "/releases/tag/".getBytes(StandardCharsets.US_ASCII);
+  /** v0.0.7: KMP 실패 함수 — 겹치는 접두("/releases/releases/tag/…")를 놓치지 않고 O(n)로 찾기 위해. */
+  private static final int[] TAG_MARKER_FAILURE = markerFailure(TAG_MARKER);
+  /** canonical 요소 판정 시 마커 앞쪽/뒤쪽으로 살펴보는 최대 바이트. */
+  private static final int CANONICAL_WINDOW = 400;
+  /** 최근 바이트만 남기는 링 크기(2의 거듭제곱). CANONICAL_WINDOW×2 + 마커 14 + 태그 96보다 크다. */
+  private static final int RING_SIZE = 1024;
+
+  private static int[] markerFailure(byte[] p) {
+    int[] f = new int[p.length];
+    int k = 0;
+    for (int i = 1; i < p.length; i++) {
+      while (k > 0 && p[i] != p[k]) k = f[k - 1];
+      if (p[i] == p[k]) k++;
+      f[i] = k;
+    }
+    return f;
+  }
+
+  private static byte ringAt(byte[] ring, long pos) {
+    return ring[(int) (pos & (RING_SIZE - 1))];
+  }
+
+  /** 스트림에서 찾은 태그 후보(완성 글자를 만난 순간). 요소의 끝('>')과 rel 속성을 뒤이어 확인한다. */
+  private static final class TagCandidate {
+    final String tag;
+    /** 마커(/releases/tag/)의 첫 '/' 위치. */
+    final long markerStart;
+    /** 태그 글자 바로 뒤의 비태그 바이트(또는 EOF면 total) 위치. */
+    final long tagEnd;
+
+    TagCandidate(String tag, long markerStart, long tagEnd) {
+      this.tag = tag;
+      this.markerStart = markerStart;
+      this.tagEnd = tagEnd;
+    }
+  }
 
   /**
    * v0.0.6: github.com 릴리스 페이지 스트림에서 릴리스 태그를 <b>바이트 단위로 증분 검색</b>한다.
@@ -832,7 +906,20 @@ public final class AppUpdater {
    * 본문 앞쪽의 옛 릴리스 링크보다 우선해 바로 돌려준다. 상한은 바이트 수이며 그 뒤 바이트가 더
    * 있으면 '잘림'으로 본다.
    *
-   * @return 완성된 태그(예: "v0.0.6"), 없으면 null
+   * <p>v0.0.7 감사 수정:
+   * <ul>
+   *   <li><b>겹치는 접두</b>: 예전에는 부분 일치 중 어긋나면 무조건 0/1로 되돌려
+   *       {@code /releases/releases/tag/v1} 같은 겹침 마커를 놓쳤다 → KMP 실패 함수로 되돌린다.</li>
+   *   <li><b>O(n) 선형</b>: 예전에는 후보가 완성될 때마다 지금까지 읽은 전체(raw)를 복사해
+   *       canonical 요소를 확인했다(태그 후보 N개 × 누적 크기 = O(n²)). 이제 마지막 1024바이트
+   *       링만 보고 판정하므로 2MB 페이지에 링크가 수만 개여도 선형 시간이다.</li>
+   *   <li><b>긴 태그</b>: 96자를 넘는 태그는 96자에서 잘라 돌려주지 않고 버린다.</li>
+   *   <li><b>rel이 href 뒤에 오는 canonical</b>: 후보 완성 글자 하나만 보던 탓에
+   *       {@code <link href="…/releases/tag/v1" rel="canonical">}의 rel을 보지 못했다 →
+   *       요소의 '>'까지(최대 400바이트) 읽은 뒤 canonical을 판정한다.</li>
+   * </ul>
+   *
+   * @return 완성된 태그(예: "v0.0.7"), 없으면 null
    */
   public static String readHtmlTag(InputStream in) throws IOException {
     return readHtmlTag(in, MAX_HTML_BYTES);
@@ -841,18 +928,20 @@ public final class AppUpdater {
   public static String readHtmlTag(InputStream in, int maxBytes) throws IOException {
     if (in == null) return null;
     final int cap = maxBytes <= 0 ? MAX_HTML_BYTES : maxBytes;
-    ByteArrayOutputStream raw = new ByteArrayOutputStream(Math.min(cap, 64 * 1024));
-    byte[] buf = new byte[8 * 1024];
-    int total = 0;
+    final byte[] buf = new byte[8 * 1024];
+    final byte[] ring = new byte[RING_SIZE];
+    final ArrayDeque<TagCandidate> pending = new ArrayDeque<>();
+    final String[] firstTag = new String[1];
+    long total = 0;
     int matchLen = 0;
     boolean collecting = false;
-    int candStart = -1;
-    StringBuilder cand = new StringBuilder();
-    String canonicalTag = null;
-    String firstTag = null;
+    boolean candOverflow = false;
+    long markerStart = -1;
+    StringBuilder cand = new StringBuilder(16);
     boolean eof = false;
+    String canonical;
     while (total < cap) {
-      int n = in.read(buf, 0, Math.min(buf.length, cap - total));
+      int n = in.read(buf, 0, (int) Math.min(buf.length, cap - total));
       if (n < 0) {
         eof = true;
         break;
@@ -860,57 +949,62 @@ public final class AppUpdater {
       if (n == 0) continue; // 0바이트 read()는 일부 스트림에서 일시적일 수 있다
       for (int i = 0; i < n; i++) {
         byte b = buf[i];
-        raw.write(b);
-        int pos = total;
+        long pos = total;
         total++;
+        ring[(int) (pos & (RING_SIZE - 1))] = b;
+
+        // 1) 이미 대기 중인 후보가 결과 확정되면 먼저 처리한다(매 바이트·최근 1024바이트 창만 봐 O(n)).
+        canonical = drainCandidates(pending, ring, total, false, firstTag);
+        if (canonical != null) return canonical;
+
+        // 2) 태그 수집 중이면
         if (collecting) {
-          if (isTagByte(b) && cand.length() < 96) {
-            cand.append((char) (b & 0xff));
-            continue;
+          if (isTagByte(b)) {
+            if (cand.length() < MAX_TAG_CHARS) cand.append((char) (b & 0xff));
+            else candOverflow = true; // 96자 초과 후보는 잘라 쓰지 않고 버린다
+            continue; // 태그 글자 안에서는 새 마커가 시작될 수 없다('/'가 태그 글자가 아님)
           }
           // 태그가 아닌 글자가 와서 후보가 완성됐다. 이 글자는 마커 검사로 다시 넘긴다.
-          String t = cand.toString();
           collecting = false;
+          if (!candOverflow && cand.length() > 0) {
+            pending.addLast(new TagCandidate(cand.toString(), markerStart, pos));
+          }
           cand.setLength(0);
-          if (!t.isEmpty()) {
-            boolean canonical = isCanonicalElement(raw.toByteArray(), candStart, pos);
-            if (canonical) {
-              canonicalTag = t;
-              return canonicalTag; // canonical은 본문의 어떤 링크보다 우선한다
-            }
-            if (firstTag == null) firstTag = t;
-          }
+          candOverflow = false;
         }
-        if (b == TAG_MARKER[matchLen]) {
-          matchLen++;
-          if (matchLen == TAG_MARKER.length) {
-            collecting = true;
-            candStart = pos - TAG_MARKER.length + 1;
-            cand.setLength(0);
-            matchLen = 0;
-          }
-        } else {
-          // 마커는 '/'로 시작하고 속에도 '/'가 하나 더 있다("/releases/tag/").
-          matchLen = b == TAG_MARKER[0] ? 1 : 0;
+
+        // 3) KMP 마커 검사 — 겹치는 접두(예: /releases/releases/tag/v…)도 놓치지 않는다.
+        while (matchLen > 0 && b != TAG_MARKER[matchLen]) matchLen = TAG_MARKER_FAILURE[matchLen - 1];
+        if (b == TAG_MARKER[matchLen]) matchLen++;
+        if (matchLen == TAG_MARKER.length) {
+          collecting = true;
+          markerStart = pos - TAG_MARKER.length + 1;
+          cand.setLength(0);
+          candOverflow = false;
+          matchLen = TAG_MARKER_FAILURE[TAG_MARKER.length - 1];
         }
+
+        // 4) 방금 만든 후보가 그 자리에서 확정(완성 글자가 '>' 등)될 수 있다.
+        canonical = drainCandidates(pending, ring, total, false, firstTag);
+        if (canonical != null) return canonical;
       }
     }
     boolean truncated = false;
     if (!eof && total >= cap) {
       // 상한에 딱 닿았다. 스트림에 바이트가 더 있으면 상한에서 잘린 것이다.
       int peek = in.read(buf, 0, 1);
-      truncated = peek > 0;
+      truncated = peek >= 0;
     }
     if (collecting) {
-      if (!truncated && cand.length() > 0) {
-        String t = cand.toString();
-        int end = raw.size();
-        if (isCanonicalElement(raw.toByteArray(), candStart, end)) canonicalTag = t;
-        else if (firstTag == null) firstTag = t;
-      }
       // truncated면 끝에서 잘린 태그 조각이므로 버린다.
+      if (!truncated && !candOverflow && cand.length() > 0) {
+        pending.addLast(new TagCandidate(cand.toString(), markerStart, total));
+      }
+      collecting = false;
+      cand.setLength(0);
     }
-    return canonicalTag != null ? canonicalTag : firstTag;
+    canonical = drainCandidates(pending, ring, total, true, firstTag);
+    return canonical != null ? canonical : firstTag[0];
   }
 
   private static boolean isTagByte(byte b) {
@@ -919,31 +1013,65 @@ public final class AppUpdater {
     return tagChar((char) c);
   }
 
-  /** 마커 앞의 '<'부터 태그 뒤의 '>'까지(최대 400바이트씩)가 rel="canonical" 요소인지. */
-  private static boolean isCanonicalElement(byte[] raw, int markerStart, int tagEnd) {
-    int from = Math.max(0, markerStart - 400);
-    int elemStart = -1;
-    for (int i = markerStart - 1; i >= from; i--) {
-      if (raw[i] == '<') {
-        elemStart = i;
-        break;
+  /**
+   * 대기 중인 후보 중 결과가 확정된 것을 완성 순서대로 판정한다.
+   * canonical 요소면 그 태그를 돌려주고, 아니면 firstTag[0]을 채운다. 아직 창이 덜 찼으면 null.
+   */
+  private static String drainCandidates(ArrayDeque<TagCandidate> pending, byte[] ring, long total,
+      boolean flush, String[] firstTag) {
+    while (!pending.isEmpty()) {
+      TagCandidate c = pending.peekFirst();
+      long avail = Math.min(total, c.tagEnd + CANONICAL_WINDOW);
+      boolean complete;
+      if (flush || total - c.tagEnd >= CANONICAL_WINDOW) {
+        complete = true;
+      } else {
+        complete = false;
+        for (long i = c.tagEnd; i < avail; i++) {
+          if (ringAt(ring, i) == '>') {
+            complete = true;
+            break;
+          }
+        }
       }
+      if (!complete) return null; // 뒤 후보들은 이 후보보다 더 좁은 구간만 보므로 아직 확정되지 않았다
+      pending.removeFirst();
+      String tag = canonicalTagOf(c, ring, avail);
+      if (tag != null) return tag; // canonical은 본문의 어떤 링크보다 우선한다
+      if (firstTag[0] == null) firstTag[0] = c.tag;
     }
-    if (elemStart < 0) return false;
-    int to = Math.min(raw.length, tagEnd + 400);
-    int elemEnd = to;
-    for (int i = tagEnd; i < to; i++) {
-      if (raw[i] == '>') {
+    return null;
+  }
+
+  /** 후보가 속한 요소 [elemStart, elemEnd)가 rel="canonical"이면 그 태그, 아니면 null. */
+  private static String canonicalTagOf(TagCandidate c, byte[] ring, long avail) {
+    long maxEnd = Math.min(avail, c.tagEnd + CANONICAL_WINDOW);
+    long elemEnd = maxEnd;
+    for (long i = c.tagEnd; i < maxEnd; i++) {
+      if (ringAt(ring, i) == '>') {
         elemEnd = i;
         break;
       }
     }
-    StringBuilder sb = new StringBuilder(elemEnd - elemStart);
-    for (int i = elemStart; i < elemEnd; i++) {
-      int c = raw[i] & 0xff;
-      sb.append(c < 0x80 ? (char) c : ' ');
+    long from = Math.max(0, c.markerStart - CANONICAL_WINDOW);
+    long elemStart = -1;
+    for (long i = c.markerStart - 1; i >= from; i--) {
+      if (ringAt(ring, i) == '<') {
+        elemStart = i;
+        break;
+      }
     }
-    String element = sb.toString();
+    if (elemStart < 0 || elemEnd <= elemStart) return null;
+    StringBuilder sb = new StringBuilder((int) Math.min(elemEnd - elemStart, 2048));
+    for (long i = elemStart; i < elemEnd; i++) {
+      int v = ringAt(ring, i) & 0xff;
+      sb.append(v < 0x80 ? (char) v : ' ');
+    }
+    return isCanonicalElement(sb.toString()) ? c.tag : null;
+  }
+
+  /** 요소 문자열에 rel="canonical"(따옴표·공백 변형 포함)이 있는지. */
+  private static boolean isCanonicalElement(String element) {
     return element.contains("rel=\"canonical\"") || element.contains("rel='canonical'")
         || element.contains("rel=canonical") || element.contains("rel = \"canonical\"")
         || element.contains("rel = 'canonical'");

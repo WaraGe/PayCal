@@ -74,6 +74,15 @@ public final class Workplace {
     return w;
   }
 
+  /**
+   * v0.0.7: 근무지 설정 한 줄 요약 배지 — 공제 방식·5인 이상 여부·주휴수당 적용 여부.
+   * 예: "3.3% 공제 · 5인 미만 · 주휴 적용" / "4대보험 · 5인 이상 · 주휴 제외".
+   */
+  public String statusBadges() {
+    return PayRules.taxModeLabel(taxMode) + " · " + (fivePlus ? "5인 이상" : "5인 미만")
+        + " · " + (weeklyAllowance ? "주휴 적용" : "주휴 제외");
+  }
+
   /** 근무지 색 칩 팔레트(달력 칸·범례·근무지별 집계에 쓰는 8색). */
   public static final class Colors {
     private Colors() {}

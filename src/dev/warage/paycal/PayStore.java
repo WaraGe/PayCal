@@ -164,12 +164,14 @@ public final class PayStore {
     for (int i = 0; i < data.shifts.size(); i++) {
       Shift s = data.shifts.get(i);
       if (i > 0) sb.append(',');
+      int sStart = normalizeStartMin(s.startMin);
+      int sEnd = normalizeEndMin(sStart, s.endMin);
       sb.append(Json.obj(
           "id", s.id,
           "workplaceId", s.workplaceId,
           "date", s.date,
-          "startMin", s.startMin,
-          "endMin", s.endMin,
+          "startMin", sStart,
+          "endMin", sEnd,
           "breakMinutes", s.breakMinutes,
           "absent", s.absent,
           "memo", s.memo == null ? "" : s.memo));
@@ -178,16 +180,43 @@ public final class PayStore {
     for (int i = 0; i < data.templates.size(); i++) {
       ShiftTemplate t = data.templates.get(i);
       if (i > 0) sb.append(',');
+      int tStart = normalizeStartMin(t.startMin);
+      int tEnd = normalizeEndMin(tStart, t.endMin);
       sb.append(Json.obj(
           "id", t.id,
           "name", t.name,
           "workplaceId", t.workplaceId == null ? "" : t.workplaceId,
-          "startMin", t.startMin,
-          "endMin", t.endMin,
+          "startMin", tStart,
+          "endMin", tEnd,
           "breakMinutes", t.breakMinutes));
     }
     sb.append("]}");
     return sb.toString();
+  }
+
+  /**
+   * v0.0.7: 빈 id·중복 id에 새 id를 발급하는 선형 할당기.
+   * 예전에는 중복 근무 id 수천 건에서 PayData.newId가 목록을 매번 처음부터 훑어 O(n²)(2,000건 2.6초,
+   * 8,000건 3분 넘음)였다. 이제 사용된 id를 HashSet으로 유지하고 번호를 이어서 발급한다.
+   */
+  private static final class IdAllocator {
+    final Set<String> used = new LinkedHashSet<>();
+    private final String prefix;
+    private int seq = 1;
+
+    IdAllocator(String prefix) {
+      this.prefix = prefix;
+    }
+
+    /** 정리된 id가 비었거나 이미 쓰였으면 새 id를, 아니면 그 id를 그대로 점유해 돌려준다. */
+    String claimOrNext(String rawId) {
+      if (rawId != null && !rawId.isEmpty() && used.add(rawId)) return rawId;
+      String id;
+      do {
+        id = prefix + (seq++);
+      } while (!used.add(id));
+      return id;
+    }
   }
 
   public static PayData decode(String json) {
@@ -195,20 +224,16 @@ public final class PayStore {
     Map<String, Object> root = Json.parseObject(Json.stripBom(json));
     if (root == null) throw new IllegalArgumentException("백업 내용이 비어 있습니다");
     PayData data = new PayData();
-    Set<String> seenW = new LinkedHashSet<>();
-    Set<String> seenS = new LinkedHashSet<>();
-    Set<String> seenT = new LinkedHashSet<>();
+    IdAllocator idsW = new IdAllocator("w");
+    IdAllocator idsS = new IdAllocator("s");
+    IdAllocator idsT = new IdAllocator("tpl");
     for (Object o : Json.list(root, "workplaces")) {
       if (!(o instanceof Map)) continue;
       @SuppressWarnings("unchecked")
       Map<String, Object> m = (Map<String, Object>) o;
       Workplace w = new Workplace();
       // v0.0.5: 빈 id·중복 id는 새 id로 바꿔 모든 근무지 id가 서로 다르게 한다(왕복 무결성).
-      w.id = cleanText(Json.str(m, "id", ""));
-      if (w.id.isEmpty() || !seenW.add(w.id)) {
-        w.id = PayData.newId("w", seenW);
-        seenW.add(w.id);
-      }
+      w.id = idsW.claimOrNext(cleanText(Json.str(m, "id", "")));
       w.name = cleanText(Json.str(m, "name", "근무지"));
       w.color = Workplace.Colors.normalize((int) Math.max(Integer.MIN_VALUE, Math.min(Integer.MAX_VALUE, Json.num(m, "color", 0))));
       w.hourlyWage = clamp(Json.num(m, "hourlyWage", PayRules.MIN_WAGE_2026), 0, MAX_HOURLY_WAGE);
@@ -229,11 +254,7 @@ public final class PayStore {
       @SuppressWarnings("unchecked")
       Map<String, Object> m = (Map<String, Object>) o;
       Shift s = new Shift();
-      s.id = cleanText(Json.str(m, "id", ""));
-      if (s.id.isEmpty() || !seenS.add(s.id)) {
-        s.id = PayData.newId("s", seenS);
-        seenS.add(s.id);
-      }
+      s.id = idsS.claimOrNext(cleanText(Json.str(m, "id", "")));
       s.workplaceId = cleanText(Json.str(m, "workplaceId", ""));
       s.date = cleanText(Json.str(m, "date", ""));
       if (s.day() == null) continue;
@@ -249,11 +270,7 @@ public final class PayStore {
       @SuppressWarnings("unchecked")
       Map<String, Object> m = (Map<String, Object>) o;
       ShiftTemplate t = new ShiftTemplate();
-      t.id = cleanText(Json.str(m, "id", ""));
-      if (t.id.isEmpty() || !seenT.add(t.id)) {
-        t.id = PayData.newId("tpl", seenT);
-        seenT.add(t.id);
-      }
+      t.id = idsT.claimOrNext(cleanText(Json.str(m, "id", "")));
       t.name = cleanText(Json.str(m, "name", "근무"));
       t.workplaceId = cleanText(Json.str(m, "workplaceId", ""));
       t.startMin = normalizeStartMin(Json.num(m, "startMin", 540));
@@ -383,9 +400,31 @@ public final class PayStore {
           w.metMinimum ? "O" : "X", w.fullAttendance ? "O" : "X", w.allowance, verdict);
     }
     row(sb, "공제 계산", "항목별 원 단위 버림 후 10원 미만 절사");
+    // v0.0.7: 최근 6개월 비교·연간 누적 블록(CSV)
+    RecentMonths.Trend trend = recentTrend(data, r);
+    if (trend != null) {
+      row(sb);
+      row(sb, "최근 " + trend.months.size() + "개월 비교", trend.title().replace("최근 ", ""));
+      row(sb, "정산 월", "근무시간", "근무일", "세전(원)", "주휴수당(원)", "실수령(원)", "지난달 대비");
+      for (int i = 0; i < trend.months.size(); i++) {
+        RecentMonths.Month m = trend.months.get(i);
+        String d = i == 0 ? "" : RecentMonths.deltaCompact(trend.months.get(i - 1), m);
+        row(sb, m.label(), m.hasRecord() ? PayRules.hoursLabel(m.minutes) : "", m.workedDays, m.gross,
+            m.weeklyAllowance, m.net, d);
+      }
+      row(sb, trend.annualYear + "년 누적", PayRules.hoursLabel(trend.annualMinutes), trend.annualMonths + "개월",
+          trend.annualGross, "", trend.annualNet, "");
+    }
     if (r.minWageSpanNotice != null) row(sb, "안내", r.minWageSpanNotice);
     for (String warn : r.warnings) row(sb, "안내", warn);
     return sb.toString();
+  }
+
+  /** v0.0.7: 정산 결과 r의 정산 월·정산 시작일·근무지 필터로 최근 6개월 추이를 만든다. r.from이 없으면 null. */
+  private static RecentMonths.Trend recentTrend(PayData data, PayCalculator.Result r) {
+    if (data == null || r == null || r.from == null) return null;
+    return RecentMonths.of(data.workplaces, data.shifts, r.from.getDayOfMonth(),
+        r.filterWorkplaceId, r.from.getYear(), r.from.getMonthValue(), RecentMonths.DEFAULT_MONTHS);
   }
 
   /**
@@ -445,6 +484,11 @@ public final class PayStore {
       for (WeeklyAudit.Week w : audit.weeks) {
         sb.append("- ").append(w.summaryLine()).append('\n');
       }
+    }
+    // v0.0.7: 최근 6개월 비교·연간 누적
+    RecentMonths.Trend trend = recentTrend(data, r);
+    if (trend != null && trend.hasRecord()) {
+      sb.append("\n[").append(trend.title()).append("]\n").append(trend.textLines()).append('\n');
     }
     if (r.minWageSpanNotice != null) sb.append("\n안내: ").append(r.minWageSpanNotice).append('\n');
     for (String warn : r.warnings) sb.append("안내: ").append(warn).append('\n');

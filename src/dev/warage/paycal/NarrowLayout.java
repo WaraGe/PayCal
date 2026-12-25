@@ -228,6 +228,14 @@ public final class NarrowLayout {
     return (Math.min(520f, screenWidthDp - 40f) - 8f) / 3f;
   }
 
+  /**
+   * v0.0.7: 최근 6개월 비교 카드 한 줄에서 가운데 근무시간·실수령 글자 폭.
+   * 카드 내용 − 월 라벨 44 − 좌우 여백 14 − 증감 라벨 자리 76.
+   */
+  public static float recentMonthLineWidthDp(int screenWidthDp) {
+    return Math.max(0f, cardContentWidthDp(screenWidthDp) - 44f - 14f - 76f);
+  }
+
   // ---------------------------------------------------------------- calendar grid (v0.0.2)
   // At 360 dp the calendar has 7 columns inside page side padding 16 × 2 and the tight card's
   // horizontal padding. The compact mode below 380 dp trims card padding to 4 dp, cell padding

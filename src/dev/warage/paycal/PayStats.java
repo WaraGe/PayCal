@@ -138,6 +138,9 @@ public final class PayStats {
     if (avg > 0 && minWage > 0) {
       ratio = (int) Math.round(avg * 100.0 / minWage);
       gap = avg - minWage;
+      // v0.0.7: 최저임금보다 1원이라도 낮으면 반올림이 100%로 보이던 경계 수정
+      // (10,320원 중 10,319원 → 99.99% → 반올림 100% · -1원으로 모순 표시). 1원 미달은 99%로 막는다.
+      if (gap < 0 && ratio >= 100) ratio = 99;
     }
 
     return new PayStats(

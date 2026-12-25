@@ -49,16 +49,23 @@ public final class PayData {
     return d;
   }
 
-  /** 겹치지 않는 새 id. */
+  /**
+   * 겹치지 않는 새 id. v0.0.7: 기존 id 목록을 HashSet으로 한 번만 보고 조회한다
+   * (예전에는 후보마다 목록 전체를 훑어 s1..s5000처럼 붙어 있는 id에서 O(n²)였다).
+   */
   public static String newId(String prefix, java.util.Collection<String> existing) {
-    int n = 1;
-    while (true) {
-      String id = prefix + n;
-      boolean clash = false;
-      if (existing != null) for (String e : existing) if (id.equals(e)) { clash = true; break; }
-      if (!clash) return id;
-      n++;
+    java.util.Set<String> used;
+    if (existing instanceof java.util.Set) {
+      @SuppressWarnings("unchecked")
+      java.util.Set<String> cast = (java.util.Set<String>) existing;
+      used = cast;
+    } else {
+      used = new java.util.HashSet<>();
+      if (existing != null) used.addAll(existing);
     }
+    int n = 1;
+    while (used.contains(prefix + n)) n++;
+    return prefix + n;
   }
 
   public List<String> shiftIds() {

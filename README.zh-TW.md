@@ -9,16 +9,26 @@
 PayCal 讓你在 **像 Naver 日曆一樣一目瞭然的月曆**上記錄班表，並依韓國 2026·2027 年最低工資、法定公休日、
 《勞動基準法》的週休津貼（주휴수당）與加班/夜間/休假加班加成、3.3% 或四大保險扣除，計算出預估實領金額。
 
-目前版本：**v0.0.6**（`versionCode 6`）· 套件 `dev.warage.paycal` · 授權 GPL-3.0-only
+目前版本：**v0.0.7**（`versionCode 7`）· 套件 `dev.warage.paycal` · 授權 GPL-3.0-only
 
 ## 分頁與區塊
 
 | 分頁 | 區塊 | 功能 |
 | --- | --- | --- |
 | **캘린더（日曆）** | 今天 · 本月摘要 · 月曆 · `WEEKS` · `QUICK ADD` | 週日～週六月曆格：**週日與公休日為紅色日期**、**週六為藍色**、**今天以實心圓標示**。格子內有公休日名稱（`삼일절`、`대체·삼일절`、`추석`…）與帶工作地點色條的班次標籤（`6h`）、當日預估（`6.5만`）。摘要卡顯示本月預估實領、總工時、週休津貼、出勤日、**較上月 ±韓元 徽章**、**下個發薪日 `D-N` / `지급일!` 徽章**。每週摘要（完整週一至週日，顯示週休津貼判定：已發放 · 距 15 小時差多久 · 缺勤 · 週休關閉原因）。**長按日期 → 把當天的班次快速複製到明天、後天、下週同星期等另一天**。點日期開啟不透明明細對話框（修改/刪除班次、`+ 근무 추가`、**複製上週同星期**，今天則有 `지금 출근/퇴근`）。範本一鍵登錄、**依星期批次重複登錄（週一至週五等，1·2·4·8 週）**、打卡計時器。 |
-| **급여·통계（薪資·統計）** | `SUMMARY` · `BREAKDOWN` · `BY WORKPLACE` · `WEEKLY ALLOWANCE` · `EXPORT · BACKUP` | 依結算月與工作地點篩選的結算摘要（稅前、預估實領、扣除、天數/工時）、逐項明細（基本工資、週休津貼、加班、夜間、休假日加成、餐費、缺勤扣款、扣除）、各地點彙總、每週週休津貼表（是否滿 15 小時、全勤、金額，以及**週休漏損檢查**：距 15 小時的不足時間、多做就能拿到的週休、因缺勤/週休關閉而損失的週休）、CSV 薪資明細複製/儲存、JSON 備份複製/儲存/還原。 |
+| **급여·통계（薪資·統計）** | `SUMMARY` · `BREAKDOWN` · `BY WORKPLACE` · `WEEKLY ALLOWANCE` · `EXPORT · BACKUP` | 依結算月與工作地點篩選的結算摘要（稅前、預估實領、扣除、天數/工時）、逐項明細（基本工資、週休津貼、加班、夜間、休假日加成、餐費、缺勤扣款、扣除）、各地點彙總、每週週休津貼表（是否滿 15 小時、全勤、金額，以及**週休漏損檢查**：距 15 小時的不足時間、多做就能拿到的週休、因缺勤/週休關閉而損失的週休）、**最近6個月比較·年度累計迷你卡**（`RecentMonths`）、**工作地點狀態徽章**、CSV 薪資明細複製/儲存、JSON 備份複製/儲存/還原。 |
 | **근무지·설정（工作地點·設定）** | `DOCUMENT SCAN` · `WORKPLACES` · `TEMPLATES` · `QUICK CLOCK` · `THEME` · `LIQUID GLASS` · `ICON` · `UPDATE` | 照片附加 + 裝置內建文字擷取複製後的剪貼簿自動偵測·文字分享·解析器自動填入（見下）、多地點管理（顏色·時薪·休息·5 人以上·週休津貼·課稅方式·結算起始日·**發薪日**·餐費·缺勤扣款）、班次範本、打卡計時器、主題（深色/淺色/自動）、兩條 Liquid Glass 滑桿、5 種應用程式圖示、應用程式內更新。 |
 
+## v0.0.7 新功能
+
+- **最近6個月比較 · 年度累計迷你卡（`RecentMonths.java`）**：在工資·統計 `SUMMARY` 區塊的結算摘要下方以小卡顯示最近6個月（沿用結算開始日·工作地點篩選）的每月工時·實發金額、與上月相比的增減（`+N원`/`-N원`）、月平均·最高月，以及基準年度 1/1~12/31 的年度累計（實發·工時·有紀錄月數）。結算文字加入 `[최근 6개월 추이 · YYYY년 M월~M월]` 區塊，CSV 加入 `최근 6개월 비교` 表與 `YYYY년 누적` 列。
+- **工作地點狀態徽章（`Workplace.statusBadges`）**：`BY WORKPLACE` 每列以 `3.3% 공제 · 5인 이상 · 주휴 적용` 形式一行顯示扣款方式·5人以上與否·週休津貼是否適用。
+- **深度審計修正**
+  - `AppUpdater.readHtmlTag`：以 KMP 尋找重疊前綴（`/releases/releases/tag/…`），把複製整頁 HTML（O(n²)）改為最近 1024 位元組環（線性時間），超過 96 字元的標籤直接丟棄，`rel` 在 `href` 之後的 canonical 也能優先辨識。`parseReleaseJson` 限制巢狀 64 層並防禦 `StackOverflowError`；`parseSha256File("")` 回傳 null。
+  - `PayStore.decode`：8,000 筆重複·空 id 也線性解碼（`IdAllocator`），`PayData.newId` 改為以 HashSet 為主的線性查找；`encode` 正規化跨午夜時間，使解碼後再編碼位元組一致。
+  - `PayStats`：低於最低工資 1 元（10,319）曾因四捨五入顯示 `100% · -1원`，現改為 `99% · -1원`。
+  - `MainActivity`：`onDestroy` 清除 `main` 中所有待處理回呼；無法開啟儲存檔案選擇器或全新啟動時清理殘留的 `cacheDir/pending_export.txt`。
+- **JVM 檢查 1,295 項**（v0.0.6 1,237 項 + v0.0.7 58 項）：readHtmlTag 1~48 位元組分塊·重疊前綴·96 字元上限·2MB 密集線性時間，JSON 64/65 層·20萬層，空 sha256 檔案，8,000 重複 id，最大規模自備份（12,000 筆）·2,000,000 字元/4MB 邊界，ShiftPlanner 5,000 筆，閏年 2/29·跨年元旦·拆分缺勤·休息日+夜間疊加·最低工資 10,319/10,320/10,321 邊界，RecentMonths 6個月·年度·篩選，文字/CSV 區塊，狀態徽章，onDestroy/重建保留/SAF 復原原始碼，360~599dp 卡片文字寬度，WCAG 對比，6 種語言 README 結構。
 ## v0.0.6 新功能
 
 - **範本一鍵新增整理（`ShiftPlanner.addTemplate`）**：日期詳情卡片新增「用範本新增到此日」標籤列，一鍵將儲存的範本新增到所選日期。同一日期·工作地·時間已有記錄時略過（連點不再重複新增）；範本無工作地時使用所選工作地，其次第一項。
@@ -98,8 +108,8 @@ PayCal 讓你在 **像 Naver 日曆一樣一目瞭然的月曆**上記錄班表�
 
 ## 下載與安裝
 
-- Releases：<https://github.com/WaraGe/PayCal/releases/latest> — `PayCal-0.0.6.apk` 與 `PayCal-0.0.6.apk.sha256`
-- 版本說明：[docs/releases/v0.0.6.md](docs/releases/v0.0.6.md)
+- Releases：<https://github.com/WaraGe/PayCal/releases/latest> — `PayCal-0.0.7.apk` 與 `PayCal-0.0.7.apk.sha256`
+- 版本說明：[docs/releases/v0.0.7.md](docs/releases/v0.0.7.md)
 - 安裝前請驗證 SHA-256。簽章：僅 APK Signature Scheme v3（minSdk 28）。
 - 應用程式內 `[근무지 · 설정] → 앱 업데이트` 會檢查 GitHub `WaraGe/PayCal`，驗證 SHA-256 後才開啟安裝畫面。
 
@@ -115,7 +125,7 @@ PayCal 讓你在 **像 Naver 日曆一樣一目瞭然的月曆**上記錄班表�
 
 ```bash
 ./build.sh                 # → paycal-unsigned.apk（使用 ANDROID_HOME 或 /workspace/.cache/toolchain/sdk）
-sh tests/run-tests.sh      # 桌面 JVM 單元測試（1237 項檢查）
+sh tests/run-tests.sh      # 桌面 JVM 單元測試（1295 項檢查）
 ```
 
 簽章（僅 v3）：
@@ -125,7 +135,7 @@ set -a; . /workspace/paycal-keystore/keystore.env; set +a
 apksigner sign --ks "$PAYCAL_KEYSTORE" --ks-type JKS --ks-key-alias "$PAYCAL_KEY_ALIAS" \
   --ks-pass env:PAYCAL_STORE_PASS --key-pass env:PAYCAL_KEY_PASS \
   --v1-signing-enabled false --v2-signing-enabled false --v3-signing-enabled true \
-  --min-sdk-version 28 --out PayCal-0.0.6.apk paycal-unsigned.apk
+  --min-sdk-version 28 --out PayCal-0.0.7.apk paycal-unsigned.apk
 ```
 
 發布用金鑰庫位於儲存庫外 `/workspace/paycal-keystore/`（切勿提交 `*.jks`、`keystore.env`）。
@@ -154,6 +164,7 @@ src/dev/warage/paycal/
   BackupValidator.java     JSON 備份還原前檢查（詳細拒絕原因·警告）（純 Java，v0.0.4）
   PayStats.java            依工作地點篩選的統計摘要（平均時薪·週休占比·最低工資對比）（純 Java，v0.0.4）
   WeeklyAudit.java         每週週休津貼明細·漏損檢查（不足時間·機會·缺勤/關閉損失）（純 Java，v0.0.5）
+  RecentMonths.java        近6個月比較與年度累計摘要（平均·最高月·累計）(純 Java, v0.0.7)
   ShiftPlanner.java        複製上週同星期·複製到其他日期(copyDay)·依星期重複登錄（純 Java）
   ScanIntake.java          剪貼簿文件偵測·摘要（純 Java）
   CalendarGrid.java        月曆格（公休日、今天、班次標籤）
@@ -164,16 +175,19 @@ src/dev/warage/paycal/
   AppUpdater/UpdateCenter/UpdatePopup/UpdateProvider.java   應用程式內更新（GitHub Releases + SHA-256）
   IconChoice/LauncherIcons.java  5 種可選啟動圖示
 res/                       values(-night) colors/styles、向量圖示、5 套 mipmap 圖示
-tests/                     PayCalTest.java + run-tests.sh（1237 項檢查）
+tests/                     PayCalTest.java + run-tests.sh（1295 項檢查）
 tools/make_icons.py        產生 5 種圖示（PIL）
 docs/SOURCES.md            官方來源、公休日表、競品基準
 docs/OCR_DECISION.md       OCR 評估結果與裝置文字擷取連動
-docs/releases/v0.0.6.md    v0.0.6 版本說明（v0.0.5 → v0.0.5.md, v0.0.4 → v0.0.4.md）
+docs/releases/v0.0.7.md    v0.0.7 版本說明（v0.0.6 → v0.0.6.md, v0.0.5 → v0.0.5.md, v0.0.4 → v0.0.4.md）
 docs/releases/v0.0.5.md    v0.0.5 版本說明（v0.0.4 → v0.0.4.md）
-CHANGELOG.md               v0.0.6 變更紀錄
+CHANGELOG.md               v0.0.7 變更紀錄
 ```
 
-## v0.0.6 未驗證事項
+## v0.0.7 未驗證事項
+
+- v0.0.7 的近6個月比較·年度累計迷你卡、工作地點狀態徽章、KMP/環形 HTML 掃描器、重複 id 線性解碼等變更僅透過 JVM 純 Java 測試與原始碼連接驗證，未在實機畫面執行驗證。
+
 
 - v0.0.6 的日期詳情範本一鍵標籤、還原摘要卡、週休合計徽章、SAF 儲存時重建/結束復原僅透過 JVM 純 Java 測試、本機 HTTP 伺服器與原始碼連接驗證，未在實機畫面執行驗證。
 

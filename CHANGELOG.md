@@ -1,5 +1,34 @@
 # PayCal — Changelog
 
+## v0.0.7 — 2026-12-26
+
+`versionCode 7`. 최근 6개월 급여·근무시간 비교와 연간 누적 미니 카드(`RecentMonths`), 근무지 적용 상태 한 줄 배지(`Workplace.statusBadges`),
+그리고 업데이트 HTML 스캐너의 겹치는 접두·O(n) 링·긴 태그 수정, JSON 중첩 64 제한·StackOverflowError 방어, 빈 `.sha256` 파일 예외,
+중복 id 8,000건 백업 디코드 O(n²) 수정, 최저임금 1원 미달 100% 모순 수정, 백업 왕복 멱등·최대 크기 경계·SAF 잔류 파일 정리의 심층 감사를 추가했습니다.
+
+### 새 기능
+- **최근 6개월 비교 · 연간 누적 미니 카드(`RecentMonths.java`)**: 급여·통계 `SUMMARY` 구역의 정산 요약 아래 작은 카드로 최근 6개월(정산 시작일·근무지 필터 그대로)의 달별 근무시간·실수령액과 직전 달 대비 증감(`+N원`/`-N원`), 월 평균·최고 달, 기준 연도 1/1~12/31 연간 누적(실수령·근무시간·기록 달 수)을 보여 줍니다.
+  정산 내역 텍스트에는 `[최근 6개월 추이 · YYYY년 M월~M월]` 블록, CSV에는 `최근 6개월 비교` 표와 `YYYY년 누적` 행을 넣습니다.
+- **근무지 적용 상태 배지(`Workplace.statusBadges`)**: `근무지별 집계` 각 행에 `3.3% 공제 · 5인 이상 · 주휴 적용`처럼 공제 방식·5인 이상 여부·주휴수당 적용 여부를 한 줄 배지로 표시합니다.
+
+### 심층 감사 — 버그 수정 (재현 + 회귀 테스트)
+- **`AppUpdater.readHtmlTag` 겹치는 접두**: 부분 일치 중 어긋나면 무조건 0/1로 되돌려 `/releases/releases/tag/v0.0.9` 같은 겹침 마커를 놓쳐 null을 돌려주던 문제 → KMP 실패 함수로 되돌아갑니다.
+- **`readHtmlTag` O(n²) 제거**: 후보가 완성될 때마다 지금까지 읽은 전체 HTML을 복사해 canonical 요소를 확인하던 것을 최근 1024바이트 링만 보도록 바꿔, 2MB 페이지에 링크 후보가 8만 개가 넘어도 선형 시간에 끝납니다.
+- **`readHtmlTag` 96자 초과 태그**: 96자에서 잘라 유효한 태그처럼 돌려주던 문제 → 초과 후보는 버립니다(`MAX_TAG_CHARS`, `tagFromReleaseLocation`도 같은 규칙).
+- **href가 rel보다 앞선 canonical**: 후보 완성 글자 하나만 보던 탓에 `<link href="…/releases/tag/v1" rel="canonical">`의 rel을 보지 못하고 앞의 옛 링크를 고르던 문제 → 요소의 `>`까지(최대 400바이트) 읽은 뒤 canonical을 판정합니다.
+- **`AppUpdater.parseReleaseJson` 중첩 제한**: 깊게 중첩된 JSON에서 `StackOverflowError`로 앱이 죽던 문제 → 중첩 64단계 제한(`MAX_JSON_DEPTH = 64`)과 `StackOverflowError` 방어.
+- **`parseSha256Text("")` 예외**: 0바이트 `.sha256` 자산에서 `StringIndexOutOfBoundsException`이 나던 문제 → 빈 문자열은 null.
+- **`PayStore.decode` 중복·빈 id O(n²)**: 2,000건 2.6초, 8,000건 3분 넘게 걸리던 `PayData.newId` 반복 스캔 → `IdAllocator`(HashSet+번호 이어 매기기)로 8,000건 약 10ms. `PayData.newId`도 HashSet 기반 선형으로 수정.
+- **백업 왕복 멱등·시각 정규화**: `PayStore.encode`가 정규화되지 않은 자정 넘김 시각(`endMin < startMin`)을 그대로 써서 재백업과 달라지던 문제 → encode에서도 시작·종료를 정규화(`normalizeStartMin`/`normalizeEndMin`)해 왕복이 바이트까지 같습니다.
+- **`PayStats` 최저임금 1원 미달 경계**: 평균 시급 10,319원이 반올림으로 `100% · -1원`처럼 모순 표시되던 문제 → 최저임금 미만이면 비율을 99%로 막습니다.
+- **`MainActivity.onDestroy`**: `timerTick`만 지워 삭제 확인·지연 업데이트 등 `main`에 대기 중인 다른 콜백이 Activity를 붙잡던 것 → `removeCallbacksAndMessages(null)`·`deferredUpdateDialog = null`.
+- **SAF 대기 파일(`cacheDir/pending_export.txt`) 정리**: 저장 선택창을 열지 못하면 방금 캐시에 둔 파일을 즉시 지우고, SAF 흐름 없이 새로 시작되면(`state == null`) 지난번에 남은 대기 파일을 정리합니다.
+- `AppUpdater.USER_AGENT` `PayCal/0.0.7`, `versionCode 7` / `versionName 0.0.7`.
+
+### 품질·문서
+- JVM 단위 테스트 **1,295/1,295 통과**(v0.0.6 1,237 + v0.0.7 58개 검사): readHtmlTag 1~48바이트 청크·겹침·href 뒤 rel canonical·96자 상한·2MB 밀집 선형 시간, parseReleaseJson 64/65·20만 단계, sha256 빈 파일·엄격 형식, 중복 id 8,000건·빈 id·newId 12,000건, 최대 크기 자기 백업(12,000건) 왕복·문자 2,000,000 / 바이트 4MB 경계, 중첩 64 경계, ShiftPlanner 5,000건 성능, 윤년 2/29·해 넘김 신정 5인 이상·스플릿 결근 2종·휴일+야간 중복 가산·최저임금 10,319/10,320/10,321 경계, RecentMonths 6개월·연간·시작일 25·필터·범위, 텍스트/CSV 블록, 상태 배지, onDestroy/재생성 보존/SAF 복구 소스, 360~599dp 카드 글자 폭, WCAG 추가 쌍, 6개 언어 README 구조·링크.
+- `docs/releases/v0.0.7.md`, 6개 언어 README(v0.0.7·versionCode 7·`PayCal-0.0.7.apk`·1,295 검사·릴리스 노트 링크), 단색 배경·불투명 다이얼로그·권한 2개 규칙 유지.
+
 ## v0.0.6 — 2026-12-26
 
 `versionCode 6`. 날짜 상세의 템플릿 1탭 등록 정돈(`ShiftPlanner.addTemplate`), 백업·복원 결과 상세 요약 카드

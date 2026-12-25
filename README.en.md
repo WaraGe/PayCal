@@ -10,16 +10,26 @@ PayCal records your shifts on a **monthly calendar as clear as Naver Calendar** 
 minimum wage, statutory public holidays, the Labor Standards Act's weekly holiday allowance (주휴수당) and
 overtime / night / holiday premiums, plus 3.3% or four major insurances, down to your estimated take-home pay.
 
-Current version: **v0.0.6** (`versionCode 6`) · package `dev.warage.paycal` · license GPL-3.0-only
+Current version: **v0.0.7** (`versionCode 7`) · package `dev.warage.paycal` · license GPL-3.0-only
 
 ## Tabs & sections
 
 | Tab | Sections | What it does |
 | --- | --- | --- |
 | **캘린더 (Calendar)** | today · monthly summary · month grid · `WEEKS` · `QUICK ADD` | Naver-Calendar-style Sun–Sat grid. **Sundays & public holidays in red**, **Saturdays in blue**, **today in a solid circle**. Holiday names (`삼일절`, `대체·삼일절`, `추석` …) and shift chips with a workplace colour bar (`6h`) + daily estimate (`6.5만`) sit inside each cell. Summary card: this month's estimated net pay, total hours, weekly allowance, work days, **month-over-month ±KRW pill** and **next payday `D-N` / `지급일!` badge**. Weekly summary chips (complete Mon–Sun weeks, with the weekly-allowance verdict: eligible · minutes short of 15 h · absence · allowance-off reason). **Long-press a date to copy that day's shifts to another date** (tomorrow, day after, same weekday next week, or any date). Tap a day for an opaque detail dialog (edit/delete shifts, `+ 근무 추가`, **copy same weekday last week**, and `지금 출근/퇴근` for today). One-tap templates, **weekday repeat fill (Mon–Fri etc., 1·2·4·8 weeks)** and a clock-in/out timer. |
-| **급여·통계 (Pay & stats)** | `SUMMARY` · `BREAKDOWN` · `BY WORKPLACE` · `WEEKLY ALLOWANCE` · `EXPORT · BACKUP` | Period summary by pay cycle and workplace filter (gross, estimated net, deductions, days/hours), itemised breakdown (base, weekly allowance, overtime, night, holiday, meal allowance, absence deduction, deductions), per-workplace totals, weekly allowance table (15-hour test, full attendance, amount, plus the **weekly-allowance leak check**: minutes short of 15 h, allowance you would earn by working more, allowance lost to absence or an allowance-off setting), CSV payslip copy/save, JSON backup copy/save/restore. |
+| **급여·통계 (Pay & stats)** | `SUMMARY` · `BREAKDOWN` · `BY WORKPLACE` · `WEEKLY ALLOWANCE` · `EXPORT · BACKUP` | Period summary by pay cycle and workplace filter (gross, estimated net, deductions, days/hours), itemised breakdown (base, weekly allowance, overtime, night, holiday, meal allowance, absence deduction, deductions), per-workplace totals, weekly allowance table (15-hour test, full attendance, amount, plus the **weekly-allowance leak check**: minutes short of 15 h, allowance you would earn by working more, allowance lost to absence or an allowance-off setting), **6-month comparison · annual totals mini card** (`RecentMonths`), **workplace status badges**, CSV payslip copy/save, JSON backup copy/save/restore. |
 | **근무지·설정 (Workplaces & settings)** | `DOCUMENT SCAN` · `WORKPLACES` · `TEMPLATES` · `QUICK CLOCK` · `THEME` · `LIQUID GLASS` · `ICON` · `UPDATE` | Photo attach + clipboard auto-detect / text share / parser auto-fill from the device's built-in text extraction (see below), multi-workplace CRUD (colour · wage · break · 5+ employees · weekly allowance · tax mode · pay-cycle start day · **payday** · meal allowance · absence deduction), shift templates, clock timer, theme (dark/light/auto), two Liquid Glass sliders, 5 app icons, in-app update. |
 
+## What's new in v0.0.7
+
+- **6-month comparison · annual totals mini card (`RecentMonths.java`)**: in the pay/stats `SUMMARY` section a small card under the settlement summary shows the last 6 months (same pay-cycle start day and workplace filter): hours and take-home per month, change vs. the previous month (`+N` / `-N` won), monthly average and best month, and the calendar-year total (take-home, hours, months with records). The settlement text gets a `[최근 6개월 추이 · YYYY년 M월~M월]` block and the CSV gets a `최근 6개월 비교` table plus a `YYYY년 누적` row.
+- **Workplace status badge (`Workplace.statusBadges`)**: each `BY WORKPLACE` row shows a one-line badge such as `3.3% 공제 · 5인 이상 · 주휴 적용` (tax mode, 5+ employees, weekly allowance on/off).
+- **Deep-audit fixes**
+  - `AppUpdater.readHtmlTag`: overlapping prefixes (`/releases/releases/tag/…`) now found with KMP, the full-HTML copy (O(n²)) replaced by a 1024-byte ring (linear time), tags over 96 chars rejected, and canonical links recognised even when `rel` comes after `href`. `parseReleaseJson` limits nesting to 64 and defends against `StackOverflowError`; `parseSha256File("")` returns null.
+  - `PayStore.decode`: 8,000 duplicate/empty ids now decode linearly (`IdAllocator`), and `PayData.newId` uses a HashSet. `encode` normalises overnight times so re-encoding a decode is byte-identical.
+  - `PayStats`: one won below minimum wage (10,319) used to round to `100% · -1원`; it now shows `99% · -1원`.
+  - `MainActivity`: `onDestroy` clears every pending `main` callback; stale `cacheDir/pending_export.txt` is removed when the save picker cannot open or on a fresh start.
+- **1,295 JVM checks** (1,237 from v0.0.6 + 58 for v0.0.7): readHtmlTag 1–48 byte chunks, overlapping prefixes, 96-char cap, 2 MB dense linear time, JSON 64/65 and 200k nesting, empty sha256 file, 8,000 duplicate ids, max-size self-backup (12,000 shifts) and 2,000,000-char / 4 MB boundaries, ShiftPlanner 5,000, leap day 2/29, New Year crossing, split absence, holiday+night stacking, minimum-wage 10,319/10,320/10,321 boundaries, RecentMonths 6 months/annual/filter, text/CSV blocks, status badges, onDestroy/recreation/SAF recovery source checks, 360–599 dp card widths, WCAG pairs, 6-language README structure.
 ## What's new in v0.0.6
 
 - **One-tap template add tidy-up (`ShiftPlanner.addTemplate`)**: the date detail card now has an `이 날에 템플릿으로 바로 추가` chip row that adds a saved template to the chosen day in one tap. A shift with the same date·workplace·time is skipped (no more double entries from repeated taps); a template without a workplace uses the selected workplace, then the first one.
@@ -100,8 +110,8 @@ Current version: **v0.0.6** (`versionCode 6`) · package `dev.warage.paycal` · 
 
 ## Download & install
 
-- Releases: <https://github.com/WaraGe/PayCal/releases/latest> — `PayCal-0.0.6.apk` and `PayCal-0.0.6.apk.sha256`
-- Release notes: [docs/releases/v0.0.6.md](docs/releases/v0.0.6.md)
+- Releases: <https://github.com/WaraGe/PayCal/releases/latest> — `PayCal-0.0.7.apk` and `PayCal-0.0.7.apk.sha256`
+- Release notes: [docs/releases/v0.0.7.md](docs/releases/v0.0.7.md)
 - Verify SHA-256 before installing. Signature: APK Signature Scheme v3 only (minSdk 28).
 - In-app: `[근무지 · 설정] → 앱 업데이트` checks GitHub `WaraGe/PayCal` and verifies SHA-256 before opening the installer.
 
@@ -117,7 +127,7 @@ Requirements: JDK 17, Android SDK platform 35 + build-tools 35.0.0 (`aapt2`, `d8
 
 ```bash
 ./build.sh                 # → paycal-unsigned.apk (uses ANDROID_HOME or /workspace/.cache/toolchain/sdk)
-sh tests/run-tests.sh      # desktop JVM unit tests (1237 checks)
+sh tests/run-tests.sh      # desktop JVM unit tests (1295 checks)
 ```
 
 Signing (v3 only):
@@ -127,7 +137,7 @@ set -a; . /workspace/paycal-keystore/keystore.env; set +a
 apksigner sign --ks "$PAYCAL_KEYSTORE" --ks-type JKS --ks-key-alias "$PAYCAL_KEY_ALIAS" \
   --ks-pass env:PAYCAL_STORE_PASS --key-pass env:PAYCAL_KEY_PASS \
   --v1-signing-enabled false --v2-signing-enabled false --v3-signing-enabled true \
-  --min-sdk-version 28 --out PayCal-0.0.6.apk paycal-unsigned.apk
+  --min-sdk-version 28 --out PayCal-0.0.7.apk paycal-unsigned.apk
 ```
 
 The release keystore stays outside the repo at `/workspace/paycal-keystore/` (never commit `*.jks` or `keystore.env`).
@@ -156,6 +166,7 @@ src/dev/warage/paycal/
   BackupValidator.java     JSON backup restore pre-check (detailed reasons · warnings) (pure Java, v0.0.4)
   PayStats.java            per-filter stats summary (average wage · weekly share · vs. minimum wage) (pure Java, v0.0.4)
   WeeklyAudit.java         weekly allowance breakdown & leak check (shortfall · opportunity · lost allowance) (pure Java, v0.0.5)
+  RecentMonths.java       6-month comparison and annual totals summary (average, best month, year-to-date) (pure Java, v0.0.7)
   ShiftPlanner.java        copy same weekday last week, copy a day to another date, weekday repeat fill (pure Java)
   ScanIntake.java          clipboard document detection and summary (pure Java)
   CalendarGrid.java        monthly grid (holidays, today, shift chips)
@@ -166,23 +177,26 @@ src/dev/warage/paycal/
   AppUpdater/UpdateCenter/UpdatePopup/UpdateProvider.java   in-app updater (GitHub Releases + SHA-256)
   IconChoice/LauncherIcons.java  5 selectable launcher icons
 res/                       values(-night) colors/styles, vector icons, 5 mipmap icon sets
-tests/                     PayCalTest.java + run-tests.sh (1237 checks)
+tests/                     PayCalTest.java + run-tests.sh (1295 checks)
 tools/make_icons.py        generates the 5 icon variants (PIL)
 docs/SOURCES.md            official sources, holiday tables, benchmark notes
 docs/OCR_DECISION.md       OCR feasibility decision and device text-extraction flow
-docs/releases/v0.0.6.md    v0.0.6 release notes (v0.0.5 → v0.0.5.md, v0.0.4 → v0.0.4.md, v0.0.3 → v0.0.3.md, v0.0.2 → v0.0.2.md)
+docs/releases/v0.0.7.md    v0.0.7 release notes (v0.0.6 → v0.0.6.md, v0.0.5 → v0.0.5.md, v0.0.4 → v0.0.4.md, v0.0.3 → v0.0.3.md, v0.0.2 → v0.0.2.md)
 docs/releases/v0.0.5.md    v0.0.5 release notes (v0.0.4 → v0.0.4.md, v0.0.3 → v0.0.3.md, v0.0.2 → v0.0.2.md)
-CHANGELOG.md               v0.0.6 change log
+CHANGELOG.md               v0.0.7 change log
 ```
 
-## Not verified at v0.0.6
+## Not verified at v0.0.7
+
+- The v0.0.7 six-month comparison/annual mini card, workplace status badges, KMP/ring HTML scanner, linear duplicate-id decode and behaviour changes were verified by JVM pure-Java tests and source checks only, not on a real device screen.
+
 
 - The v0.0.6 one-tap template chips in the date detail card, the restore summary card, the weekly-allowance total badge and SAF save recovery across recreation/process death were verified by JVM tests, a local HTTP test server and source checks only, not on a real device screen.
 
 
 - The v0.0.5 allowance leak callout and weekly chip reasons, the long-press copy dialog, the one-dialog-at-a-time / recreation restore behaviour and the 800 KB HTML fallback were verified by JVM tests, a local HTTP test server and source checks only, not on a real device screen.
 - The v0.0.4 backup pre-check dialogs (paste and file), stats summary, corrupt-APK deletion and 200-HTML update fallback were verified by JVM tests, a local HTTP test server and source checks only, not on a real device screen.
-- On-device UI rendering and touch behaviour (OPPO Pad Mini OPD2515, emulator) were not verified in this build environment (no KVM). Only the 1237-check JVM test suite, build and signing were verified.
+- On-device UI rendering and touch behaviour (OPPO Pad Mini OPD2515, emulator) were not verified in this build environment (no KVM). Only the 1295-check JVM test suite, build and signing were verified.
 - The 360 dp compact calendar rules were checked numerically (45.7 dp cell, 36.7 dp chip text budget) and in source, but actual font rendering and touch targets need real-device confirmation. Long holiday names ellipsize in the cell; the full name appears in the day dialog.
 - Clipboard auto-detection, the text share intent (`ACTION_SEND`) and device text-extraction app combinations were not runtime-verified on a device.
 - The v0.0.3 goal progress bar, break helper live updates, share sheet (`ACTION_SEND`) and state preservation across recreation during the file picker were verified only by JVM logic and source checks, not on a real device screen.

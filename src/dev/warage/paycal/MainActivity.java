@@ -217,6 +217,10 @@ public final class MainActivity extends Activity {
       // v0.0.5: 화면이 재생성돼도 열어 둔 날짜 상세·근무 편집 입력칸을 잃지 않는다.
       openDayDialogDate = state.getString("dayDialogDate");
       shiftEditorDraftToRestore = state.getBundle("shiftEditorDraft");
+    } else {
+      // v0.0.7: SAF 흐름 없이 새로 시작되면 지난번에 남은 대기 내보내기 파일(급여 데이터 포함)을 정리한다.
+      //noinspection ResultOfMethodCallIgnored
+      new File(getCacheDir(), PENDING_EXPORT_FILE).delete();
     }
     data = PayStore.load(storage());
     if (!payFilter.isEmpty() && data.workplace(payFilter) == null) payFilter = "";
@@ -349,6 +353,11 @@ public final class MainActivity extends Activity {
     dayDialogRef = null;
     shiftEditorDialogRef = null;
     shiftDraftCapture = null;
+    // v0.0.7: 다이얼로그 닫힘·삭제 확인 등으로 main에 대기 중인 다른 콜백(익명 Runnable이 Activity를 붙잡음)도
+    // 모두 비운다. 예전에는 timerTick만 지워, 종료 직후 대기 중인 flushDeferredUpdateDialog·삭제 확인 등이
+    // Activity 참조를 남겼다.
+    deferredUpdateDialog = null;
+    main.removeCallbacksAndMessages(null);
     super.onDestroy();
   }
 
@@ -2391,6 +2400,8 @@ public final class MainActivity extends Activity {
     addStatsSummary(sum, r, payFilter);
     if (r.minWageSpanNotice != null) Views.callout(sum, Views.Tone.INFO, "연도별 최저임금", r.minWageSpanNotice);
     for (String w : r.warnings) Views.callout(sum, Views.Tone.WARNING, "최저임금 확인", w);
+    // v0.0.7: 최근 6개월 급여·근무시간 비교와 연간 누적 미니 카드(같은 SUMMARY 구역 안)
+    addRecentMonthsCard(page, payYear, payMonth, startDay, payFilter);
 
     // ---- 항목별 상세
     section(page, "BREAKDOWN", "항목별 상세", "기본급·가산 수당·공제를 항목별로 나눠 보여 줍니다.");
@@ -2439,7 +2450,14 @@ public final class MainActivity extends Activity {
       LinearLayout.LayoutParams wlp = new LinearLayout.LayoutParams(0, -2, 1f);
       wlp.setMargins(dp(10), 0, dp(8), 0);
       row.addView(words, wlp);
-      words.addView(textLabel(t.name + "  (" + PayRules.taxModeLabel(t.taxMode) + ")", Views.BODY, R.color.op_text, true));
+      words.addView(textLabel(t.name, Views.BODY, R.color.op_text, true));
+      // v0.0.7: 근무지별 주휴·5인 이상·공제 방식 한 줄 요약 배지
+      Workplace bw = data.workplace(t.workplaceId);
+      if (bw != null) {
+        TextView badges = textLabel(bw.statusBadges(), 11, R.color.op_text_muted, true);
+        badges.setLineSpacing(0, 1.12f);
+        words.addView(badges);
+      }
       String line = PayRules.hoursLabel(t.minutes) + " · " + t.workedDays + "일 · 시급 " + PayRules.won(t.hourlyWage) + "원 · 주휴 " + PayRules.won(t.weeklyAllowance) + "원";
       TextView l2 = textLabel(line, Views.CAPTION, R.color.op_text_secondary, false);
       l2.setLineSpacing(0, 1.15f);
@@ -2522,6 +2540,8 @@ public final class MainActivity extends Activity {
       try {
         startActivityForResult(i, REQ_CSV_SAVE);
       } catch (ActivityNotFoundException e) {
+        // v0.0.7: 저장 화면을 열지 못하면 방금 캐시에 둔 대기 파일을 즉시 지운다(급여 데이터 잔류 방지).
+        clearPendingExport();
         toast("파일 저장 화면을 열 수 없습니다");
       }
     });
@@ -2556,6 +2576,7 @@ public final class MainActivity extends Activity {
       try {
         startActivityForResult(i, REQ_JSON_SAVE);
       } catch (ActivityNotFoundException e) {
+        clearPendingExport();
         toast("파일 저장 화면을 열 수 없습니다");
       }
     });
@@ -2572,6 +2593,57 @@ public final class MainActivity extends Activity {
     });
     Views.button(er3, "JSON 붙여넣어 복원", this::openPasteRestoreDialog);
     Views.caption(ex, "복원하면 지금 기기의 PayCal 데이터를 백업 내용으로 덮어씁니다. 복사·공유는 기기 안에서만 처리되며 외부로 자동 전송되지 않습니다.");
+  }
+
+  /**
+   * v0.0.7: 최근 6개월 급여·근무시간 비교 + 연간 누적 미니 카드.
+   * 현재 정산 월·정산 시작일·근무지 필터를 그대로 따르며 SUMMARY 구역의 작은 카드로만 붙는다.
+   */
+  private void addRecentMonthsCard(LinearLayout page, int anchorYear, int anchorMonth, int startDay, String filter) {
+    RecentMonths.Trend trend = RecentMonths.of(data.workplaces, data.shifts, startDay, filter,
+        anchorYear, anchorMonth, RecentMonths.DEFAULT_MONTHS);
+    LinearLayout card = Views.card(page);
+    TextView head = textLabel(trend.title(), Views.CAPTION, R.color.op_text_secondary, true);
+    head.setLetterSpacing(0.04f);
+    card.addView(head);
+    TextView annual = textLabel(trend.annualLine(), Views.BODY, R.color.op_text, true);
+    annual.setLineSpacing(0, 1.15f);
+    LinearLayout.LayoutParams alp = new LinearLayout.LayoutParams(-1, -2);
+    alp.setMargins(0, dp(4), 0, 0);
+    card.addView(annual, alp);
+    TextView avg = textLabel(trend.averageLine(), Views.CAPTION, R.color.op_text_secondary, false);
+    avg.setLineSpacing(0, 1.15f);
+    card.addView(avg);
+    if (!trend.hasRecord()) {
+      Views.caption(card, "최근 6개월에 근무 기록이 없습니다. 근무를 기록하면 달마다 근무시간·실수령액과 지난달 대비 증감을 보여 줍니다.");
+      return;
+    }
+    Views.divider(card);
+    for (int i = 0; i < trend.months.size(); i++) {
+      RecentMonths.Month m = trend.months.get(i);
+      String delta = i > 0 ? RecentMonths.deltaCompact(trend.months.get(i - 1), m) : "—";
+      LinearLayout row = horizontal();
+      row.setGravity(Gravity.CENTER_VERTICAL);
+      LinearLayout.LayoutParams rlp = new LinearLayout.LayoutParams(-1, -2);
+      rlp.setMargins(0, dp(3), 0, dp(3));
+      row.setLayoutParams(rlp);
+      TextView mon = textLabel(m.shortLabel(anchorYear), 12, R.color.op_text_secondary, true);
+      mon.setSingleLine(true);
+      mon.setMinWidth(dp(44));
+      row.addView(mon);
+      TextView lineT = textLabel(m.compactLine(), 13, m.hasRecord() ? R.color.op_text : R.color.op_text_muted, m.hasRecord());
+      lineT.setSingleLine(true);
+      lineT.setEllipsize(TextUtils.TruncateAt.END);
+      LinearLayout.LayoutParams llp = new LinearLayout.LayoutParams(0, -2, 1f);
+      llp.setMargins(dp(8), 0, dp(6), 0);
+      row.addView(lineT, llp);
+      int tone = delta.startsWith("+") ? R.color.op_success : delta.startsWith("-") ? R.color.op_danger : R.color.op_text_muted;
+      TextView dv = textLabel(delta, 11, tone, true);
+      dv.setSingleLine(true);
+      row.addView(dv);
+      card.addView(row);
+    }
+    Views.caption(card, "정산 기간 기준 · 선택한 근무지 필터 적용. 증감은 직전 달과 비교한 실수령액 차이(+/-)입니다.");
   }
 
   private LinearLayout detailRow(String label, String sub, long amount, boolean strong) {
