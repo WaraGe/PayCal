@@ -83,8 +83,9 @@ public final class Shift {
   /** [startAbs, endAbs) 구간에서 22:00~06:00 겹침(분). */
   public static int nightOverlap(int startAbs, int endAbs) {
     int total = 0;
-    // 첫날 자정 이후 ~ 둘째 날 새벽 등 여러 날에 걸칠 수 있어 24시간 창을 반복한다.
-    for (int day = 0; day <= 2; day++) {
+    // v0.0.3: 야간 창은 "전날 22:00 ~ 오늘 06:00"이므로 day = -1부터 본다.
+    // (day = 0부터 보면 05:00~06:00 / 00:00~06:00 같은 새벽 근무의 야간이 0분으로 빠졌다.)
+    for (int day = -1; day <= 2; day++) {
       int nightA = day * 1440 + PayRules.NIGHT_START_MIN; // 22:00
       int nightB = day * 1440 + 1440 + PayRules.NIGHT_END_MIN; // 다음 날 06:00
       int a = Math.max(startAbs, nightA);

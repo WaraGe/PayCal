@@ -9,7 +9,7 @@
 PayCal は **Naver カレンダーのように見やすい月間カレンダー**に勤務を記録し、韓国の 2026・2027 年最低賃金、法定休日、
 労働基準法の週休手当（주휴수당）・時間外・深夜・休日割増、3.3% または四大保険の控除を計算して、推定手取り額まで表示します。
 
-現在のバージョン：**v0.0.2**（`versionCode 2`）· パッケージ `dev.warage.paycal` · ライセンス GPL-3.0-only
+現在のバージョン：**v0.0.3**（`versionCode 3`）· パッケージ `dev.warage.paycal` · ライセンス GPL-3.0-only
 
 ## タブとセクション
 
@@ -18,6 +18,14 @@ PayCal は **Naver カレンダーのように見やすい月間カレンダー*
 | **캘린더（カレンダー）** | 今日 · 今月サマリー · 月間カレンダー · `WEEKS` · `QUICK ADD` | 日〜土の月間グリッド。**日曜・法定休日は赤い日付**、**土曜は青**、**今日は塗りつぶしの丸**。セル内に休日名（`삼일절`、`대체·삼일절`、`추석`…）と勤務先の色バー付きシフトチップ（`6h`）、その日の推定額（`6.5만`）。サマリーカードに今月の推定手取り・総勤務時間・週休手当・勤務日数・**前月比 ±ウォン バッジ**・**次の給料日 `D-N` / `지급일!` バッジ**。週ごとのサマリーチップ（月〜日の完全な週）。日付を押すと不透明ダイアログ（シフト編集・削除、`+ 근무 추가`、**先週の同じ曜日をコピー**、今日なら `지금 출근/퇴근`）。テンプレートのワンタップ登録、**曜日まとめて繰り返し登録（月〜金など、1・2・4・8週）**、出退勤タイマー。 |
 | **급여·통계（給与・統計）** | `SUMMARY` · `BREAKDOWN` · `BY WORKPLACE` · `WEEKLY ALLOWANCE` · `EXPORT · BACKUP` | 精算月・勤務先フィルター別の精算サマリー（税込・推定手取り・控除額・日数/時間）、項目別明細（基本給・週休手当・時間外・深夜・休日割増・食事代・欠勤控除・控除）、勤務先別集計、週別週休手当表（15 時間充足・皆勤・金額）、CSV 給与明細のコピー/保存、JSON バックアップのコピー/保存/復元。 |
 | **근무지·설정（勤務先・設定）** | `DOCUMENT SCAN` · `WORKPLACES` · `TEMPLATES` · `QUICK CLOCK` · `THEME` · `LIQUID GLASS` · `ICON` · `UPDATE` | 書類写真の添付＋貼り付け文字の自動入力（下記）、写真添付＋端末標準の文字抽出でコピーした文書のクリップボード自動検知・共有インテント・パーサー自動入力（下記）、複数勤務先の管理（色・時給・休憩・5 人以上・週休手当・税控除方式・精算開始日・**給料日**・食事代・欠勤控除）、シフトテンプレート、出退勤タイマー、テーマ（ダーク/ライト/自動）、Liquid Glass スライダー 2 本、アプリアイコン 5 種、アプリ内更新。 |
+
+## v0.0.3 の新機能
+
+- **月間目標給与の進捗バー**：勤務先ごとに `월 목표 실수령액`（月間目標手取り額）を設定すると、カレンダー・給与の要約に `목표 2,000,000원 중 67% · 650,000원 남음` と進捗バー（未達は青、達成後は緑）を表示します。全体表示では目標を設定した勤務先の金額を合算します。
+- **精算内訳のテキスト·CSV 共有**：`[정산 내역 텍스트 복사]` `[정산 내역 텍스트 공유]` `[CSV 급여명세서 공유]`（`ACTION_SEND text/plain`、追加権限なし）。CSV は `=` `+` `-` `@` で始まる文字セルの先頭に `'` を付けて数式インジェクションを防ぎ、`공제 계산: 항목별 원 단위 버림 후 10원 미만 절사` 行を追加します。
+- **休憩時間の自動提案（労働基準法第54条）**：シフト·テンプレート編集で開始·終了時刻に応じた法定休憩（4 時間以上 30 分、8 時間以上 60 分）を案内し、`[권장 휴게 N분 넣기]` で入力欄を埋めます。法定最小より短い場合は警告色で案内しますが保存は止めません。
+- **書類パーサー強化**：ラベルなしの `월~금 09:00~18:00 (휴게 1시간)`、`(근무요일) 월~금`、`화,목 17:30~23:00`、`휴게시간은 12:00~13:00`（休憩時間帯）、`급여 지급일: 2027년 1월 10일`、カンマなしの `시급 10700원`、`2027.01.01` の日付範囲に対応。`12월~1월` / `1월~3월` は曜日として読みません。
+- **バグ修正**：**未明シフト（00:00~06:00、05:00~06:00）の深夜割増が 0 分になっていた問題**（前日 22:00~06:00 の窓を追加）、同じ日の分割シフトで食事代・欠勤控除が 2 日分計算されていた問題（日付数で計算）、開始＝終了の時刻を 24 時間シフトとして保存する入力をブロック、起動時の自動アップデート確認が 2 分後から毎回実行されていた問題（成功後 24 時間·失敗後 15 分）、ライト/ダークの灰色文字の WCAG AA コントラスト（≥ 4.5:1）、380~412dp のカレンダー祝日名の最大幅、ファイル保存画面中に画面が再生成されると保存予定テキストを失う問題。控除の 10 ウォン未満切捨て基準を金額詳細に表示しています。
 
 ## 書類スキャン · 自動入力（v0.0.2 の範囲を正直に）
 
@@ -55,7 +63,7 @@ PayCal は **Naver カレンダーのように見やすい月間カレンダー*
 
 ## ダウンロードとインストール
 
-- リリース：<https://github.com/WaraGe/PayCal/releases/latest> — `PayCal-0.0.2.apk` と `PayCal-0.0.2.apk.sha256`
+- リリース：<https://github.com/WaraGe/PayCal/releases/latest> — `PayCal-0.0.3.apk` と `PayCal-0.0.3.apk.sha256`
 - インストール前に SHA-256 を確認してください。署名：APK Signature Scheme v3 のみ（minSdk 28）。
 - アプリ内 `[근무지 · 설정] → 앱 업데이트` が GitHub `WaraGe/PayCal` を確認し、SHA-256 検証後にのみインストーラーを開きます。
 
@@ -71,7 +79,7 @@ PayCal は **Naver カレンダーのように見やすい月間カレンダー*
 
 ```bash
 ./build.sh                 # → paycal-unsigned.apk（ANDROID_HOME か /workspace/.cache/toolchain/sdk を使用）
-sh tests/run-tests.sh      # デスクトップ JVM 単体テスト（622 チェック）
+sh tests/run-tests.sh      # デスクトップ JVM 単体テスト（823 チェック）
 ```
 
 署名（v3 のみ）：
@@ -81,7 +89,7 @@ set -a; . /workspace/paycal-keystore/keystore.env; set +a
 apksigner sign --ks "$PAYCAL_KEYSTORE" --ks-type JKS --ks-key-alias "$PAYCAL_KEY_ALIAS" \
   --ks-pass env:PAYCAL_STORE_PASS --key-pass env:PAYCAL_KEY_PASS \
   --v1-signing-enabled false --v2-signing-enabled false --v3-signing-enabled true \
-  --min-sdk-version 28 --out PayCal-0.0.2.apk paycal-unsigned.apk
+  --min-sdk-version 28 --out PayCal-0.0.3.apk paycal-unsigned.apk
 ```
 
 リリース用キーストアはリポジトリ外 `/workspace/paycal-keystore/` にあります（`*.jks`・`keystore.env` はコミット禁止）。
@@ -105,6 +113,8 @@ src/dev/warage/paycal/
   PayCycle.java            精算開始日 1〜28、月〜日の週区間
   PayCalculator.java       週休手当 · 割増 · 控除 · 週別表（pure Java、完全な週基準）
   PaydayCountdown.java / MonthComparison.java   給料日 D-day・前月比バッジ（pure Java）
+  GoalProgress.java        月間目標手取り額の進捗バー（pure Java, v0.0.3）
+  BreakRule.java           労働基準法第54条 休憩時間の自動提案（pure Java, v0.0.3）
   ShiftPlanner.java        先週の同じ曜日コピー・曜日繰り返し登録（pure Java）
   ScanIntake.java          クリップボード文書検知・要約（pure Java）
   CalendarGrid.java        月間グリッド（休日・今日・シフトチップ）
@@ -115,19 +125,20 @@ src/dev/warage/paycal/
   AppUpdater/UpdateCenter/UpdatePopup/UpdateProvider.java   アプリ内アップデーター（GitHub Releases + SHA-256）
   IconChoice/LauncherIcons.java  選択可能なランチャーアイコン 5 種
 res/                       values(-night) colors/styles、ベクターアイコン、5 種 mipmap アイコン
-tests/                     PayCalTest.java + run-tests.sh（622 チェック）
+tests/                     PayCalTest.java + run-tests.sh（823 チェック）
 tools/make_icons.py        5 種アイコン生成スクリプト（PIL）
 docs/SOURCES.md            公式出典・休日表・ベンチマーク記録
 docs/OCR_DECISION.md       OCR 検討結果と端末標準文字抽出の連携
-docs/releases/v0.0.2.md    v0.0.2 リリースノート
-CHANGELOG.md               v0.0.2 変更履歴
+docs/releases/v0.0.3.md    v0.0.3 リリースノート
+CHANGELOG.md               v0.0.3 変更履歴
 ```
 
-## v0.0.2 で未検証の事項
+## v0.0.3 で未検証の事項
 
-- 実機（OPPO Pad Mini OPD2515 など）やエミュレーターでの画面描画・タッチ動作はこのビルド環境では検証していません（KVM なし）。622 チェックの JVM 単体テスト、ビルド、署名のみ確認済み。
+- 実機（OPPO Pad Mini OPD2515 など）やエミュレーターでの画面描画・タッチ動作はこのビルド環境では検証していません（KVM なし）。823 チェックの JVM 単体テスト、ビルド、署名のみ確認済み。
 - 360dp 向けカレンダー圧縮ルールは数値（セル 45.7dp・チップ文字余裕 36.7dp）とソースで確認しましたが、実際のフォント描画・タッチ領域は実機確認が必要です。長い休日名はセル内で省略され、詳細ダイアログに全体が出ます。
 - クリップボード自動検知、テキスト共有インテント（`ACTION_SEND`）、端末標準の文字抽出アプリとの組み合わせは実機で実行検証していません。
+- v0.0.3 の目標進捗バー、休憩ヘルパーの即時更新、共有シート（`ACTION_SEND`）、ファイル保存画面中の画面再生成での状態保持は JVM 計算とソースの接続確認のみで、実機画面では実行検証していません。
 - アプリ内で写真を直接読む OCR は意図的に含めていません（端末標準の文字抽出でコピー・共有する方式）。
 - 2028 年以降の休日と最低賃金は未告示のため未収録（最低賃金の案内は 2027 年の値を使用）。
 

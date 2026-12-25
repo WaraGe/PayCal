@@ -61,6 +61,8 @@ public final class PayCalculator {
     public int shiftCount;
     public int workedDays;
     public int absentCount;
+    /** 결근한 서로 다른 날짜 수(하루에 스플릿 근무 두 건을 모두 결근 처리해도 1일). v0.0.3 */
+    public int absentDays;
     public int overtimeMinutes;
     public int nightMinutes;
     public int holidayMinutes;       // 휴일 8시간 이내
@@ -319,6 +321,7 @@ public final class PayCalculator {
           nightRaw += Math.min(rn, wm);
         }
         t.absentCount += absent;
+        if (absent > 0) t.absentDays++;
         t.minutes += worked;
         if (worked > 0) t.workedDays++;
 
@@ -418,10 +421,12 @@ public final class PayCalculator {
         t.weeklyAllowance += ww.allowance;
       }
 
-      int mealDays = 0;
-      for (Shift s : mine) if (!s.absent && s.workedMinutes() > 0) mealDays++;
+      // 식대는 "원/출근일"이므로 같은 날 여러 타임(스플릿 근무)을 일했어도 그날 한 번만 준다.
+      // v0.0.3: 근무 건수(mine)가 아니라 실제 출근한 날짜 수(t.workedDays)로 센다.
+      int mealDays = t.workedDays;
       t.mealAllowance = Math.max(0, w.mealAllowance) * mealDays;
-      t.absenceDeduct = Math.max(0, w.absenceDeduct) * t.absentCount;
+      // 결근 차감도 "원/결근일"이라 같은 날 여러 건을 결근 처리해도 날짜당 한 번만 차감한다.
+      t.absenceDeduct = Math.max(0, w.absenceDeduct) * t.absentDays;
 
       t.gross = Math.max(0, t.basePay + t.overtimeExtra + t.nightExtra + t.holidayExtra + t.weeklyAllowance + t.mealAllowance - t.absenceDeduct);
       t.taxable = Math.max(0, t.gross - t.mealAllowance);

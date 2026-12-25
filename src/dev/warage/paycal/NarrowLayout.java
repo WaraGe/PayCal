@@ -225,10 +225,12 @@ public final class NarrowLayout {
     return calendarCompact(screenWidthDp) ? 24 : 26;
   }
 
-  /** Maximum width of the single-line holiday label inside a cell. */
+  /** Maximum width of the single-line holiday label inside a cell (never wider than the cell content). */
   public static int calendarHolidayMaxWidthDp(int screenWidthDp) {
     if (screenWidthDp >= WIDE_MIN_DP) return 80;
-    return calendarCompact(screenWidthDp) ? 42 : 48;
+    int base = calendarCompact(screenWidthDp) ? 42 : 48;
+    // v0.0.3: 380~412dp에서는 칸 내용폭(44~48dp)보다 48dp가 넓어 선언한 상한이 칸을 넘었다.
+    return Math.min(base, (int) Math.floor(calendarCellContentWidthDp(screenWidthDp)));
   }
 
   /** Width of one of the 7 equal calendar columns. */

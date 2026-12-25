@@ -165,7 +165,7 @@ public final class DocumentParser {
       "(오전|오후)?\\s*([0-9]{1,2})\\s*시\\s*(?:([0-9]{1,2})\\s*분)?\\s*(?:부터|~|-)\\s*(오전|오후)?\\s*([0-9]{1,2})\\s*시\\s*(?:([0-9]{1,2})\\s*분)?\\s*(?:까지)?");
   private static final Pattern P_WORKTIME_HINT = Pattern.compile("근무\\s*시간|근로\\s*시간|소정\\s*근로\\s*시간|업무\\s*시간|근무\\s*형태|근무\\s*요일|시업|종업|출근|퇴근");
   private static final Pattern P_PAYDAY = Pattern.compile(
-      "(?:급여\\s*지급\\s*일|지급\\s*일|월급\\s*날|급여\\s*일|임금\\s*지급\\s*일)\\s*[:：]?\\s*(?:매\\s*월|매달|매월)?\\s*([0-9]{1,2})\\s*일");
+      "(?:급여\\s*지급\\s*일|지급\\s*일|월급\\s*날|급여\\s*일|임금\\s*지급\\s*일)\\s*\\)?\\s*[:：]?\\s*(?:매\\s*월|매달|매월|익\\s*월|다음\\s*달)?\\s*(?:[0-9]{4}\\s*년\\s*)?(?:[0-9]{1,2}\\s*월\\s*)?([0-9]{1,2})\\s*일");
   private static final Pattern P_PAYDAY2 = Pattern.compile(
       "매\\s*월\\s*([0-9]{1,2})\\s*일\\s*(?:에\\s*)?(?:지급|급여)");
   private static final Pattern P_STARTDAY = Pattern.compile(
@@ -178,7 +178,16 @@ public final class DocumentParser {
   private static final Pattern P_FIVEPLUS = Pattern.compile("상시\\s*5\\s*인\\s*이상|5\\s*인\\s*이상\\s*사업장|상시\\s*근로자\\s*(?:수)?\\s*[:：]?\\s*([5-9]|[1-9][0-9]+)\\s*명");
   private static final Pattern P_UNDER_FIVE = Pattern.compile("5\\s*인\\s*미만|상시\\s*근로자\\s*(?:수)?\\s*[:：]?\\s*([1-4])\\s*명");
   private static final Pattern P_DAYS_LABEL = Pattern.compile(
-      "(?:근무\\s*요일|근무\\s*일|근무\\s*시간|근무\\s*형태)\\s*[:：]?\\s*([^\\n]{1,40})");
+      "(?:근무\\s*요일|근무\\s*일|근무\\s*시간|근무\\s*형태)\\s*\\)?\\s*[:：]?\\s*([^\\n]{1,40})");
+  // 라벨 없이 쓰인 요일 범위·목록(v0.0.3): "월~금 09:00~18:00", "(월-금)", "화,목 17:30~23:00"
+  // 앞 글자가 숫자·글자면 제외해 "1월~3월" 같은 날짜 범위를 요일로 읽지 않는다.
+  private static final Pattern P_DAYS_RANGE_ANY = Pattern.compile(
+      "(?<![0-9A-Za-z가-힣])([월화수목금토일])\\s*(?:~|∼|-|–|—|부터)\\s*([월화수목금토일])(?:요일|요)?(?![0-9A-Za-z가-힣])");
+  private static final Pattern P_DAYS_LIST_ANY = Pattern.compile(
+      "(?<![0-9A-Za-z가-힣])([월화수목금토일])(?:요일|요)?\\s*[,·/、]\\s*([월화수목금토일])(?:요일|요)?(?:\\s*[,·/、]\\s*[월화수목금토일](?:요일|요)?)*(?![0-9A-Za-z가-힣])");
+  // "휴게시간은 12:00~13:00" · "점심시간 12:00~13:00" 같은 휴게 시간대(v0.0.3)
+  private static final Pattern P_BREAK_RANGE = Pattern.compile(
+      "(?:휴게\\s*(?:시간)?|점심\\s*시간|식사\\s*시간)\\s*(?:은|는|이|가)?\\s*[:：]?\\s*(?:[^\\n0-9]{0,8})?([0-2]?[0-9])\\s*[:：]\\s*([0-5][0-9])\\s*(?:~|-|–|—|∼|부터)\\s*(?:다음\\s*날\\s*|익일\\s*)?([0-2]?[0-9])\\s*[:：]\\s*([0-5][0-9])");
   private static final Pattern P_RATE_3_3 = Pattern.compile("3\\.3\\s*%|3\\.3\\s*프로|소득세\\s*3\\s*%");
 
   private static final Pattern P_CLEAN_TAIL = Pattern.compile("(\\s{2,}|\\(|\\[|／|/|,|·)");
@@ -251,8 +260,8 @@ public final class DocumentParser {
     if (hasInsurance) p.taxMode = PayRules.TAX_INSURANCE;
     else if (mentions33) p.taxMode = PayRules.TAX_FREELANCE;
 
-    // 4) 근무 시간
-    int[] time = parseTime(compact);
+    // 4) 근무 시간 (휴게 시간대는 먼저 지워 "휴게시간 12:00~13:00"을 근무 시간으로 읽지 않는다)
+    int[] time = parseTime(maskBreakRanges(compact));
     if (time != null) {
       p.startMin = time[0];
       p.endMin = time[1];
@@ -458,7 +467,31 @@ public final class DocumentParser {
         if (mi > 0 && mi <= 600) return mi;
       }
     }
+    // v0.0.3: "휴게시간은 12:00~13:00" 같은 휴게 시간대는 그 길이를 휴게시간으로 읽는다.
+    Matcher r = P_BREAK_RANGE.matcher(text);
+    while (r.find()) {
+      int a = Integer.parseInt(r.group(1)) * 60 + Integer.parseInt(r.group(2));
+      int b = Integer.parseInt(r.group(3)) * 60 + Integer.parseInt(r.group(4));
+      if (b <= a) b += 1440;
+      int total = b - a;
+      if (total > 0 && total <= 600) return total;
+    }
     return null;
+  }
+
+  /** 휴게 시간대(예: 휴게시간 12:00~13:00)를 같은 길이의 공백으로 지운 글자. */
+  static String maskBreakRanges(String text) {
+    if (text == null || text.isEmpty()) return text == null ? "" : text;
+    Matcher r = P_BREAK_RANGE.matcher(text);
+    StringBuilder sb = new StringBuilder(text.length());
+    int last = 0;
+    while (r.find()) {
+      sb.append(text, last, r.start());
+      for (int i = r.start(); i < r.end(); i++) sb.append(' ');
+      last = r.end();
+    }
+    sb.append(text, last, text.length());
+    return sb.toString();
   }
 
   private static final String DAY_ORDER = "월화수목금토일";
@@ -472,12 +505,20 @@ public final class DocumentParser {
       if (days != null) return days;
     }
     // 라벨 없이 "월~금" 같은 표현이 문서 어딘가에 있으면 요일 답으로 본다: "월요일~금요일", "월,화,수,목,금"
-    Matcher m2 = Pattern.compile("([월화수목금토일])요일\\s*(?:~|-|–|부터)\\s*([월화수목금토일])요일").matcher(text);
+    Matcher m2 = Pattern.compile("([월화수목금토일])요일\\s*(?:~|-|–|∼|부터)\\s*([월화수목금토일])요일").matcher(text);
     if (m2.find()) return expandRange(m2.group(1).charAt(0), m2.group(2).charAt(0));
-    Matcher m3 = Pattern.compile("(?:^|[\\s:：])([월화수목금토일])[요]?\\s*(?:,|·|/|、)\\s*([월화수목금토일])요?\\s*(?:,|·|/|、)\\s*([월화수목금토일])요?\\s*(?:,|·|/|、)\\s*([월화수목금토일])요?\\s*(?:,|·|/|、)\\s*([월화수목금토일])요?(?:[\\s~]|$|,)").matcher(text);
+    Matcher m3 = Pattern.compile("(?:^|[\\s:：])([월화수목금토일])요?\\s*(?:,|·|/|、)\\s*([월화수목금토일])요?\\s*(?:,|·|/|、)\\s*([월화수목금토일])요?\\s*(?:,|·|/|、)\\s*([월화수목금토일])요?\\s*(?:,|·|/|、)\\s*([월화수목금토일])요?(?:[\\s~]|$|,)").matcher(text);
     if (m3.find()) {
       return new int[] {dnum(m3.group(1).charAt(0)), dnum(m3.group(2).charAt(0)), dnum(m3.group(3).charAt(0)),
           dnum(m3.group(4).charAt(0)), dnum(m3.group(5).charAt(0))};
+    }
+    // v0.0.3: 라벨 없는 범위·목록 — "월~금 09:00~18:00", "(월-금)", "화,목 17:30~23:00"
+    Matcher r = P_DAYS_RANGE_ANY.matcher(text);
+    if (r.find()) return expandRange(r.group(1).charAt(0), r.group(2).charAt(0));
+    Matcher l = P_DAYS_LIST_ANY.matcher(text);
+    if (l.find()) {
+      int[] days = parseDayToken(l.group());
+      if (days != null) return days;
     }
     return null;
   }
@@ -509,7 +550,7 @@ public final class DocumentParser {
     int cut = s.length();
     for (int i = 0; i < s.length(); i++) {
       char c = s.charAt(i);
-      if (c == '(' || c == ':' || (c >= '0' && c <= '9')) {
+      if (c == '(' || c == ')' || c == '[' || c == ']' || c == '（' || c == '）' || c == ':' || c == '：' || (c >= '0' && c <= '9')) {
         cut = i;
         break;
       }

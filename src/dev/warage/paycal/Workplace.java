@@ -26,6 +26,8 @@ public final class Workplace {
   public long mealAllowance;
   /** 결근 차감(원/결근일). 0이면 없음. */
   public long absenceDeduct;
+  /** 월 목표 실수령액(원). 0이면 목표 없음. 달력·급여 요약의 진행률 막대에 쓴다(v0.0.3). */
+  public long monthlyGoal;
   public String memo;
 
   public Workplace() {
@@ -41,6 +43,7 @@ public final class Workplace {
     this.payDay = 0;
     this.mealAllowance = 0;
     this.absenceDeduct = 0;
+    this.monthlyGoal = 0;
     this.memo = "";
   }
 
@@ -66,6 +69,7 @@ public final class Workplace {
     w.payDay = PayCycle.normalizePayDay(payDay);
     w.mealAllowance = mealAllowance;
     w.absenceDeduct = absenceDeduct;
+    w.monthlyGoal = monthlyGoal;
     w.memo = memo == null ? "" : memo;
     return w;
   }

@@ -41,9 +41,11 @@ public final class UpdatePopup {
   /**
    * True when an app launch should run the automatic update check (which shows the popup when a
    * newer release exists). With the toggle OFF it never runs automatically — the manual
-   * [업데이트 확인] button stays available. With it ON it runs on launch unless the last check
-   * happened within the short cooldown (a failed check waits {@link AppUpdater#FAILED_RETRY_MS}
-   * so an offline / 403 launch is skipped quietly instead of retried on every tap).
+   * [업데이트 확인] button stays available. With it ON it runs on launch, but at most once a day
+   * after a successful check (v0.0.3: the screen says "하루 한 번 자동으로 확인" and the old rule
+   * only waited {@link #LAUNCH_COOLDOWN_MS} = 2 min, so every launch after 2 minutes hit the
+   * GitHub API again). After a failed check it retries after {@link AppUpdater#FAILED_RETRY_MS} so
+   * an offline / 403 launch is skipped quietly instead of retried on every tap.
    */
   public static boolean shouldCheckOnLaunch(
       boolean popupEnabled, long lastCheckMs, boolean lastCheckOk, long nowMs) {
@@ -51,7 +53,9 @@ public final class UpdatePopup {
     if (lastCheckMs <= 0L) return true;
     long since = nowMs - lastCheckMs;
     if (since < 0L) return true; // device clock moved back: treat as due once
-    long wait = lastCheckOk ? LAUNCH_COOLDOWN_MS : AppUpdater.FAILED_RETRY_MS;
+    long wait = lastCheckOk
+        ? Math.max(LAUNCH_COOLDOWN_MS, AppUpdater.CHECK_INTERVAL_MS)
+        : AppUpdater.FAILED_RETRY_MS;
     return since >= wait;
   }
 

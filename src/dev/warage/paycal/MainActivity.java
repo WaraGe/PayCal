@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: GPL-3.0-only
-// PayCal v0.0.2 — 근무시간 · 시급 · 주휴수당 캘린더.
+// PayCal v0.0.3 — 근무시간 · 시급 · 주휴수당 캘린더.
 // UI: PadFont/PadCTS/NextStop 계열의 Liquid Glass 프레임(단색 무채색 배경, 플로팅 독, 불투명 다이얼로그).
 package dev.warage.paycal;
 
@@ -178,6 +178,9 @@ public final class MainActivity extends Activity {
       scanNote = state.getString("scanNote");
       scanMessage = state.getString("scanMessage");
       scanMessageError = state.getBoolean("scanMessageError", false);
+      // v0.0.3: 파일 저장 창(SAF)을 띄운 사이 화면이 재생성돼도 보낼 텍스트를 잃지 않는다.
+      pendingCsvText = state.getString("pendingCsvText");
+      pendingJsonText = state.getString("pendingJsonText");
       pendingScrollY = state.getInt("scrollY", 0);
     }
     data = PayStore.load(storage());
@@ -229,6 +232,8 @@ public final class MainActivity extends Activity {
     out.putString("scanNote", scanNote);
     out.putString("scanMessage", scanMessage);
     out.putBoolean("scanMessageError", scanMessageError);
+    out.putString("pendingCsvText", pendingCsvText);
+    out.putString("pendingJsonText", pendingJsonText);
     out.putInt("scrollY", currentScrollY());
   }
 
@@ -338,6 +343,19 @@ public final class MainActivity extends Activity {
       ClipboardManager cm = (ClipboardManager) getSystemService(Context.CLIPBOARD_SERVICE);
       if (cm != null) cm.setPrimaryClip(ClipData.newPlainText(label, text));
     } catch (RuntimeException ignored) {
+    }
+  }
+
+  /** 다른 앱으로 텍스트를 공유한다(v0.0.3 — 정산 내역·CSV를 메신저·메모앱으로 보낼 때). */
+  private void shareText(String subject, String text) {
+    Intent send = new Intent(Intent.ACTION_SEND);
+    send.setType("text/plain");
+    send.putExtra(Intent.EXTRA_SUBJECT, subject == null ? "PayCal" : subject);
+    send.putExtra(Intent.EXTRA_TEXT, text == null ? "" : text);
+    try {
+      startActivity(Intent.createChooser(send, "공유"));
+    } catch (ActivityNotFoundException e) {
+      toast("공유 화면을 열 수 없습니다");
     }
   }
 
@@ -973,12 +991,57 @@ public final class MainActivity extends Activity {
     if (r.absentCount > 0) {
       Views.caption(card, "결근 " + r.absentCount + "건은 근무시간에서 빠지고 그 주 주휴수당을 깎습니다.");
     }
+    addGoalProgress(card, GoalProgress.totalGoal(data.workplaces, null), r.net);
     if (r.minWageSpanNotice != null) {
       Views.callout(card, Views.Tone.INFO, "연도별 최저임금", r.minWageSpanNotice);
     }
     for (String w : r.warnings) {
       Views.callout(card, Views.Tone.WARNING, "최저임금 확인", w);
     }
+  }
+
+  /**
+   * 월 목표 실수령액 대비 진행률 막대(v0.0.3). 목표가 0이면 그리지 않는다.
+   * 막대는 단색 무지개 없이 선택 배경 위에 단색 채움(달성하면 초록, 미달이면 파랑)만 쓴다.
+   */
+  private void addGoalProgress(LinearLayout card, long goal, long net) {
+    if (goal <= 0L) return;
+    final GoalProgress g = GoalProgress.of(goal, net);
+    LinearLayout box = new LinearLayout(this);
+    box.setOrientation(LinearLayout.VERTICAL);
+    LinearLayout.LayoutParams bp = new LinearLayout.LayoutParams(-1, -2);
+    bp.setMargins(0, dp(12), 0, 0);
+    card.addView(box, bp);
+
+    LinearLayout track = new LinearLayout(this);
+    track.setOrientation(LinearLayout.HORIZONTAL);
+    GradientDrawable tg = new GradientDrawable();
+    tg.setCornerRadius(dp(999));
+    tg.setColor(ink(R.color.op_choice_fill));
+    track.setBackground(tg);
+    track.setClipToOutline(true);
+    track.setContentDescription(g.accessibilityLabel());
+    int fill = g.barPercent();
+    if (fill > 0) {
+      View f = new View(this);
+      GradientDrawable fg = new GradientDrawable();
+      fg.setCornerRadius(dp(999));
+      fg.setColor(ink(g.reached() ? R.color.op_success : R.color.op_primary));
+      f.setBackground(fg);
+      track.addView(f, new LinearLayout.LayoutParams(0, -1, fill));
+    }
+    if (fill < 100) track.addView(new View(this), new LinearLayout.LayoutParams(0, -1, 100 - fill));
+    box.addView(track, new LinearLayout.LayoutParams(-1, dp(10)));
+
+    LinearLayout words = horizontal();
+    LinearLayout.LayoutParams wp = new LinearLayout.LayoutParams(-1, -2);
+    wp.setMargins(0, dp(6), 0, 0);
+    box.addView(words, wp);
+    TextView label = textLabel(g.label(), Views.CAPTION, R.color.op_text_secondary, true);
+    label.setContentDescription(g.accessibilityLabel());
+    words.addView(label, new LinearLayout.LayoutParams(0, -2, 1f));
+    TextView pct = textLabel(g.percent() + "%", Views.CAPTION, g.reached() ? R.color.op_success : R.color.op_primary, true);
+    words.addView(pct);
   }
 
   private LinearLayout statCell(String label, String value) {
@@ -1787,6 +1850,7 @@ public final class MainActivity extends Activity {
     Workplace initW = data.workplace(chosenWid[0]);
     final EditText breakEdit = field("0", String.valueOf(existing != null ? existing.breakMinutes : (initW != null ? initW.breakMinutes : 0)), InputType.TYPE_CLASS_NUMBER);
     content.addView(breakEdit);
+    attachBreakHelper(content, startEdit, endEdit, breakEdit);
 
     final boolean[] absent = {existing != null && existing.absent};
     Views.toggleRow(content, "결근", "일하지 않은 날로 표시합니다. 그 주 주휴수당(개근)이 빠집니다.", absent[0],
@@ -1812,6 +1876,11 @@ public final class MainActivity extends Activity {
       int en = parseTimeInput(endEdit.getText().toString());
       if (st < 0 || en < 0) {
         toast("시각을 09:00 형식으로 입력해 주세요");
+        return false;
+      }
+      if (st == en) {
+        // v0.0.3: 시작=종료를 자정 넘김으로 바꾸면 24시간 근무가 돼 버려서 막는다.
+        toast("시작과 종료 시각이 같습니다. 다르게 입력해 주세요");
         return false;
       }
       if (en <= st) en += 1440;
@@ -1845,6 +1914,73 @@ public final class MainActivity extends Activity {
       saveData();
       return true;
     }, null, false);
+  }
+
+  /**
+   * 휴게시간 자동 제안 도우미(v0.0.3): 시작·종료 시각에 맞는 근로기준법 제54조 권장 휴게시간
+   * (4시간 이상 30분, 8시간 이상 60분)을 안내하고 버튼 한 번으로 휴게시간 입력칸에 채운다.
+   * 법정 최소보다 짧게 입력해도 저장을 막지 않고 안내 색만 바꾼다(유급 휴게 등 계약 차이).
+   */
+  private LinearLayout attachBreakHelper(LinearLayout content, final EditText startEdit, final EditText endEdit, final EditText breakEdit) {
+    final TextView hint = textLabel("", Views.CAPTION, R.color.op_text_muted, false);
+    hint.setLineSpacing(0, 1.15f);
+    LinearLayout.LayoutParams hlp = new LinearLayout.LayoutParams(-1, -2);
+    hlp.setMargins(dp(2), dp(4), 0, 0);
+    content.addView(hint, hlp);
+    final Button auto = smallButton("권장 휴게 넣기", false, () -> {});
+    auto.setOnClickListener(v -> {
+      int st = parseTimeInput(startEdit.getText().toString());
+      int en = parseTimeInput(endEdit.getText().toString());
+      if (st < 0 || en < 0) {
+        toast("시각을 09:00 형식으로 입력해 주세요");
+        return;
+      }
+      if (en <= st) en += 1440;
+      int sug = BreakRule.suggestBreakMinutes(en - st);
+      if (sug <= 0) {
+        toast("4시간 미만 근무는 법정 휴게 기준이 없습니다");
+        return;
+      }
+      breakEdit.setText(String.valueOf(sug));
+      toast("권장 휴게 " + sug + "분을 넣었습니다");
+    });
+    final Runnable refresh = () -> {
+      int st = parseTimeInput(startEdit.getText().toString());
+      int en = parseTimeInput(endEdit.getText().toString());
+      int sug;
+      if (st < 0 || en < 0) {
+        hint.setText("시작·종료 시각을 넣으면 근로기준법 제54조(4시간 30분·8시간 60분) 권장 휴게시간을 알려 줍니다.");
+        hint.setTextColor(ink(R.color.op_text_muted));
+        sug = 0;
+        auto.setText("권장 휴게 넣기");
+      } else {
+        if (en <= st) en += 1440;
+        int span = en - st;
+        int cur = parseIntOr(breakEdit.getText().toString(), 0);
+        sug = BreakRule.suggestBreakMinutes(span);
+        hint.setText(BreakRule.hint(span, cur));
+        hint.setTextColor(ink(BreakRule.isBelowMinimum(span, cur) ? R.color.op_warning : R.color.op_text_muted));
+        auto.setText(sug > 0 ? ("권장 휴게 " + sug + "분 넣기") : "4시간 미만 · 휴게 기준 없음");
+      }
+      auto.setEnabled(sug > 0);
+      auto.setAlpha(sug > 0 ? 1f : 0.45f);
+    };
+    LinearLayout row = new LinearLayout(this);
+    row.setOrientation(LinearLayout.HORIZONTAL);
+    LinearLayout.LayoutParams rlp = new LinearLayout.LayoutParams(-1, -2);
+    rlp.setMargins(0, dp(6), 0, 0);
+    row.addView(auto, new LinearLayout.LayoutParams(0, -2, 1f));
+    content.addView(row, rlp);
+    TextWatcher watcher = new TextWatcher() {
+      @Override public void beforeTextChanged(CharSequence s, int start, int count, int after) {}
+      @Override public void onTextChanged(CharSequence s, int start, int before, int count) {}
+      @Override public void afterTextChanged(Editable s) { refresh.run(); }
+    };
+    startEdit.addTextChangedListener(watcher);
+    endEdit.addTextChangedListener(watcher);
+    breakEdit.addTextChangedListener(watcher);
+    refresh.run();
+    return row;
   }
 
   private void restyleChip(TextView t, boolean selected) {
@@ -1952,6 +2088,7 @@ public final class MainActivity extends Activity {
     sums.addView(statCell("공제액", PayRules.won(r.deduction) + "원"), new LinearLayout.LayoutParams(0, -2, 1f));
     sums.addView(statCell("근무", r.workedDays + "일 · " + PayRules.hoursShort(r.minutes)), new LinearLayout.LayoutParams(0, -2, 1f));
     if (r.absentCount > 0) Views.caption(sum, "결근 " + r.absentCount + "건 포함");
+    addGoalProgress(sum, GoalProgress.totalGoal(data.workplaces, payFilter), r.net);
     if (r.minWageSpanNotice != null) Views.callout(sum, Views.Tone.INFO, "연도별 최저임금", r.minWageSpanNotice);
     for (String w : r.warnings) Views.callout(sum, Views.Tone.WARNING, "최저임금 확인", w);
 
@@ -1983,6 +2120,7 @@ public final class MainActivity extends Activity {
     }
     detail.addView(detailRow("공제 합계", "", r.deduction, true));
     detail.addView(detailRow("예상 실수령액", "", r.net, true));
+    Views.caption(detail, "공제(3.3%·4대보험)는 항목별 원 단위 버림 후 10원 미만 절사합니다. 실제 급여명세서·고지액과 10원 단위에서 다를 수 있습니다.");
 
     // ---- 근무지별 집계
     section(page, "BY WORKPLACE", "근무지별 집계", "가게별 색 도트 · 시간 · 주휴수당 · 세전/실수령");
@@ -2037,17 +2175,18 @@ public final class MainActivity extends Activity {
     Views.caption(weekCard, "주휴·주 40시간은 월~일 온전한 한 주 전체로 판정하고 그 주 일요일이 속한 정산 기간에 한 번만 반영합니다. 기간 밖 근무는 이 판정에만 쓰고 기본급에는 넣지 않습니다.");
 
     // ---- 내보내기 · 백업
-    section(page, "EXPORT · BACKUP", "내보내기 · 백업", "CSV 급여명세서와 JSON 백업. 저장 권한은 묻지 않으며, 시스템 파일 선택창으로 고른 파일만 씁니다.");
+    section(page, "EXPORT · BACKUP", "내보내기 · 백업", "CSV 급여명세서와 텍스트 정산 내역, JSON 백업. 저장 권한은 묻지 않으며, 시스템 파일 선택창으로 고른 파일만 씁니다.");
     LinearLayout ex = Views.card(page);
     final PayCalculator.Result exportResult = r;
+    final String exportTitle = PayCycle.monthTitle(payYear, payMonth) + " 정산";
     LinearLayout er1 = Views.actions(ex);
     Views.primaryButton(er1, "CSV 급여명세서 복사", () -> {
-      String csv = PayStore.exportCsv(data, exportResult, PayCycle.monthTitle(payYear, payMonth) + " 정산");
+      String csv = PayStore.exportCsv(data, exportResult, exportTitle);
       copyToClipboard(csv, "PayCal 급여명세서");
       toast("CSV 급여명세서를 클립보드에 복사했습니다");
     });
     Views.button(er1, "CSV 파일로 저장", () -> {
-      pendingCsvText = "\uFEFF" + PayStore.exportCsv(data, exportResult, PayCycle.monthTitle(payYear, payMonth) + " 정산");
+      pendingCsvText = "\uFEFF" + PayStore.exportCsv(data, exportResult, exportTitle);
       Intent i = new Intent(Intent.ACTION_CREATE_DOCUMENT);
       i.addCategory(Intent.CATEGORY_OPENABLE);
       i.setType("text/csv");
@@ -2057,6 +2196,18 @@ public final class MainActivity extends Activity {
       } catch (ActivityNotFoundException e) {
         toast("파일 저장 화면을 열 수 없습니다");
       }
+    });
+    LinearLayout erShare = Views.actions(ex);
+    Views.button(erShare, "CSV 급여명세서 공유", () -> shareText("PayCal " + exportTitle,
+        PayStore.exportCsv(data, exportResult, exportTitle)));
+    Views.button(erShare, "정산 내역 텍스트 공유", () -> shareText("PayCal " + exportTitle,
+        PayStore.exportSummaryText(data, exportResult, exportTitle)));
+    Views.divider(ex);
+    LinearLayout erText = Views.actions(ex);
+    Views.primaryButton(erText, "정산 내역 텍스트 복사", () -> {
+      String text = PayStore.exportSummaryText(data, exportResult, exportTitle);
+      copyToClipboard(text, "PayCal 정산 내역");
+      toast("정산 내역 텍스트를 클립보드에 복사했습니다");
     });
     Views.divider(ex);
     LinearLayout er2 = Views.actions(ex);
@@ -2089,7 +2240,7 @@ public final class MainActivity extends Activity {
       }
     });
     Views.button(er3, "JSON 붙여넣어 복원", this::openPasteRestoreDialog);
-    Views.caption(ex, "복원하면 지금 기기의 PayCal 데이터를 백업 내용으로 덮어씁니다.");
+    Views.caption(ex, "복원하면 지금 기기의 PayCal 데이터를 백업 내용으로 덮어씁니다. 복사·공유는 기기 안에서만 처리되며 외부로 자동 전송되지 않습니다.");
   }
 
   private LinearLayout detailRow(String label, String sub, long amount, boolean strong) {
@@ -2656,7 +2807,8 @@ public final class MainActivity extends Activity {
       String line = "시급 " + PayRules.won(w.hourlyWage) + "원 · " + PayRules.taxModeLabel(w.taxMode)
           + " · " + (w.fivePlus ? "5인 이상" : "5인 미만") + " · " + (w.weeklyAllowance ? "주휴 적용" : "주휴 제외")
           + " · 정산 " + w.payStartDay + "일~" + (w.payDay > 0 ? " · 지급 " + w.payDay + "일" : "")
-          + " · 휴게 " + w.breakMinutes + "분";
+          + " · 휴게 " + w.breakMinutes + "분"
+          + (w.monthlyGoal > 0 ? " · 목표 " + PayRules.won(w.monthlyGoal) + "원" : "");
       TextView l2 = textLabel(line, Views.CAPTION, R.color.op_text_secondary, false);
       l2.setLineSpacing(0, 1.15f);
       words.addView(l2);
@@ -2814,6 +2966,11 @@ public final class MainActivity extends Activity {
     final EditText absentEdit = field("0", String.valueOf(isNew ? 0 : existing.absenceDeduct), InputType.TYPE_CLASS_NUMBER);
     content.addView(absentEdit);
 
+    content.addView(formLabel("월 목표 실수령액 (원, 비우면 미설정)"));
+    final EditText goalEdit = field("예: 2000000", isNew || existing.monthlyGoal <= 0 ? "" : String.valueOf(existing.monthlyGoal), InputType.TYPE_CLASS_NUMBER);
+    content.addView(goalEdit);
+    Views.caption(content, "설정하면 달력·급여 요약에 목표 대비 진행률 막대가 표시됩니다. 전체 보기에서는 목표가 설정된 근무지 금액을 합산합니다.");
+
     content.addView(formLabel("메모 (선택)"));
     final EditText memoEdit = field("예: 사장님 연락처, 급여일", isNew ? "" : existing.memo, InputType.TYPE_CLASS_TEXT);
     content.addView(memoEdit);
@@ -2858,6 +3015,7 @@ public final class MainActivity extends Activity {
       w.payDay = PayCycle.normalizePayDay(parseIntOr(payDayEdit.getText().toString(), 0));
       w.mealAllowance = parseMoney(mealEdit.getText().toString());
       w.absenceDeduct = parseMoney(absentEdit.getText().toString());
+      w.monthlyGoal = parseMoney(goalEdit.getText().toString());
       w.memo = memoEdit.getText().toString().trim();
       if (isNew) data.workplaces.add(w);
       if (activeWorkplaceId.isEmpty() || data.workplace(activeWorkplaceId) == null) activeWorkplaceId = w.id;
@@ -2968,6 +3126,7 @@ public final class MainActivity extends Activity {
     content.addView(formLabel("휴게시간 (분)"));
     final EditText breakEdit = field("0", "0", InputType.TYPE_CLASS_NUMBER);
     content.addView(breakEdit);
+    attachBreakHelper(content, startEdit, endEdit, breakEdit);
 
     showFormDialog("템플릿 추가", content, "추가", "취소", () -> {
       String name = nameEdit.getText().toString().trim();
@@ -2979,6 +3138,10 @@ public final class MainActivity extends Activity {
       int en = parseTimeInput(endEdit.getText().toString());
       if (st < 0 || en < 0) {
         toast("시각을 09:00 형식으로 입력해 주세요");
+        return false;
+      }
+      if (st == en) {
+        toast("시작과 종료 시각이 같습니다. 다르게 입력해 주세요");
         return false;
       }
       if (en <= st) en += 1440;

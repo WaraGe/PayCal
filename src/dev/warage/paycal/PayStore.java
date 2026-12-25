@@ -61,6 +61,7 @@ public final class PayStore {
           "payDay", PayCycle.normalizePayDay(w.payDay),
           "mealAllowance", w.mealAllowance,
           "absenceDeduct", w.absenceDeduct,
+          "monthlyGoal", w.monthlyGoal,
           "memo", w.memo == null ? "" : w.memo));
     }
     sb.append("],\"shifts\":[");
@@ -115,6 +116,7 @@ public final class PayStore {
       w.payDay = PayCycle.normalizePayDay((int) Json.num(m, "payDay", 0));
       w.mealAllowance = Math.max(0, Json.num(m, "mealAllowance", 0));
       w.absenceDeduct = Math.max(0, Json.num(m, "absenceDeduct", 0));
+      w.monthlyGoal = Math.max(0, Json.num(m, "monthlyGoal", 0));
       w.memo = Json.str(m, "memo", "");
       data.workplaces.add(w);
     }
@@ -164,6 +166,11 @@ public final class PayStore {
   private static String csv(String v) {
     if (v == null) return "";
     String s = v.replace("\r", " ").replace("\n", " ");
+    // v0.0.3: 스프레드시트 수식 주입 방지 — =, +, -, @ 로 시작하는 글자 셀은 앞에 ' 를 붙여 일반 문자열로 만든다.
+    if (!s.isEmpty()) {
+      char c = s.charAt(0);
+      if (c == '=' || c == '+' || c == '-' || c == '@' || c == '\t') s = "'" + s;
+    }
     if (s.indexOf(',') >= 0 || s.indexOf('"') >= 0) {
       return "\"" + s.replace("\"", "\"\"") + "\"";
     }
@@ -247,9 +254,62 @@ public final class PayStore {
       row(sb, w.index + "주차", w.start + "~" + w.end, PayRules.hoursLabel(w.minutes),
           w.metMinimum ? "O" : "X", w.fullAttendance ? "O" : "X", w.allowance);
     }
+    row(sb, "공제 계산", "항목별 원 단위 버림 후 10원 미만 절사");
     if (r.minWageSpanNotice != null) row(sb, "안내", r.minWageSpanNotice);
     for (String warn : r.warnings) row(sb, "안내", warn);
     return sb.toString();
+  }
+
+  /**
+   * 월별 정산 내역을 사람이 읽는 일반 텍스트로 만든다(v0.0.3). 메신저·메모앱 공유나 복사에 쓴다.
+   * CSV와 달리 쉼표 구분 없이 줄 단위 요약이라 길게 붙여넣어 읽기 좋다.
+   */
+  public static String exportSummaryText(PayData data, PayCalculator.Result r, String title) {
+    if (r == null) return "";
+    StringBuilder sb = new StringBuilder();
+    sb.append("[PayCal] ").append(title == null || title.isEmpty() ? "정산 내역" : title).append('\n');
+    if (r.from != null && r.toExclusive != null) {
+      sb.append("정산 기간: ").append(PayCycle.rangeLabel(r.from, r.toExclusive)).append('\n');
+    }
+    sb.append("총 근무 ").append(PayRules.hoursLabel(r.minutes)).append(" · ").append(r.workedDays).append("일");
+    if (r.absentCount > 0) sb.append(" · 결근 ").append(r.absentCount).append("건");
+    sb.append('\n');
+    sb.append("세전 ").append(PayRules.won(r.gross)).append("원 · 공제 ").append(PayRules.won(r.deduction))
+        .append("원 · 실수령 ").append(PayRules.won(r.net)).append("원\n");
+    sb.append("\n[항목별]\n");
+    line(sb, "기본급", r.basePay);
+    line(sb, "주휴수당", r.weeklyAllowance);
+    line(sb, "연장근로 가산", r.overtimeExtra);
+    line(sb, "야간근로 가산", r.nightExtra);
+    line(sb, "휴일근로 가산", r.holidayExtra);
+    line(sb, "식대·수당", r.mealAllowance);
+    line(sb, "결근 차감", -r.absenceDeduct);
+    if (r.deductions.incomeTax > 0) line(sb, "소득세(3%)", -r.deductions.incomeTax);
+    if (r.deductions.localTax > 0) line(sb, "지방소득세(0.3%)", -r.deductions.localTax);
+    if (r.deductions.pension > 0) line(sb, "국민연금(4.75%)", -r.deductions.pension);
+    if (r.deductions.health > 0) line(sb, "건강보험(3.595%)", -r.deductions.health);
+    if (r.deductions.longTermCare > 0) line(sb, "장기요양", -r.deductions.longTermCare);
+    if (r.deductions.employment > 0) line(sb, "고용보험(0.9%)", -r.deductions.employment);
+    if (!r.workplaces.isEmpty()) {
+      sb.append("\n[근무지별]\n");
+      for (PayCalculator.WorkplaceTotal t : r.workplaces) {
+        sb.append("- ").append(t.name).append(": ").append(PayRules.hoursLabel(t.minutes)).append(" · ")
+            .append(t.workedDays).append("일 · 세전 ").append(PayRules.won(t.gross)).append("원 · 실수령 ")
+            .append(PayRules.won(t.net)).append("원\n");
+      }
+    }
+    long goal = GoalProgress.totalGoal(data == null ? null : data.workplaces, r.filterWorkplaceId);
+    if (goal > 0) {
+      sb.append("\n[목표] ").append(GoalProgress.of(goal, r.net).label()).append('\n');
+    }
+    if (r.minWageSpanNotice != null) sb.append("\n안내: ").append(r.minWageSpanNotice).append('\n');
+    for (String warn : r.warnings) sb.append("안내: ").append(warn).append('\n');
+    sb.append("\n공제는 항목별 원 단위 버림 후 10원 미만 절사 기준입니다. 참고용 예상 금액입니다.");
+    return sb.toString();
+  }
+
+  private static void line(StringBuilder sb, String label, long amount) {
+    sb.append("- ").append(label).append(": ").append(PayRules.won(amount)).append("원\n");
   }
 
   public static String weekdayKo(int isoMon1) {

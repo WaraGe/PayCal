@@ -43,4 +43,26 @@ public final class Palette {
   public static String toHex(int argb) {
     return String.format(java.util.Locale.ROOT, "#%08X", argb);
   }
+
+  // ---------------------------------------------------------------- WCAG contrast (v0.0.3)
+
+  private static double channel(int v) {
+    double s = v / 255.0;
+    return s <= 0.04045 ? s / 12.92 : Math.pow((s + 0.055) / 1.055, 2.4);
+  }
+
+  /** WCAG 2.x 상대 휘도(0=검정, 1=흰색). 색의 알파는 무시한다. */
+  public static double relativeLuminance(int argb) {
+    int r = (argb >> 16) & 0xff, g = (argb >> 8) & 0xff, b = argb & 0xff;
+    return 0.2126 * channel(r) + 0.7152 * channel(g) + 0.0722 * channel(b);
+  }
+
+  /** WCAG 2.x 명도 대비 비율(1.0 ~ 21.0). 보통 본문 글자 AA 기준은 4.5:1 이상이다. */
+  public static double contrastRatio(int a, int b) {
+    double la = relativeLuminance(a);
+    double lb = relativeLuminance(b);
+    double hi = Math.max(la, lb);
+    double lo = Math.min(la, lb);
+    return (hi + 0.05) / (lo + 0.05);
+  }
 }

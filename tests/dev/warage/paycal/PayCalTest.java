@@ -18,7 +18,7 @@ import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 
 /**
- * PayCal v0.0.2 데스크톱 JVM 단위 테스트(프레임워크 없음, 실패 시 종료 코드 1).
+ * PayCal v0.0.3 데스크톱 JVM 단위 테스트(프레임워크 없음, 실패 시 종료 코드 1).
  * 2026·2027 최저임금/4대보험 상수, 공휴일 표, 주휴수당·가산·공제 계산, 정산 주기,
  * 달력 격자, JSON/CSV, 문서 파서, 아이콘·유리·업데이트 규칙과 리소스 일관성을 검사한다.
  */
@@ -78,6 +78,8 @@ public final class PayCalTest {
     documentParser();
     System.out.println("== v0.0.2 — OCR·벤치마크·버그 회귀");
     v002FeaturesAndBugs();
+    System.out.println("== v0.0.3 — 목표 진행률·휴게 도우미·문서 파서·대비·버그 회귀");
+    v003FeaturesAndBugs();
     System.out.println("== IconChoice / manifest / AppUpdater");
     iconsManifestUpdater();
 
@@ -1339,6 +1341,311 @@ public final class PayCalTest {
     ok("MainActivity: 360dp 달력 압축 규칙 사용", mainSrc.contains("NarrowLayout.calendarCardPadDp") && mainSrc.contains("NarrowLayout.calendarDayCircleDp"));
   }
 
+  // ---------------------------------------------------------------- J3. v0.0.3 features & bug regressions
+
+  private static void v003FeaturesAndBugs() {
+    // ---- 목표 급여 진행률
+    GoalProgress g1 = GoalProgress.of(2_000_000, 1_350_000);
+    ok("목표 있음", g1.hasGoal() && !g1.reached());
+    eq("진행률 floor 67%", 67, g1.percent());
+    eq("막대 67%", 67, g1.barPercent());
+    eq("남은 금액 650,000원", 650000L, g1.remaining());
+    eq("초과 금액 0", 0L, g1.exceeded());
+    eq("목표 문구", "목표 2,000,000원 중 67% · 650,000원 남음", g1.label());
+    ok("접근성 문구", g1.accessibilityLabel().contains("67%"));
+    ok("막대 비율 ≈ 0.67", Math.abs(g1.barFraction() - 0.67f) < 0.001f);
+    GoalProgress g2 = GoalProgress.of(1_000_000, 1_120_000);
+    ok("목표 달성", g2.reached() && g2.percent() == 112 && g2.barPercent() == 100 && g2.exceeded() == 120000L && g2.remaining() == 0L);
+    eq("달성 문구", "목표 1,000,000원 달성 (112%) · +120,000원", g2.label());
+    GoalProgress g0 = GoalProgress.of(0, 500000);
+    ok("목표 0 → 없음", !g0.hasGoal() && g0.barPercent() == 0 && g0.label().isEmpty() && g0.percent() == 0);
+    eq("floor 33%", 33, GoalProgress.of(3, 1).percent());
+    Workplace gw1 = baseWorkplace("g1", "카페", 10320);
+    gw1.monthlyGoal = 2_000_000;
+    Workplace gw2 = baseWorkplace("g2", "편의점", 10320);
+    Workplace gw3 = baseWorkplace("g3", "식당", 10320);
+    gw3.monthlyGoal = 1_500_000;
+    List<Workplace> goals = list(gw1, gw2, gw3);
+    eq("전체 목표 합 3,500,000", 3500000L, GoalProgress.totalGoal(goals, null));
+    eq("빈 필터도 전체 합", 3500000L, GoalProgress.totalGoal(goals, ""));
+    eq("근무지 필터 g1 → 2,000,000", 2000000L, GoalProgress.totalGoal(goals, "g1"));
+    eq("목표 없는 근무지 필터 g2 → 0", 0L, GoalProgress.totalGoal(goals, "g2"));
+    eq("null 목록 → 0", 0L, GoalProgress.totalGoal(null, null));
+
+    // ---- 휴게시간 자동 제안 (근로기준법 제54조)
+    eq("3시간 59분 → 휴게 0", 0, BreakRule.suggestBreakMinutes(239));
+    eq("4시간 → 휴게 30", 30, BreakRule.suggestBreakMinutes(240));
+    eq("7시간 59분 → 휴게 30", 30, BreakRule.suggestBreakMinutes(479));
+    eq("8시간 → 휴게 60", 60, BreakRule.suggestBreakMinutes(480));
+    eq("12시간 → 휴게 60", 60, BreakRule.suggestBreakMinutes(720));
+    eq("0분 → 휴게 0", 0, BreakRule.suggestBreakMinutes(0));
+    ok("8시간에 30분은 부족", BreakRule.isBelowMinimum(480, 30));
+    ok("8시간에 60분은 충족", !BreakRule.isBelowMinimum(480, 60));
+    ok("4시간에 30분은 충족", !BreakRule.isBelowMinimum(240, 30));
+    ok("4시간에 0분은 부족", BreakRule.isBelowMinimum(240, 0));
+    ok("3시간은 기준 없음 → 부족 아님", !BreakRule.isBelowMinimum(180, 0));
+    ok("부족 안내 문구: 9시간·30분", BreakRule.hint(540, 30).contains("60분 이상") && BreakRule.hint(540, 30).contains("현재 30분"));
+    ok("충족 안내 문구: 9시간·60분", BreakRule.hint(540, 60).contains("충족"));
+    ok("4시간 미만 안내", BreakRule.hint(180, 0).contains("4시간 미만"));
+    ok("시각 없음 안내", BreakRule.hint(0, 0).contains("시작·종료"));
+    ok("경고는 부족할 때만", BreakRule.warning(480, 0) != null && BreakRule.warning(480, 60) == null);
+    eq("제안 라벨", "9시간 → 휴게 60분", BreakRule.suggestionLabel(540));
+    eq("제안 라벨 없음(3시간)", "", BreakRule.suggestionLabel(180));
+    String mainSrc = read("src/dev/warage/paycal/MainActivity.java");
+    ok("MainActivity: 휴게 도우미 연결", mainSrc.contains("attachBreakHelper(content, startEdit, endEdit, breakEdit)")
+        && mainSrc.contains("BreakRule.suggestBreakMinutes") && mainSrc.contains("권장 휴게 ") && mainSrc.contains("BreakRule.isBelowMinimum"));
+
+    // ---- 식대는 출근 "날짜"당 한 번 (스플릿 근무 버그 수정)
+    Workplace wMeal = baseWorkplace("w", "가게", 10320);
+    wMeal.mealAllowance = 5000;
+    List<Shift> split = new ArrayList<>();
+    split.add(new Shift("m1", "w", "2026-12-07", 9 * 60, 13 * 60, 0));
+    split.add(new Shift("m2", "w", "2026-12-07", 17 * 60, 21 * 60, 0));
+    split.add(new Shift("m3", "w", "2026-12-08", 9 * 60, 13 * 60, 0));
+    PayCalculator.Result rMeal = PayCalculator.calculate(list(wMeal), split, LocalDate.of(2026, 12, 7), LocalDate.of(2026, 12, 14));
+    eq("스플릿 근무 이틀(같은 날 2건 + 다음 날 1건) → 식대 2일분 10,000원", 10000L, rMeal.mealAllowance);
+    eq("근무일수 2일", 2, rMeal.workedDays);
+    eq("근무 건수 3건", 3, rMeal.shiftCount);
+    PayCalculator.Result rMealOnly = PayCalculator.calculate(list(wMeal), split.subList(0, 2), LocalDate.of(2026, 12, 7), LocalDate.of(2026, 12, 14));
+    eq("같은 날 2건만 있으면 식대 1일분 5,000원", 5000L, rMealOnly.mealAllowance);
+    String calcSrc = read("src/dev/warage/paycal/PayCalculator.java");
+    ok("PayCalculator: 식대는 t.workedDays 기준", calcSrc.contains("int mealDays = t.workedDays;"));
+    // 같은 날 스플릿 근무 두 건을 모두 결근 처리해도 결근 차감은 1일분
+    Workplace wAbs2 = baseWorkplace("w", "가게", 10320);
+    wAbs2.absenceDeduct = 10000;
+    List<Shift> twoAbsent = new ArrayList<>();
+    Shift ab1 = new Shift("a1", "w", "2026-12-07", 9 * 60, 13 * 60, 0);
+    Shift ab2 = new Shift("a2", "w", "2026-12-07", 17 * 60, 21 * 60, 0);
+    ab1.absent = true;
+    ab2.absent = true;
+    twoAbsent.add(ab1);
+    twoAbsent.add(ab2);
+    PayCalculator.Result rAbs2 = PayCalculator.calculate(list(wAbs2), twoAbsent, LocalDate.of(2026, 12, 7), LocalDate.of(2026, 12, 14));
+    eq("같은 날 결근 2건 → 결근 차감 1일분 10,000원", 10000L, rAbs2.absenceDeduct);
+    eq("결근 일수 1일", 1, rAbs2.workplaces.get(0).absentDays);
+    ok("PayCalculator: 결근 차감은 t.absentDays 기준", calcSrc.contains("* t.absentDays;"));
+
+    // ---- 정산 경계·자정 넘김 야간·공휴일 표 정합성 감사 (v0.0.3)
+    // 정산 시작일이 일요일(2026-06-07)인 기간: 그 주(6/1~6/7)의 일요일이 기간 첫날이므로 포함
+    LocalDate[] jun7 = PayCycle.rangeFor(2026, 6, 7);
+    eq("6월 7일 시작 기간 = 2026-06-07~2026-07-06", "2026-06-07 ~ 2026-07-06", PayCycle.rangeLabel(jun7[0], jun7[1]));
+    List<PayCycle.Week> jw = PayCycle.allowanceWeeksIn(jun7[0], jun7[1]);
+    eq("일요일 시작 기간: 첫 주 6/1~6/7 포함", "2026-06-01~2026-06-07", jw.get(0).start + "~" + jw.get(0).end);
+    eq("일요일 시작 기간: 마지막 주 6/29~7/5 (7/6 월은 다음 기간)", "2026-06-29~2026-07-05", jw.get(jw.size() - 1).start + "~" + jw.get(jw.size() - 1).end);
+    // 2월 말 시작(28일) — 평년 2월(2027-02-28 일요일 시작)과 3월 기간의 주가 겹치지 않는다
+    LocalDate[] feb28 = PayCycle.rangeFor(2027, 2, 28);
+    LocalDate[] mar28 = PayCycle.rangeFor(2027, 3, 28);
+    eq("2월 28일 시작 기간 = 2027-02-28~2027-03-27", "2027-02-28 ~ 2027-03-27", PayCycle.rangeLabel(feb28[0], feb28[1]));
+    List<PayCycle.Week> fw = PayCycle.allowanceWeeksIn(feb28[0], feb28[1]);
+    List<PayCycle.Week> mw = PayCycle.allowanceWeeksIn(mar28[0], mar28[1]);
+    Set<String> seen = new HashSet<>();
+    boolean overlap = false;
+    for (PayCycle.Week w : fw) if (!seen.add(w.start.toString())) overlap = true;
+    for (PayCycle.Week w : mw) if (!seen.add(w.start.toString())) overlap = true;
+    ok("인접 두 정산 기간의 온전한 주가 겹치지 않음", !overlap);
+    ok("2월 28일 기간 첫 주는 2/22~2/28(일요일 2/28 포함)", (fw.get(0).start + "~" + fw.get(0).end).equals("2027-02-22~2027-02-28"));
+    // 15시간 경계: 899분은 미달, 900분은 대상
+    List<Shift> b899 = new ArrayList<>();
+    b899.add(new Shift("b1", "w", "2026-12-07", 9 * 60, 9 * 60 + 480, 0));
+    b899.add(new Shift("b2", "w", "2026-12-08", 9 * 60, 9 * 60 + 419, 0));
+    PayCalculator.Result rb899 = PayCalculator.calculate(list(baseWorkplace("w", "가게", 10320)), b899, LocalDate.of(2026, 12, 7), LocalDate.of(2026, 12, 14));
+    eq("899분(14h59m) → 주휴 0", 0L, rb899.weeklyAllowance);
+    b899.get(1).endMin = 9 * 60 + 420;
+    PayCalculator.Result rb900 = PayCalculator.calculate(list(baseWorkplace("w", "가게", 10320)), b899, LocalDate.of(2026, 12, 7), LocalDate.of(2026, 12, 14));
+    eq("900분(15h) → 주휴 30,960원", 30960L, rb900.weeklyAllowance);
+    // 자정 넘김 야간 분리: 22:00~06:00(60분 휴게) → 근무 420 · 야간 420
+    Workplace wNight = baseWorkplace("w", "가게", 10700);
+    wNight.fivePlus = true;
+    PayCalculator.Result rN1 = PayCalculator.calculate(list(wNight), java.util.Arrays.asList(new Shift("n1", "w", "2026-12-07", 22 * 60, 30 * 60, 60)), LocalDate.of(2026, 12, 7), LocalDate.of(2026, 12, 8));
+    eq("22:00~06:00 휴게 60 → 근무 420분", 420, rN1.minutes);
+    eq("22:00~06:00 휴게 60 → 야간 420분", 420, rN1.nightMinutes);
+    // 20:00~06:00(휴게 60) → 근무 540 · 야간 480(낮 2시간 제외)
+    PayCalculator.Result rN2 = PayCalculator.calculate(list(wNight), java.util.Arrays.asList(new Shift("n2", "w", "2026-12-07", 20 * 60, 30 * 60, 60)), LocalDate.of(2026, 12, 7), LocalDate.of(2026, 12, 8));
+    eq("20:00~06:00 휴게 60 → 근무 540분", 540, rN2.minutes);
+    eq("20:00~06:00 휴게 60 → 야간 480분 (22~06시만)", 480, rN2.nightMinutes);
+    // 05:00~09:00 → 야간 60분(05~06시만)
+    PayCalculator.Result rN3 = PayCalculator.calculate(list(wNight), java.util.Arrays.asList(new Shift("n3", "w", "2026-12-07", 5 * 60, 9 * 60, 0)), LocalDate.of(2026, 12, 7), LocalDate.of(2026, 12, 8));
+    eq("05:00~09:00 → 야간 60분", 60, rN3.nightMinutes);
+    // 새벽 근무 경계: 00:00~06:00 → 야간 360분, 06:00~14:00 → 0분, 05:00~06:00 → 60분, 05:59~06:01 → 1분
+    eq("nightOverlap 00:00~06:00 = 360", 360, Shift.nightOverlap(0, 360));
+    eq("nightOverlap 06:00~14:00 = 0", 0, Shift.nightOverlap(360, 840));
+    eq("nightOverlap 05:00~06:00 = 60", 60, Shift.nightOverlap(300, 360));
+    eq("nightOverlap 05:59~06:01 = 1", 1, Shift.nightOverlap(359, 361));
+    eq("nightOverlap 22:00~06:00 = 480", 480, Shift.nightOverlap(1320, 1800));
+    eq("nightOverlap 00:00~24:00 = 480 (22~24 120 + 00~06 360)", 480, Shift.nightOverlap(0, 1440));
+    PayCalculator.Result rN0 = PayCalculator.calculate(list(wNight), java.util.Arrays.asList(new Shift("n0", "w", "2026-12-07", 0, 6 * 60, 0)), LocalDate.of(2026, 12, 7), LocalDate.of(2026, 12, 8));
+    eq("00:00~06:00 근무 야간수당 360분 반영", 360, rN0.nightMinutes);
+    eq("00:00~06:00 야간 가산 32,100원 (360분 × 10,700 × 0.5 / 60)", 32100L, rN0.nightExtra);
+    String shiftSrc = read("src/dev/warage/paycal/Shift.java");
+    ok("Shift.nightOverlap: 전날 야간 창(day = -1)부터", shiftSrc.contains("for (int day = -1; day <= 2; day++)"));
+    // 18:00~06:00(휴게 60) → 근무 660 · 1일 8시간 초과 연장 180분
+    PayCalculator.Result rN4 = PayCalculator.calculate(list(wNight), java.util.Arrays.asList(new Shift("n4", "w", "2026-12-07", 18 * 60, 30 * 60, 60)), LocalDate.of(2026, 12, 7), LocalDate.of(2026, 12, 8));
+    eq("18:00~06:00 휴게 60 → 근무 660분", 660, rN4.minutes);
+    eq("18:00~06:00 → 1일 8h 초과 연장 180분(주 40h 초과 없음)", 180, rN4.overtimeMinutes);
+    eq("18:00~06:00 → 야간 480분", 480, rN4.nightMinutes);
+    // 공휴일 표 정합성: 중복 날짜 없음, 대체공휴일은 원 공휴일(basis)이 있고 같은 해에 존재
+    Set<String> holidayDates = new HashSet<>();
+    boolean dupHoliday = false;
+    boolean basisOk = true;
+    for (int hy = 2026; hy <= 2027; hy++) {
+      for (Holiday.Day hd : Holiday.all(hy)) {
+        if (!holidayDates.add(hd.date.toString())) dupHoliday = true;
+        if (hd.isSubstitute()) {
+          if (hd.basis.isEmpty()) basisOk = false;
+          boolean found = false;
+          for (Holiday.Day src : Holiday.all(hy)) {
+            if (!src.isSubstitute() && src.name.equals(hd.basis)) found = true;
+          }
+          if (!found) basisOk = false;
+        }
+      }
+    }
+    ok("공휴일 표에 중복 날짜 없음(2026·2027)", !dupHoliday);
+    ok("모든 대체공휴일에 같은 해 원 공휴일이 존재", basisOk);
+    ok("공휴일 수 2026년 22 · 2027년 24 유지", Holiday.count(2026) == 22 && Holiday.count(2027) == 24);
+
+    // ---- DocumentParser v0.0.3: 라벨 없는 요일·괄호 라벨·2일 목록·휴게 시간대·연도 붙은 지급일
+    DocumentParser.Parsed unlabeled = DocumentParser.parse("근로계약서\n월~금 09:00~18:00 (휴게 1시간)\n시급: 10,700원");
+    eq("라벨 없는 월~금 → 요일", "월,화,수,목,금", unlabeled.daysLabel());
+    eq("(휴게 1시간) → 60분", Integer.valueOf(60), unlabeled.breakMinutes);
+    eq("09:00~18:00", 540 + "/" + 1080, unlabeled.startMin + "/" + unlabeled.endMin);
+    DocumentParser.Parsed paren = DocumentParser.parse("(근무요일) 월~금\n시급 10,700원");
+    eq("(근무요일) 괄호 라벨", "월,화,수,목,금", paren.daysLabel());
+    DocumentParser.Parsed twoDays = DocumentParser.parse("근무조건\n화,목 17:30~23:00\n시급 10,700원");
+    eq("화,목 두 요일 목록", "화,목", twoDays.daysLabel());
+    eq("화,목 시간 17:30~23:00", 1050 + "/" + 1380, twoDays.startMin + "/" + twoDays.endMin);
+    DocumentParser.Parsed krDays = DocumentParser.parse("월요일, 화요일 09:00~15:00\n시급 10,700원");
+    eq("월요일, 화요일", "월,화", krDays.daysLabel());
+    DocumentParser.Parsed noComma = DocumentParser.parse("급여명세서\n사업장명: 카페\n시급 10700원\n근무시간 09:00~18:00");
+    eq("쉼표 없는 시급 10700원", Long.valueOf(10700), noComma.hourlyWage);
+    DocumentParser.Parsed dateRange = DocumentParser.parse("계약기간 2026년 12월~2027년 1월\n시급 10,700원");
+    eq("날짜 범위(12월~1월)는 요일로 읽지 않음", null, dateRange.workDays);
+    DocumentParser.Parsed dateRange2 = DocumentParser.parse("1월~3월 계약\n시급 10,700원");
+    eq("1월~3월은 요일로 읽지 않음", null, dateRange2.workDays);
+    DocumentParser.Parsed dotted = DocumentParser.parse("근로계약서\n계약기간: 2027.01.01 ~ 2027.12.31\n시급: 10,700원\n급여 지급일: 매월 10일");
+    eq("2027.01.01 날짜 범위 속 시급 유지", Long.valueOf(10700), dotted.hourlyWage);
+    eq("2027.01.01 문장의 지급일 10일", Integer.valueOf(10), dotted.payDay);
+    DocumentParser.Parsed paydayFull = DocumentParser.parse("급여 지급일: 2027년 1월 10일\n시급 10,700원");
+    eq("연·월 붙은 지급일 2027년 1월 10일 → 10일", Integer.valueOf(10), paydayFull.payDay);
+    DocumentParser.Parsed breakRange = DocumentParser.parse("근무시간: 09:00~18:00\n휴게시간은 12:00~13:00입니다\n시급 10,700원");
+    eq("휴게 시간대 12:00~13:00 → 60분", Integer.valueOf(60), breakRange.breakMinutes);
+    eq("휴게 시간대를 근무 시간으로 오인하지 않음", 540 + "/" + 1080, breakRange.startMin + "/" + breakRange.endMin);
+    DocumentParser.Parsed breakOnly = DocumentParser.parse("휴게시간은 12:00~13:00입니다\n시급 10,700원");
+    eq("휴게 시간대만 있으면 근무 시간 없음", null, breakOnly.startMin);
+    eq("휴게 시간대만 있어도 휴게 60분", Integer.valueOf(60), breakOnly.breakMinutes);
+    DocumentParser.Parsed breakAndHour = DocumentParser.parse("근무시간 09:00~18:00\n휴게시간은 12:00~13:00 1시간이다");
+    eq("휴게 시간대+1시간 → 60분", Integer.valueOf(60), breakAndHour.breakMinutes);
+    eq("근무시간은 09:00~18:00 유지", 540 + "/" + 1080, breakAndHour.startMin + "/" + breakAndHour.endMin);
+
+    // ---- PayStore: 목표 저장·복원, CSV 수식 주입 방지, 텍스트 정산 내역
+    PayData pd = new PayData();
+    Workplace pw = baseWorkplace("w1", "카페", 10320);
+    pw.monthlyGoal = 2_000_000;
+    pw.mealAllowance = 5000;
+    pw.memo = "=cmd|' /C calc'!A0";
+    pd.workplaces.add(pw);
+    pd.shifts.add(new Shift("s1", "w1", "2026-12-07", 9 * 60, 15 * 60, 0));
+    pd.shifts.get(0).memo = "=cmd|' /C calc'!A0";
+    pd.shifts.add(new Shift("s2", "w1", "2026-12-08", 9 * 60, 15 * 60, 30));
+    PayData round = PayStore.decode(PayStore.encode(pd));
+    eq("monthlyGoal JSON 왕복", 2000000L, round.workplace("w1").monthlyGoal);
+    eq("copy()도 monthlyGoal 유지", 2000000L, pw.copy().monthlyGoal);
+    PayData legacy = PayStore.decode("{\"schema\":\"paycal.v1\",\"workplaces\":[{\"id\":\"w1\",\"name\":\"옛날\",\"hourlyWage\":10320}],\"shifts\":[],\"templates\":[]}");
+    eq("monthlyGoal 없는 옛 백업 → 0", 0L, legacy.workplace("w1").monthlyGoal);
+    PayCalculator.Result pr = PayCalculator.calculate(pd.workplaces, pd.shifts, LocalDate.of(2026, 12, 1), LocalDate.of(2027, 1, 1));
+    String csv = PayStore.exportCsv(pd, pr, "2026년 12월 정산");
+    ok("CSV: =로 시작하는 메모는 ' 를 붙여 수식 주입 방지", csv.contains("'=cmd|' /C calc'!A0") && !csv.contains(",=cmd"));
+    ok("CSV: 공제 10원 미만 절사 기준 명시", csv.contains("공제 계산,항목별 원 단위 버림 후 10원 미만 절사"));
+    String summaryText = PayStore.exportSummaryText(pd, pr, "2026년 12월 정산");
+    ok("정산 텍스트: 제목·기간·세전·실수령", summaryText.startsWith("[PayCal] 2026년 12월 정산")
+        && summaryText.contains("정산 기간: 2026-12-01 ~ 2026-12-31") && summaryText.contains("세전 ") && summaryText.contains("실수령 "));
+    ok("정산 텍스트: 항목·근무지별·목표", summaryText.contains("[항목별]") && summaryText.contains("- 기본급: ")
+        && summaryText.contains("[근무지별]") && summaryText.contains("- 카페: ") && summaryText.contains("[목표] 목표 2,000,000원"));
+    ok("정산 텍스트: 10원 절사 안내", summaryText.contains("10원 미만 절사"));
+    pw.monthlyGoal = 0;
+    PayCalculator.Result prNoGoal = PayCalculator.calculate(pd.workplaces, pd.shifts, LocalDate.of(2026, 12, 1), LocalDate.of(2027, 1, 1));
+    ok("목표 없으면 [목표] 줄 없음", !PayStore.exportSummaryText(pd, prNoGoal, "t").contains("[목표]"));
+
+    // ---- AppUpdater / UpdatePopup: 실행 시 자동 확인은 하루 한 번
+    long t0 = 1_700_000_000_000L;
+    ok("팝업 켜짐·성공 후 3분(하루 미경과) → 자동 확인 안 함", !UpdatePopup.shouldCheckOnLaunch(true, t0, true, t0 + 3 * 60_000L));
+    ok("성공 후 23시간 59분 → 안 함", !UpdatePopup.shouldCheckOnLaunch(true, t0, true, t0 + AppUpdater.CHECK_INTERVAL_MS - 60_000L));
+    ok("성공 후 24시간 → 자동 확인", UpdatePopup.shouldCheckOnLaunch(true, t0, true, t0 + AppUpdater.CHECK_INTERVAL_MS));
+    ok("실패 후 14분 → 안 함", !UpdatePopup.shouldCheckOnLaunch(true, t0, false, t0 + 14 * 60_000L));
+    ok("실패 후 15분 → 재시도", UpdatePopup.shouldCheckOnLaunch(true, t0, false, t0 + AppUpdater.FAILED_RETRY_MS));
+    ok("팝업 꺼짐 → 언제나 자동 확인 안 함", !UpdatePopup.shouldCheckOnLaunch(false, 0L, true, t0));
+    eq("User-Agent 0.0.3", "PayCal/0.0.3", AppUpdater.USER_AGENT);
+
+    // ---- WCAG 대비 (라이트·다크 핵심 글자/배경 쌍 ≥ 4.5:1)
+    ok("contrastRatio(흰색, 검정) ≈ 21", Math.abs(Palette.contrastRatio(0xFFFFFFFF, 0xFF000000) - 21.0) < 0.01);
+    Map<String, Integer> light = colorMap(read("res/values/colors.xml"));
+    Map<String, Integer> dark = colorMap(read("res/values-night/colors.xml"));
+    String[] fgs = {"op_text", "op_text_secondary", "op_text_muted", "op_primary", "op_success", "op_danger", "op_warning", "cal_sunday", "cal_saturday"};
+    for (String fg : fgs) {
+      ok("라이트 " + fg + " on op_background ≥ 4.5", Palette.contrastRatio(light.get(fg), light.get("op_background")) >= 4.5);
+      ok("라이트 " + fg + " on op_surface ≥ 4.5", Palette.contrastRatio(light.get(fg), light.get("op_surface")) >= 4.5);
+      ok("다크 " + fg + " on op_background ≥ 4.5", Palette.contrastRatio(dark.get(fg), dark.get("op_background")) >= 4.5);
+      ok("다크 " + fg + " on op_surface ≥ 4.5", Palette.contrastRatio(dark.get(fg), dark.get("op_surface")) >= 4.5);
+    }
+    String[] tonal = {"op_primary|op_primary_container", "op_on_primary|op_primary", "op_on_primary_container|op_primary_container",
+        "op_success|op_success_container", "op_warning|op_warning_container", "op_danger|op_danger_container",
+        "op_text|op_surface_high", "op_text|op_choice_fill", "op_text|op_primary_container",
+        "op_text_secondary|op_surface_high", "op_text_secondary|op_choice_fill", "op_text_secondary|op_primary_container",
+        "op_text_muted|op_surface_high", "op_text_muted|op_choice_fill", "op_text_muted|op_primary_container",
+        "op_text|op_warning_container", "op_text|op_danger_container", "op_text|op_success_container", "op_text|op_primary_container",
+        "cal_today_text|cal_today_bg"};
+    for (String pair : tonal) {
+      String[] p = pair.split("\\|");
+      ok("라이트 " + pair + " ≥ 4.5", Palette.contrastRatio(light.get(p[0]), light.get(p[1])) >= 4.5);
+      ok("다크 " + pair + " ≥ 4.5", Palette.contrastRatio(dark.get(p[0]), dark.get(p[1])) >= 4.5);
+    }
+    eq("라이트 muted 색 #FF5C6776", 0xFF5C6776, (int) light.get("op_text_muted"));
+    eq("다크 muted 색 #FF93A0B1", 0xFF93A0B1, (int) dark.get("op_text_muted"));
+
+    // ---- 360dp 좁은 달력: 공휴일 최대폭이 칸 내용폭을 넘지 않는다 (380~412dp 구멍 수정)
+    boolean widthOk = true;
+    int firstBad = 0;
+    for (int w = 360; w <= 599; w++) {
+      if (NarrowLayout.calendarHolidayMaxWidthDp(w) > Math.floor(NarrowLayout.calendarCellContentWidthDp(w))) {
+        widthOk = false;
+        firstBad = w;
+        break;
+      }
+    }
+    ok("달력 공휴일 최대폭 ≤ 칸 내용폭 (360~599dp 전 구간, 첫 실패 " + firstBad + ")", widthOk);
+    eq("380dp 공휴일 최대폭 44dp", 44, NarrowLayout.calendarHolidayMaxWidthDp(380));
+    eq("360dp 공휴일 최대폭 42dp 유지", 42, NarrowLayout.calendarHolidayMaxWidthDp(360));
+    ok("360dp 칸 글자 여유 유지", NarrowLayout.calendarChipTextWidthDp(360) >= 36f);
+
+    // ---- 소스 연결 확인 (v0.0.3)
+    ok("MainActivity: 목표 진행률 막대 연결", mainSrc.contains("addGoalProgress(card, GoalProgress.totalGoal(data.workplaces, null)")
+        && mainSrc.contains("addGoalProgress(sum, GoalProgress.totalGoal(data.workplaces, payFilter)") && mainSrc.contains("GoalProgress.of(goal, net)"));
+    ok("MainActivity: 근무지 편집에 목표 입력·저장", mainSrc.contains("월 목표 실수령액") && mainSrc.contains("w.monthlyGoal = parseMoney(goalEdit"));
+    ok("MainActivity: 정산 텍스트·CSV 공유·복사 연결", mainSrc.contains("PayStore.exportSummaryText") && mainSrc.contains("shareText(")
+        && mainSrc.contains("정산 내역 텍스트 공유") && mainSrc.contains("CSV 급여명세서 공유") && mainSrc.contains("new Intent(Intent.ACTION_SEND)"));
+    ok("MainActivity: 공제 10원 미만 절사 안내", mainSrc.contains("원 단위 버림 후 10원 미만 절사"));
+    ok("MainActivity: 시작=종료(24시간 근무) 저장 차단", mainSrc.contains("시작과 종료 시각이 같습니다. 다르게 입력해 주세요"));
+    ok("MainActivity: 파일 저장 대기 텍스트 재생성 보존", mainSrc.contains("pendingCsvText = state.getString") && mainSrc.contains("pendingJsonText = state.getString")
+        && mainSrc.contains("out.putString(\"pendingCsvText\"") && mainSrc.contains("out.putString(\"pendingJsonText\""));
+    ok("PayStore: exportSummaryText·수식 주입 방지·monthlyGoal", read("src/dev/warage/paycal/PayStore.java").contains("exportSummaryText")
+        && read("src/dev/warage/paycal/PayStore.java").contains("\"'\" + s") && read("src/dev/warage/paycal/PayStore.java").contains("\"monthlyGoal\""));
+    ok("run-tests.sh: 새 클래스 포함", read("tests/run-tests.sh").contains("GoalProgress.java") && read("tests/run-tests.sh").contains("BreakRule.java"));
+    ok("docs/releases/v0.0.3.md 존재 + versionCode 3", read("docs/releases/v0.0.3.md").contains("v0.0.3") && read("docs/releases/v0.0.3.md").contains("versionCode 3"));
+    ok("CHANGELOG에 v0.0.3 항목", read("CHANGELOG.md").contains("## v0.0.3"));
+    String[] readmes = {"README.md", "README.en.md", "README.zh-CN.md", "README.zh-TW.md", "README.ja.md", "README.th.md"};
+    boolean allV3 = true;
+    for (String r : readmes) if (!read(r).contains("0.0.3")) allV3 = false;
+    ok("6개 언어 README 모두 v0.0.3 반영", allV3);
+  }
+
+  /** res/values/colors.xml의 <color name>#AARRGGBB</color> 를 이름→ARGB 맵으로. */
+  private static Map<String, Integer> colorMap(String xml) {
+    Map<String, Integer> out = new HashMap<>();
+    Matcher m = Pattern.compile("<color name=\"([^\"]+)\">#([0-9A-Fa-f]{8})</color>").matcher(xml);
+    while (m.find()) out.put(m.group(1), (int) Long.parseLong(m.group(2), 16));
+    return out;
+  }
+
   // ---------------------------------------------------------------- K. icons / manifest / updater
 
   private static void iconsManifestUpdater() {
@@ -1380,8 +1687,8 @@ public final class PayCalTest {
         && manifest.contains(".LauncherLight") && manifest.contains(".LauncherCalendar") && manifest.contains(".LauncherLedger"));
     ok("manifest classic enabled, others disabled", manifest.contains("android:name=\".LauncherClassic\"\n        android:targetActivity=\".MainActivity\"\n        android:enabled=\"true\"")
         && manifest.contains("android:name=\".LauncherCalendar\"\n        android:targetActivity=\".MainActivity\"\n        android:enabled=\"false\""));
-    ok("package dev.warage.paycal / versionName 0.0.2 / versionCode 2", manifest.contains("package=\"dev.warage.paycal\"")
-        && manifest.contains("android:versionName=\"0.0.2\"") && manifest.contains("android:versionCode=\"2\""));
+    ok("package dev.warage.paycal / versionName 0.0.3 / versionCode 3", manifest.contains("package=\"dev.warage.paycal\"")
+        && manifest.contains("android:versionName=\"0.0.3\"") && manifest.contains("android:versionCode=\"3\""));
     ok("manifest text/plain SEND filter for shared document text", manifest.contains("<action android:name=\"android.intent.action.SEND\"/>")
         && manifest.contains("<data android:mimeType=\"text/plain\"/>"));
     ok("minSdk 28 / targetSdk 35", manifest.contains("android:minSdkVersion=\"28\"") && manifest.contains("android:targetSdkVersion=\"35\""));
@@ -1502,7 +1809,7 @@ public final class PayCalTest {
     }
     ok("6 language README files exist", allExist);
     ok("each README links to all 5 other languages", allLinked);
-    ok("Korean README is primary and lists v0.0.2 + hook check count", read("README.md").contains("v0.0.2")
+    ok("Korean README is primary and lists v0.0.3 + hook check count", read("README.md").contains("v0.0.3")
         && read("README.md").contains("검사"));
 
     // 소스 규칙: 문서 스캔은 OCR을 가장하지 않는다
