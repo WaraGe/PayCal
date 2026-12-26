@@ -130,26 +130,40 @@ final class UpdateCenter {
     return c.getApplicationContext().getSharedPreferences(PREFS, Context.MODE_PRIVATE);
   }
 
+  // v0.1.4: SharedPreferences.getXxx는 저장된 타입이 다르면 ClassCastException으로 앱을 죽인다.
+  // getAll() 맵과 SafePrefs로 읽어 타입이 어긋난 값은 기본값으로 돌린다.
+  private static String str(Context c, String key, String fallback) {
+    return SafePrefs.getString(prefs(c).getAll(), key, fallback);
+  }
+
+  private static boolean flag(Context c, String key, boolean fallback) {
+    return SafePrefs.getBoolean(prefs(c).getAll(), key, fallback);
+  }
+
+  private static long num(Context c, String key, long fallback) {
+    return SafePrefs.getLong(prefs(c).getAll(), key, fallback);
+  }
+
   // ---------------------------------------------------------------- state
 
   static long lastCheckedMs(Context c) {
-    return prefs(c).getLong(KEY_LAST_CHECK, 0L);
+    return num(c, KEY_LAST_CHECK, 0L);
   }
 
   static String latestVersion(Context c) {
-    return prefs(c).getString(KEY_LATEST_VERSION, "");
+    return str(c, KEY_LATEST_VERSION, "");
   }
 
   static String latestName(Context c) {
-    return prefs(c).getString(KEY_LATEST_NAME, "");
+    return str(c, KEY_LATEST_NAME, "");
   }
 
   static String latestBody(Context c) {
-    return prefs(c).getString(KEY_LATEST_BODY, "");
+    return str(c, KEY_LATEST_BODY, "");
   }
 
   static String latestUrl(Context c) {
-    return prefs(c).getString(KEY_LATEST_URL, "");
+    return str(c, KEY_LATEST_URL, "");
   }
 
   /**
@@ -158,7 +172,7 @@ final class UpdateCenter {
    * "new version v1.1.2 available (current v1.1.2)" until the next daily check (up to 24h).
    */
   static boolean available(Context c) {
-    if (!prefs(c).getBoolean(KEY_AVAILABLE, false)) return false;
+    if (!flag(c, KEY_AVAILABLE, false)) return false;
     String latest = latestVersion(c);
     if (latest.isEmpty()) return false;
     if (!AppUpdater.isNewer(currentVersion(c), latest)) {
@@ -170,7 +184,7 @@ final class UpdateCenter {
 
   /** True while the user went to the install-permission settings and the install continues on return. */
   static boolean waitingInstallPermission(Context c) {
-    return prefs(c).getBoolean(KEY_WAIT_INSTALL, false);
+    return flag(c, KEY_WAIT_INSTALL, false);
   }
 
   /** Persisted so returning from Settings still continues the install after the activity was recreated. */
@@ -179,11 +193,11 @@ final class UpdateCenter {
   }
 
   static String lastError(Context c) {
-    return prefs(c).getString(KEY_LAST_ERROR, "");
+    return str(c, KEY_LAST_ERROR, "");
   }
 
   static String snoozedVersion(Context c) {
-    return prefs(c).getString(KEY_SNOOZE_VERSION, "");
+    return str(c, KEY_SNOOZE_VERSION, "");
   }
 
   /** [나중에]: holds back the automatic prompt for this version for 24 hours. */
@@ -198,21 +212,21 @@ final class UpdateCenter {
   static boolean isSnoozed(Context c, String version) {
     return AppUpdater.snoozeActive(
         version,
-        prefs(c).getString(KEY_SNOOZE_VERSION, ""),
-        prefs(c).getLong(KEY_SNOOZE_UNTIL, 0L),
+        str(c, KEY_SNOOZE_VERSION, ""),
+        num(c, KEY_SNOOZE_UNTIL, 0L),
         System.currentTimeMillis());
   }
 
   static boolean shouldAutoCheck(Context c) {
     return AppUpdater.shouldAutoCheck(
         lastCheckedMs(c),
-        prefs(c).getBoolean(KEY_LAST_OK, true),
+        flag(c, KEY_LAST_OK, true),
         System.currentTimeMillis());
   }
 
   /** Whether the last recorded release check succeeded (defaults to true before any check). */
   static boolean lastCheckOk(Context c) {
-    return prefs(c).getBoolean(KEY_LAST_OK, true);
+    return flag(c, KEY_LAST_OK, true);
   }
 
   /** v1.2: the "update popup on launch" toggle (stored under UpdatePopup.KEY_ENABLED, default ON). */
@@ -243,7 +257,7 @@ final class UpdateCenter {
 
   /** True when a verified APK is waiting in cache/updates to be installed. */
   static String pendingApk(Context c) {
-    String name = prefs(c).getString(KEY_PENDING_APK, "");
+    String name = str(c, KEY_PENDING_APK, "");
     boolean safe = UpdateProvider.isSafeName(name);
     boolean exists = safe && new File(UpdateProvider.updatesDir(c), name).isFile();
     // v1.1.6: a recorded name whose file is gone (cache cleared, file deleted) or that is not a
@@ -260,7 +274,7 @@ final class UpdateCenter {
       // SHA-256 against the digest recorded at download time and delete a corrupt APK instead of
       // offering an install that would fail in the system installer.
       // v0.0.8: 기록된 SHA가 없거나 64자 hex가 아니면 검증할 수 없는 APK다 — 설치 안내에 쓰지 않고 지운다.
-      String sha = prefs(c).getString(KEY_PENDING_SHA, "");
+      String sha = str(c, KEY_PENDING_SHA, "");
       File pending = new File(UpdateProvider.updatesDir(c), name);
       if (!AppUpdater.isSha256Hex(sha) || !AppUpdater.fileMatchesSha256(pending, sha)) {
         //noinspection ResultOfMethodCallIgnored
@@ -281,14 +295,14 @@ final class UpdateCenter {
    */
   static int cleanupStaleApks(Context c) {
     if (c == null || isDownloadInFlight()) return 0;
-    String name = prefs(c).getString(KEY_PENDING_APK, "");
+    String name = str(c, KEY_PENDING_APK, "");
     String keep = UpdateProvider.isSafeName(name) ? name : null;
     return AppUpdater.cleanupStaleApks(UpdateProvider.updatesDir(c), keep);
   }
 
   static String pendingSha(Context c) {
     if (pendingApk(c).isEmpty()) return "";
-    return prefs(c).getString(KEY_PENDING_SHA, "");
+    return str(c, KEY_PENDING_SHA, "");
   }
 
   // ---------------------------------------------------------------- check

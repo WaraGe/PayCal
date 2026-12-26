@@ -21,7 +21,8 @@ final class ThemePreference {
   static String mode(Context c) {
     String raw;
     try {
-      raw = c.getSharedPreferences(PREFS, Context.MODE_PRIVATE).getString(KEY, ThemeMode.DARK);
+      // v0.1.4: getAll()+SafePrefs — 저장된 타입이 문자열이 아니어도 ClassCastException이 나지 않는다.
+      raw = SafePrefs.getString(c.getSharedPreferences(PREFS, Context.MODE_PRIVATE).getAll(), KEY, ThemeMode.DARK);
     } catch (RuntimeException e) {
       raw = ThemeMode.DARK;
     }

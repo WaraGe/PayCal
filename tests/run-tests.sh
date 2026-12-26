@@ -53,6 +53,7 @@ mkdir -p build/test-classes
   src/dev/warage/paycal/GeminiOcr.java \
   src/dev/warage/paycal/DateTimeInput.java \
   src/dev/warage/paycal/PhotoOrientation.java \
+  src/dev/warage/paycal/SafePrefs.java \
   tests/dev/warage/paycal/PayCalTest.java
 
 echo "== Running JVM unit tests =="

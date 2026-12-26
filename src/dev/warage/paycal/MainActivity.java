@@ -57,6 +57,7 @@ import android.widget.TextView;
 import android.widget.Toast;
 
 import java.io.File;
+import java.io.FileInputStream;
 import java.io.FileOutputStream;
 import java.io.InputStream;
 import java.io.OutputStream;
@@ -93,6 +94,8 @@ public final class MainActivity extends Activity {
   private static final int REQ_SCAN_GALLERY = 6105;
   /** v0.0.6: SAF 저장을 기다리는 글을 잠시 두는 캐시 파일 이름. */
   private static final String PENDING_EXPORT_FILE = "pending_export.txt";
+  /** v0.1.4: 스캔 탭에 첨부한 사진 바이트의 임시 사본(앱 전용 cacheDir). 테마 전환·재생성에도 사진을 되살린다. */
+  private static final String SCAN_CACHE_FILE = "scan_photo.bin";
   /** v0.0.9: 재생성용 입력 초안(Bundle)에 담는 한 칸 글자 상한(메모 거대 붙여넣기로 Bundle이 커지는 것 방지). */
   private static final int MAX_DRAFT_CHARS = 64 * 1024;
 
@@ -281,6 +284,9 @@ public final class MainActivity extends Activity {
       updateBusyText = "업데이트 확인 중…";
       UpdateCenter.adoptCheck(this::handleAdoptedCheckResult);
     }
+    // v0.1.4: 테마 전환·프로세스 재생성으로 액티비티가 새로 만들어지면 첨부해 둔 스캔 사진을 캐시에서 되살린다.
+    // (회전은 configChanges로 재생성되지 않으므로 그대로 scanBitmap이 남는다.)
+    restoreScanBitmapFromCache(state != null);
     render();
     restoreOpenDialogs();
     maybeAutoUpdateCheck();
@@ -454,6 +460,8 @@ public final class MainActivity extends Activity {
     pendingSharedText = null;
     // v0.0.9: 액티비티가 완전히 끝나는 거면(재생성·회전이 아님) SAF 대기 내보내기 파일(급여 데이터)도 남기지 않는다.
     if (isFinishing()) clearPendingExport();
+    // v0.1.4: 첨부해 둔 스캔 사진 임시 사본(cacheDir)도 앱이 완전히 끝날 때 지운다.
+    if (isFinishing()) clearScanCache();
     // v0.0.7: 다이얼로그 닫힘·삭제 확인 등으로 main에 대기 중인 다른 콜백(익명 Runnable이 Activity를 붙잡음)도
     // 모두 비운다. 예전에는 timerTick만 지워, 종료 직후 대기 중인 flushDeferredUpdateDialog·삭제 확인 등이
     // Activity 참조를 남겼다.
@@ -476,7 +484,8 @@ public final class MainActivity extends Activity {
     return new PayStore.Storage() {
       @Override
       public String get(String key) {
-        return appPrefs().getString(key, null);
+        // v0.1.4: 저장된 값의 타입이 문자열이 아니어도 ClassCastException으로 죽지 않는다.
+        return SafePrefs.getString(appPrefs().getAll(), key, null);
       }
 
       @Override
@@ -491,11 +500,11 @@ public final class MainActivity extends Activity {
   }
 
   private long clockInAt() {
-    return appPrefs().getLong(KEY_CLOCKIN_AT, 0L);
+    return SafePrefs.getLong(appPrefs().getAll(), KEY_CLOCKIN_AT, 0L);
   }
 
   private String clockInWorkplace() {
-    return appPrefs().getString(KEY_CLOCKIN_WORKPLACE, "");
+    return SafePrefs.getString(appPrefs().getAll(), KEY_CLOCKIN_WORKPLACE, "");
   }
 
   // ---------------------------------------------------------------- small helpers
@@ -1454,11 +1463,15 @@ public final class MainActivity extends Activity {
     card.addView(head, hp);
 
     List<List<CalendarGrid.Cell>> weeks = CalendarGrid.build(year, month, today, data.workplaces, data.shifts);
-    int maxChips = wide ? 3 : 2;
+    // v0.1.4: 6주 달·좁은 화면·태블릿 가로에서 칸 내용이 잘리지 않도록 주 행 높이에 맞춰 칩 수를 정한다.
+    int heightDp = getResources().getConfiguration().screenHeightDp;
     for (List<CalendarGrid.Cell> week : weeks) {
       LinearLayout row = new LinearLayout(this);
       row.setOrientation(LinearLayout.HORIZONTAL);
       for (CalendarGrid.Cell cell : week) {
+        NarrowLayout.CalendarCellFit fit = NarrowLayout.calendarCellFit(
+            widthDp, heightDp, weeks.size(), cell.holidayName != null, cell.shifts.size());
+        int maxChips = fit.maxChips;
         row.addView(buildDayCell(cell, maxChips), new LinearLayout.LayoutParams(0, -1, 1f));
       }
       card.addView(row, new LinearLayout.LayoutParams(-1, 0, 1f));
@@ -1471,6 +1484,10 @@ public final class MainActivity extends Activity {
   private View buildDayCell(final CalendarGrid.Cell cell, int maxChips) {
     boolean wide = Views.wide(this);
     int widthDp = getResources().getConfiguration().screenWidthDp;
+    // v0.1.4: 같은 세로 예산으로 "+N" 더보기·하루 급여 줄을 보여 줄지 정한다(6주 달·360dp·태블릿 가로).
+    NarrowLayout.CalendarCellFit fit = NarrowLayout.calendarCellFit(widthDp,
+        getResources().getConfiguration().screenHeightDp, CalendarGrid.weekRows(year, month),
+        cell.holidayName != null, cell.shifts.size());
     int cellPad = (int) NarrowLayout.calendarCellPadDp(widthDp);
     final boolean selected = cell.inMonth && cell.date.toString().equals(selectedDate);
     LinearLayout cellBox = new LinearLayout(this);
@@ -1560,7 +1577,7 @@ public final class MainActivity extends Activity {
         cellBox.addView(shiftChip(s, w), chipLp());
         shown++;
       }
-      if (cell.shifts.size() > shown) {
+      if (fit.showMore && cell.shifts.size() > shown) {
         TextView more = new TextView(this);
         more.setText("+" + (cell.shifts.size() - shown));
         more.setTextSize(NarrowLayout.calendarChipTextSp(widthDp));
@@ -1568,7 +1585,7 @@ public final class MainActivity extends Activity {
         more.setGravity(Gravity.CENTER);
         cellBox.addView(more);
       }
-      if (cell.minutes > 0) {
+      if (cell.minutes > 0 && fit.showPay) {
         TextView pay = new TextView(this);
         pay.setText(PayRules.manwon(cell.pay));
         pay.setTextSize(wide ? 10 : NarrowLayout.calendarChipTextSp(widthDp));
@@ -1693,6 +1710,76 @@ public final class MainActivity extends Activity {
   }
 
   /**
+   * v0.1.4: 날짜 상세의 [복제] — 근무 한 건(근무지·시작·종료·휴게·결근·메모)을 다른 날짜에 그대로
+   * 복제한다. 날짜는 버튼형 달력 피커나 빠른 선택 칩(내일~2주 후)으로 고르고, 같은 날·근무지·시각의
+   * 근무가 이미 있으면 복제하지 않고 안내한다.
+   */
+  private void openShiftDuplicateDialog(final Shift source) {
+    openShiftDuplicateDialog(source, null);
+  }
+
+  /** v0.1.4: initialDate를 주면 테마 전환 재그리기 때도 입력해 둔 날짜를 그대로 채운다. */
+  private void openShiftDuplicateDialog(final Shift source, final String initialDate) {
+    if (!alive() || source == null) return;
+    final Workplace w = data.workplace(source.workplaceId);
+    final LocalDate sourceDate = parseDateInput(source.date);
+    LinearLayout content = new LinearLayout(this);
+    content.setOrientation(LinearLayout.VERTICAL);
+    Views.caption(content, DateTimeInput.dateLabel(source.date) + " " + source.timeLabel() + " · "
+        + (w == null ? "알 수 없는 근무지" : w.name)
+        + " 근무를 다른 날짜에 같은 내용으로 복제합니다. 같은 날·근무지·시각의 근무가 이미 있으면 건너뜁니다.");
+
+    String nextDay = sourceDate == null ? LocalDate.now().plusDays(1).toString() : sourceDate.plusDays(1).toString();
+    content.addView(formLabel("복제할 날짜 (누르면 달력)"));
+    final Button dateEdit = datePickerField(initialDate == null ? nextDay : initialDate);
+    content.addView(dateEdit);
+
+    content.addView(formLabel("빠른 선택"));
+    LinearLayout quick = chipRow();
+    final int[] offsets = {1, 2, 3, 7, 14};
+    final String[] labels = {"내일", "모레", "3일 후", "다음 주 같은 요일", "2주 후"};
+    if (sourceDate != null) {
+      for (int i = 0; i < offsets.length; i++) {
+        final int off = offsets[i];
+        quick.addView(choiceChip(labels[i], false, () -> setDatePickerValue(dateEdit, sourceDate.plusDays(off).toString())));
+      }
+    }
+    content.addView(scrollRow(quick), new LinearLayout.LayoutParams(-1, -2));
+    Views.caption(content, "빠른 칩이나 달력 버튼으로 복제할 날짜를 고른 뒤 [복제]를 누르세요.");
+
+    Dialog dupDialog = showFormDialog("근무 복제", content, "복제", "취소", () -> {
+      if (!data.shifts.contains(source)) {
+        toast("이미 삭제된 근무 기록입니다");
+        return true;
+      }
+      LocalDate target = parseDateInput(dateEdit.getText().toString());
+      if (target == null) {
+        toast("날짜를 2026-12-27 형식으로 입력해 주세요");
+        return false;
+      }
+      if (target.toString().equals(source.date)) {
+        toast("원래 날짜에는 복제할 수 없습니다");
+        return false;
+      }
+      Shift copied = ShiftPlanner.copyShift(data, source, target);
+      if (copied == null) {
+        toast("복제하지 못했습니다. 같은 근무가 이미 있거나 근무지가 없습니다");
+        return false;
+      }
+      saveData();
+      year = target.getYear();
+      month = target.getMonthValue();
+      scrollToTopNext = true;
+      toast(target.getMonthValue() + "/" + target.getDayOfMonth() + "에 근무를 복제했습니다");
+      return true;
+    }, null, false);
+    // v0.1.4: 야간/주간 모드가 바뀌어도 고른 날짜를 그대로 다시 띄운다.
+    if (dupDialog != null) {
+      activeDialogRebuilder = () -> openShiftDuplicateDialog(source, dateEdit.getText().toString());
+    }
+  }
+
+  /**
    * v0.0.6: ShiftPlanner.addTemplate로 추가한다 — 같은 날·근무지·시각의 근무가 이미 있으면 건너뛴다.
    * v0.1.3: 달력 빠른 등록 카드가 없어져 날짜 상세의 템플릿 칩이 이 경로를 쓴다. 추가했으면 true.
    */
@@ -1713,6 +1800,14 @@ public final class MainActivity extends Activity {
 
   /** 템플릿 하나를 고른 요일(월~일)에 1·2·4·8주 반복 등록하는 다이얼로그. */
   private void openWeeklyRepeatDialog() {
+    openWeeklyRepeatDialog(null, null, 0, null);
+  }
+
+  /**
+   * v0.1.4: draft 값을 주면 야간/주간 모드 전환으로 다시 그릴 때도 고른 템플릿·요일·기간·기준 날짜를
+   * 그대로 새 팔레트로 다시 연다(null이면 기본값: 첫 템플릿, 월~금, 4주, 오늘).
+   */
+  private void openWeeklyRepeatDialog(String draftTplId, boolean[] draftDays, int draftWeeks, String draftDate) {
     if (data.templates.isEmpty()) {
       toast("먼저 [설정] 탭에서 근무 템플릿을 추가해 주세요");
       return;
@@ -1726,6 +1821,7 @@ public final class MainActivity extends Activity {
 
     content.addView(formLabel("반복할 템플릿"));
     final String[] chosenTpl = {data.templates.get(0).id};
+    if (draftTplId != null && data.template(draftTplId) != null) chosenTpl[0] = draftTplId;
     final List<TextView> tplChips = new ArrayList<>();
     LinearLayout tplRow = chipRow();
     for (final ShiftTemplate t : data.templates) {
@@ -1740,7 +1836,8 @@ public final class MainActivity extends Activity {
     Views.caption(content, "템플릿에 근무지가 없으면 지금 기본 근무지로 등록합니다.");
 
     content.addView(formLabel("반복할 요일"));
-    final boolean[] days = {true, true, true, true, true, false, false}; // 월~금
+    final boolean[] days = draftDays != null && draftDays.length == 7
+        ? draftDays.clone() : new boolean[] {true, true, true, true, true, false, false}; // 월~금
     final List<TextView> dayChips = new ArrayList<>();
     LinearLayout dayRow = chipRow();
     for (int i = 0; i < 7; i++) {
@@ -1755,7 +1852,7 @@ public final class MainActivity extends Activity {
     content.addView(scrollRow(dayRow), new LinearLayout.LayoutParams(-1, -2));
 
     content.addView(formLabel("기간"));
-    final int[] weeks = {4};
+    final int[] weeks = {draftWeeks > 0 ? draftWeeks : 4};
     final int[] weekOptions = {1, 2, 4, 8};
     final List<TextView> weekChips = new ArrayList<>();
     LinearLayout weekRow = chipRow();
@@ -1772,11 +1869,11 @@ public final class MainActivity extends Activity {
 
     LocalDate today = LocalDate.now();
     content.addView(formLabel("기준 날짜 (버튼을 누르면 달력 · 이 날이 속한 주의 월요일부터)"));
-    final Button dateEdit = datePickerField(today.toString());
+    final Button dateEdit = datePickerField(draftDate != null ? draftDate : today.toString());
     content.addView(dateEdit);
     Views.caption(content, "이미 같은 날·근무지·시간의 근무가 있는 날은 건너뜁니다. 바뀐 날은 달력 상세에서 고치거나 삭제하세요.");
 
-    showFormDialog("요일 반복 등록", content, "반복 등록", "취소", () -> {
+    Dialog repeatDialog = showFormDialog("요일 반복 등록", content, "반복 등록", "취소", () -> {
       LocalDate base = parseDateInput(dateEdit.getText().toString());
       if (base == null) {
         toast("날짜를 2026-12-26 형식으로 입력해 주세요");
@@ -1802,6 +1899,10 @@ public final class MainActivity extends Activity {
       toast(tpl.name + " 근무 " + added + "건을 반복 등록했습니다");
       return true;
     }, null, false);
+    // v0.1.4: 야간/주간 모드가 바뀌어도 고른 템플릿·요일·기간·기준 날짜를 그대로 다시 띄운다.
+    if (repeatDialog != null) {
+      activeDialogRebuilder = () -> openWeeklyRepeatDialog(chosenTpl[0], days.clone(), weeks[0], dateEdit.getText().toString());
+    }
   }
 
   // ---- quick timer strip (shared)
@@ -2004,23 +2105,36 @@ public final class MainActivity extends Activity {
         if (s.memo != null && !s.memo.isEmpty()) {
           words.addView(textLabel("메모: " + s.memo, Views.CAPTION, R.color.op_text_muted, false));
         }
+        row.addView(top);
+        // v0.1.4: 근무 한 건을 다른 날로 복제하는 [복제] 버튼을 이름 줄 아래 별도 버튼 줄에 둔다.
+        // 360dp에서도 근무지 이름이 밀리지 않게 하기 위함이다.
         LinearLayout acts = new LinearLayout(this);
         acts.setOrientation(LinearLayout.HORIZONTAL);
-        top.addView(acts);
+        acts.setGravity(Gravity.END);
+        LinearLayout.LayoutParams actsLp = new LinearLayout.LayoutParams(-1, -2);
+        actsLp.setMargins(0, dp(8), 0, 0);
+        row.addView(acts, actsLp);
+        Button dup = smallButton("복제", false, () -> {
+          dialog.dismiss();
+          openShiftDuplicateDialog(s);
+        });
+        dup.setContentDescription((w == null ? "알 수 없는 근무지" : w.name) + " " + s.timeLabel() + " 근무를 다른 날로 복제");
+        LinearLayout.LayoutParams alb = new LinearLayout.LayoutParams(-2, -2);
+        alb.setMargins(0, 0, dp(6), 0);
+        acts.addView(dup, alb);
         Button edit = smallButton("수정", true, () -> {
           dialog.dismiss();
           openShiftEditor(s, s.date);
         });
         edit.setContentDescription((w == null ? "알 수 없는 근무지" : w.name) + " " + s.timeLabel() + " 근무 수정");
-        LinearLayout.LayoutParams alb = new LinearLayout.LayoutParams(-2, -2);
-        alb.setMargins(0, 0, dp(6), 0);
-        acts.addView(edit, alb);
+        LinearLayout.LayoutParams elp = new LinearLayout.LayoutParams(-2, -2);
+        elp.setMargins(0, 0, dp(6), 0);
+        acts.addView(edit, elp);
         Button del = smallButton("삭제", false, () -> {
           dialog.dismiss();
           confirmDeleteShift(s);
         });
         acts.addView(del);
-        row.addView(top);
       }
       TextView total = textLabel("합계 " + PayRules.hoursLabel(dayMinutes) + " · 기본급 기준 약 " + PayRules.won(dayTotal) + "원 (가산·주휴 제외)", Views.CAPTION, R.color.op_text_secondary, true);
       listBox.addView(total);
@@ -3446,6 +3560,7 @@ public final class MainActivity extends Activity {
       Bitmap bm = decodeScanBitmap(bytes);
       scanBitmap = bm;
       scanPhotoSeq++;
+      writeScanCache(bytes);
       scanNote = note + " · " + Math.max(1, bytes.length / 1024) + " KB · " + bm.getWidth() + "×" + bm.getHeight();
       ocrStatus = null;
       ocrStatusError = false;
@@ -3453,17 +3568,75 @@ public final class MainActivity extends Activity {
     } catch (Exception e) {
       scanBitmap = null;
       scanPhotoSeq++;
+      clearScanCache();
       scanNote = null;
       scanMessage = "사진을 불러오지 못했습니다: " + (e.getMessage() == null ? e.getClass().getSimpleName() : e.getMessage());
       scanMessageError = true;
     } catch (OutOfMemoryError oom) {
       scanBitmap = null;
       scanPhotoSeq++;
+      clearScanCache();
       scanNote = null;
       scanMessage = "사진이 너무 커서 메모리가 부족합니다. 사진을 조금 작게 다시 찍어 보세요";
       scanMessageError = true;
     }
     render();
+  }
+
+  /** v0.1.4: 첨부 사진 임시 사본 파일(앱 전용 cacheDir). */
+  private File scanCacheFile() {
+    return new File(getCacheDir(), SCAN_CACHE_FILE);
+  }
+
+  /** v0.1.4: 첨부 사진 바이트를 앱 전용 cacheDir에 임시 사본으로 둔다(재생성 때 사진 되살리기). 실패는 무시. */
+  private void writeScanCache(byte[] bytes) {
+    File f = scanCacheFile();
+    try (FileOutputStream out = new FileOutputStream(f)) {
+      out.write(bytes);
+      out.getFD().sync();
+    } catch (Exception e) {
+      //noinspection ResultOfMethodCallIgnored
+      f.delete();
+    }
+  }
+
+  private void clearScanCache() {
+    //noinspection ResultOfMethodCallIgnored
+    scanCacheFile().delete();
+  }
+
+  /**
+   * v0.1.4: 액티비티가 새로 만들어질 때(테마 전환 recreate·프로세스 재생성. 회전은 configChanges라
+   * 재생성되지 않는다) 첨부해 둔 스캔 사진을 캐시 사본에서 되살린다. 사본이 없거나 깨졌으면 사진에
+   * 딸린 안내(scanNote·scanMessage·ocrStatus)도 지워 사진 없는 화면에 남지 않게 한다.
+   */
+  private void restoreScanBitmapFromCache(boolean restoredState) {
+    if (scanBitmap != null) return;
+    File f = scanCacheFile();
+    if (!restoredState || scanNote == null || scanNote.isEmpty()) {
+      // 새로 시작했거나 되살릴 사진 안내가 없으면 이전 사진 사본은 남기지 않는다.
+      if (f.isFile()) f.delete();
+      return;
+    }
+    try {
+      if (!f.isFile() || f.length() <= 0L || f.length() > 16L * 1024 * 1024) throw new java.io.IOException("no scan cache");
+      byte[] bytes;
+      try (FileInputStream in = new FileInputStream(f)) {
+        bytes = readAllLimited(in, 16 * 1024 * 1024);
+      }
+      Bitmap bm = decodeScanBitmap(bytes);
+      scanBitmap = bm;
+      scanPhotoSeq++;
+    } catch (Exception | OutOfMemoryError e) {
+      scanBitmap = null;
+      scanNote = null;
+      scanMessage = null;
+      scanMessageError = false;
+      ocrStatus = null;
+      ocrStatusError = false;
+      //noinspection ResultOfMethodCallIgnored
+      f.delete();
+    }
   }
 
   /**
@@ -3578,10 +3751,14 @@ public final class MainActivity extends Activity {
     content.setOrientation(LinearLayout.VERTICAL);
     Views.body(content, "이 사진을 Google Gemini API(" + GeminiOcr.MODEL + ")로 보내 글자를 읽습니다.");
     Views.caption(content, "Gemini API 모드는 사진이 Google 서버로 전송되며, 저장한 본인 API 키의 사용량·요금이 적용됩니다. 급여명세서에는 이름·급여 같은 개인정보가 들어 있을 수 있으니 보내도 괜찮은 사진인지 확인하세요. 사진을 기기 밖으로 보내지 않으려면 [기기 안 OCR]을 쓰세요.");
-    showFormDialog("Gemini API로 사진 읽기", content, "사진 보내기", "취소", () -> {
+    Dialog geminiDialog = showFormDialog("Gemini API로 사진 읽기", content, "사진 보내기", "취소", () -> {
       startGeminiOcr(key);
       return true;
     }, null, false);
+    // v0.1.4: 야간/주간 모드가 바뀌어도 같은 확인 창을 새 팔레트로 다시 띄운다(사진은 바뀌지 않음).
+    if (geminiDialog != null) {
+      activeDialogRebuilder = this::onGeminiOcrClick;
+    }
   }
 
   private void startGeminiOcr(final String key) {
@@ -3712,6 +3889,14 @@ public final class MainActivity extends Activity {
 
   /** 문서에서 읽은 값을 사용자가 확인·수정한 뒤 반영하는 불투명 미리보기 다이얼로그. */
   private void showScanConfirmDialog(final DocumentParser.Parsed p) {
+    showScanConfirmDialog(p, null);
+  }
+
+  /**
+   * v0.1.4: draft를 주면 야간/주간 모드가 바뀌어 다이얼로그를 다시 그릴 때도 고치던 값(반영 대상·이름·
+   * 시급·휴게·식대·정산일·지급일·공제·5인 이상·근무 시간·템플릿 저장)을 그대로 새 팔레트로 다시 연다.
+   */
+  private void showScanConfirmDialog(final DocumentParser.Parsed p, final Bundle draft) {
     LinearLayout content = new LinearLayout(this);
     content.setOrientation(LinearLayout.VERTICAL);
 
@@ -3729,7 +3914,11 @@ public final class MainActivity extends Activity {
     // 반영 대상
     content.addView(formLabel("반영 대상"));
     final String[] target = {"__new__"};
-    if (!data.workplaces.isEmpty()) target[0] = data.workplaces.get(0).id;
+    if (draft != null && draft.getString("target") != null) target[0] = draft.getString("target");
+    else if (!data.workplaces.isEmpty()) target[0] = data.workplaces.get(0).id;
+    if (!"__new__".equals(target[0]) && data.workplace(target[0]) == null) {
+      target[0] = data.workplaces.isEmpty() ? "__new__" : data.workplaces.get(0).id;
+    }
     final LinearLayout targetRow = chipRow();
     final List<TextView> targetChips = new ArrayList<>();
     for (final Workplace w : data.workplaces) {
@@ -3757,11 +3946,13 @@ public final class MainActivity extends Activity {
 
     Workplace base = data.workplace(target[0]);
     content.addView(formLabel("근무지 이름"));
-    final EditText nameEdit = field("근무지 이름", p.workplaceName != null ? p.workplaceName : (base != null ? base.name : "새 근무지"), InputType.TYPE_CLASS_TEXT);
+    String dName = draft == null ? null : draft.getString("name");
+    final EditText nameEdit = field("근무지 이름", dName != null ? dName : (p.workplaceName != null ? p.workplaceName : (base != null ? base.name : "새 근무지")), InputType.TYPE_CLASS_TEXT);
     content.addView(nameEdit);
 
     content.addView(formLabel("시급 (원)"));
-    final EditText wageEdit = field("10320", String.valueOf(p.hourlyWage != null ? p.hourlyWage : (base != null ? base.hourlyWage : PayRules.minWageForYear(year))), InputType.TYPE_CLASS_NUMBER);
+    String dWage = draft == null ? null : draft.getString("wage");
+    final EditText wageEdit = field("10320", dWage != null ? dWage : String.valueOf(p.hourlyWage != null ? p.hourlyWage : (base != null ? base.hourlyWage : PayRules.minWageForYear(year))), InputType.TYPE_CLASS_NUMBER);
     content.addView(wageEdit);
     final TextView wageNotice = textLabel("", Views.CAPTION, R.color.op_warning, false);
     LinearLayout.LayoutParams wnlp = new LinearLayout.LayoutParams(-1, -2);
@@ -3789,27 +3980,32 @@ public final class MainActivity extends Activity {
     });
 
     content.addView(formLabel("휴게시간 (분)"));
-    final EditText breakEdit = field("0", String.valueOf(p.breakMinutes != null ? p.breakMinutes : (base != null ? base.breakMinutes : 0)), InputType.TYPE_CLASS_NUMBER);
+    String dBreak = draft == null ? null : draft.getString("break");
+    final EditText breakEdit = field("0", dBreak != null ? dBreak : String.valueOf(p.breakMinutes != null ? p.breakMinutes : (base != null ? base.breakMinutes : 0)), InputType.TYPE_CLASS_NUMBER);
     content.addView(breakEdit);
 
     content.addView(formLabel("식대·수당 (원/출근일, 선택)"));
-    final EditText mealEdit = field("0", String.valueOf(p.mealAllowance != null ? p.mealAllowance : (base != null ? base.mealAllowance : 0)), InputType.TYPE_CLASS_NUMBER);
+    String dMeal = draft == null ? null : draft.getString("meal");
+    final EditText mealEdit = field("0", dMeal != null ? dMeal : String.valueOf(p.mealAllowance != null ? p.mealAllowance : (base != null ? base.mealAllowance : 0)), InputType.TYPE_CLASS_NUMBER);
     content.addView(mealEdit);
     if (p.mealAllowance != null) {
       Views.caption(content, "명세서의 식대·수당은 월 합계일 수 있습니다. PayCal은 출근일당 금액으로 계산하니 1일 금액인지 확인하세요.");
     }
 
     content.addView(formLabel("정산 시작일 (1~28)"));
-    final EditText startDayEdit = field("1", String.valueOf(p.payStartDay != null ? p.payStartDay : (base != null ? base.payStartDay : 1)), InputType.TYPE_CLASS_NUMBER);
+    String dStartDay = draft == null ? null : draft.getString("startDay");
+    final EditText startDayEdit = field("1", dStartDay != null ? dStartDay : String.valueOf(p.payStartDay != null ? p.payStartDay : (base != null ? base.payStartDay : 1)), InputType.TYPE_CLASS_NUMBER);
     content.addView(startDayEdit);
 
     content.addView(formLabel("급여 지급일 (1~31, 비우면 미설정)"));
     int initialPayDay = p.payDay != null ? p.payDay : (base != null ? base.payDay : 0);
-    final EditText payDayEdit = field("예: 10", initialPayDay > 0 ? String.valueOf(initialPayDay) : "", InputType.TYPE_CLASS_NUMBER);
+    String dPayDay = draft == null ? null : draft.getString("payDay");
+    final EditText payDayEdit = field("예: 10", dPayDay != null ? dPayDay : (initialPayDay > 0 ? String.valueOf(initialPayDay) : ""), InputType.TYPE_CLASS_NUMBER);
     content.addView(payDayEdit);
 
     content.addView(formLabel("세금·공제 방식"));
-    final String[] taxMode = {PayRules.normalizeTaxMode(p.taxMode != null ? p.taxMode : (base != null ? base.taxMode : PayRules.TAX_NONE))};
+    String dTax = draft == null ? null : draft.getString("taxMode");
+    final String[] taxMode = {PayRules.normalizeTaxMode(dTax != null ? dTax : (p.taxMode != null ? p.taxMode : (base != null ? base.taxMode : PayRules.TAX_NONE)))};
     final LinearLayout taxRow = chipRow();
     final String[] taxKeys = {PayRules.TAX_NONE, PayRules.TAX_FREELANCE, PayRules.TAX_INSURANCE};
     final String[] taxLabels = {"공제 없음", "3.3%", "4대보험"};
@@ -3825,7 +4021,7 @@ public final class MainActivity extends Activity {
     }
     content.addView(scrollRow(taxRow), new LinearLayout.LayoutParams(-1, -2));
 
-    final boolean[] fivePlus = {p.fivePlus != null ? p.fivePlus : (base != null && base.fivePlus)};
+    final boolean[] fivePlus = {draft != null ? draft.getBoolean("fivePlus", p.fivePlus != null ? p.fivePlus : (base != null && base.fivePlus)) : (p.fivePlus != null ? p.fivePlus : (base != null && base.fivePlus))};
     Views.toggleRow(content, "상시 5인 이상 사업장", "연장·야간·휴일 가산(50%) 적용", fivePlus[0], (buttonView, isChecked) -> fivePlus[0] = isChecked);
 
     // v0.1.3: OCR·문서가 읽은 근무 시간을 버튼형 시간 피커로 바로 고쳐 템플릿에 저장한다.
@@ -3836,11 +4032,17 @@ public final class MainActivity extends Activity {
     scanLeft.setOrientation(LinearLayout.VERTICAL);
     scanLeft.addView(formLabel("시작"));
     final Button scanStartEdit = timePickerField(p.startMin != null ? DateTimeInput.timeLabel(p.startMin) : "09:00", DateTimeInput.DEFAULT_START_MIN);
+    if (draft != null && draft.getString("scanStart") != null) {
+      setTimePickerValue(scanStartEdit, DateTimeInput.timeOr(draft.getString("scanStart"), DateTimeInput.DEFAULT_START_MIN));
+    }
     scanLeft.addView(scanStartEdit);
     LinearLayout scanRight = new LinearLayout(this);
     scanRight.setOrientation(LinearLayout.VERTICAL);
     scanRight.addView(formLabel("종료"));
     final Button scanEndEdit = timePickerField(p.endMin != null ? DateTimeInput.timeLabel(p.endMin) : "15:00", DateTimeInput.DEFAULT_END_MIN);
+    if (draft != null && draft.getString("scanEnd") != null) {
+      setTimePickerValue(scanEndEdit, DateTimeInput.timeOr(draft.getString("scanEnd"), DateTimeInput.DEFAULT_END_MIN));
+    }
     scanRight.addView(scanEndEdit);
     LinearLayout.LayoutParams scanHalf = new LinearLayout.LayoutParams(0, -2, 1f);
     scanHalf.setMargins(0, 0, dp(8), 0);
@@ -3848,11 +4050,11 @@ public final class MainActivity extends Activity {
     scanTimeRow.addView(scanRight, new LinearLayout.LayoutParams(0, -2, 1f));
     content.addView(scanTimeRow);
 
-    final boolean[] addTemplate = {p.startMin != null && p.endMin != null};
+    final boolean[] addTemplate = {draft != null ? draft.getBoolean("addTemplate", p.startMin != null && p.endMin != null) : (p.startMin != null && p.endMin != null)};
     Views.toggleRow(content, "근무 템플릿으로도 저장", "위 근무 시간을 자주 쓰는 근무 템플릿에 추가", addTemplate[0], (buttonView, isChecked) -> addTemplate[0] = isChecked);
     Views.caption(content, "급여 지급일은 달력 요약의 D-day 배지에 쓰입니다. 급여명세서의 지급·공제 금액은 확인용이며 따로 저장하지 않습니다.");
 
-    showFormDialog("문서에서 읽은 내용 확인", content, "반영", "취소", () -> {
+    Dialog confirmDialog = showFormDialog("문서에서 읽은 내용 확인", content, "반영", "취소", () -> {
       String name = nameEdit.getText().toString().trim();
       Workplace w = data.workplace(target[0]);
       if (w == null) {
@@ -3890,6 +4092,25 @@ public final class MainActivity extends Activity {
       toast("문서 내용을 '" + w.name + "' 근무지에 반영했습니다");
       return true;
     }, null, false);
+    // v0.1.4: 야간/주간 모드가 바뀌어도 고치던 값을 그대로 새 팔레트로 다시 연다(스캔 탭 확인 창).
+    if (confirmDialog != null) {
+      activeDialogRebuilder = () -> {
+        Bundle d = new Bundle();
+        d.putString("target", target[0]);
+        d.putString("name", nameEdit.getText().toString());
+        d.putString("wage", wageEdit.getText().toString());
+        d.putString("break", breakEdit.getText().toString());
+        d.putString("meal", mealEdit.getText().toString());
+        d.putString("startDay", startDayEdit.getText().toString());
+        d.putString("payDay", payDayEdit.getText().toString());
+        d.putString("taxMode", taxMode[0]);
+        d.putBoolean("fivePlus", fivePlus[0]);
+        d.putString("scanStart", scanStartEdit.getText().toString());
+        d.putString("scanEnd", scanEndEdit.getText().toString());
+        d.putBoolean("addTemplate", addTemplate[0]);
+        showScanConfirmDialog(p, d);
+      };
+    }
   }
 
   // ================================================================ TAB 3: WORKPLACES · SETTINGS
@@ -4030,6 +4251,7 @@ public final class MainActivity extends Activity {
       Views.button(row3, "첨부 사진 지우기", () -> {
         scanBitmap = null;
         scanPhotoSeq++;
+        clearScanCache();
         scanNote = null;
         scanMessage = null;
         scanMessageError = false;
@@ -4060,7 +4282,11 @@ public final class MainActivity extends Activity {
       content.addView(t, lp);
     }
     Views.caption(content, "PayCal v0.1.1부터는 사진을 앱 안에서 바로 읽는 온디바이스 OCR(Tesseract 한글+영문)이 기본입니다. 기기 글자 추출로 복사한 글자와 다른 앱에서 공유한 글자도 그대로 쓸 수 있고, 이 경로의 사진과 글자는 외부 서버로 보내지 않습니다.");
-    showFormDialog("기기 글자 추출로 글자 복사하기", content, "확인", null, null, null, false);
+    Dialog guideDialog = showFormDialog("기기 글자 추출로 글자 복사하기", content, "확인", null, null, null, false);
+    // v0.1.4: 야간/주간 모드가 바뀌어도 같은 안내 창을 새 팔레트로 다시 띄운다.
+    if (guideDialog != null) {
+      activeDialogRebuilder = this::openCopyGuideDialog;
+    }
   }
 
   // ---- OCR (v0.1.1)

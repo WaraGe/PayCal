@@ -265,3 +265,20 @@ WorkersNote https://workersnote.com/alba_note · 하우머치 Google Play https:
   참고: `https://developer.android.com/reference/android/widget/ScrollView`.
 - **스캔 탭 아이콘** `res/drawable/op_ic_photo.xml`: Material Design icon `image`(Apache-2.0, `THIRD_PARTY_NOTICES.md` 28절).
 - 탭 구성: 캘린더 · 급여·통계 · 스캔 · 설정(4탭). 하단 독 칸 폭 `NarrowLayout.tabCellWidthDp = (min(520, w−40) − 8) / 4`.
+
+## 12. HTML5 빈 주석·CDATA·SharedPreferences 타입 안전·달력 칸 예산 (v0.1.4)
+
+- **HTML5 빈 주석·주석 끝·CDATA**: WHATWG HTML Standard — Tokenization의 Comment start state /
+  Comment start dash state (`<!-->`·`<!--->`는 abrupt-closing-of-empty-comment로 즉시 닫힘), Comment end bang
+  state (`--!>`로 주석 끝), CDATA section state (`<![CDATA[` ~ `]]>`).
+  참고: `https://html.spec.whatwg.org/multipage/parsing.html#tokenization`. 조사일 2026-12-26 (Asia/Seoul).
+  문자 스캐너(`htmlConstructEnd`·`commentEnd`)와 바이트 스캐너(`htmlSkip`)가 같은 규칙을 따릅니다.
+- **`SharedPreferences` 타입 안전**: Android Developers — `SharedPreferences`(`getAll()`은 값 타입을 바꾸지 않은
+  `Map<String, ?>` 복사본을 돌려주며, `getInt`/`getLong`/`getString`/`getBoolean`은 저장된 타입과 다르면
+  `ClassCastException`을 던집니다). 참고: `https://developer.android.com/reference/android/content/SharedPreferences`.
+  순수 Java `SafePrefs.java`가 `getAll()` 맵에서 `instanceof`로 타입을 확인해 읽습니다.
+- **달력 칸 세로 예산**: Android Developers — `ScrollView#setFillViewport(true)`·`LinearLayout` 가중치 행(높이 `0dp`,
+  `weight 1`). 화면 높이 추정에 `Configuration.screenHeightDp`·`screenWidthDp`를 사용하며, 상태 표시줄·내비게이션 바
+  48dp는 보수적 여유입니다. 참고: `https://developer.android.com/reference/android/content/res/Configuration`.
+- **근무 복제**: `ShiftPlanner.copyShift`는 v0.0.5 `copyDay`와 같은 중복 규칙(`hasShift`: 날짜·근무지·시작·종료·결근)을
+  한 건에 대해 적용합니다. 새 외부 라이브러리·권한은 없습니다.

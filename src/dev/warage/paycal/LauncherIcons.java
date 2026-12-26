@@ -32,7 +32,8 @@ final class LauncherIcons {
 
   static String selected(Context c) {
     try {
-      return IconChoice.normalize(prefs(c).getString(IconChoice.KEY, null));
+      // v0.1.4: getAll()+SafePrefs — 타입이 어긋난 값이어도 ClassCastException 없이 기본 아이콘으로.
+      return IconChoice.normalize(SafePrefs.getString(prefs(c).getAll(), IconChoice.KEY, null));
     } catch (RuntimeException e) {
       return IconChoice.DEFAULT_ID;
     }

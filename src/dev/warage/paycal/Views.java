@@ -964,7 +964,7 @@ final class Views {
     row.addView(chevron);
     LinearLayout content = new LinearLayout(c);
     content.setOrientation(LinearLayout.VERTICAL);
-    boolean open = prefs.getBoolean(pref, openByDefault);
+    boolean open = SafePrefs.getBoolean(prefs.getAll(), pref, openByDefault);
     content.setVisibility(open ? View.VISIBLE : View.GONE);
     chevron.setRotation(open ? 180 : 0);
     row.setContentDescription(

@@ -273,9 +273,14 @@ public final class NarrowLayout {
     return Math.min(base, (int) Math.floor(calendarCellContentWidthDp(screenWidthDp)));
   }
 
+  /** v0.1.4: 태블릿(≥600dp)에서 달력 격자 카드의 최대 폭. MainActivity.buildCalendarGrid의 720dp 중앙 정렬과 같다. */
+  public static final int CALENDAR_GRID_MAX_DP = 720;
+
   /** Width of one of the 7 equal calendar columns. */
   public static float calendarCellWidthDp(int screenWidthDp) {
     float pageContent = screenWidthDp - 2f * pageSideDp(screenWidthDp);
+    // v0.1.4: 태블릿에서는 격자 카드가 720dp로 가운데 정렬되므로 그 폭을 넘기지 않는다.
+    if (screenWidthDp >= WIDE_MIN_DP) pageContent = Math.min(CALENDAR_GRID_MAX_DP, pageContent);
     return (pageContent - 2f * calendarCardPadDp(screenWidthDp)) / 7f;
   }
 
@@ -300,5 +305,76 @@ public final class NarrowLayout {
   public static float calendarChipTextSp(int screenWidthDp) {
     if (screenWidthDp >= WIDE_MIN_DP) return 9.5f;
     return calendarCompact(screenWidthDp) ? 8f : 8.5f;
+  }
+
+  // ---------------------------------------------------------------- calendar one-screen vertical fit (v0.1.4)
+  // 한 화면 달력(가중치 주 행)에서 6주 달(2026년 8월·2027년 10월 등)은 주 행 하나가 5주 달보다
+  // 낮다. 360dp 좁은 화면·태블릿 가로에서 칸 내용(날짜 원 + 공휴일 + 근무 칩 + "+N" + 하루 급여)이
+  // 칸 높이를 넘어 잘리지 않도록, 화면 높이와 주 수로 칸에 들어갈 줄 수를 계산한다.
+
+  /** 달력 탭 고정 여백: 상태 표시줄·내비게이션 바 여유 48 + 초슬림 상단 바 48 + 한 줄 요약 22 + 페이지 위 2 + 아래 독 86. */
+  public static final int CALENDAR_CHROME_DP = 48 + 48 + 22 + 2 + (DOCK_HEIGHT_DP + DOCK_MARGIN_DP + 8);
+  /** 달력 카드 위·아래 패딩 8+8. */
+  public static final int CALENDAR_CARD_VPAD_DP = 16;
+  /** 주 행 사이 구분선 1dp. */
+  public static final int CALENDAR_ROW_DIVIDER_DP = 1;
+
+  /** 요일 머리글 줄 높이 — 좁은 화면(11sp) 20dp, 태블릿(13sp) 24dp. */
+  public static int calendarWeekdayHeaderDp(int screenWidthDp) {
+    return screenWidthDp >= WIDE_MIN_DP ? 24 : 20;
+  }
+
+  /** v0.1.4: 달력에서 한 주(행)가 차지하는 높이(dp). 6주 달이면 5주 달보다 낮아진다. */
+  public static float calendarRowHeightDp(int screenWidthDp, int screenHeightDp, int weekRows) {
+    if (weekRows <= 0) return 0f;
+    float h = (float) screenHeightDp - CALENDAR_CHROME_DP - CALENDAR_CARD_VPAD_DP
+        - calendarWeekdayHeaderDp(screenWidthDp) - weekRows * CALENDAR_ROW_DIVIDER_DP;
+    return Math.max(0f, h / weekRows);
+  }
+
+  /** v0.1.4: 달력 칸 하나에 넣을 내용 — 보여 줄 근무 칩 수, "+N" 더보기, 하루 예상 급여 줄. */
+  public static final class CalendarCellFit {
+    public final int maxChips;
+    public final boolean showMore;
+    public final boolean showPay;
+    public final float rowHeightDp;
+
+    CalendarCellFit(int maxChips, boolean showMore, boolean showPay, float rowHeightDp) {
+      this.maxChips = maxChips;
+      this.showMore = showMore;
+      this.showPay = showPay;
+      this.rowHeightDp = rowHeightDp;
+    }
+  }
+
+  /**
+   * v0.1.4: 달력 칸 하나의 세로 예산을 계산한다.
+   *
+   * <p>날짜 원({@link #calendarDayCircleDp}) + 위아래 여백 6dp, 공휴일 이름(있으면), 근무 칩 줄
+   * (글자 크기 × 1.35 + 패딩 3dp), 하루 예상 급여 줄을 줄 단위로 세어 들어갈 만큼만 보여 준다.
+   * 칩은 최소 1개, 최대 3개(좁은 화면 2개)이며, 칸에 들어간 칸 수보다 근무가 많을 때 "+N"을
+   * 표시할 자리가 있으면 칩 수를 줄여 "+N"을 보존한다. 급여 줄은 칩 + 급여가 모두 들어갈 때만.
+   */
+  public static CalendarCellFit calendarCellFit(
+      int screenWidthDp, int screenHeightDp, int weekRows, boolean hasHoliday, int shiftCount) {
+    float row = calendarRowHeightDp(screenWidthDp, screenHeightDp, weekRows);
+    float base = calendarDayCircleDp(screenWidthDp) + 6f;
+    float chipSp = calendarChipTextSp(screenWidthDp);
+    float chipLine = (float) Math.ceil(chipSp * 1.35f) + 3f;
+    float holidaySp = screenWidthDp >= WIDE_MIN_DP ? 10f : (screenWidthDp < 380 ? 8f : 8.5f);
+    float holidayLine = hasHoliday ? (float) Math.ceil(holidaySp * 1.35f) + 3f : 0f;
+    float paySp = screenWidthDp >= WIDE_MIN_DP ? 10f : chipSp;
+    float payLine = (float) Math.ceil(paySp * 1.35f) + 2f;
+    int cap = screenWidthDp >= WIDE_MIN_DP ? 3 : 2;
+    int count = Math.max(0, shiftCount);
+    int lines = (int) Math.floor((row - base - holidayLine) / chipLine);
+    if (lines < 1) lines = 1;
+    boolean showPay = count > 0 && lines >= 2;
+    int chipLines = showPay ? lines - 1 : lines;
+    int chips = Math.min(count, cap);
+    while (chips > 1 && chips + (count > chips ? 1 : 0) > chipLines) chips--;
+    if (chips < 1) chips = 1;
+    boolean showMore = count > chips && chips + 1 <= chipLines;
+    return new CalendarCellFit(chips, showMore, showPay, row);
   }
 }

@@ -110,6 +110,26 @@ public final class ShiftPlanner {
   }
 
   /**
+   * v0.1.4: 근무 한 건을 다른 날짜로 복제한다(날짜 상세의 [복제] 버튼).
+   * 근무지·시작·종료·휴게·결근·메모를 그대로 옮기고 새 id를 준다. 원본과 같은 날이거나, 대상 날짜에
+   * 같은 근무(근무지·시작·종료·결근)가 이미 있거나, 근무지가 없어진 기록이면 복제하지 않고 null을 돌려준다.
+   *
+   * @return 새로 추가한 근무(복제하지 않았으면 null)
+   */
+  public static Shift copyShift(PayData data, Shift source, LocalDate target) {
+    if (data == null || source == null || target == null || source.date == null) return null;
+    String tgt = target.toString();
+    if (tgt.equals(source.date)) return null;
+    if (data.workplace(source.workplaceId) == null) return null;
+    if (hasShift(data, tgt, source.workplaceId, source.startMin, source.endMin, source.absent)) return null;
+    Shift copy = source.copy();
+    copy.id = new IdGen(data).next();
+    copy.date = tgt;
+    data.shifts.add(copy);
+    return copy;
+  }
+
+  /**
    * v0.0.6: 저장된 템플릿 하나를 {@code date} 하루에 1탭으로 추가한다(날짜 상세 카드·빠른 등록).
    *
    * <p>예전 {@code MainActivity.addShiftFromTemplate}는 누를 때마다 무조건 새 근무를 넣어, 같은

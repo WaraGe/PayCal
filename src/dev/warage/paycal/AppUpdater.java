@@ -47,7 +47,7 @@ public final class AppUpdater {
   public static final String RELEASES_DOWNLOAD_BASE =
       "https://github.com/" + REPO + "/releases/download/";
   /** User-Agent sent with every update request. */
-  public static final String USER_AGENT = "PayCal/0.1.3";
+  public static final String USER_AGENT = "PayCal/0.1.4";
   /** Connect/read timeout for the release check. */
   public static final int TIMEOUT_MS = 8000;
   /** Download timeout for the APK (bytes can be slower than the JSON check). */
@@ -867,21 +867,52 @@ public final class AppUpdater {
   /**
    * v0.1.0: HTML 주석·선언·처리 명령어가 {@code lt}에서 시작하면 그 뒤 위치를, 요소('<tag …>')면 -1을
    * 돌려준다. 닫히지 않은 주석·선언은 문서 끝까지 삼킨다(주석 안의 링크를 읽지 않게).
+   *
+   * <p>v0.1.4(NextStop v0.1.1과 같은 패턴): HTML5는 빈 주석 {@code <!-->}·{@code <!--->}를 여는 즉시
+   * 닫히는 주석으로 본다. 예전에는 이 둘을 문서 끝까지 주석으로 삼켜 바로 뒤의 canonical 링크를
+   * 보지 못했다(보안·업데이트 확인 실패). 주석은 {@code -->}뿐 아니라 {@code --!>}로도 끝나고,
+   * {@code <![CDATA[ … ]]>}는 {@code ]]>}까지 한 구역으로 건너뛴다.
    */
   private static int htmlConstructEnd(String html, int lt) {
     final int n = html.length();
     if (html.startsWith("<!--", lt)) {
-      int end = html.indexOf("-->", lt + 4);
-      return end < 0 ? n : end + 3;
+      int end = commentEnd(html, lt + 4);
+      return end < 0 ? n : end;
     }
     if (lt + 1 < n) {
       char c = html.charAt(lt + 1);
-      if (c == '!' || c == '?') {
+      if (c == '!') {
+        if (lt + 9 <= n && html.regionMatches(true, lt, "<![CDATA[", 0, 9)) {
+          int end = html.indexOf("]]>", lt + 9);
+          return end < 0 ? n : end + 3;
+        }
+        int gt = html.indexOf('>', lt + 2);
+        return gt < 0 ? n : gt + 1;
+      }
+      if (c == '?') {
         int gt = html.indexOf('>', lt + 2);
         return gt < 0 ? n : gt + 1;
       }
     }
     return -1;
+  }
+
+  /**
+   * v0.1.4: {@code from}(주석 여는 {@code <!--} 바로 뒤)부터 주석이 끝나는 위치(끝 표시 뒤)를 돌려준다.
+   * HTML5 토크나이저처럼 {@code <!-->}와 {@code <!--->}는 여는 즉시 닫히고(abrupt closing of empty
+   * comment), 그 밖에는 {@code -->} 또는 {@code --!>} 중 먼저 오는 곳에서 닫힌다. 없으면 -1(닫히지 않음).
+   */
+  private static int commentEnd(String html, int from) {
+    final int n = html.length();
+    if (from < n) {
+      if (html.charAt(from) == '>') return from + 1; // <!-->
+      if (html.charAt(from) == '-' && from + 1 < n && html.charAt(from + 1) == '>') return from + 2; // <!--->
+    }
+    int a = html.indexOf("-->", from);
+    int b = html.indexOf("--!>", from);
+    if (a < 0 && b < 0) return -1;
+    if (a >= 0 && (b < 0 || a < b)) return a + 3;
+    return b + 4;
   }
 
   /** v0.1.0: {@code from}부터 {@code limit} 앞까지에서 따옴표 바깥의 첫 '>' 위치. 없으면 -1. */
@@ -1005,7 +1036,9 @@ public final class AppUpdater {
    * <p>v0.1.0 감사 수정:
    * <ul>
    *   <li><b>주석·선언·처리 명령어 무시</b>: {@code <!-- … -->}·{@code <!DOCTYPE …>}·{@code <?…?>} 안의
-   *       링크는 태그로 읽지 않는다(주석 처리된 canonical 링크가 이기지 않게).</li>
+   *       링크는 태그로 읽지 않는다(주석 처리된 canonical 링크가 이기지 않게). v0.1.4: HTML5 빈 주석
+   *       {@code <!-->}·{@code <!--->}는 즉시 닫고, {@code --!>}도 주석 끝으로 보며, {@code <![CDATA[…]]>}도
+   *       건너뛴다.</li>
    *   <li><b>인용 속성 안의 '>'</b>: 요소 끝 '>'를 따옴표 바깥에서만 찾아 {@code title="a>b"}가 요소를
    *       일찍 끝내지 않는다.</li>
    *   <li><b>선형 시간</b>: canonical 판정을 후보마다 바이트를 한 번씩만 읽는 증분 상태({@code stage}·
@@ -1027,7 +1060,7 @@ public final class AppUpdater {
     final byte[] ring = new byte[RING_SIZE];
     final ArrayDeque<TagCandidate> pending = new ArrayDeque<>();
     final String[] firstTag = new String[1];
-    final int[] htmlState = new int[3]; // v0.1.0: 주석·선언·처리 명령어 건너뛰기 상태
+    final int[] htmlState = new int[5]; // v0.1.0: 주석·선언·처리 명령어 건너뛰기 상태 (v0.1.4: 빈 주석·CDATA 포함)
     long total = 0;
     int matchLen = 0;
     boolean collecting = false;
@@ -1107,27 +1140,90 @@ public final class AppUpdater {
     return canonical != null ? canonical : firstTag[0];
   }
 
+  /** v0.1.4: 바이트 수준에서 맞추는 CDATA 여는 표시(대소문자 무시). */
+  private static final String CDATA_OPEN = "[CDATA[";
+
   /**
    * v0.1.0: HTML 주석(<!-- … -->)·선언(<!DOCTYPE …>)·처리 명령어(<?…?>) 안의 바이트인지 추적한다.
    * 안이면 true를 돌려주어 그 바이트를 태그·마커로 읽지 않게 한다(주석 처리된 canonical 링크 무시).
-   * state = {mode, sub, dashes}: mode 0 일반, 1 주석, 2 선언/처리 명령어. 여는 표시를 이루는 글자는
-   * 그대로 처리해 태그 수집을 정상적으로 끝낸다('<'). 상태를 int[]로 유지해 청크 경계에서도 선형이다.
+   * 여는 표시를 이루는 글자는 그대로 처리해 태그 수집을 정상적으로 끝낸다('<'). 상태를 int[]로 유지해
+   * 청크 경계에서도 선형이다.
+   *
+   * <p>v0.1.4(NextStop v0.1.1과 같은 패턴): HTML5의 빈 주석 {@code <!-->}·{@code <!--->}는 여는 즉시
+   * 닫히고, 주석은 {@code --!>}로도 끝나며, {@code <![CDATA[ … ]]>}는 {@code ]]>}까지 한 구역으로
+   * 건너뛴다. 예전에는 {@code <!-->} 뒤의 문서 전체를 주석으로 삼켜 폴백 스캔이 태그를 찾지 못했다.
+   *
+   * <p>state = {mode, sub, dashes, commentStart, extra} (길이 5): mode 0 일반, 1 주석, 2 선언/처리
+   * 명령어(bogus comment), 3 CDATA. sub 0 일반, 1 '<' 뒤, 2 '<!' 뒤, 3 '<!-' 뒤, 4 "[CDATA[" 접두 맞추는 중.
    */
   private static boolean htmlSkip(byte b, int[] state) {
     int mode = state[0];
     int sub = state[1];
     int dashes = state[2];
+    int commentStart = state[3];
+    int extra = state[4];
     boolean skip;
     if (mode == 1) {
-      if (b == '-') dashes++;
-      else if (b == '>' && dashes >= 2) {
+      // 주석: --> 또는 --!> 로 닫힌다. 여는 직후의 <!-->·<!---> 는 빈 주석이라 즉시 닫힌다.
+      skip = true;
+      if (b == '-') {
+        dashes = Math.min(3, dashes + 1);
+        extra = 0; // "--!" 뒤에 '-'가 오면 종료 표시가 아니다
+      } else if (b == '>' && (dashes >= 2 || extra == 1 || (commentStart == 1 && dashes <= 1))) {
         mode = 0;
         dashes = 0;
-      } else dashes = 0;
+        commentStart = 0;
+        extra = 0;
+      } else if (b == '!' && dashes >= 2) {
+        dashes = 0;
+        commentStart = 0;
+        extra = 1; // "--!": 다음 '>' 가 오면 주석 끝
+      } else {
+        dashes = 0;
+        commentStart = 0;
+        extra = 0;
+      }
+    } else if (mode == 3) {
+      // CDATA: "]]>" 까지 건너뛴다(extra = 연속으로 본 ']' 수 0..2).
       skip = true;
+      if (b == ']') {
+        extra = Math.min(2, extra + 1);
+      } else if (b == '>' && extra == 2) {
+        mode = 0;
+        extra = 0;
+      } else {
+        extra = 0;
+      }
     } else if (mode == 2) {
       if (b == '>') mode = 0;
       skip = true;
+    } else if (sub == 4) {
+      // "<![CDATA[" 접두를 맞추는 중 — extra = 지금까지 맞춘 글자 수(1..6).
+      char want = CDATA_OPEN.charAt(extra);
+      if (asciiIgnoreCase(b, want)) {
+        if (extra == CDATA_OPEN.length() - 1) {
+          mode = 3;
+          sub = 0;
+          dashes = 0;
+          extra = 0;
+        } else {
+          extra++;
+        }
+        skip = false;
+      } else if (b == '<') {
+        sub = 1;
+        extra = 0;
+        skip = false;
+      } else if (b == '>') {
+        sub = 0;
+        extra = 0;
+        skip = false;
+      } else {
+        mode = 2;
+        sub = 0;
+        extra = 0;
+        skip = true;
+      }
     } else if (sub == 0) {
       if (b == '<') { sub = 1; skip = false; } else skip = false;
     } else if (sub == 1) {
@@ -1137,10 +1233,11 @@ public final class AppUpdater {
       else { sub = 0; skip = false; }
     } else if (sub == 2) {
       if (b == '-') { sub = 3; skip = false; }
+      else if (b == '[') { sub = 4; extra = 1; skip = false; }
       else if (b == '<') { sub = 1; skip = false; }
       else { mode = 2; sub = 0; skip = true; }
     } else {
-      if (b == '-') { mode = 1; sub = 0; dashes = 0; skip = false; }
+      if (b == '-') { mode = 1; sub = 0; dashes = 0; commentStart = 1; extra = 0; skip = false; }
       else if (b == '<') { sub = 1; skip = false; }
       else if (b == '>') { sub = 0; skip = false; }
       else { mode = 2; sub = 0; skip = true; }
@@ -1148,7 +1245,18 @@ public final class AppUpdater {
     state[0] = mode;
     state[1] = sub;
     state[2] = dashes;
+    state[3] = commentStart;
+    state[4] = extra;
     return skip;
+  }
+
+  /** v0.1.4: ASCII 대소문자 무시 비교("<![CDATA[" 접두). */
+  private static boolean asciiIgnoreCase(byte b, char want) {
+    int c = b & 0xff;
+    if (c >= 'a' && c <= 'z') c -= 32;
+    int w = want;
+    if (w >= 'a' && w <= 'z') w -= 32;
+    return c == w;
   }
 
   private static boolean isTagByte(byte b) {

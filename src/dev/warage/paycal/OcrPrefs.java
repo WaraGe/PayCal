@@ -21,10 +21,10 @@ public final class OcrPrefs {
     return c.getApplicationContext().getSharedPreferences(OcrSpec.SECRET_PREFS, Context.MODE_PRIVATE);
   }
 
-  /** 저장된 Gemini API 키(형식이 깨졌으면 null). */
+  /** 저장된 Gemini API 키(형식이 꺼졌으면 null). v0.1.4: 타입이 어긋난 값도 ClassCastException 없이 null. */
   public static String loadGeminiKey(Context c) {
     try {
-      String raw = prefs(c).getString(OcrSpec.KEY_GEMINI, null);
+      String raw = SafePrefs.getString(prefs(c).getAll(), OcrSpec.KEY_GEMINI, null);
       return GeminiOcr.normalizeKey(raw);
     } catch (RuntimeException e) {
       return null;

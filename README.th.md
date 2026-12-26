@@ -10,7 +10,7 @@ PayCal บันทึกกะการทำงานบน **ปฏิทิ�
 วันหยุดราชการตามกฎหมาย เงินชดเชยวันหยุดรายสัปดาห์ (주휴수당) และค่าล่วงเวลา/กลางคืน/วันหยุดตามกฎหมายแรงงาน
 รวมทั้งหัก 3.3% หรือประกันสังคม 4 ประเภท จนถึงเงินสุทธิโดยประมาณ
 
-เวอร์ชันปัจจุบัน: **v0.1.3** (`versionCode 13`) · แพ็กเกจ `dev.warage.paycal` · สัญญาอนุญาต GPL-3.0-only
+เวอร์ชันปัจจุบัน: **v0.1.4** (`versionCode 14`) · แพ็กเกจ `dev.warage.paycal` · สัญญาอนุญาต GPL-3.0-only
 
 ## แท็บและส่วนต่างๆ
 
@@ -20,6 +20,16 @@ PayCal บันทึกกะการทำงานบน **ปฏิทิ�
 | **급여·통계 (ค่าจ้าง·สถิติ)** | `SUMMARY` · `SEARCH` · `BREAKDOWN` · `BY WORKPLACE` · `WEEKLY ALLOWANCE` | สรุปรอบบัญชีตามเดือน/ตัวกรองสถานที่ทำงาน (ยอดก่อนหัก·เงินสุทธิ·ยอดหัก·วันจ่ายเงิน D-day·แถบเป้าหมาย·สรุปสถิติ), เปรียบเทียบ 6 เดือนล่าสุด·สะสมรายปี, ค้นหากะ (`[수정]` แก้ทันที), รายละเอียดรายการ, สรุปตามสถานที่ทำงาน, ตารางเงินชดเชยวันหยุดรายสัปดาห์·ตรวจการรั่วไหล. |
 | **สแกน (스캔)** | `SCAN` | ถ่าย/เลือกภาพสลิปเงินเดือน·สัญญาจ้าง, **แก้การหมุน EXIF**, OCR ในอุปกรณ์ (Tesseract เกาหลี+อังกฤษ)·Gemini API แบบเลือกได้, แก้เวลางานในหน้าต่างผลลัพธ์ด้วยตัวเลือกเวลาและบันทึกเป็นเทมเพลต, กรอกอัตโนมัติจากคลิปบอร์ด·ข้อความที่แชร์. |
 | **ตั้งค่า (설정)** | `WORKPLACES` · `TEMPLATES` · `QUICK CLOCK` · `EXPORT · BACKUP` · `OCR` · `THEME` · `LIQUID GLASS` · `ICON` · `UPDATE` · `ABOUT` | จัดการสถานที่ทำงาน·เทมเพลต·จับเวลาเข้า/ออกงาน·ส่งออก/สำรอง CSV·ข้อความ·JSON·คีย์ Gemini API ของตัวเอง (การ์ด OCR)·ธีม·Liquid Glass·ไอคอนแอป 5 แบบ·อัปเดต·ข้อมูลแอป. |
+
+## ฟีเจอร์ใหม่ใน v0.1.4
+
+- **ปุ่ม `[복제]` ในหน้ารายละเอียดวัน — คัดลอกกะงานเดียวไปวันอื่น (`ShiftPlanner.copyShift`, `openShiftDuplicateDialog`)**: ใต้ชื่อกะงานแต่ละรายการในหน้ารายละเอียดวันมีปุ่ม `[복제]` คัดลอกกะงานนั้น (ที่ทำงาน·เวลาเริ่ม·เวลาเลิก·พัก·ขาดงาน·บันทึก) ไปยังวันอื่นได้ทันที เลือกวันด้วยปุ่มปฏิทินหรือชิปเร็ว (พรุ่งนี้·มะรืน·อีก 3 วัน·วันเดียวกันสัปดาห์หน้า·อีก 2 สัปดาห์) วันเดิม·วันที่มีกะเดียวกันอยู่แล้ว·กะที่ที่ทำงานถูกลบจะไม่คัดลอกและแจ้งเตือน แถวปุ่มอยู่ใต้ชื่อเพื่อไม่ให้ชื่อที่ทำงานถูกบีบที่ความกว้าง 360dp
+- **งบความสูงของช่องปฏิทินหน้าเดียว (`NarrowLayout.calendarRowHeightDp`, `calendarCellFit`)**: เดือน 6 สัปดาห์ (สิงหาคม 2026·ตุลาคม 2027 ฯลฯ) บนจอ 360dp และแท็บเล็ตแนวนอน จะคำนวณความสูงแถวสัปดาห์จากความสูงจอและจำนวนสัปดาห์ แล้วแสดงชิปกะงาน (อย่างน้อย 1·จอแคบสูงสุด 2·แท็บเล็ตสูงสุด 3), `+N` และบรรทัดรายได้ต่อวันเท่าที่พอดี รวมถึงสะท้อนความกว้างตาราง 720dp กึ่งกลางของแท็บเล็ตในการคำนวณความกว้างช่อง
+- **แก้ตัวสแกนคอมเมนต์ว่าง HTML5 · `--!>` · CDATA (`AppUpdater`)**: `<!-->` และ `<!--->` ปิดทันทีเป็นคอมเมนต์ว่างตาม HTML5 (เดิมกลืนเอกสารที่เหลือจนไม่เห็นลิงก์ canonical ด้านหลัง) คอมเมนต์ยังจบที่ `--!>` ได้ด้วย (`--!->` ไม่จบ) และ `<![CDATA[ … ]]>` ข้ามจนถึง `]]>` (ไม่สนตัวพิมพ์เล็กใหญ่ แม้มี `>` อยู่ข้างใน) ทั้ง `tagFromHtml` (ตัวอักษร) และ `readHtmlTag` (ทีละไบต์) ใช้กฎเดียวกัน
+- **`SharedPreferences` ปลอดภัยด้านชนิด (`SafePrefs`)**: `getInt`/`getLong`/`getString`/`getBoolean` จะโยน `ClassCastException` เมื่อชนิดที่เก็บต่างกัน เราเพิ่ม `SafePrefs` (pure Java) ที่ตรวจชนิดด้วย `instanceof` จากแผนที่ `getAll()` (`getString`·`getBoolean`·`getInt`·`getLong`) และเปลี่ยนการอ่านทั้งหมดใน `UpdateCenter`·`MainActivity`·`OcrPrefs`·`ThemePreference`·`LauncherIcons`·`Views` ให้ผ่านมัน (ชนิดไม่ตรงคืนค่าเริ่มต้น)
+- **แคชรูปในแท็บสแกน · วาดไดอะล็อกด้วยจานสีใหม่ทันที**: ไบต์ของรูปที่แนบถูกเก็บสำรองไว้ที่ `cacheDir/scan_photo.bin` ของแอป ทำให้เปลี่ยนธีม (`recreate`) หรือโปรเซสสร้างใหม่แล้วรูปและข้อความกลับมาได้ (ลบเมื่อลบรูป·โหลดไม่สำเร็จ·ออกจากแอป ส่วนการหมุนจอไม่สร้างใหม่เพราะ `configChanges`) หน้าต่างยืนยันการสแกนเก็บค่าที่แก้ไว้เป็นฉบับร่าง และไดอะล็อกทำซ้ำรายสัปดาห์·คู่มือคัดลอกข้อความ·ยืนยัน Gemini·คัดลอกกะงานก็วาดใหม่ด้วยจานสีใหม่ทันทีเมื่อสลับโหมดกลางคืน/กลางวัน
+- **การตรวจสอบ**: การทดสอบ JVM **ผ่าน 1,710/1,710 รายการ** — หน้า HTML5 คอมเมนต์ว่าง/`--!>`/CDATA 16 แบบ × ตัวสแกนตัวอักษร/ไบต์ (ตัด 1~24·64 ไบต์), `SafePrefs` ชนิดไม่ตรง·ช่วงตัวเลข, การอ่านชนิดโดยตรงในซอร์สทั้งแอป 0 แห่ง, งบช่องเดือน 6 สัปดาห์·360dp·แท็บเล็ต, `ShiftPlanner.copyShift`, แคชรูปสแกน, การวาดไดอะล็อกใหม่, เวอร์ชันและสิทธิ์ 2 รายการ, README 6 ภาษา·CHANGELOG·บันทึกเวอร์ชัน
+- **ยังไม่ได้ทดสอบบนเครื่องจริง**: ความสูงช่องจริงและการแสดงชิป·`+N`·รายได้ของเดือน 6 สัปดาห์ที่ 360dp และแท็บเล็ตแนวนอน/แนวตั้ง, การแตะปุ่ม `[복제]` และไดอะล็อกคัดลอก, การคืนรูปหลังเปลี่ยนธีม, การจัดการคอมเมนต์ว่างของ HTML จาก GitHub จริง (สภาพการสร้างนี้ไม่มี KVM)
 
 ## ฟีเจอร์ใหม่ใน v0.1.3
 
@@ -178,8 +188,8 @@ PayCal บันทึกกะการทำงานบน **ปฏิทิ�
 
 ## ดาวน์โหลดและติดตั้ง
 
-- Releases: <https://github.com/WaraGe/PayCal/releases/latest> — `PayCal-0.1.3.apk` และ `PayCal-0.1.3.apk.sha256`
-- บันทึกการเปลี่ยนแปลง: [docs/releases/v0.1.3.md](docs/releases/v0.1.3.md)
+- Releases: <https://github.com/WaraGe/PayCal/releases/latest> — `PayCal-0.1.4.apk` และ `PayCal-0.1.4.apk.sha256`
+- บันทึกการเปลี่ยนแปลง: [docs/releases/v0.1.4.md](docs/releases/v0.1.4.md)
 - ตรวจสอบ SHA-256 ก่อนติดตั้ง. ลายเซ็น: APK Signature Scheme v3 เท่านั้น (minSdk 28)
 - ในแอป `[근무지 · 설정] → 앱 업데이트` ตรวจสอบ GitHub `WaraGe/PayCal` และเปิดหน้าติดตั้งหลังตรวจ SHA-256 ผ่านแล้วเท่านั้น
 
@@ -196,7 +206,7 @@ PayCal บันทึกกะการทำงานบน **ปฏิทิ�
 
 ```bash
 ./build.sh                 # → paycal-unsigned.apk (ใช้ ANDROID_HOME หรือ /workspace/.cache/toolchain/sdk)
-sh tests/run-tests.sh      # การทดสอบหน่วย JVM บนเดสก์ท็อป (1,657 การตรวจ)
+sh tests/run-tests.sh      # การทดสอบหน่วย JVM บนเดสก์ท็อป (1,710 การตรวจ)
 ```
 
 ลงลายเซ็น (v3 เท่านั้น):
@@ -206,7 +216,7 @@ set -a; . /workspace/paycal-keystore/keystore.env; set +a
 apksigner sign --ks "$PAYCAL_KEYSTORE" --ks-type JKS --ks-key-alias "$PAYCAL_KEY_ALIAS" \
   --ks-pass env:PAYCAL_STORE_PASS --key-pass env:PAYCAL_KEY_PASS \
   --v1-signing-enabled false --v2-signing-enabled false --v3-signing-enabled true \
-  --min-sdk-version 28 --out PayCal-0.1.3.apk paycal-unsigned.apk
+  --min-sdk-version 28 --out PayCal-0.1.4.apk paycal-unsigned.apk
 ```
 
 คีย์สโตร์สำหรับรีลีสอยู่นอกรีโปที่ `/workspace/paycal-keystore/` (ห้ามคอมมิต `*.jks` หรือ `keystore.env`)
@@ -249,6 +259,7 @@ src/dev/warage/paycal/
   GeminiOcr.java           คำขอ/ตอบกลับ Gemini API OCR แบบเลือกเองและการปิดบังคีย์ (pure Java, v0.1.1)
   DateTimeInput.java       กฎการแปลงค่าตัวเลือกวันที่/เวลา (วันในสัปดาห์·ISO·HH:MM·ค่าเริ่มต้น·ป้องกันค่าไม่ถูกต้อง) (pure Java, v0.1.2)
   PhotoOrientation.java    กฎการหมุน·พลิก·สลับแกนของ EXIF orientation (1–8) (pure Java, v0.1.3)
+  SafePrefs.java           ตัวอ่าน SharedPreferences getAll() ปลอดภัยด้านชนิด (pure Java, v0.1.4)
   ScanProvider.java        content provider เฉพาะแอปสำหรับถ่ายภาพ
   GlassOpacity/LiquidGlassDrawable/GlassDock/GlassSliderTrack/Views/...   กรอบ Liquid Glass ร่วม
   AppUpdater/UpdateCenter/UpdatePopup/UpdateProvider.java   อัปเดตในแอป (GitHub Releases + SHA-256)
@@ -256,16 +267,17 @@ src/dev/warage/paycal/
 res/                       values(-night) colors/styles, ไอคอนเวกเตอร์, ชุดไอคอน mipmap 5 ชุด
 assets/tessdata/           번들 OCR 언어 데이터 kor·eng (tessdata_fast, Apache-2.0)
 libs/tesseract4android/   Tesseract4Android 4.9.0 classes.jar + arm64-v8a·armeabi-v7a JNI .so
-tests/                     PayCalTest.java + run-tests.sh (1,657 การตรวจ)
+tests/                     PayCalTest.java + run-tests.sh (1,710 การตรวจ)
 tools/make_icons.py        สคริปต์สร้างไอคอน 5 แบบ (PIL)
 docs/SOURCES.md            แหล่งที่มาทางการ ตารางวันหยุด บันทึกการเทียบคู่แข่ง
 docs/OCR_DECISION.md       การตัดสินใจ OCR: เหตุผลที่ v0.1.1 ใช้ Tesseract ในอุปกรณ์ · แฮชไฟล์ · โหมดคีย์ Gemini API แบบเลือกเอง
+docs/releases/v0.1.4.md    บันทึกการเปลี่ยนแปลง v0.1.4 (คอมเมนต์ว่าง HTML5·SafePrefs·งบช่องเดือน 6 สัปดาห์·คัดลอกกะงาน)
 docs/releases/v0.1.3.md    บันทึกการเปลี่ยนแปลง v0.1.3 (ปฏิทินหน้าเดียว·4 แท็บ, แก้การหมุน EXIF·ความทนทาน OCR)
 docs/releases/v0.1.2.md    บันทึกการเปลี่ยนแปลง v0.1.2 (ปุ่มปฏิทิน·ตัวเลือกเวลาวงล้อ, ปุ่ม [수정] ทุกหน้าจอ)
 docs/releases/v0.1.1.md    บันทึกการเปลี่ยนแปลง v0.1.1 (OCR เกาหลีในอุปกรณ์ · OCR คีย์ Gemini API ของผู้ใช้)
 docs/releases/v0.0.7.md    บันทึกการเปลี่ยนแปลง v0.0.7 (v0.0.6 → v0.0.6.md, v0.0.5 → v0.0.5.md, v0.0.4 → v0.0.4.md)
 docs/releases/v0.0.5.md    บันทึกการเปลี่ยนแปลง v0.0.5 (v0.0.4 → v0.0.4.md)
-CHANGELOG.md               บันทึกการเปลี่ยนแปลง v0.1.3
+CHANGELOG.md               บันทึกการเปลี่ยนแปลง v0.1.4
 ```
 
 ## สิ่งที่ยังไม่ได้ตรวจสอบใน v0.0.7

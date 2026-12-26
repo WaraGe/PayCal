@@ -1,5 +1,71 @@
 # PayCal — Changelog
 
+## v0.1.4 — 2026-12-26
+
+`versionCode 14`. v0.1.3의 4탭·한 화면 달력을 **추가 심층 감사**해 **HTML5 빈 주석(`<!-->`·`<!--->`)·
+`--!>`·CDATA 스캐너**, **`SharedPreferences` 타입 안전(`SafePrefs`)**, **6주 달·360dp·태블릿 가로/세로 달력 칸
+세로 예산**, **스캔 탭 사진 캐시·다이얼로그 팔레트 즉시 재적용**을 고치고, **날짜 상세 `[복제]`(근무 한 건을
+다른 날로 바로 복사)** 를 넣었습니다. 권한은 2개 그대로입니다.
+
+### 심층 감사 수정
+- **HTML5 빈 주석·`--!>`·CDATA (`AppUpdater`)**: HTML5는 `<!-->`·`<!--->`를 여는 즉시 닫히는 빈 주석으로
+  봅니다(NextStop v0.1.1과 같은 패턴). 예전에는 두 경로(`htmlConstructEnd` 문자·`htmlSkip` 바이트) 모두 이 둘을
+  문서 끝까지 주석으로 삼켜 바로 뒤의 canonical 링크를 보지 못했습니다. 주석은 `-->`뿐 아니라 `--!>`로도
+  끝나고(`--!->`는 아님), `<![CDATA[ … ]]>`는 `]]>`까지 한 구역으로 건너뜁니다(대소문자 무시, 안에 `>`가 있어도).
+  바이트 상태 기계(`readHtmlTag`)는 `mode`(일반·주석·선언·CDATA) + `sub`(4: `"[CDATA["` 접두) + `commentStart`
+  (빈 주석) + `--!` 종료 표시로 확장해 1바이트 청크 경계에서도 같은 결과를 내고, 2MB 빈 주석 반복도 선형 시간입니다.
+- **`SharedPreferences` 타입 안전 (`SafePrefs`, 신규 순수 Java)**: `getInt`/`getLong`/`getString`/`getBoolean`은
+  저장된 타입이 다르면 `ClassCastException`으로 앱을 죽입니다. `getAll()` 맵에서 `instanceof`로 타입을 확인해
+  읽는 `SafePrefs`(`getString`·`getBoolean`·`getInt`·`getLong`)를 추가하고 `UpdateCenter`의 모든 상태 읽기,
+  `MainActivity`(`storage().get`·`clockInAt`·`clockInWorkplace`), `OcrPrefs`, `ThemePreference`, `LauncherIcons`,
+  `Views.disclosure`를 `SafePrefs` 경유로 바꿨습니다. 문자열·불리언은 같은 타입만, 숫자는 `Integer`↔`Long`
+  범위 안에서 서로 받아 주며, 타입이 어긋난 값은 기본값으로 돌립니다. `PayStore.load`는 `ClassCastException`에도
+  기본 데이터로 복구합니다.
+- **달력 칸 세로 예산 (`NarrowLayout.calendarRowHeightDp`·`calendarCellFit`, `MainActivity.buildCalendarGrid`·`buildDayCell`)**:
+  6주 달(2026년 8월·2027년 10월 등)은 주 행이 5주 달보다 낮습니다. 화면 높이에서 상태 표시줄·내비게이션 바
+  여유(48dp), 초슬림 상단 바(48), 한 줄 요약(22), 페이지 여백(2+86), 카드 패딩(16), 요일 머리글(20/24),
+  주 구분선(주 수)을 빼 주 수로 나눈 주 행 높이로 날짜 원 + 공휴일 + 근무 칩 + `+N` + 하루 급여 줄을 줄 단위로
+  세어 들어갈 만큼만 보여 줍니다(360×640 6주 달: 칩 1개 + 급여, 공휴일이면 급여 생략 · 360×800: 칩 2개 + `+N` + 급여 ·
+  태블릿 가로 1280×800: 칩 1개 + `+N` + 급여 · 태블릿 세로 800×1280: 칩 3개 + 급여). 칩 상한은 좁은 화면 2개·
+  태블릿 3개이고, 자리가 없으면 `+N`·급여 줄을 생략합니다.
+- **태블릿 720dp 캡 모델 일치 (`NarrowLayout.calendarCellWidthDp`)**: v0.1.3의 태블릿 가로 720dp 가운데 정렬을
+  칸 폭 계산에도 반영해 800dp·1024dp 칸 폭이 같은 99.4dp입니다.
+- **스캔 탭 사진 캐시 (`SCAN_CACHE_FILE`, `writeScanCache`·`restoreScanBitmapFromCache`·`clearScanCache`)**:
+  첨부한 사진 바이트를 앱 전용 `cacheDir/scan_photo.bin`에 임시 사본으로 두어 테마 전환(`recreate`)·프로세스
+  재생성에도 사진과 안내를 되살립니다. 회전은 `configChanges`로 재생성되지 않아 그대로 유지되고, 사진 지우기·
+  불러오기 실패·앱 종료(`isFinishing`) 때 사본을 지웁니다.
+- **다이얼로그 팔레트 즉시 재적용**: 야간/주간 모드가 바뀔 때 스캔 확인 창(`showScanConfirmDialog(p, draft)` —
+  반영 대상·이름·시급·휴게·식대·정산일·지급일·공제·5인 이상·근무 시간·템플릿 저장 값 초안 유지), 요일 반복 등록
+  (`openWeeklyRepeatDialog(tpl, days, weeks, date)` — 템플릿·요일·기간·기준 날짜 유지), 기기 글자 추출 안내,
+  Gemini API 확인 창, 근무 복제 창이 입력값을 유지한 채 새 팔레트로 즉시 다시 그려집니다.
+
+### 실용 개선
+- **날짜 상세 `[복제]` (`ShiftPlanner.copyShift`, `openShiftDuplicateDialog`)**: 날짜 상세의 각 근무 줄 아래
+  `[복제]` 버튼으로 그 근무(근무지·시작·종료·휴게·결근·메모)를 다른 날짜에 그대로 복제합니다. 날짜는 버튼형
+  달력 피커나 빠른 선택 칩(`내일`·`모레`·`3일 후`·`다음 주 같은 요일`·`2주 후`)으로 고르고, 원래 날짜·대상
+  날짜에 같은 근무가 이미 있음·근무지가 사라진 기록은 복제하지 않고 안내합니다. 360dp에서도 근무지 이름이
+  밀리지 않게 버튼 줄을 이름 줄 아래에 따로 두었습니다.
+
+### 변경
+- 매니페스트 `versionCode 14` / `versionName 0.1.4`, `AppUpdater.USER_AGENT` `PayCal/0.1.4`.
+- `SafePrefs.java` 추가(`tests/run-tests.sh` 컴파일 포함), `docs/releases/v0.1.4.md`·`docs/SOURCES.md`(12절)·6개 언어 README(v0.1.4 절)·CHANGELOG 갱신.
+
+### 검증
+- JVM 단위 테스트 **1,710/1,710 통과** (`sh tests/run-tests.sh`, v0.1.3 1,657 + v0.1.4 신규 53개 검사):
+  HTML5 빈 주석·`--!>`·CDATA 16종 페이지 × `tagFromHtml`/`readHtmlTag`(1~24·64바이트 청크) · 닫히지 않은 구역 `null` ·
+  2MB 빈 주석 반복 선형(<2초) · `SafePrefs` 타입 불일치·숫자 범위·null 맵 · 전 소스 `SharedPreferences` 직접 타입
+  읽기 0건 · `PayStore.load` 생존 · 6주 달 주 행 높이·칸 예산(360×640·360×800·1280×800·800×1280)·불변식 전수 ·
+  태블릿 720dp 캡 · `ShiftPlanner.copyShift` · `[복제]` 버튼·복제 다이얼로그 · 스캔 사진 캐시 · 다이얼로그 팔레트 재적용 ·
+  버전·권한 2개 · 문서.
+- 서명: 기존 PayCal 릴리스 키스토어 재사용, APK Signature Scheme v3 전용(v1/v2 비활성), signer cert SHA-256
+  `AC:E3:65:E5:D0:D6:14:DA:51:16:E4:D5:36:9A:2E:E5:63:21:D5:F6:1A:27:5A:6A:19:F7:B7:9D:67:A0:64:70` (v0.1.3와 동일).
+- `zipalign -c 4` OK · `apksigner verify` OK(v1 false / v2 false / v3 true) · `aapt dump badging` versionCode 14 / versionName 0.1.4 /
+  minSdk 28 / targetSdk 35 / native-code `arm64-v8a` `armeabi-v7a` · 권한 `INTERNET`, `REQUEST_INSTALL_PACKAGES` 2개만.
+- 릴리스 자산 `PayCal-0.1.4.apk` (**9,749,273 bytes**) SHA-256 `65ea39018dc1edb8420b83a838627397a41f94dd6ee0ddad42072ad436b63994`,
+  `PayCal-0.1.4.apk.sha256` (GitHub Releases `Latest`).
+- 실기기 미검증: 6주 달 칸 높이와 칩·`+N`·급여 표시(360×640·360×800·태블릿 가로/세로), `[복제]` 버튼·복제 다이얼로그 터치,
+  테마 전환 뒤 스캔 사진 복원, 실제 GitHub HTML의 빈 주석·CDATA 처리, 손상된 `SharedPreferences` XML 복구.
+
 ## v0.1.3 — 2026-12-26
 
 `versionCode 13`. **사용자 UI/UX 피드백("캘린더 때문에 못 봤다, 메인은 딱 달력만 한 화면으로")을 반영해 메인(달력) 탭을
