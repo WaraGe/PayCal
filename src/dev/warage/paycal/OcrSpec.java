@@ -70,6 +70,17 @@ public final class OcrSpec {
     return -1;
   }
 
+  /**
+   * v0.1.3: 번들 traineddata의 공식 SHA-256(소문자 hex). 이름이 목록에 없으면 빈 문자열.
+   * 기기에 복사한 언어 데이터가 크기는 같아도 내용이 손상됐는지 확인하고 다시 복사할 때 쓴다.
+   */
+  public static String traineddataSha256(String name) {
+    for (int i = 0; i < TRAINEDDATA.length; i++) {
+      if (TRAINEDDATA[i].equals(name)) return TRAINEDDATA_SHA256[i];
+    }
+    return "";
+  }
+
   public static boolean isTraineddata(String name) {
     return traineddataBytes(name) >= 0;
   }

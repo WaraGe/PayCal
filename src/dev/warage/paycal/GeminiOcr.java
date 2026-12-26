@@ -7,7 +7,9 @@ import java.io.IOException;
 import java.io.InputStream;
 import java.io.OutputStream;
 import java.net.HttpURLConnection;
+import java.net.SocketTimeoutException;
 import java.net.URL;
+import java.net.UnknownHostException;
 import java.nio.charset.StandardCharsets;
 import java.util.List;
 import java.util.Map;
@@ -72,10 +74,26 @@ public final class GeminiOcr {
 
   // ---------------------------------------------------------------- key rules
 
+  /**
+   * v0.1.3: 키를 붙여넣을 때 섞여 드는 앞뒤 공백·줄바꿈과 보이지 않는 문자(BOM U+FEFF, 제로폭 공백·조이너
+   * U+200B~U+200D·U+2060)를 걷어 낸다. 키 안에 들어 있는 실제 공백은 남겨 keyProblem이 거부하게 둔다.
+   */
+  public static String stripKeyNoise(String raw) {
+    if (raw == null) return "";
+    String s = raw.trim();
+    StringBuilder sb = new StringBuilder(s.length());
+    for (int i = 0; i < s.length(); i++) {
+      char c = s.charAt(i);
+      if (c == '\uFEFF' || c == '\u200B' || c == '\u200C' || c == '\u200D' || c == '\u2060') continue;
+      sb.append(c);
+    }
+    return sb.toString().trim();
+  }
+
   /** 키 형식 문제를 한국어로 돌려준다. 문제가 없으면 null. */
   public static String keyProblem(String raw) {
-    if (raw == null || raw.trim().isEmpty()) return "Gemini API 키를 입력해 주세요";
-    String k = raw.trim();
+    String k = stripKeyNoise(raw);
+    if (k.isEmpty()) return "Gemini API 키를 입력해 주세요";
     if (k.length() < MIN_KEY_LENGTH || k.length() > MAX_KEY_LENGTH) {
       return "Gemini API 키 길이가 올바르지 않습니다 (영문·숫자·기호 " + MIN_KEY_LENGTH + "~" + MAX_KEY_LENGTH + "자)";
     }
@@ -88,9 +106,9 @@ public final class GeminiOcr {
     return null;
   }
 
-  /** 앞뒤 공백을 지운 유효한 키. 형식이 틀리면 null. */
+  /** 앞뒤 공백·줄바꿈·보이지 않는 문자를 지운 유효한 키. 형식이 틀리면 null. */
   public static String normalizeKey(String raw) {
-    return keyProblem(raw) == null ? raw.trim() : null;
+    return keyProblem(raw) == null ? stripKeyNoise(raw) : null;
   }
 
   /** 화면에 보여 줄 가림 표시: 앞부분은 지우고 끝 4자리만 남긴다. 키가 없으면 "". */
@@ -153,13 +171,17 @@ public final class GeminiOcr {
       }
       String base;
       if (status == 400) base = "Gemini 요청이 올바르지 않습니다";
-      else if (status == 401 || status == 403) base = "Gemini API 키가 올바르지 않거나 사용 권한이 없습니다";
+      else if (status == 401 || status == 403) base = "Gemini API 키가 올바르지 않거나 사용 권한이 없습니다. 설정 OCR 카드에서 키를 다시 확인해 주세요";
       else if (status == 404) base = "Gemini 모델(" + MODEL + ")을 찾을 수 없습니다";
       else if (status == 429) base = "Gemini API 사용 한도를 초과했습니다. 잠시 뒤 다시 시도하세요";
       else if (status >= 500) base = "Gemini 서버 오류입니다. 잠시 뒤 다시 시도하세요";
       else base = "Gemini API 오류";
       String error = base + " (HTTP " + status + ")";
-      if (status == 400 && !detail.trim().isEmpty()) error += " · " + snippet(detail.trim(), 160);
+      // v0.1.3: 400뿐 아니라 키 오류(401·403)·한도 초과(429)도 서버가 준 짧은 설명을 붙여 원인을 알 수 있게 한다.
+      // (호출부 recognizeAt이 키 문자열을 redact한 뒤 돌려준다.)
+      if ((status == 400 || status == 401 || status == 403 || status == 429) && !detail.trim().isEmpty()) {
+        error += " · " + snippet(detail.trim(), 160);
+      }
       return new Result(false, "", error, status);
     }
     Map<String, Object> root;
@@ -247,8 +269,16 @@ public final class GeminiOcr {
       String body = is == null ? "" : readLimited(is, MAX_RESPONSE_BYTES);
       Result r = parseResponse(status, body);
       return new Result(r.ok, redact(r.text, key), redact(r.error, key), r.status);
+    } catch (SocketTimeoutException e) {
+      // v0.1.3: 연결·응답 시간 초과를 사용자가 바로 알 수 있는 문장으로 안내한다.
+      return new Result(false, "", "Gemini API 응답이 늦어 시간 초과되었습니다. 인터넷 연결을 확인하고 잠시 뒤 다시 시도해 주세요", 0);
+    } catch (UnknownHostException e) {
+      return new Result(false, "", "인터넷에 연결되어 있지 않거나 Gemini 주소를 찾을 수 없습니다. 연결을 확인해 주세요", 0);
     } catch (IOException e) {
       String msg = e.getMessage() == null ? e.getClass().getSimpleName() : e.getMessage();
+      if (msg.contains("너무 큽니다")) {
+        return new Result(false, "", "Gemini 응답이 너무 커서 읽을 수 없습니다", 0);
+      }
       return new Result(false, "", "Gemini API에 연결하지 못했습니다: " + redact(msg, key), 0);
     } catch (RuntimeException e) {
       String msg = e.getMessage() == null ? e.getClass().getSimpleName() : e.getMessage();

@@ -247,3 +247,21 @@ WorkersNote https://workersnote.com/alba_note · 하우머치 Google Play https:
   (`android:timePickerMode`). 조사일 2026-12-26 (Asia/Seoul).
 - 날짜·시각 문자열 변환 규칙은 순수 Java `DateTimeInput.java`에 두고, 저장 형식(`yyyy-MM-dd`, `HH:MM`)은
   v0.1.1 이하와 같습니다.
+
+## 11. 메인 달력 한 화면 개편·사진 EXIF 방향·OCR 견고성 (v0.1.3)
+
+- **EXIF Orientation(1~8) 규칙**: Android Developers — `ExifInterface`(API 24+ `InputStream` 생성자,
+  `TAG_ORIENTATION`)와 `android.graphics.Matrix`(회전 `postRotate`, 좌우 반전 `postScale(-1, 1)`),
+  `Bitmap.createBitmap(source, x, y, w, h, matrix, filter)`.
+  참고: `https://developer.android.com/reference/android/media/ExifInterface`,
+  `https://developer.android.com/reference/android/graphics/Matrix`. 조사일 2026-12-26 (Asia/Seoul).
+- 순수 Java `PhotoOrientation.java`가 1~8 방향의 시계 방향 회전(0/90/180/270)·회전 뒤 좌우 반전(2·4·5·7)·
+  가로세로 교환(5~8)을 표로 정리했고, `MainActivity.decodeScanBitmap`이 `ExifInterface`로 태그를 읽어
+  `Bitmap.createBitmap(..., matrix, true)`로 픽셀에 적용합니다. `BitmapFactory`는 EXIF 방향을 적용하지 않습니다.
+- **tessdata 무결성**: v0.1.1에서 번들한 공식 `tesseract-ocr/tessdata_fast` `kor`·`eng`의 SHA-256
+  (`OcrSpec.TRAINEDDATA_SHA256`)을 기기에 복사한 파일과 복사 직후 임시 파일에 대조합니다(`java.security.MessageDigest`).
+- **한 화면 달력**: Android Developers — `ScrollView#setFillViewport(true)`(뷰포트보다 짧은 자식을 뷰포트 높이로 재측정)와
+  `LinearLayout` 가중치(높이 `0dp`, `weight 1`)로 주 행이 남은 높이를 나눠 갖습니다.
+  참고: `https://developer.android.com/reference/android/widget/ScrollView`.
+- **스캔 탭 아이콘** `res/drawable/op_ic_photo.xml`: Material Design icon `image`(Apache-2.0, `THIRD_PARTY_NOTICES.md` 28절).
+- 탭 구성: 캘린더 · 급여·통계 · 스캔 · 설정(4탭). 하단 독 칸 폭 `NarrowLayout.tabCellWidthDp = (min(520, w−40) − 8) / 4`.

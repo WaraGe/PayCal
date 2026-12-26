@@ -10,15 +10,26 @@ PayCal records your shifts on a **monthly calendar as clear as Naver Calendar** 
 minimum wage, statutory public holidays, the Labor Standards Act's weekly holiday allowance (주휴수당) and
 overtime / night / holiday premiums, plus 3.3% or four major insurances, down to your estimated take-home pay.
 
-Current version: **v0.1.2** (`versionCode 12`) · package `dev.warage.paycal` · license GPL-3.0-only
+Current version: **v0.1.3** (`versionCode 13`) · package `dev.warage.paycal` · license GPL-3.0-only
 
 ## Tabs & sections
 
 | Tab | Sections | What it does |
 | --- | --- | --- |
-| **캘린더 (Calendar)** | today · monthly summary · month grid · `WEEKS` · `QUICK ADD` | Naver-Calendar-style Sun–Sat grid. **Sundays & public holidays in red**, **Saturdays in blue**, **today in a solid circle**. Holiday names (`삼일절`, `대체·삼일절`, `추석` …) and shift chips with a workplace colour bar (`6h`) + daily estimate (`6.5만`) sit inside each cell. Summary card: this month's estimated net pay, total hours, weekly allowance, work days, **month-over-month ±KRW pill** and **next payday `D-N` / `지급일!` badge**. Weekly summary chips (complete Mon–Sun weeks, with the weekly-allowance verdict: eligible · minutes short of 15 h · absence · allowance-off reason). **Long-press a date to copy that day's shifts to another date** (tomorrow, day after, same weekday next week, or any date). Tap a day for an opaque detail dialog (edit/delete shifts, `+ 근무 추가`, **copy same weekday last week**, and `지금 출근/퇴근` for today). One-tap templates, **weekday repeat fill (Mon–Fri etc., 1·2·4·8 weeks)** and a clock-in/out timer. |
-| **급여·통계 (Pay & stats)** | `SUMMARY` · `BREAKDOWN` · `BY WORKPLACE` · `WEEKLY ALLOWANCE` · `SEARCH` · `EXPORT · BACKUP` | Period summary by pay cycle and workplace filter (gross, estimated net, deductions, days/hours), itemised breakdown (base, weekly allowance, overtime, night, holiday, meal allowance, absence deduction, deductions), per-workplace totals, weekly allowance table (15-hour test, full attendance, amount, plus the **weekly-allowance leak check**: minutes short of 15 h, allowance you would earn by working more, allowance lost to absence or an allowance-off setting), **6-month comparison · annual totals mini card** (`RecentMonths`), **workplace status badges**, CSV payslip copy/save, JSON backup copy/save/restore. **shift record search** (`ShiftSearch`: find this pay period's shifts by workplace name, memo or date and tap a result to open that day). |
-| **근무지·설정 (Workplaces & settings)** | `DOCUMENT SCAN` · `OCR` · `WORKPLACES` · `TEMPLATES` · `QUICK CLOCK` · `THEME` · `LIQUID GLASS` · `ICON` · `UPDATE` · `ABOUT` | Photo attach + on-device OCR (Tesseract Korean+English) / optional Gemini API text reading, clipboard auto-detect / text share / parser auto-fill (see below), multi-workplace CRUD (colour · wage · break · 5+ employees · weekly allowance · tax mode · pay-cycle start day · **payday** · meal allowance · absence deduction), shift templates, clock timer, theme (dark/light/auto), two Liquid Glass sliders, 5 app icons, in-app update. |
+| **캘린더 (Calendar)** | slim top bar (`< 2026년 12월 >` · `오늘` · `+`) · one-line summary · full-screen month grid | Just the month calendar on one screen, Naver-Calendar style. **Sundays & public holidays red**, **Saturdays blue**, **today in a solid circle**, **the tapped day outlined**. Cells show holiday names, workplace colour-bar shift chips (`6h`) and the day's estimate (`6.5만`). Above the grid only one thin line: this month's estimated net pay, hours and payday D-day. **Tap a day → opaque day sheet** (per-shift `[수정]` · `[삭제]`, `+ 근무 추가`, one-tap templates, weekly repeat, copy last week, clock in/out for today). **Long-press a day → quick copy to another date**. The grid fills the screen height without scrolling and is centred at 720 dp on wide tablets. |
+| **급여·통계 (Pay & stats)** | `SUMMARY` · `SEARCH` · `BREAKDOWN` · `BY WORKPLACE` · `WEEKLY ALLOWANCE` | Period summary by pay cycle & workplace filter (gross, net, deductions, payday D-day, goal progress bar, stats summary), recent 6-month comparison & yearly totals, shift search (fix straight from `[수정]`), itemised breakdown, per-workplace totals, weekly allowance table & weekly-allowance leak check. |
+| **스캔 (Scan)** | `SCAN` | Capture or pick a payslip/contract photo, **EXIF rotation correction**, on-device OCR (Tesseract Korean+English) / optional Gemini API, fix the work time in the result dialog with time pickers and save a template, clipboard / shared-text auto-fill. |
+| **설정 (Settings)** | `WORKPLACES` · `TEMPLATES` · `QUICK CLOCK` · `EXPORT · BACKUP` · `OCR` · `THEME` · `LIQUID GLASS` · `ICON` · `UPDATE` · `ABOUT` | Workplaces (colour · wage · break · 5+ employees · weekly allowance · tax · pay-cycle start · payday · meal · monthly goal), templates, clock-in timer, CSV/text/JSON export & backup/restore, own Gemini API key (OCR card), theme, Liquid Glass, 5 app icons, update, app info. |
+
+## What's new in v0.1.3
+
+- **Main tab (Calendar) rebuilt as "just the month calendar on one screen", Naver-Calendar style**: the stacked cards above and below the grid (month summary with goal bar / last-month delta / stats / minimum-wage notices, weekly chips `WEEKS`, quick add `QUICK ADD`, clock-in timer, long banners, footer) are gone. The Calendar tab now shows only a **slim top bar** (`<` `2026년 12월` `>` · `오늘` · `+` add shift · theme toggle), **one thin summary line** (`12월 예상 1,234,567원 · 96시간 · 급여일 D-3 · 지난달 …`) and a **month grid that fills the screen height**. No scrolling is needed; on wide tablets the grid is centred at 720 dp.
+- **Cells & selection**: 7 columns (Sun–Sat), Sundays/holidays red, Saturdays blue, today in a solid circle, and **the tapped day outlined with a 2 dp primary border** (`selectedDate` survives rotation). Cells show holiday names, workplace colour-bar chips (`6h`) and the daily estimate (`6.5만`). **Tap a day → opaque day sheet** (per-shift `[수정]` · `[삭제]`, `+ 근무 추가`, one-tap templates, **weekly repeat registration**, copy last week, clock in/out for today) and **long-press → quick copy** are unchanged.
+- **Clear tab roles (3 → 4 tabs)**: **Pay & stats** holds the period summary (now with the payday D-day badge), goal bar, stats summary, recent 6 months, shift search, itemised breakdown, per-workplace totals and weekly allowance table. A new **Scan** tab gathers photo capture/pick, on-device OCR / optional Gemini API and clipboard/shared-text auto-fill. **Settings** holds workplaces, templates, clock-in timer, **export & backup**, OCR (Gemini API key), theme, Liquid Glass, 5 icons, update and app info. Shared text and the clipboard banner now open on the Scan tab.
+- **Photo EXIF rotation + OOM defence (`PhotoOrientation`, `decodeScanBitmap`)**: portrait payslip photos whose pixels are landscape with only an EXIF Orientation tag (1–8) used to reach OCR rotated 90°. The orientation is now applied to the pixels before preview and OCR; on `OutOfMemoryError` decoding retries at double the sample size and finally reports a photo error instead of crashing.
+- **OCR robustness**: `LocalOcr` verifies the copied `tessdata` by **SHA-256** as well as size and re-copies corrupted files (and rejects a fresh copy whose hash mismatches). `GeminiOcr` strips pasted whitespace, newlines, BOM and zero-width characters (`stripKeyNoise`), explains connection/read timeouts and missing internet in Korean, and appends the server's explanation for 401/403/429 after redacting the key (`redact`). The OCR result dialog now lets you fix the parsed **work time with button time pickers** and save it as a template.
+- **Verified**: **1,657/1,657 JVM checks pass** — source contract of the one-screen calendar (4 tabs, slim bar, selected border, weighted grid rows, removed cards), per-tab moves, `PhotoOrientation` rules for all 8 orientations, EXIF/OOM defence, `tessdata` SHA-256 verification, `GeminiOcr` key cleanup/timeouts/403 detail, result-dialog time pickers, version & 2 permissions, 6-language READMEs, CHANGELOG and release notes.
+- **Not verified on device**: one-screen calendar layout and top-bar touch height at 360 dp / tablet landscape, cell content height on 6-week months, real OCR accuracy for EXIF-rotated photos, and tessdata re-copy recovery were not run on a device in this build environment (no KVM).
 
 ## What's new in v0.1.2
 
@@ -168,8 +179,8 @@ Current version: **v0.1.2** (`versionCode 12`) · package `dev.warage.paycal` ·
 
 ## Download & install
 
-- Releases: <https://github.com/WaraGe/PayCal/releases/latest> — `PayCal-0.1.2.apk` and `PayCal-0.1.2.apk.sha256`
-- Release notes: [docs/releases/v0.1.2.md](docs/releases/v0.1.2.md)
+- Releases: <https://github.com/WaraGe/PayCal/releases/latest> — `PayCal-0.1.3.apk` and `PayCal-0.1.3.apk.sha256`
+- Release notes: [docs/releases/v0.1.3.md](docs/releases/v0.1.3.md)
 - Verify SHA-256 before installing. Signature: APK Signature Scheme v3 only (minSdk 28).
 - In-app: `[근무지 · 설정] → 앱 업데이트` checks GitHub `WaraGe/PayCal` and verifies SHA-256 before opening the installer.
 
@@ -186,7 +197,7 @@ Requirements: JDK 17, Android SDK platform 35 + build-tools 35.0.0 (`aapt2`, `d8
 
 ```bash
 ./build.sh                 # → paycal-unsigned.apk (uses ANDROID_HOME or /workspace/.cache/toolchain/sdk)
-sh tests/run-tests.sh      # desktop JVM unit tests (1,610 checks)
+sh tests/run-tests.sh      # desktop JVM unit tests (1,657 checks)
 ```
 
 Signing (v3 only):
@@ -196,7 +207,7 @@ set -a; . /workspace/paycal-keystore/keystore.env; set +a
 apksigner sign --ks "$PAYCAL_KEYSTORE" --ks-type JKS --ks-key-alias "$PAYCAL_KEY_ALIAS" \
   --ks-pass env:PAYCAL_STORE_PASS --key-pass env:PAYCAL_KEY_PASS \
   --v1-signing-enabled false --v2-signing-enabled false --v3-signing-enabled true \
-  --min-sdk-version 28 --out PayCal-0.1.2.apk paycal-unsigned.apk
+  --min-sdk-version 28 --out PayCal-0.1.3.apk paycal-unsigned.apk
 ```
 
 The release keystore stays outside the repo at `/workspace/paycal-keystore/` (never commit `*.jks` or `keystore.env`).
@@ -213,7 +224,7 @@ The release keystore stays outside the repo at `/workspace/paycal-keystore/` (ne
 AndroidManifest.xml        package dev.warage.paycal · 5 <activity-alias> launcher icons
 build.sh                   aapt2 + javac + d8 + zipalign
 src/dev/warage/paycal/
-  MainActivity.java        3-tab Liquid Glass UI (calendar · pay/stats · workplaces/settings)
+  MainActivity.java         4-tab Liquid Glass UI (calendar · pay/stats · scan · settings)
   PayRules.java            2026·2027 minimum wage, insurance/3.3% rates, constants (pure Java)
   Holiday.java             2026·2027 Korean public holiday table (pure Java)
   Workplace.java / Shift.java / ShiftTemplate.java / PayData.java   models
@@ -238,6 +249,7 @@ src/dev/warage/paycal/
   OcrPrefs.java            app-private store for the user's own Gemini API key (paycal_secret)
   GeminiOcr.java           optional Gemini API OCR request/response and key redaction (pure Java, v0.1.1)
   DateTimeInput.java       date/time picker value rules (weekday label, ISO, HH:MM, defaults, invalid input) (pure Java, v0.1.2)
+  PhotoOrientation.java    photo EXIF orientation (1–8) rotation / mirror / axis-swap rules (pure Java, v0.1.3)
   ScanProvider.java        app-private content provider for camera capture
   GlassOpacity/LiquidGlassDrawable/GlassDock/GlassSliderTrack/Views/...   shared Liquid Glass frame
   AppUpdater/UpdateCenter/UpdatePopup/UpdateProvider.java   in-app updater (GitHub Releases + SHA-256)
@@ -245,15 +257,16 @@ src/dev/warage/paycal/
 res/                       values(-night) colors/styles, vector icons, 5 mipmap icon sets
 assets/tessdata/           번들 OCR 언어 데이터 kor·eng (tessdata_fast, Apache-2.0)
 libs/tesseract4android/   Tesseract4Android 4.9.0 classes.jar + arm64-v8a·armeabi-v7a JNI .so
-tests/                     PayCalTest.java + run-tests.sh (1,610 checks)
+tests/                     PayCalTest.java + run-tests.sh (1,657 checks)
 tools/make_icons.py        generates the 5 icon variants (PIL)
 docs/SOURCES.md            official sources, holiday tables, benchmark notes
 docs/OCR_DECISION.md       OCR decision: why v0.1.1 adopts on-device Tesseract, file hashes, optional Gemini API key mode
+docs/releases/v0.1.3.md    v0.1.3 release notes (one-screen calendar · 4 tabs, EXIF rotation · OCR robustness)
 docs/releases/v0.1.2.md    v0.1.2 release notes (button calendar · time spinner pickers, [수정] button everywhere)
 docs/releases/v0.1.1.md    v0.1.1 release notes (on-device Korean OCR, own Gemini API key OCR)
 docs/releases/v0.0.7.md    v0.0.7 release notes (v0.0.6 → v0.0.6.md, v0.0.5 → v0.0.5.md, v0.0.4 → v0.0.4.md, v0.0.3 → v0.0.3.md, v0.0.2 → v0.0.2.md)
 docs/releases/v0.0.5.md    v0.0.5 release notes (v0.0.4 → v0.0.4.md, v0.0.3 → v0.0.3.md, v0.0.2 → v0.0.2.md)
-CHANGELOG.md               v0.1.2 change log
+CHANGELOG.md               v0.1.3 change log
 ```
 
 ## Not verified at v0.0.7

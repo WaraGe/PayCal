@@ -221,11 +221,12 @@ public final class NarrowLayout {
   }
 
   /**
-   * Width of one cell in the floating 3-tab Liquid Glass capsule (bottomNav): the capsule is
-   * min(520, screen − 40) wide minus its 8 dp row padding, split into 3 equal cells.
+   * Width of one cell in the floating Liquid Glass capsule (bottomNav): the capsule is
+   * min(520, screen − 40) wide minus its 8 dp row padding, split into the 4 equal cells
+   * (v0.1.3: 캘린더 · 급여·통계 · 스캔 · 설정).
    */
   public static float tabCellWidthDp(int screenWidthDp) {
-    return (Math.min(520f, screenWidthDp - 40f) - 8f) / 3f;
+    return (Math.min(520f, screenWidthDp - 40f) - 8f) / 4f;
   }
 
   /**

@@ -39,7 +39,8 @@ public final class OcrPrefs {
   public static void saveGeminiKey(Context c, String key) {
     String problem = GeminiOcr.keyProblem(key);
     if (problem != null) throw new IllegalArgumentException(problem);
-    prefs(c).edit().putString(OcrSpec.KEY_GEMINI, key.trim()).apply();
+    // v0.1.3: 앞뒤 공백·줄바꿈·BOM·제로폭 문자를 걷어 낸 값으로 저장한다.
+    prefs(c).edit().putString(OcrSpec.KEY_GEMINI, GeminiOcr.normalizeKey(key)).apply();
   }
 
   public static void clearGeminiKey(Context c) {

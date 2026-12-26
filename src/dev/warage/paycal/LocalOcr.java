@@ -8,10 +8,13 @@ import android.os.Build;
 import com.googlecode.tesseract.android.TessBaseAPI;
 import java.io.ByteArrayOutputStream;
 import java.io.File;
+import java.io.FileInputStream;
 import java.io.FileOutputStream;
 import java.io.IOException;
 import java.io.InputStream;
 import java.io.OutputStream;
+import java.security.MessageDigest;
+import java.security.NoSuchAlgorithmException;
 
 /**
  * v0.1.1 온디바이스 OCR: APK assets에 함께 넣은 Tesseract4Android 4.9.0(네이티브 libtesseract·
@@ -47,8 +50,10 @@ public final class LocalOcr {
       }
       for (String name : OcrSpec.TRAINEDDATA) {
         long expected = OcrSpec.traineddataBytes(name);
+        String expectedSha = OcrSpec.traineddataSha256(name);
         File out = new File(td, name);
-        if (out.isFile() && out.length() == expected) continue;
+        // v0.1.3: 크기만 아니라 SHA-256까지 맞아야 재사용한다 — 크기는 같고 내용이 깨진 파일은 다시 복사해 복구한다.
+        if (out.isFile() && out.length() == expected && expectedSha.equalsIgnoreCase(sha256Hex(out))) continue;
         File tmp = new File(td, name + ".part");
         if (tmp.exists()) tmp.delete();
         InputStream in = null;
@@ -76,6 +81,11 @@ public final class LocalOcr {
           tmp.delete();
           throw new IOException("OCR 언어 데이터(" + name + ")가 손상되었습니다");
         }
+        // v0.1.3: 복사한 tmp의 해시도 확인한다(다른 길이/Ctrl 글자만 다른 사본을 거부).
+        if (!expectedSha.isEmpty() && !expectedSha.equalsIgnoreCase(sha256Hex(tmp))) {
+          tmp.delete();
+          throw new IOException("OCR 언어 데이터(" + name + ")가 손상되었습니다 (SHA-256 불일치)");
+        }
         if (out.exists() && !out.delete()) {
           tmp.delete();
           throw new IOException("예전 OCR 언어 데이터를 바꾸지 못했습니다: " + name);
@@ -86,6 +96,30 @@ public final class LocalOcr {
         }
       }
       return dataDir;
+    }
+  }
+
+  /** v0.1.3: 파일의 SHA-256을 소문자 hex로 돌려준다(읽지 못하면 빈 문자열). */
+  static String sha256Hex(File f) {
+    if (f == null || !f.isFile()) return "";
+    InputStream in = null;
+    try {
+      MessageDigest md = MessageDigest.getInstance("SHA-256");
+      in = new FileInputStream(f);
+      byte[] buf = new byte[65536];
+      int n;
+      while ((n = in.read(buf)) > 0) md.update(buf, 0, n);
+      byte[] d = md.digest();
+      StringBuilder sb = new StringBuilder(d.length * 2);
+      for (byte b : d) {
+        sb.append(Character.forDigit((b >> 4) & 0xf, 16));
+        sb.append(Character.forDigit(b & 0xf, 16));
+      }
+      return sb.toString();
+    } catch (IOException | NoSuchAlgorithmException | RuntimeException e) {
+      return "";
+    } finally {
+      if (in != null) try { in.close(); } catch (IOException ignored) {}
     }
   }
 
