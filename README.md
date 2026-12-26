@@ -9,7 +9,7 @@
 PayCal은 **네이버 캘린더처럼 한눈에 들어오는 월간 달력**에 근무를 기록하고, 2026·2027 대한민국 최저임금과
 법정공휴일, 근로기준법의 주휴수당·연장·야간·휴일 가산, 3.3%·4대보험 공제를 계산해 예상 실수령액까지 보여 주는 앱입니다.
 
-현재 버전: **v0.2.2** (`versionCode 22`) · 패키지 `dev.warage.paycal` · 라이선스 GPL-3.0-only
+현재 버전: **v0.2.3** (`versionCode 23`) · 패키지 `dev.warage.paycal` · 라이선스 GPL-3.0-only
 
 ## 탭과 섹션
 
@@ -19,6 +19,15 @@ PayCal은 **네이버 캘린더처럼 한눈에 들어오는 월간 달력**에 
 | **급여·통계** | `SUMMARY` · `SEARCH` · `BREAKDOWN` · `BY WORKPLACE` · `WEEKLY ALLOWANCE` | 정산 월·근무지 필터 기준 정산 요약(세전·예상 실수령액·공제액·급여일 D-day·월 목표 진행률 막대·통계 요약), 최근 6개월 비교·연간 누적, 근무 기록 검색(`[수정]` 바로 수정), 항목별 상세, 근무지별 집계, 주차별 주휴수당 표와 주휴 누수 점검. |
 | **스캔** | `SCAN` | 급여명세서·근로계약서 사진 촬영·선택, **EXIF 회전 보정** 뒤 기기 안 OCR(Tesseract 한글+영문)·선택형 Gemini API로 글자 읽기, OCR 확인 창에서 근무 시간을 시간 피커로 고쳐 템플릿 저장, 기기 글자 추출·공유 글자 자동 기입. |
 | **설정** | `WORKPLACES` · `TEMPLATES` · `QUICK CLOCK` · `EXPORT · BACKUP` · `OCR` · `THEME` · `LIQUID GLASS` · `ICON` · `UPDATE` · `ABOUT` | 근무지 관리(색상·시급·휴게·5인 이상·주휴수당·공제·정산 시작일·급여일·식대·월 목표), 근무 템플릿, 출퇴근 타이머, CSV·텍스트·JSON 내보내기와 백업·복원, 본인 Gemini API 키(OCR 카드), 테마, 리퀴드 글래스, 앱 아이콘 5종, 업데이트, 앱 정보. |
+
+## v0.2.3 새 기능
+
+- **폼 하단 버튼 고정 (`FormDialogBox`·`showFormDialog`)**: 근무지 추가/수정·근무 추가/수정·템플릿 편집처럼 내용이 긴 폼에서 스크롤 영역이 화면을 다 먹어 `취소` / `추가` / `수정 저장` 버튼이 화면 밖으로 밀리던 버그를 고쳤습니다. 스크롤 영역을 `new LinearLayout.LayoutParams(-1, 0, 1f)`(weight=1)로 두고, 상자를 화면 높이의 85%가 상한인 커스텀 `FormDialogBox`로 감싸 내용이 길면 스크롤만 줄고 버튼은 항상 하단에 남습니다(내용이 짧으면 상자도 내용만큼만 커집니다).
+- **커스텀 월간 달력 (`openDatePicker`)**: 플랫폼 `DatePickerDialog`와 피커 스타일을 걷어내고 앱이 직접 그린 불투명 달력으로 바꿨습니다 — `<` `>` 달 이동, `2026년 12월`, `일~토` 요일, 공휴일·오늘·선택 표시, `오늘` 버튼, 하단 고정 `취소`/`확인`. ColorOS·기기 테마와 무관하게 항상 같은 달력이 뜹니다.
+- **숫자만 바꾸는 24시간 시간 피커 (`openTimePicker`)**: 원형 시계판 대신 `NumberPicker` 2개(시 00~23 · 분 00~59, 두 자리 표시, 순환 스크롤, 숫자를 눌러 키보드 직접 입력)를 씁니다. `00`·`15`·`30`·`45` 분 빠른 칩, 하단 고정 `취소`/`확인`.
+- **정규직(월급제) 지원 (`baseSalary`·`monthlyOffDays`)**: 근무지 설정에 **월 기본급 (원/월, 정규직·선택)** 과 **한 달 고정 휴무일 (회, 선택)** 을 더했습니다. 월 기본급을 입력하면 그 근무지는 월급제로 계산합니다 — 세전 = 월 기본급 + (5인 이상 연장/야간/휴일 가산수당) + 식대 - 결근 차감(주휴수당은 기본급에 포함), 3.3%·4대보험 공제는 식대(비과세) 제외 과세 대상에 그대로 적용. 비우거나 0이면 기존 시급제 계산 그대로입니다. 근무지 목록·급여 요약·달력 한 줄 요약에 `월급제 · 기본급 2,500,000원 · 월 고정 휴무 4일`처럼 표시되고, JSON 백업·복원·내용 지문에도 반영됩니다(예전 백업은 0으로 안전하게 읽음).
+- **검증**: JVM 단위 테스트 전체 통과 — weight=1·85% 상한, 플랫폼 피커 0건, `NumberPicker` 계약, 커스텀 달력, `baseSalary`/`monthlyOffDays` 왕복·클램프·구버전 백업, 월급제 계산·공제·주휴 0, 시급제 하위 호환, 백업 지문, 버전·문서·6개 언어 README.
+- **실기기 미검증**: 640dp 세로폰·가로 회전·태블릿에서 폼 하단 버튼 노출, ColorOS에서 커스텀 달력·`NumberPicker` 휠/키보드 입력, 월급제 근무지의 달력 요약 줄바꿈은 이 빌드 환경(KVM 없음)에서 실행 검증하지 못했습니다.
 
 ## v0.2.2 새 기능
 
@@ -279,7 +288,7 @@ PayCal은 **네이버 캘린더처럼 한눈에 들어오는 월간 달력**에 
 ## 다운로드 · 설치
 
 - 릴리스: <https://github.com/WaraGe/PayCal/releases/latest> — `PayCal-0.2.2.apk` 와 `PayCal-0.2.2.apk.sha256`
-- 릴리스 노트: [docs/releases/v0.2.2.md](docs/releases/v0.2.2.md)
+- 릴리스 노트: [docs/releases/v0.2.3.md](docs/releases/v0.2.3.md)
 - SHA-256 확인 후 설치하세요. 서명: APK Signature Scheme v3 전용(minSdk 28).
 - 앱 안 `[근무지 · 설정] → 앱 업데이트`에서 새 버전을 확인할 수 있습니다(GitHub `WaraGe/PayCal`, SHA-256 검증 후 설치 화면).
 
@@ -307,7 +316,7 @@ set -a; . /workspace/paycal-keystore/keystore.env; set +a
 apksigner sign --ks "$PAYCAL_KEYSTORE" --ks-type JKS --ks-key-alias "$PAYCAL_KEY_ALIAS" \
   --ks-pass env:PAYCAL_STORE_PASS --key-pass env:PAYCAL_KEY_PASS \
   --v1-signing-enabled false --v2-signing-enabled false --v3-signing-enabled true \
-  --min-sdk-version 28 --out PayCal-0.2.2.apk paycal-unsigned.apk
+  --min-sdk-version 28 --out PayCal-0.2.3.apk paycal-unsigned.apk
 ```
 
 릴리스 키스토어는 저장소 밖 `/workspace/paycal-keystore/`에 있습니다(`*.jks`, `keystore.env` 커밋 금지).

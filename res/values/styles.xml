@@ -30,24 +30,4 @@
     <item name="android:fontFamily">sans-serif-medium</item>
     <item name="android:textSize">15sp</item>
   </style>
-  <!-- v0.1.2: 버튼형 날짜·시간 피커 다이얼로그. 라이트/다크 모두 앱 팔레트와 불투명 배경을 따르고,
-       날짜는 달력(calendar), 시간은 시/분 휠 스피너(spinner)로 연다. -->
-  <style name="AppTheme.Picker" parent="android:Theme.Material.Light.Dialog.Alert">
-    <item name="android:colorPrimary">@color/op_primary</item>
-    <item name="android:colorAccent">@color/op_primary</item>
-    <item name="android:colorControlActivated">@color/op_primary</item>
-    <item name="android:colorControlNormal">@color/op_text_secondary</item>
-    <item name="android:colorBackground">@color/op_surface</item>
-    <item name="android:windowBackground">@drawable/op_dialog_background</item>
-    <item name="android:textColorPrimary">@color/op_text</item>
-    <item name="android:textColorSecondary">@color/op_text_secondary</item>
-    <item name="android:datePickerStyle">@style/AppTheme.DatePicker</item>
-    <item name="android:timePickerStyle">@style/AppTheme.TimePicker</item>
-  </style>
-  <style name="AppTheme.DatePicker" parent="android:Widget.Material.DatePicker">
-    <item name="android:datePickerMode">calendar</item>
-  </style>
-  <style name="AppTheme.TimePicker" parent="android:Widget.Material.TimePicker">
-    <item name="android:timePickerMode">spinner</item>
-  </style>
 </resources>

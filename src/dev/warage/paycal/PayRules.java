@@ -60,6 +60,60 @@ public final class PayRules {
   /** 휴일근로 8시간 이내: 1.5배 = 기본 1.0 + 0.5 가산. */
   public static final double PREMIUM_HALIDAY = 0.5;
 
+  // ---- v0.2.3 정규직(월급제) ----
+  /** v0.2.3: 월급제 기본급에서 가산수당을 계산할 때 쓰는 환산 기준시간(주 40시간 기준 월 소정근로 209시간). */
+  public static final int SALARY_MONTHLY_HOURS = MONTHLY_HOURS_209;
+  /** v0.2.3: 한 달 고정 휴무일 상한(회). */
+  public static final int MAX_OFF_DAYS = 31;
+
+  /** v0.2.3: 한 달 고정 휴무일을 0~31 범위로 정리한다. */
+  public static int normalizeOffDays(int days) {
+    return Math.max(0, Math.min(MAX_OFF_DAYS, days));
+  }
+
+  /** v0.2.3: 월 기본급(원) → 시급 환산(원/시간, 월 209시간 기준, 반올림). 0 이하면 0. */
+  public static long salaryHourlyRate(long baseSalary) {
+    if (baseSalary <= 0) return 0;
+    return Math.round(baseSalary / (double) MONTHLY_HOURS_209);
+  }
+
+  /**
+   * v0.2.3: 월급제(정규직) 한 줄 배지 — 예: "월급제 · 기본급 2,500,000원 · 월 고정 휴무 4일".
+   * 월 기본급이 0 이하(시급제)면 빈 문자열.
+   */
+  public static String salaryLabel(long baseSalary, int monthlyOffDays) {
+    if (baseSalary <= 0) return "";
+    int off = normalizeOffDays(monthlyOffDays);
+    return "월급제 · 기본급 " + won(baseSalary) + "원" + (off > 0 ? " · 월 고정 휴무 " + off + "일" : "");
+  }
+
+  /**
+   * v0.2.3: 근무지 목록·달력 요약용 월급제 요약 — 월급제 근무지가 없으면 빈 문자열.
+   * 하나면 그 근무지 배지, 여럿이면 합계와 근무지별 고정 휴무일을 보여 준다.
+   */
+  public static String salarySummary(java.util.List<Workplace> workplaces) {
+    if (workplaces == null) return "";
+    int count = 0;
+    long sum = 0;
+    String single = "";
+    StringBuilder offs = new StringBuilder();
+    for (Workplace w : workplaces) {
+      if (w == null || w.baseSalary <= 0) continue;
+      count++;
+      sum += w.baseSalary;
+      single = salaryLabel(w.baseSalary, w.monthlyOffDays);
+      int off = normalizeOffDays(w.monthlyOffDays);
+      if (off > 0) {
+        if (offs.length() > 0) offs.append('·');
+        offs.append(off);
+      }
+    }
+    if (count == 0) return "";
+    if (count == 1) return single;
+    return "월급제 " + count + "곳 · 기본급 합계 " + won(sum) + "원"
+        + (offs.length() > 0 ? " · 월 고정 휴무 " + offs + "일" : "");
+  }
+
   /** 세금/공제 방식. */
   public static final String TAX_NONE = "none";
   public static final String TAX_FREELANCE = "freelance"; // 3.3%

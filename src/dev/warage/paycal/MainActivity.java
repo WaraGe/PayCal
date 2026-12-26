@@ -5,9 +5,7 @@ package dev.warage.paycal;
 
 import android.Manifest;
 import android.app.Activity;
-import android.app.DatePickerDialog;
 import android.app.Dialog;
-import android.app.TimePickerDialog;
 import android.content.ActivityNotFoundException;
 import android.content.ClipData;
 import android.content.ClipboardManager;
@@ -38,6 +36,7 @@ import android.text.TextUtils;
 import android.text.TextWatcher;
 import android.view.Gravity;
 import android.view.View;
+import android.view.ViewGroup;
 import android.view.Window;
 import android.view.WindowInsets;
 import android.view.WindowInsetsController;
@@ -49,6 +48,7 @@ import android.widget.HorizontalScrollView;
 import android.widget.ImageButton;
 import android.widget.ImageView;
 import android.widget.LinearLayout;
+import android.widget.NumberPicker;
 import android.widget.ProgressBar;
 import android.widget.ScrollView;
 import android.widget.SeekBar;
@@ -189,7 +189,7 @@ public final class MainActivity extends Activity {
   private Runnable activeDialogRebuilder;
   /** 마지막으로 본 야간 모드 비트(설정 변경 때 다이얼로그 색이 낡지 않게 닫을지 판단). */
   private int lastNightMode;
-  /** v0.1.2: 열린 날짜·시간 피커(DatePickerDialog·TimePickerDialog). 닫히거나 종료할 때 참조를 비운다. */
+  /** v0.1.2: 열린 날짜·시간 피커 다이얼로그. v0.2.3부터 앱이 직접 그리는 커스텀 피커다. 닫히거나 종료할 때 참조를 비운다. */
   private Dialog pickerDialog;
 
   /** 근무 편집 입력칸을 인스턴스 상태용 Bundle로 뽑는다. */
@@ -802,7 +802,7 @@ public final class MainActivity extends Activity {
 
   /**
    * v0.1.2: 날짜 입력은 직접 타이핑 대신 버튼형 필드로 바꿨다. 필드는 현재 날짜를
-   * "2026-12-26 (토)"처럼 보여 주고, 누르면 안드로이드 표준 달력(DatePickerDialog)이 열린다.
+   * "2026-12-26 (토)"처럼 보여 주고, 누르면 앱이 직접 그린 커스텀 달력 다이얼로그(v0.2.3)가 열린다.
    * 저장값·검증 포맷은 예전과 같은 ISO(yyyy-MM-dd)이며 필드 태그에 둔다.
    */
   private Button datePickerField(String rawDate) {
@@ -814,7 +814,7 @@ public final class MainActivity extends Activity {
 
   /**
    * v0.1.2: 시간 입력은 버튼형 필드로 바꿨다. 필드는 24시간제 "09:00"을 보여 주고, 누르면
-   * 시/분 휠 스피너 TimePickerDialog(is24HourView=true)가 열린다. 잘못된 값이면 기존 기본 시각으로 연다.
+   * 앱이 직접 그린 숫자 전용 24시간 피커(NumberPicker 2개)가 열린다(v0.2.3). 잘못된 값이면 기본 시각으로 연다.
    */
   private Button timePickerField(String rawTime, int fallbackMinutes) {
     final Button f = pickerField(R.drawable.op_ic_timer);
@@ -883,42 +883,318 @@ public final class MainActivity extends Activity {
     f.setContentDescription("시간 " + label + ", 누르면 시간 선택기가 열립니다");
   }
 
-  /** v0.1.2: 날짜 버튼을 누르면 현재 값(없으면 오늘)으로 달력 다이얼로그를 연다. */
+  /**
+   * v0.2.3: 날짜 버튼을 누르면 현재 값(없으면 오늘)으로 앱이 직접 그린 월간 달력 다이얼로그를 연다.
+   * ColorOS·기기 테마와 무관하게 항상 같은 불투명 달력이 뜬다 — < > 달 이동, 일~토 요일, 날짜 격자
+   * (오늘·선택·공휴일 표시), [오늘] 빠른 버튼, 하단 고정 [취소]/[확인]. 확인하면 필드 값을 ISO(yyyy-MM-dd)로 바꾼다.
+   */
   private void openDatePicker(final Button field) {
     if (!alive()) return;
-    LocalDate current = DateTimeInput.dateOr(pickerDateValue(field), LocalDate.now());
-    dismissPicker();
-    final DatePickerDialog dlg = new DatePickerDialog(this, R.style.AppTheme_Picker,
-        (view, y, m, d) -> {
-          String iso = DateTimeInput.formatDate(y, m + 1, d);
-          if (iso != null) setDatePickerValue(field, iso);
-        }, current.getYear(), current.getMonthValue() - 1, current.getDayOfMonth());
-    dlg.setOnDismissListener(d -> { if (pickerDialog == dlg) pickerDialog = null; });
-    pickerDialog = dlg;
-    dlg.show();
+    LocalDate start = DateTimeInput.dateOr(pickerDateValue(field), LocalDate.now());
+    final LocalDate[] chosen = {start};
+    final int[] shown = {start.getYear(), start.getMonthValue()};
+    final LinearLayout content = new LinearLayout(this);
+    content.setOrientation(LinearLayout.VERTICAL);
+    // 360dp 창(내부 284dp)에서도 7칸이 넘치지 않는 날짜 원 크기
+    final int daySize = Math.min(dp(40), Math.max(dp(24), (dialogWindowWidthPx() - dp(44)) / 7 - dp(2)));
+    final int dayRowH = daySize + dp(6);
+    final Runnable[] renderMonth = new Runnable[1];
+    renderMonth[0] = () -> {
+      content.removeAllViews();
+      // 달 이동 헤더: <  2026년 12월  >
+      LinearLayout head = new LinearLayout(this);
+      head.setOrientation(LinearLayout.HORIZONTAL);
+      head.setGravity(Gravity.CENTER_VERTICAL);
+      head.addView(Views.iconButton(this, R.drawable.op_ic_chevron_left, "이전 달", () -> {
+        LocalDate d = LocalDate.of(shown[0], shown[1], 1).minusMonths(1);
+        shown[0] = d.getYear();
+        shown[1] = d.getMonthValue();
+        renderMonth[0].run();
+      }));
+      TextView title = new TextView(this);
+      title.setText(shown[0] + "년 " + shown[1] + "월");
+      title.setTextSize(Views.HEADING);
+      title.setTypeface(Views.medium());
+      title.setTextColor(ink(R.color.op_text));
+      title.setGravity(Gravity.CENTER);
+      head.addView(title, new LinearLayout.LayoutParams(0, -2, 1f));
+      head.addView(Views.iconButton(this, R.drawable.op_ic_chevron_right, "다음 달", () -> {
+        LocalDate d = LocalDate.of(shown[0], shown[1], 1).plusMonths(1);
+        shown[0] = d.getYear();
+        shown[1] = d.getMonthValue();
+        renderMonth[0].run();
+      }));
+      content.addView(head, new LinearLayout.LayoutParams(-1, -2));
+
+      // 일~토 요일 머리글
+      LinearLayout weekdays = new LinearLayout(this);
+      weekdays.setOrientation(LinearLayout.HORIZONTAL);
+      for (int i = 0; i < 7; i++) {
+        TextView w = new TextView(this);
+        w.setText(WEEKDAY_KO[i]);
+        w.setTextSize(Views.CAPTION);
+        w.setTypeface(Views.medium());
+        w.setGravity(Gravity.CENTER);
+        w.setTextColor(ink(i == 0 ? R.color.cal_sunday : (i == 6 ? R.color.cal_saturday : R.color.op_text_secondary)));
+        weekdays.addView(w, new LinearLayout.LayoutParams(0, dp(30), 1f));
+      }
+      LinearLayout.LayoutParams wlp = new LinearLayout.LayoutParams(-1, -2);
+      wlp.setMargins(0, dp(8), 0, dp(4));
+      content.addView(weekdays, wlp);
+
+      // 날짜 격자 (일~토 시작 — CalendarGrid가 공휴일·오늘을 알려 준다)
+      List<List<CalendarGrid.Cell>> weeks = CalendarGrid.build(shown[0], shown[1], LocalDate.now(), null, null);
+      for (int r = 0; r < weeks.size(); r++) {
+        LinearLayout weekRow = new LinearLayout(this);
+        weekRow.setOrientation(LinearLayout.HORIZONTAL);
+        for (int c = 0; c < 7; c++) {
+          final CalendarGrid.Cell cell = weeks.get(r).get(c);
+          if (!cell.inMonth) {
+            weekRow.addView(new View(this), new LinearLayout.LayoutParams(0, dayRowH, 1f));
+            continue;
+          }
+          final LocalDate d = cell.date;
+          final boolean selected = d.equals(chosen[0]);
+          TextView day = new TextView(this);
+          day.setText(String.valueOf(d.getDayOfMonth()));
+          day.setTextSize(Views.BODY);
+          day.setGravity(Gravity.CENTER);
+          day.setTypeface(selected ? Views.medium() : Typeface.create("sans-serif", Typeface.NORMAL));
+          GradientDrawable bg = new GradientDrawable();
+          bg.setShape(GradientDrawable.OVAL);
+          if (selected) {
+            bg.setColor(ink(R.color.op_primary));
+            day.setTextColor(ink(R.color.op_on_primary));
+          } else if (cell.today) {
+            bg.setColor(ink(R.color.cal_cell_today_bg));
+            bg.setStroke(Math.max(1, dp(1)), ink(R.color.op_primary));
+            day.setTextColor(ink(R.color.op_text));
+          } else {
+            bg.setColor(0x00000000);
+            int tone = CalendarGrid.dateTone(cell);
+            day.setTextColor(ink(tone == 1 ? R.color.cal_sunday : (tone == 2 ? R.color.cal_saturday : R.color.op_text)));
+          }
+          day.setBackground(bg);
+          day.setContentDescription(d.getYear() + "년 " + d.getMonthValue() + "월 " + d.getDayOfMonth() + "일"
+              + (cell.today ? " 오늘" : "") + (cell.holidayName != null ? " " + cell.holidayName : "")
+              + (selected ? " 선택됨" : ""));
+          day.setOnClickListener(v -> {
+            chosen[0] = d;
+            renderMonth[0].run();
+          });
+          LinearLayout cellWrap = new LinearLayout(this);
+          cellWrap.setOrientation(LinearLayout.HORIZONTAL);
+          cellWrap.setGravity(Gravity.CENTER);
+          cellWrap.addView(day, new LinearLayout.LayoutParams(daySize, daySize));
+          weekRow.addView(cellWrap, new LinearLayout.LayoutParams(0, dayRowH, 1f));
+        }
+        content.addView(weekRow, new LinearLayout.LayoutParams(-1, -2));
+      }
+
+      // 오늘 빠른 버튼 + 선택한 날짜 표시
+      LinearLayout quick = new LinearLayout(this);
+      quick.setOrientation(LinearLayout.HORIZONTAL);
+      Button todayBtn = smallButton("오늘", false, () -> {
+        LocalDate t = LocalDate.now();
+        chosen[0] = t;
+        shown[0] = t.getYear();
+        shown[1] = t.getMonthValue();
+        renderMonth[0].run();
+      });
+      todayBtn.setContentDescription("오늘 날짜 선택");
+      quick.addView(todayBtn, new LinearLayout.LayoutParams(0, -2, 1f));
+      LinearLayout.LayoutParams qlp = new LinearLayout.LayoutParams(-1, -2);
+      qlp.setMargins(0, dp(8), 0, 0);
+      content.addView(quick, qlp);
+      TextView picked = textLabel("선택한 날짜: " + DateTimeInput.dateLabel(chosen[0].toString()), Views.CAPTION, R.color.op_text_secondary, false);
+      picked.setGravity(Gravity.CENTER);
+      content.addView(picked, new LinearLayout.LayoutParams(-1, -2));
+    };
+    renderMonth[0].run();
+    pickerShell("날짜 선택", content, () -> {
+      int y = chosen[0].getYear();
+      int m = chosen[0].getMonthValue();
+      int d = chosen[0].getDayOfMonth();
+      String iso = DateTimeInput.formatDate(y, m, d);
+      if (iso != null) setDatePickerValue(field, iso);
+    });
   }
 
-  /** v0.1.2: 시간 버튼을 누르면 현재 값(없으면 default)으로 24시간제 시/분 휠 스피너를 연다. */
+  /**
+   * v0.2.3: 시간 버튼을 누르면 현재 값(없으면 기본)으로 숫자만 바꾸는 24시간 피커를 연다.
+   * 원형 시계판이 아니라 NumberPicker 2개(시 00~23 · 분 00~59)로 숫자를 휠·키보드로 바꾼다.
+   * [00][15][30][45] 분 빠른 칩과 하단 고정 [취소]/[확인].
+   */
   private void openTimePicker(final Button field) {
     if (!alive()) return;
     int current = DateTimeInput.parseTime(pickerTimeValue(field));
     if (current < 0) current = DateTimeInput.DEFAULT_START_MIN;
+    final NumberPicker hourPicker = timeNumberPicker(0, 23, current / 60, "시");
+    final NumberPicker minutePicker = timeNumberPicker(0, 59, current % 60, "분");
+    LinearLayout content = new LinearLayout(this);
+    content.setOrientation(LinearLayout.VERTICAL);
+
+    LinearLayout clockRow = new LinearLayout(this);
+    clockRow.setOrientation(LinearLayout.HORIZONTAL);
+    clockRow.setGravity(Gravity.CENTER_VERTICAL);
+    clockRow.addView(hourPicker, new LinearLayout.LayoutParams(0, dp(168), 1f));
+    TextView colon = new TextView(this);
+    colon.setText(":");
+    colon.setTextSize(26);
+    colon.setTypeface(Views.medium());
+    colon.setTextColor(ink(R.color.op_text));
+    clockRow.addView(colon);
+    clockRow.addView(minutePicker, new LinearLayout.LayoutParams(0, dp(168), 1f));
+    content.addView(clockRow, new LinearLayout.LayoutParams(-1, -2));
+
+    // 자주 쓰는 분 빠른 칩: 00 · 15 · 30 · 45
+    LinearLayout chips = new LinearLayout(this);
+    chips.setOrientation(LinearLayout.HORIZONTAL);
+    final int[] quickMinutes = {0, 15, 30, 45};
+    for (int q = 0; q < quickMinutes.length; q++) {
+      final int mm = quickMinutes[q];
+      Button chip = smallButton(String.format(Locale.ROOT, "%02d", mm), false, () -> minutePicker.setValue(mm));
+      chip.setContentDescription("분 " + mm + " 선택");
+      LinearLayout.LayoutParams clp = new LinearLayout.LayoutParams(0, -2, 1f);
+      if (q > 0) clp.setMargins(dp(6), 0, 0, 0);
+      chips.addView(chip, clp);
+    }
+    LinearLayout.LayoutParams chlp = new LinearLayout.LayoutParams(-1, -2);
+    chlp.setMargins(0, dp(6), 0, 0);
+    content.addView(chips, chlp);
+    Views.caption(content, "숫자를 누르면 키보드로 직접 입력할 수도 있습니다(시 00~23 · 분 00~59).");
+
+    pickerShell("시간 선택", content, () -> {
+      int hourOfDay = hourPicker.getValue();
+      int minute = minutePicker.getValue();
+      setTimePickerValue(field, DateTimeInput.minutesOf(hourOfDay, minute));
+    });
+  }
+
+  /** v0.2.3: 두 자리(00~23·00~59) 숫자 휠 피커 — 순환 스크롤, 숫자를 눌러 키보드로 직접 입력(FOCUS_AFTER_DESCENDANTS). */
+  private NumberPicker timeNumberPicker(int min, int max, int value, String label) {
+    NumberPicker picker = new NumberPicker(this);
+    picker.setMinValue(min);
+    picker.setMaxValue(max);
+    picker.setValue(Math.max(min, Math.min(max, value)));
+    picker.setFormatter(v -> String.format(Locale.ROOT, "%02d", v));
+    picker.setWrapSelectorWheel(true);
+    picker.setDescendantFocusability(ViewGroup.FOCUS_AFTER_DESCENDANTS);
+    picker.setContentDescription(label + " " + String.format(Locale.ROOT, "%02d", picker.getValue()));
+    return picker;
+  }
+
+  /**
+   * v0.2.3: 앱이 직접 그리는 피커 다이얼로그의 뼈대 — 제목 + (스크롤되는) 내용 + 하단 고정 [취소] / [확인].
+   * 실제 다이얼로그(activeDialog)와 따로 pickerDialog에 둬서 근무 편집 창 위에 겹쳐 띄운다.
+   */
+  private Dialog pickerShell(String title, View content, final Runnable onConfirm) {
+    if (!alive()) return null;
     dismissPicker();
-    final TimePickerDialog dlg = new TimePickerDialog(this, R.style.AppTheme_Picker,
-        (view, hourOfDay, minute) -> setTimePickerValue(field, DateTimeInput.minutesOf(hourOfDay, minute)),
-        current / 60, current % 60, true);
+    final Dialog dlg = new Dialog(this);
+    dlg.requestWindowFeature(Window.FEATURE_NO_TITLE);
+    FormDialogBox box = new FormDialogBox(this, formDialogMaxHeightPx());
+    box.setOrientation(LinearLayout.VERTICAL);
+    box.setBackground(LiquidGlassDrawable.dialog(this));
+    int pad = dp(22);
+    box.setPadding(pad, pad, pad, pad);
+
+    TextView t = new TextView(this);
+    t.setText(title);
+    t.setTextSize(Views.TITLE);
+    t.setTypeface(Views.medium());
+    t.setTextColor(ink(R.color.op_text));
+    box.addView(t);
+
+    ScrollView sv = new ScrollView(this);
+    LinearLayout.LayoutParams svlp = new LinearLayout.LayoutParams(-1, 0, 1f);
+    svlp.setMargins(0, dp(10), 0, 0);
+    sv.addView(content, new FrameLayout.LayoutParams(-1, -2));
+    box.addView(sv, svlp);
+
+    LinearLayout row = new LinearLayout(this);
+    row.setOrientation(LinearLayout.HORIZONTAL);
+    LinearLayout.LayoutParams rlp = new LinearLayout.LayoutParams(-1, -2);
+    rlp.setMargins(0, dp(8), 0, 0);
+    box.addView(row, rlp);
+    Views.button(row, "취소", dlg::dismiss);
+    Views.primaryButton(row, "확인", () -> {
+      onConfirm.run();
+      dlg.dismiss();
+    });
+
+    dlg.setContentView(box);
+    Window w = dlg.getWindow();
+    if (w != null) {
+      w.setBackgroundDrawable(new ColorDrawable(0x00000000));
+      applyDialogWindowWidth(w);
+    }
     dlg.setOnDismissListener(d -> { if (pickerDialog == dlg) pickerDialog = null; });
     pickerDialog = dlg;
     dlg.show();
+    return dlg;
   }
 
-  /** v0.1.2: 다른 다이얼로그를 열거나 테마가 바뀌거나 Activity가 끝날 때 열린 피커 창을 닫는다. */
+  /** v0.2.3: 다른 다이얼로그를 열거나 테마가 바뀌거나 Activity가 끝날 때 열린 피커 창을 닫는다. */
   private void dismissPicker() {
     if (pickerDialog == null) return;
     Dialog d = pickerDialog;
     pickerDialog = null;
     d.setOnDismissListener(null);
     if (d.isShowing()) d.dismiss();
+  }
+
+  /** v0.2.3: 폼·피커 다이얼로그 상자의 최대 높이(px) — 화면 높이의 85%. */
+  private int formDialogMaxHeightPx() {
+    return Math.max(dp(240), NarrowLayout.dialogMaxHeightPx(getResources().getDisplayMetrics().heightPixels));
+  }
+
+  /**
+   * v0.2.3: 폼 다이얼로그 상자. 화면 높이의 85%(maxHeightPx)를 상한으로 두고, 스크롤 영역(weight=1)이
+   * 남는 높이를 차지한다. 내용이 짧으면 스크롤 영역을 자연 높이(weight 0)로 다시 재서 상자도 내용만큼만
+   * 커지고, 길면 상한에서 잘린 채 스크롤되며 하단 [취소]/[추가]/[수정 저장] 버튼은 항상 화면 안에 남는다.
+   */
+  static final class FormDialogBox extends LinearLayout {
+    private final int maxHeightPx;
+
+    FormDialogBox(Context c, int maxHeightPx) {
+      super(c);
+      this.maxHeightPx = maxHeightPx;
+      setOrientation(VERTICAL);
+    }
+
+    @Override
+    protected void onMeasure(int widthMeasureSpec, int heightMeasureSpec) {
+      int mode = MeasureSpec.getMode(heightMeasureSpec);
+      int size = MeasureSpec.getSize(heightMeasureSpec);
+      // Dialog가 WRAP_CONTENT로 UNSPECIFIED(0)를 줘도 weight=1 스크롤 영역이 0px로 찌그러지지 않게 AT_MOST(상한)으로 잰다.
+      int cap = mode == MeasureSpec.UNSPECIFIED ? maxHeightPx : Math.min(maxHeightPx, size);
+      int cappedSpec = MeasureSpec.makeMeasureSpec(cap, MeasureSpec.AT_MOST);
+      super.onMeasure(widthMeasureSpec, cappedSpec);
+      ScrollView sv = scrollChild();
+      if (sv == null) return;
+      View content = sv.getChildCount() > 0 ? sv.getChildAt(0) : null;
+      int inner = sv.getMeasuredHeight() - sv.getPaddingTop() - sv.getPaddingBottom();
+      boolean fits = content == null || content.getMeasuredHeight() <= inner;
+      if (!fits) return;
+      // 내용이 다 들어가면 weight를 잠시 0으로 두고 다시 재서 상자를 내용만큼만 커지게 한다.
+      LinearLayout.LayoutParams lp = (LinearLayout.LayoutParams) sv.getLayoutParams();
+      if (lp.weight != 0f) {
+        lp.weight = 0f;
+        lp.height = LinearLayout.LayoutParams.WRAP_CONTENT;
+        super.onMeasure(widthMeasureSpec, cappedSpec);
+        lp.height = 0;
+        lp.weight = 1f;
+      }
+    }
+
+    private ScrollView scrollChild() {
+      for (int i = 0; i < getChildCount(); i++) {
+        View c = getChildAt(i);
+        if (c instanceof ScrollView) return (ScrollView) c;
+      }
+      return null;
+    }
   }
 
   private View dot(int color, int sizeDp) {
@@ -1345,6 +1621,9 @@ public final class MainActivity extends Activity {
     StringBuilder sb = new StringBuilder();
     sb.append(month).append("월 예상 ").append(PayRules.won(r.net)).append("원 · 근무 ")
         .append(Math.max(0, r.workedDays)).append("일 · ").append(PayRules.hoursLabel(r.minutes));
+    // v0.2.3: 정규직(월급제) 근무지가 있으면 달력 요약에 월급제·기본급·월 고정 휴무일을 함께 보여 준다.
+    String salaryNote = PayRules.salarySummary(data.workplaces);
+    if (!salaryNote.isEmpty()) sb.append(" · ").append(salaryNote);
     PaydayCountdown payday = PaydayCountdown.nearest(data.workplaces, LocalDate.now());
     if (payday != null) sb.append(" · 급여일 ").append(payday.badgeLabel());
     String delta = MonthComparison.label(previous.net, previous.shiftCount, r.net);
@@ -2372,13 +2651,13 @@ public final class MainActivity extends Activity {
     boolean run();
   }
 
-  /** 제목 + (스크롤되는) 내용 + 버튼의 불투명 다이얼로그. */
+  /** 제목 + (스크롤되는) 내용 + 버튼의 불투명 다이얼로그. v0.2.3: 높이 상한(화면의 85%) 안에서 스크롤 영역이 남는 높이를 차지해 하단 버튼이 항상 보인다. */
   private Dialog showFormDialog(String title, View content, String positiveLabel, String negativeLabel,
       final DialogAction onPositive, final Runnable onNegative, final boolean alwaysColumn) {
     if (!alive()) return null;
     final Dialog dialog = new Dialog(this);
     dialog.requestWindowFeature(Window.FEATURE_NO_TITLE);
-    LinearLayout box = new LinearLayout(this);
+    FormDialogBox box = new FormDialogBox(this, formDialogMaxHeightPx());
     box.setOrientation(LinearLayout.VERTICAL);
     box.setBackground(LiquidGlassDrawable.dialog(this));
     int pad = dp(22);
@@ -2391,8 +2670,9 @@ public final class MainActivity extends Activity {
     t.setTextColor(ink(R.color.op_text));
     box.addView(t);
 
+    // v0.2.3: 내용이 길어도 버튼이 화면 밖으로 밀리지 않도록 스크롤 영역이 남는 높이(weight=1)만 차지한다.
     ScrollView sv = new ScrollView(this);
-    LinearLayout.LayoutParams svlp = new LinearLayout.LayoutParams(-1, -2);
+    LinearLayout.LayoutParams svlp = new LinearLayout.LayoutParams(-1, 0, 1f);
     svlp.setMargins(0, dp(10), 0, 0);
     sv.addView(content, new FrameLayout.LayoutParams(-1, -2));
     box.addView(sv, svlp);
@@ -2827,6 +3107,16 @@ public final class MainActivity extends Activity {
     sums.addView(statCell("세전 총액", PayRules.won(r.gross) + "원"), new LinearLayout.LayoutParams(0, -2, 1f));
     sums.addView(statCell("공제액", PayRules.won(r.deduction) + "원"), new LinearLayout.LayoutParams(0, -2, 1f));
     sums.addView(statCell("근무", r.workedDays + "일 · " + PayRules.hoursShort(r.minutes)), new LinearLayout.LayoutParams(0, -2, 1f));
+    // v0.2.3: 정규직(월급제) 근무지 요약 — 월급제 · 기본급 N원 · 월 고정 휴무 N일
+    String salaryScopeNote = PayRules.salarySummary(payFilter == null || payFilter.isEmpty()
+        ? data.workplaces : (filterW == null ? data.workplaces : java.util.Collections.singletonList(filterW)));
+    if (!salaryScopeNote.isEmpty()) {
+      TextView salaryLine = textLabel(salaryScopeNote, Views.CAPTION, R.color.op_text_secondary, true);
+      salaryLine.setLineSpacing(0, 1.15f);
+      LinearLayout.LayoutParams sllp = new LinearLayout.LayoutParams(-1, -2);
+      sllp.setMargins(0, dp(8), 0, 0);
+      sum.addView(salaryLine, sllp);
+    }
     if (r.absentCount > 0) Views.caption(sum, "결근 " + r.absentCount + "건 포함");
     addGoalProgress(sum, GoalProgress.totalGoal(data.workplaces, payFilter), r.net);
     addStatsSummary(sum, r, payFilter);
@@ -2841,8 +3131,10 @@ public final class MainActivity extends Activity {
     // ---- 항목별 상세
     section(page, "BREAKDOWN", "항목별 상세", "기본급·가산 수당·공제를 항목별로 나눠 보여 줍니다.");
     LinearLayout detail = Views.card(page);
-    detail.addView(detailRow("기본급", PayRules.hoursLabel(r.minutes) + " × 시급", r.basePay, false));
-    detail.addView(detailRow("주휴수당", "주 15시간 이상 · 개근 주 합계", r.weeklyAllowance, false));
+    detail.addView(detailRow("기본급", r.salaryBasePay > 0
+        ? "월급제 월 기본급 " + PayRules.won(r.salaryBasePay) + "원" + (r.basePay > r.salaryBasePay ? " + 시급제 " + PayRules.won(r.basePay - r.salaryBasePay) + "원" : "")
+        : PayRules.hoursLabel(r.minutes) + " × 시급", r.basePay, false));
+    detail.addView(detailRow("주휴수당", r.salaryBasePay > 0 ? "월급제는 기본급에 포함 · 주 15시간 이상 · 개근 주 합계" : "주 15시간 이상 · 개근 주 합계", r.weeklyAllowance, false));
     detail.addView(detailRow("연장근로 가산", r.overtimeMinutes > 0 ? PayRules.hoursLabel(r.overtimeMinutes) + " × 0.5" : "5인 이상 · 1일 8시간/주 40시간 초과", r.overtimeExtra, false));
     detail.addView(detailRow("야간근로 가산", r.nightMinutes > 0 ? PayRules.hoursLabel(r.nightMinutes) + " × 0.5 (22~06시)" : "5인 이상 · 22:00~06:00", r.nightExtra, false));
     detail.addView(detailRow("휴일근로 가산", (r.holidayMinutes + r.holidayOverMinutes) > 0 ? "8h 이내 " + PayRules.hoursShort(r.holidayMinutes) + " × 0.5 · 초과 " + PayRules.hoursShort(r.holidayOverMinutes) + " × 1.0" : "5인 이상 · 공휴일 1.5배(8h 초과 2배)", r.holidayExtra, false));
@@ -2893,7 +3185,10 @@ public final class MainActivity extends Activity {
         badges.setLineSpacing(0, 1.12f);
         words.addView(badges);
       }
-      String line = PayRules.hoursLabel(t.minutes) + " · " + t.workedDays + "일 · 시급 " + PayRules.won(t.hourlyWage) + "원 · 주휴 " + PayRules.won(t.weeklyAllowance) + "원";
+      String line = PayRules.hoursLabel(t.minutes) + " · " + t.workedDays + "일 · "
+          + (t.salaryMode
+              ? PayRules.salaryLabel(t.baseSalary, t.monthlyOffDays) + (t.weeklyAllowance > 0 ? " · 주휴 " + PayRules.won(t.weeklyAllowance) + "원" : "")
+              : "시급 " + PayRules.won(t.hourlyWage) + "원 · 주휴 " + PayRules.won(t.weeklyAllowance) + "원");
       TextView l2 = textLabel(line, Views.CAPTION, R.color.op_text_secondary, false);
       l2.setLineSpacing(0, 1.15f);
       words.addView(l2);
@@ -4513,7 +4808,10 @@ public final class MainActivity extends Activity {
       wlp.setMargins(dp(10), 0, dp(8), 0);
       row.addView(words, wlp);
       words.addView(textLabel(w.name + (w.id.equals(activeWorkplaceId) ? " · 기본" : ""), Views.BODY, R.color.op_text, true));
-      String line = "시급 " + PayRules.won(w.hourlyWage) + "원 · " + PayRules.taxModeLabel(w.taxMode)
+      String line = (w.baseSalary > 0
+          ? w.salaryBadge() + " · 시급 환산 " + PayRules.won(PayCalculator.effectiveHourlyWage(w)) + "원"
+          : "시급 " + PayRules.won(w.hourlyWage) + "원")
+          + " · " + PayRules.taxModeLabel(w.taxMode)
           + " · " + (w.fivePlus ? "5인 이상" : "5인 미만") + " · " + (w.weeklyAllowance ? "주휴 적용" : "주휴 제외")
           + " · 정산 " + w.payStartDay + "일~" + (w.payDay > 0 ? " · 지급 " + w.payDay + "일" : "")
           + " · 휴게 " + w.breakMinutes + "분"
@@ -4593,6 +4891,17 @@ public final class MainActivity extends Activity {
     restyleColorDots(colorDots, color[0]);
     content.addView(scrollRow(colorRow), new LinearLayout.LayoutParams(-1, -2));
 
+    // v0.2.3: 정규직(월급제) — 월 기본급을 입력하면 시급제 대신 월급제로 계산한다.
+    content.addView(formLabel("월 기본급 (원/월, 정규직·선택)"));
+    final EditText salaryEdit = field("예: 2500000", isNew || existing.baseSalary <= 0 ? "" : String.valueOf(existing.baseSalary), InputType.TYPE_CLASS_NUMBER);
+    content.addView(salaryEdit);
+    Views.caption(content, "정규직·월급제면 입력합니다. 비우거나 0이면 시급제로 계산하고, 입력하면 기본급에 추가근무·가산·식대를 더해 계산합니다.");
+
+    content.addView(formLabel("한 달 고정 휴무일 (회, 선택)"));
+    final EditText offDaysEdit = field("예: 4", isNew || existing.monthlyOffDays <= 0 ? "" : String.valueOf(existing.monthlyOffDays), InputType.TYPE_CLASS_NUMBER);
+    content.addView(offDaysEdit);
+    Views.caption(content, "예: 주 1회=4, 주 2회=8. 월급제 참고·요약에 표시됩니다.");
+
     content.addView(formLabel("시급 (원/시간)"));
     final EditText wageEdit = field("10320", String.valueOf(isNew ? PayRules.minWageForYear(year) : existing.hourlyWage), InputType.TYPE_CLASS_NUMBER);
     content.addView(wageEdit);
@@ -4602,6 +4911,12 @@ public final class MainActivity extends Activity {
     content.addView(wageNotice, wnlp);
     final Runnable refreshWarn = () -> {
       long v = parseMoney(wageEdit.getText().toString());
+      long sal = parseMoney(salaryEdit.getText().toString());
+      if (v <= 0 && sal > 0) {
+        wageNotice.setText("월급제 — 시급은 가산수당 환산에만 씁니다(비우면 기본급 ÷ 209)");
+        wageNotice.setTextColor(ink(R.color.op_text_secondary));
+        return;
+      }
       String warn = PayRules.minWageWarning(year, v);
       if (v <= 0) wageNotice.setText("시급을 입력해 주세요");
       else if (warn == null) wageNotice.setText(PayRules.minWageBasisYear(year) + "년 최저시급 " + PayRules.won(PayRules.minWageForYear(year)) + "원 이상입니다");
@@ -4620,6 +4935,11 @@ public final class MainActivity extends Activity {
     }));
     content.addView(scrollRow(quick), new LinearLayout.LayoutParams(-1, -2));
     wageEdit.addTextChangedListener(new TextWatcher() {
+      @Override public void beforeTextChanged(CharSequence s, int start, int count, int after) {}
+      @Override public void onTextChanged(CharSequence s, int start, int before, int count) {}
+      @Override public void afterTextChanged(Editable s) { refreshWarn.run(); }
+    });
+    salaryEdit.addTextChangedListener(new TextWatcher() {
       @Override public void beforeTextChanged(CharSequence s, int start, int count, int after) {}
       @Override public void onTextChanged(CharSequence s, int start, int before, int count) {}
       @Override public void afterTextChanged(Editable s) { refreshWarn.run(); }
@@ -4705,8 +5025,9 @@ public final class MainActivity extends Activity {
         toast("근무지 이름을 입력해 주세요");
         return false;
       }
+      long baseSalary = Math.max(0, parseMoney(salaryEdit.getText().toString()));
       long wage = parseMoney(wageEdit.getText().toString());
-      if (wage <= 0) {
+      if (baseSalary <= 0 && wage <= 0) {
         toast("시급을 입력해 주세요");
         return false;
       }
@@ -4715,7 +5036,10 @@ public final class MainActivity extends Activity {
       Workplace w = isNew ? new Workplace(PayData.newId("w", data.workplaceIds()), name, color[0], wage) : existing;
       w.name = name;
       w.color = color[0];
-      w.hourlyWage = Math.min(PayStore.MAX_HOURLY_WAGE, wage);
+      w.hourlyWage = Math.min(PayStore.MAX_HOURLY_WAGE, Math.max(0, wage));
+      // v0.2.3: 정규직(월급제) 월 기본급·한 달 고정 휴무일(0~31).
+      w.baseSalary = Math.min(PayStore.MAX_BASE_SALARY, baseSalary);
+      w.monthlyOffDays = PayRules.normalizeOffDays(parseIntOr(offDaysEdit.getText().toString(), 0));
       w.breakMinutes = br;
       w.fivePlus = fivePlus[0];
       w.weeklyAllowance = weeklyAllowance[0];

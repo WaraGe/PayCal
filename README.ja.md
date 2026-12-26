@@ -9,7 +9,7 @@
 PayCal は **Naver カレンダーのように見やすい月間カレンダー**に勤務を記録し、韓国の 2026・2027 年最低賃金、法定休日、
 労働基準法の週休手当（주휴수당）・時間外・深夜・休日割増、3.3% または四大保険の控除を計算して、推定手取り額まで表示します。
 
-現在のバージョン：**v0.2.2**（`versionCode 22`）· パッケージ `dev.warage.paycal` · ライセンス GPL-3.0-only
+現在のバージョン：**v0.2.3**（`versionCode 23`）· パッケージ `dev.warage.paycal` · ライセンス GPL-3.0-only
 
 ## タブとセクション
 
@@ -19,6 +19,15 @@ PayCal は **Naver カレンダーのように見やすい月間カレンダー*
 | **급여·통계（給与・統計）** | `SUMMARY` · `SEARCH` · `BREAKDOWN` · `BY WORKPLACE` · `WEEKLY ALLOWANCE` | 정산 월·근무지 필터 기준 정산 요약(세전·실수령·공제·급여일 D-day·목표 진행률·통계 요약), 최근 6개월 비교·연간 누적, 근무 검색(`[수정]`), 항목별 상세, 근무지별 집계, 주차별 주휴수당 표·주휴 누수 점검. |
 | **스캔（スキャン）** | `SCAN` | 급여명세서·근로계약서 사진 촬영·선택, **EXIF 회전 보정**, 단말 내 OCR(Tesseract 한국어+영어)·선택형 Gemini API, 결과 창에서 시간 피커로 근무 시간을 고쳐 템플릿 저장, 클립보드·공유 글자 자동 입력. |
 | **설정（設定）** | `WORKPLACES` · `TEMPLATES` · `QUICK CLOCK` · `EXPORT · BACKUP` · `OCR` · `THEME` · `LIQUID GLASS` · `ICON` · `UPDATE` · `ABOUT` | 근무지 관리·템플릿·출퇴근 타이머·CSV/텍스트/JSON 내보내기와 백업/복원·본인 Gemini API 키(OCR 카드)·테마·리퀴드 글래스·앱 아이콘 5종·업데이트·앱 정보. |
+
+## v0.2.3 の新機能
+
+- **フォーム下部ボタンの固定（`FormDialogBox`·`showFormDialog`）**: 勤務先の追加・編集、勤務の追加・編集、テンプレート編集のような長いフォームでは、スクロール領域がダイアログの高さをすべて使い、`キャンセル` / `追加` / `変更を保存` ボタンが画面外へ押し出されていました。スクロール領域を `new LinearLayout.LayoutParams(-1, 0, 1f)`（weight=1）にし、画面高さの 85% を上限とする独自の `FormDialogBox` で包んだことで、内容が長いときはスクロール領域だけが縮み、ボタンは常に下部に残ります（内容が短いときはダイアログも内容の高さだけになります）。
+- **自作の月間カレンダー（`openDatePicker`）**: プラットフォームの `DatePickerDialog` とピッカースタイルを廃止し、アプリが自前で描く不透明なカレンダーに置き換えました — `<` `>` の月移動、`2026年12月` のタイトル、`日~土` の曜日行、祝日・今日・選択の表示、`今日` ボタン、下部固定の `キャンセル`/`OK`。ColorOS や端末テーマに関係なく常に同じカレンダーが表示されます。
+- **数字だけを変える 24 時間ピッカー（`openTimePicker`）**: 円形の時計盤の代わりに `NumberPicker` 2 つ（時 00~23 · 分 00~59、2 桁表示、循環スクロール、数字をタップしてキーボード直接入力可）を使います。`00`・`15`・`30`・`45` の分クイックチップと、下部固定の `キャンセル`/`OK`。
+- **正社員（月給制）対応（`baseSalary`·`monthlyOffDays`）**: 勤務先の設定に **月額基本給（ウォン/月、任意）** と **月の固定休日日数（回、任意）** を追加しました。月額基本給を入力するとその勤務先は月給制で計算します — 税込 = 月額基本給 + （5 人以上なら時間外/深夜/休日割増） + 食事手当 − 欠勤控除（週休手当は基本給に含む）、3.3%・4 大保険の控除は食事手当（非課税）を除いた課税対象にそのまま適用。空欄または 0 なら従来の時給計算のままです。勤務先一覧・給与サマリー・カレンダーの 1 行サマリーに `月給制 · 基本給 2,500,000ウォン · 月の固定休日 4日` のように表示され、JSON バックアップ・復元・内容指紋にも反映されます（古いバックアップは 0 として読み込み）。
+- **検証**: JVM 単体テスト全件通過 — weight=1・85% 上限、プラットフォームピッカー 0 件、`NumberPicker` 契約、自作カレンダー、`baseSalary`/`monthlyOffDays` 往復・クランプ・旧バックアップ、月給制計算・控除・週休 0、時給制の後方互換、バックアップ指紋、バージョン・ドキュメント・6 言語 README。
+- **実機未検証**: 640dp 縦画面スマホ・横向き・タブレットでのフォーム下部ボタン表示、ColorOS での自作カレンダーと `NumberPicker` のホイール/キーボード入力、月給制勤務先のカレンダーサマリーの折り返しは、このビルド環境（KVM なし）では実行検証できていません。
 
 ## v0.2.2 の新機能
 
@@ -276,8 +285,8 @@ PayCal は **Naver カレンダーのように見やすい月間カレンダー*
 
 ## ダウンロードとインストール
 
-- リリース：<https://github.com/WaraGe/PayCal/releases/latest> — `PayCal-0.2.2.apk` と `PayCal-0.2.2.apk.sha256`
-- リリースノート：[docs/releases/v0.2.2.md](docs/releases/v0.2.2.md)
+- リリース：<https://github.com/WaraGe/PayCal/releases/latest> — `PayCal-0.2.3.apk` と `PayCal-0.2.3.apk.sha256`
+- リリースノート：[docs/releases/v0.2.3.md](docs/releases/v0.2.3.md)
 - インストール前に SHA-256 を確認してください。署名：APK Signature Scheme v3 のみ（minSdk 28）。
 - アプリ内 `[근무지 · 설정] → 앱 업데이트` が GitHub `WaraGe/PayCal` を確認し、SHA-256 検証後にのみインストーラーを開きます。
 
@@ -304,7 +313,7 @@ set -a; . /workspace/paycal-keystore/keystore.env; set +a
 apksigner sign --ks "$PAYCAL_KEYSTORE" --ks-type JKS --ks-key-alias "$PAYCAL_KEY_ALIAS" \
   --ks-pass env:PAYCAL_STORE_PASS --key-pass env:PAYCAL_KEY_PASS \
   --v1-signing-enabled false --v2-signing-enabled false --v3-signing-enabled true \
-  --min-sdk-version 28 --out PayCal-0.2.2.apk paycal-unsigned.apk
+  --min-sdk-version 28 --out PayCal-0.2.3.apk paycal-unsigned.apk
 ```
 
 リリース用キーストアはリポジトリ外 `/workspace/paycal-keystore/` にあります（`*.jks`・`keystore.env` はコミット禁止）。

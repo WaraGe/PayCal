@@ -63,6 +63,12 @@ public final class PayCalculator {
     public int absentCount;
     /** 결근한 서로 다른 날짜 수(하루에 스플릿 근무 두 건을 모두 결근 처리해도 1일). v0.0.3 */
     public int absentDays;
+    /** v0.2.3: 월급제(정규직) 근무지인지 — baseSalary > 0. */
+    public boolean salaryMode;
+    /** v0.2.3: 월 기본급(원/월, 월급제일 때만 > 0). */
+    public long baseSalary;
+    /** v0.2.3: 한 달 고정 휴무일 수(회, 월급제일 때만 > 0). */
+    public int monthlyOffDays;
     public int overtimeMinutes;
     public int nightMinutes;
     public int holidayMinutes;       // 휴일 8시간 이내
@@ -139,6 +145,8 @@ public final class PayCalculator {
     public int holidayMinutes;
     public int holidayOverMinutes;
     public long basePay;
+    /** v0.2.3: 그중 월급제 월 기본급 몫(기본급 합계 basePay에 포함). */
+    public long salaryBasePay;
     public long weeklyAllowance;
     public long overtimeExtra;
     public long nightExtra;
@@ -211,6 +219,17 @@ public final class PayCalculator {
       d.total = d.pension + d.health + d.longTermCare + d.employment;
     }
     return d;
+  }
+
+  /**
+   * v0.2.3: 가산수당(연장·야간·휴일) 계산에 쓰는 시급. 시급제는 입력 시급, 월급제는 입력 시급이 있으면
+   * 그 시급을, 입력 시급이 0이면 월 기본급 ÷ 209시간 환산 시급({@link PayRules#salaryHourlyRate})을 쓴다.
+   */
+  public static long effectiveHourlyWage(Workplace w) {
+    if (w == null) return 0;
+    long wage = Math.max(0, w.hourlyWage);
+    if (w.baseSalary > 0 && wage <= 0) return PayRules.salaryHourlyRate(w.baseSalary);
+    return wage;
   }
 
   // ---------------------------------------------------------------- main entry
@@ -347,10 +366,11 @@ public final class PayCalculator {
         t.overtimeMinutes += dayOT; // 날짜별 1일 8시간 초과(이 정산 기간 안의 날짜)
 
         // 그날의 예상 급여(기본+가산, 주휴 제외)
+        // v0.2.3: 월급제는 월 기본급을 날짜별로 나누지 않고, 그날의 가산수당만 보여 준다.
         long pay = 0;
         if (worked > 0) {
-          long wage = w.hourlyWage;
-          pay += Math.round(worked * (double) wage / 60.0);
+          long wage = effectiveHourlyWage(w);
+          if (w.baseSalary <= 0) pay += Math.round(worked * (double) wage / 60.0);
           if (w.fivePlus) {
             pay += Math.round(dayOT * (double) wage * PayRules.PREMIUM_HALF / 60.0);
             pay += Math.round(nightRaw * (double) wage * PayRules.PREMIUM_HALF / 60.0);
@@ -405,8 +425,14 @@ public final class PayCalculator {
         }
       }
 
-      long wage = Math.max(0, w.hourlyWage);
-      t.basePay = Math.round(t.minutes * (double) wage / 60.0);
+      // v0.2.3: 정규직(월급제) — baseSalary > 0이면 시급제 계산식은 그대로 두고 월급제로 계산한다.
+      final boolean salaried = w.baseSalary > 0;
+      long wage = effectiveHourlyWage(w);
+      t.salaryMode = salaried;
+      t.baseSalary = salaried ? w.baseSalary : 0;
+      t.monthlyOffDays = salaried ? PayRules.normalizeOffDays(w.monthlyOffDays) : 0;
+      if (salaried) t.hourlyWage = wage;
+      t.basePay = salaried ? w.baseSalary : Math.round(t.minutes * (double) wage / 60.0);
       t.overtimeExtra = Math.round(t.overtimeMinutes * (double) wage * PayRules.PREMIUM_HALF / 60.0);
       t.nightExtra = Math.round(t.nightMinutes * (double) wage * PayRules.PREMIUM_HALF / 60.0);
       t.holidayExtra = Math.round(t.holidayMinutes * (double) wage * PayRules.PREMIUM_HALIDAY / 60.0)
@@ -423,7 +449,8 @@ public final class PayCalculator {
         ww.absentDays = weekAbsentDays[idx][wk];
         ww.metMinimum = meetsWeeklyMinimum(ww.minutes);
         ww.fullAttendance = ww.absentCount == 0;
-        ww.eligible = w.weeklyAllowance && ww.hasShift && ww.metMinimum && ww.fullAttendance;
+        // v0.2.3: 월급제는 월 기본급에 주휴가 포함된 것으로 보고 주휴수당을 따로 더하지 않는다.
+        ww.eligible = !salaried && w.weeklyAllowance && ww.hasShift && ww.metMinimum && ww.fullAttendance;
         ww.allowance = ww.eligible ? weeklyAllowanceFor(ww.minutes, wage) : 0;
         weekRows[idx][wk] = ww;
         t.weeklyAllowance += ww.allowance;
@@ -444,7 +471,8 @@ public final class PayCalculator {
       r.workplaces.add(t);
 
       // 최저임금 경고(실제 근무가 있는 해마다 그 해 최저임금과 비교 — 2026년 10,320원, 2027년 10,700원)
-      if (t.shiftCount > 0) {
+      // v0.2.3: 월급제는 기본급이 월 단위라 시급 최저임금과 직접 비교하지 않는다.
+      if (t.shiftCount > 0 && !salaried) {
         if (w.hourlyWage <= 0) {
           r.warnings.add("'" + w.name + "' 근무지의 시급이 설정되지 않았습니다.");
         } else {
@@ -467,6 +495,7 @@ public final class PayCalculator {
       r.holidayMinutes += t.holidayMinutes;
       r.holidayOverMinutes += t.holidayOverMinutes;
       r.basePay += t.basePay;
+      r.salaryBasePay += salaried ? t.baseSalary : 0;
       r.weeklyAllowance += t.weeklyAllowance;
       r.overtimeExtra += t.overtimeExtra;
       r.nightExtra += t.nightExtra;

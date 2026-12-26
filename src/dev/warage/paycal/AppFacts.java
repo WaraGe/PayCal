@@ -16,7 +16,7 @@ public final class AppFacts {
 
   /** v0.2.0: 앱 정보 카드의 기능 요약 — 4탭과 대표 기능을 한 줄로. */
   public static final String FEATURE_SUMMARY =
-      "4탭(캘린더 · 급여·통계 · 스캔 · 설정) · 주휴수당·가산·공제 · 사진 OCR · JSON 백업 · GitHub 업데이트";
+      "4탭(캘린더 · 급여·통계 · 스캔 · 설정) · 주휴수당·가산·정규직 월급제·공제 · 사진 OCR · JSON 백업 · GitHub 업데이트";
 
   /** 매니페스트가 선언한 권한 정확히 2개(이 순서 그대로). 저장소·카메라·위치 권한은 없다. */
   public static final String[] PERMISSIONS = {

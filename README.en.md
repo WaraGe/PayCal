@@ -10,7 +10,7 @@ PayCal records your shifts on a **monthly calendar as clear as Naver Calendar** 
 minimum wage, statutory public holidays, the Labor Standards Act's weekly holiday allowance (주휴수당) and
 overtime / night / holiday premiums, plus 3.3% or four major insurances, down to your estimated take-home pay.
 
-Current version: **v0.2.2** (`versionCode 22`) · package `dev.warage.paycal` · license GPL-3.0-only
+Current version: **v0.2.3** (`versionCode 23`) · package `dev.warage.paycal` · license GPL-3.0-only
 
 ## Tabs & sections
 
@@ -20,6 +20,15 @@ Current version: **v0.2.2** (`versionCode 22`) · package `dev.warage.paycal` ·
 | **급여·통계 (Pay & stats)** | `SUMMARY` · `SEARCH` · `BREAKDOWN` · `BY WORKPLACE` · `WEEKLY ALLOWANCE` | Period summary by pay cycle & workplace filter (gross, net, deductions, payday D-day, goal progress bar, stats summary), recent 6-month comparison & yearly totals, shift search (fix straight from `[수정]`), itemised breakdown, per-workplace totals, weekly allowance table & weekly-allowance leak check. |
 | **스캔 (Scan)** | `SCAN` | Capture or pick a payslip/contract photo, **EXIF rotation correction**, on-device OCR (Tesseract Korean+English) / optional Gemini API, fix the work time in the result dialog with time pickers and save a template, clipboard / shared-text auto-fill. |
 | **설정 (Settings)** | `WORKPLACES` · `TEMPLATES` · `QUICK CLOCK` · `EXPORT · BACKUP` · `OCR` · `THEME` · `LIQUID GLASS` · `ICON` · `UPDATE` · `ABOUT` | Workplaces (colour · wage · break · 5+ employees · weekly allowance · tax · pay-cycle start · payday · meal · monthly goal), templates, clock-in timer, CSV/text/JSON export & backup/restore, own Gemini API key (OCR card), theme, Liquid Glass, 5 app icons, update, app info. |
+
+## What's new in v0.2.3
+
+- **Pinned form buttons (`FormDialogBox`·`showFormDialog`)**: In long forms such as add/edit workplace, add/edit shift and template editing, the scrolling area used to take the whole dialog height and push the `Cancel` / `Add` / `Save changes` buttons off screen. The `ScrollView` now gets `new LinearLayout.LayoutParams(-1, 0, 1f)` (weight=1) inside a custom `FormDialogBox` capped at 85% of the screen height, so the content scrolls while the buttons always stay pinned at the bottom (short forms still wrap to their content).
+- **Custom monthly calendar (`openDatePicker`)**: The platform `DatePickerDialog` and picker styles are gone; the app draws its own opaque calendar — `<` `>` month navigation, `December 2026` title, `Sun–Sat` weekday row, holiday/today/selected markers, a `Today` button and pinned `Cancel` / `OK`. It looks the same on ColorOS and any device theme.
+- **Numeric-only 24-hour time picker (`openTimePicker`)**: Instead of the round clock dial, two `NumberPicker`s (hour 00–23 · minute 00–59, two-digit formatter, wrap-around, tap the number to type with the keyboard), quick minute chips `00` · `15` · `30` · `45`, and pinned `Cancel` / `OK`.
+- **Full-time monthly salary (`baseSalary`·`monthlyOffDays`)**: Workplace settings now have **Monthly base salary (KRW/month, optional)** and **Fixed days off per month (optional)**. Entering a base salary switches that workplace to monthly mode — gross = monthly base salary + 5+ employee overtime/night/holiday premiums + meal allowance − absence deduction (weekly holiday pay is included in the base salary); 3.3% / four major insurances apply to the taxable amount excluding meal allowance. Empty or 0 keeps the existing hourly calculation unchanged. Lists, pay summary and the calendar summary line show `Monthly salary · Base 2,500,000 KRW · 4 days off/month`, and JSON backup/restore and the content fingerprint include the new fields (older backups read as 0).
+- **Verification**: Full JVM unit test suite passes — weight=1 and 85% cap, no platform picker usage, `NumberPicker` contract, custom calendar grid, `baseSalary`/`monthlyOffDays` round-trip/clamp/legacy backup, monthly calculation/deductions/weekly pay 0, hourly backward compatibility, backup fingerprint, version, docs and 6-language README.
+- **Not verified on device**: Pinned form buttons on a 640dp portrait phone, landscape and tablet; the custom calendar and `NumberPicker` wheel/keyboard input on ColorOS; monthly-salary line wrapping in the calendar summary — not executed in this build environment (no KVM).
 
 ## What's new in v0.2.2
 
@@ -278,8 +287,8 @@ Current version: **v0.2.2** (`versionCode 22`) · package `dev.warage.paycal` ·
 
 ## Download & install
 
-- Releases: <https://github.com/WaraGe/PayCal/releases/latest> — `PayCal-0.2.2.apk` and `PayCal-0.2.2.apk.sha256`
-- Release notes: [docs/releases/v0.2.2.md](docs/releases/v0.2.2.md)
+- Releases: <https://github.com/WaraGe/PayCal/releases/latest> — `PayCal-0.2.3.apk` and `PayCal-0.2.3.apk.sha256`
+- Release notes: [docs/releases/v0.2.3.md](docs/releases/v0.2.3.md)
 - Verify SHA-256 before installing. Signature: APK Signature Scheme v3 only (minSdk 28).
 - In-app: `[근무지 · 설정] → 앱 업데이트` checks GitHub `WaraGe/PayCal` and verifies SHA-256 before opening the installer.
 
@@ -306,7 +315,7 @@ set -a; . /workspace/paycal-keystore/keystore.env; set +a
 apksigner sign --ks "$PAYCAL_KEYSTORE" --ks-type JKS --ks-key-alias "$PAYCAL_KEY_ALIAS" \
   --ks-pass env:PAYCAL_STORE_PASS --key-pass env:PAYCAL_KEY_PASS \
   --v1-signing-enabled false --v2-signing-enabled false --v3-signing-enabled true \
-  --min-sdk-version 28 --out PayCal-0.2.2.apk paycal-unsigned.apk
+  --min-sdk-version 28 --out PayCal-0.2.3.apk paycal-unsigned.apk
 ```
 
 The release keystore stays outside the repo at `/workspace/paycal-keystore/` (never commit `*.jks` or `keystore.env`).

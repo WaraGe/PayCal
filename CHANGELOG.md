@@ -1,5 +1,46 @@
 # PayCal — Changelog
 
+## v0.2.3 — 2026-12-26
+
+`versionCode 23`. 실기기 피드백으로 **폼 하단 버튼 고정**·**커스텀 달력**·**숫자 전용 24시간 피커**를 고치고, **정규직(월급제)** 지원을 더했습니다.
+시급제 데이터·계산·백업은 100% 그대로이며 권한은 2개 그대로입니다.
+
+### 실기기 피드백 수정
+- **폼 다이얼로그 버튼 고정 (`MainActivity.FormDialogBox`·`showFormDialog`)**: `ScrollView`를 `new LinearLayout.LayoutParams(-1, 0, 1f)`(weight=1)로 바꾸고,
+  커스텀 `FormDialogBox extends LinearLayout`이 화면 높이의 85%(`NarrowLayout.DIALOG_MAX_HEIGHT_PERCENT = 85`·`dialogMaxHeightPx`)를 상한으로
+  `AT_MOST` 측정합니다. 내용이 짧으면 스크롤 영역을 weight 0·`WRAP_CONTENT`로 다시 재 상자도 내용만큼만 커집니다.
+  근무지 추가/수정·근무 추가/수정·템플릿 편집 등 모든 폼에서 하단 `취소` / `추가` / `수정 저장` 버튼이 항상 화면 안에 남습니다.
+- **커스텀 월간 달력 (`openDatePicker`·`pickerShell`)**: `DatePickerDialog`·`TimePickerDialog`·`AppTheme.Picker`를 걷어내고(styles.xml 플랫폼 피커 스타일 삭제),
+  앱이 직접 그린 불투명 달력으로 교체 — `<`/`>` 달 이동, `2026년 12월` 제목, `일~토` 요일 행, `CalendarGrid.build` 날짜 격자(오늘·선택·공휴일 표시),
+  `오늘` 버튼, 하단 고정 `취소`/`확인`. 저장 형식은 기존 ISO(`yyyy-MM-dd`) 그대로.
+- **숫자 전용 24시간 시간 피커 (`openTimePicker`·`timeNumberPicker`)**: `NumberPicker` 2개(시 00~23·분 00~59, `:` 구분자, `%02d` 포맷터, 순환 스크롤,
+  `FOCUS_AFTER_DESCENDANTS` 키보드 직접 입력)와 분 빠른 칩 `00`/`15`/`30`/`45`, 하단 고정 `취소`/`확인`. `HH:MM` 저장·검증·`pickerDialog`/`dismissPicker` 생명주기 유지.
+
+### 정규직(월급제) 지원
+- **데이터 (`Workplace.baseSalary`·`Workplace.monthlyOffDays`·`PayStore`)**: 월 기본급(원/월, 기본 `0`)과 한 달 고정 휴무일(0~31, 기본 `0`).
+  `encode`/`decode`에 `"baseSalary"`·`"monthlyOffDays"` 추가, 예전 백업은 0으로 읽음, `MAX_BASE_SALARY = 1,000,000,000원`·`MAX_MONTHLY_OFF_DAYS = 31` 클램프,
+  `BackupValidator` 범위 경고 추가. `backupSignature`에 자동 반영.
+- **폼 (`openWorkplaceEditor`)**: `월 기본급 (원/월, 정규직·선택)`·`한 달 고정 휴무일 (회, 선택)` 입력칸과 안내 캡션. 월급제면 시급이 비어도 저장 가능
+  (시급이 없으면 가산수당 환산은 `PayRules.salaryHourlyRate(baseSalary)` = 월 기본급 ÷ 209시간, 반올림).
+- **계산 (`PayCalculator`)**: `baseSalary > 0`이면 세전 = 월 기본급 + (5인 이상 연장/야간/휴일 가산수당) + 식대 - 결근 차감(주휴수당은 기본급에 포함으로 0),
+  공제는 식대(비과세)를 뺀 과세 대상에 동일 요율. `baseSalary == 0` 시급제 계산식은 불변. `Result.salaryBasePay`·`WorkplaceTotal.salaryMode/baseSalary/monthlyOffDays` 추가.
+- **표시·점검**: 근무지 목록·급여 요약·달력 한 줄 요약·근무지별 집계·항목별 상세에 `월급제 · 기본급 N원 · 월 고정 휴무 N일`(`PayRules.salaryLabel`·`salarySummary`, `Workplace.salaryBadge`).
+  `WeeklyAudit.STATUS_SALARY`(`월급제 · 기본급에 주휴 포함`)로 월급제 행을 주휴 누수·기회 계산에서 제외.
+
+### 변경
+- 매니페스트 `versionCode 23` / `versionName 0.2.3`, `AppUpdater.USER_AGENT` `PayCal/0.2.3`, `AppFacts.FEATURE_SUMMARY`에 정규직 월급제.
+- `docs/releases/v0.2.3.md`·`docs/SOURCES.md`(21절)·6개 언어 README(v0.2.3 절)·CHANGELOG 갱신.
+
+### 검증
+- JVM 단위 테스트 전체 통과 (`sh tests/run-tests.sh`) — v0.2.3 신규 검사: `FormDialogBox` weight=1·85% 상한, 플랫폼 피커 0건, `NumberPicker` 포맷터·순환·키보드 입력,
+  커스텀 달력 격자·달 이동·`오늘`, `baseSalary`·`monthlyOffDays` 왕복·구버전 기본값·클램프, 월급제 계산·공제·주휴 0, 시급제 하위 호환,
+  `backupSignature` 변경 감지, `BackupValidator` 경고, `PayRules` 라벨·요약, `WeeklyAudit.STATUS_SALARY`, MainActivity 연결, 절대 규칙·6개 언어 README.
+- 서명: 기존 `/workspace/paycal-keystore/` 재사용, APK Signature Scheme v3 전용(v1/v2 비활성).
+- `zipalign -c 4`·`apksigner verify` OK(v1 false / v2 false / v3 true), versionCode 23 / versionName 0.2.3 / minSdk 28 / targetSdk 35 / 권한 2개.
+- 릴리스 자산 `PayCal-0.2.3.apk` (**9,765,657 bytes**, SHA-256 `6905ba60fbf96ebb4ef20c200b5f39fcb002a3084d2b3259eb9380f712058a33`)·`PayCal-0.2.3.apk.sha256` (GitHub Releases `Latest`).
+- 실기기 미검증: 640dp 세로폰·가로 회전·태블릿에서 폼 하단 버튼이 모두 보이는지, ColorOS에서 커스텀 달력·`NumberPicker` 휠/키보드 입력,
+  월급제 근무지의 달력 요약 줄바꿈은 이 빌드 환경(KVM 없음)에서 실행 검증하지 못했습니다.
+
 ## v0.2.2 — 2026-12-26
 
 `versionCode 22`. `v0.2.1` 다음 심층 감사·안정화 릴리스입니다. 직전 감사에서 남긴 **잔여 TOCTOU 두 곳**

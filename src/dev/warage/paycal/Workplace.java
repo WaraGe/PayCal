@@ -10,6 +10,13 @@ public final class Workplace {
   public int color;
   /** 시급(원/시간). 함수 시급이 아니면 비워 두고 저장하지 않는다(0이면 미설정). */
   public long hourlyWage;
+  /**
+   * v0.2.3: 월 기본급(원/월, 정규직·월급제). 0이면 기존 시급제(시급 × 근무시간 + 주휴 + 가산 …),
+   * 0보다 크면 월급제(월 기본급 + 가산/추가 수당 + 식대 - 결근 차감)로 계산한다.
+   */
+  public long baseSalary;
+  /** v0.2.3: 한 달 고정 휴무일 수(0~31, 예: 주 1회=4, 주 2회=8). 참고·요약 표시용. */
+  public int monthlyOffDays;
   /** 기본 휴게시간(분). 새 근무 추가 시 기본값으로 채워진다. */
   public int breakMinutes;
   /** 상시 5인 이상 사업장 — 연장·야간·휴일 가산(50%) 적용 여부. */
@@ -35,6 +42,8 @@ public final class Workplace {
     this.name = "";
     this.color = 0;
     this.hourlyWage = PayRules.MIN_WAGE_2026;
+    this.baseSalary = 0;
+    this.monthlyOffDays = 0;
     this.breakMinutes = 0;
     this.fivePlus = false;
     this.weeklyAllowance = true;
@@ -61,6 +70,8 @@ public final class Workplace {
     w.name = name;
     w.color = color;
     w.hourlyWage = hourlyWage;
+    w.baseSalary = Math.max(0, baseSalary);
+    w.monthlyOffDays = PayRules.normalizeOffDays(monthlyOffDays);
     w.breakMinutes = breakMinutes;
     w.fivePlus = fivePlus;
     w.weeklyAllowance = weeklyAllowance;
@@ -81,6 +92,16 @@ public final class Workplace {
   public String statusBadges() {
     return PayRules.taxModeLabel(taxMode) + " · " + (fivePlus ? "5인 이상" : "5인 미만")
         + " · " + (weeklyAllowance ? "주휴 적용" : "주휴 제외");
+  }
+
+  /** v0.2.3: 월급제(정규직) 근무지인지 — 월 기본급이 0보다 크면 월급제로 계산한다. */
+  public boolean isSalaried() {
+    return baseSalary > 0;
+  }
+
+  /** v0.2.3: 근무지 한 줄 배지 — 월급제면 "월급제 · 기본급 2,500,000원 · 월 고정 휴무 4일", 시급제면 "". */
+  public String salaryBadge() {
+    return PayRules.salaryLabel(baseSalary, monthlyOffDays);
   }
 
   /** 근무지 색 칩 팔레트(달력 칸·범례·근무지별 집계에 쓰는 8색). */

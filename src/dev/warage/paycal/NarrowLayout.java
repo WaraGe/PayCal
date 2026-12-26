@@ -196,6 +196,21 @@ public final class NarrowLayout {
     return screenWidthDp < WIDE_MIN_DP;
   }
 
+  // ---------------------------------------------------------------- v0.2.3 form dialog height cap
+
+  /** v0.2.3: 폼·피커 다이얼로그 상자의 최대 높이 비율(%) — 화면 높이의 85%. */
+  public static final int DIALOG_MAX_HEIGHT_PERCENT = 85;
+
+  /**
+   * v0.2.3: 폼 다이얼로그 상자(FormDialogBox)의 최대 높이(px) — 화면 높이의 85%.
+   * 이 상한 안에서 제목·스크롤 영역(weight=1)·하단 버튼이 차례로 들어가므로, 근무지 추가처럼 항목이 많은
+   * 폼에서도 하단 [취소]/[추가]/[수정 저장] 버튼이 항상 화면 안에 남는다.
+   */
+  public static int dialogMaxHeightPx(int screenHeightPx) {
+    if (screenHeightPx <= 0) return 0;
+    return (int) Math.round(screenHeightPx * (DIALOG_MAX_HEIGHT_PERCENT / 100.0));
+  }
+
   // ---------------------------------------------------------------- v0.0.6 info boxes / chips
 
   /**

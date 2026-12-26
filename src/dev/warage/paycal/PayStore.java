@@ -73,6 +73,10 @@ public final class PayStore {
   public static final long MAX_HOURLY_WAGE = 10_000_000L;
   public static final long MAX_ALLOWANCE = 100_000_000L;
   public static final long MAX_MONTHLY_GOAL = 1_000_000_000L;
+  /** v0.2.3: 월 기본급 상한(원/월). 비정상적으로 큰 백업 숫자가 계산을 넘치게 하지 않게 자른다. */
+  public static final long MAX_BASE_SALARY = 1_000_000_000L;
+  /** v0.2.3: 한 달 고정 휴무일 상한(회). */
+  public static final int MAX_MONTHLY_OFF_DAYS = PayRules.MAX_OFF_DAYS;
 
   static long clamp(long v, long min, long max) {
     if (v < min) return min;
@@ -276,6 +280,8 @@ public final class PayStore {
           "mealAllowance", w.mealAllowance,
           "absenceDeduct", w.absenceDeduct,
           "monthlyGoal", w.monthlyGoal,
+          "baseSalary", clamp(w.baseSalary, 0, MAX_BASE_SALARY),
+          "monthlyOffDays", PayRules.normalizeOffDays(w.monthlyOffDays),
           "memo", cleanText(w.memo)));
     }
     sb.append("],\"shifts\":[");
@@ -364,6 +370,9 @@ public final class PayStore {
       w.mealAllowance = clamp(Json.num(m, "mealAllowance", 0), 0, MAX_ALLOWANCE);
       w.absenceDeduct = clamp(Json.num(m, "absenceDeduct", 0), 0, MAX_ALLOWANCE);
       w.monthlyGoal = clamp(Json.num(m, "monthlyGoal", 0), 0, MAX_MONTHLY_GOAL);
+      // v0.2.3: 정규직(월급제) — 예전 백업에는 없는 필드라 없으면 0(시급제)으로 읽는다.
+      w.baseSalary = clamp(Json.num(m, "baseSalary", 0), 0, MAX_BASE_SALARY);
+      w.monthlyOffDays = (int) Math.max(0, Math.min(MAX_MONTHLY_OFF_DAYS, Json.num(m, "monthlyOffDays", 0)));
       w.memo = cleanText(Json.str(m, "memo", ""));
       data.workplaces.add(w);
     }

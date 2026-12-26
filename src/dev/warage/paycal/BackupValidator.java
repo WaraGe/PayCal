@@ -242,7 +242,7 @@ public final class BackupValidator {
     int badDates = 0;
     int unknownWorkplace = 0;
     int dupW = 0, dupS = 0, dupT = 0;
-    int wageOut = 0, breakOut = 0, startDayOut = 0, payDayOut = 0, allowOut = 0, goalOut = 0;
+    int wageOut = 0, breakOut = 0, startDayOut = 0, payDayOut = 0, allowOut = 0, goalOut = 0, salaryOut = 0, offDaysOut = 0;
     int unsafeChars = 0;
     int shiftTimeOut = 0, templateTimeOut = 0;
 
@@ -269,6 +269,9 @@ public final class BackupValidator {
       if (outOfRange(Json.num(asMap(m), "mealAllowance", 0), 0, PayStore.MAX_ALLOWANCE)
           || outOfRange(Json.num(asMap(m), "absenceDeduct", 0), 0, PayStore.MAX_ALLOWANCE)) allowOut++;
       if (outOfRange(Json.num(asMap(m), "monthlyGoal", 0), 0, PayStore.MAX_MONTHLY_GOAL)) goalOut++;
+      // v0.2.3: 정규직(월급제) 월 기본급·한 달 고정 휴무일.
+      if (outOfRange(Json.num(asMap(m), "baseSalary", 0), 0, PayStore.MAX_BASE_SALARY)) salaryOut++;
+      if (outOfRange(Json.num(asMap(m), "monthlyOffDays", 0), 0, PayStore.MAX_MONTHLY_OFF_DAYS)) offDaysOut++;
     }
     Set<String> seenW = new HashSet<>();
     for (Object o : wl) {
@@ -341,6 +344,8 @@ public final class BackupValidator {
     if (payDayOut > 0) rangeNotes.add("급여 지급일 " + payDayOut + "건(0~31일)");
     if (allowOut > 0) rangeNotes.add("식대·결근 차감 " + allowOut + "건(최대 " + PayRules.won(PayStore.MAX_ALLOWANCE) + "원)");
     if (goalOut > 0) rangeNotes.add("월 목표 " + goalOut + "건(최대 " + PayRules.won(PayStore.MAX_MONTHLY_GOAL) + "원)");
+    if (salaryOut > 0) rangeNotes.add("월 기본급 " + salaryOut + "건(0~" + PayRules.won(PayStore.MAX_BASE_SALARY) + "원)");
+    if (offDaysOut > 0) rangeNotes.add("한 달 고정 휴무일 " + offDaysOut + "건(0~" + PayStore.MAX_MONTHLY_OFF_DAYS + "일)");
     if (!rangeNotes.isEmpty()) {
       res.warnings.add("허용 범위를 벗어난 숫자를 보정합니다: " + join(rangeNotes, ", ") + ".");
     }
@@ -366,7 +371,7 @@ public final class BackupValidator {
     res.renamedIds = dupW + dupS + dupT;
     res.cleanedChars = unsafeChars;
     res.adjustedTimes = shiftTimeOut + templateTimeOut;
-    res.clampedNumbers = wageOut + breakOut + startDayOut + payDayOut + allowOut + goalOut;
+    res.clampedNumbers = wageOut + breakOut + startDayOut + payDayOut + allowOut + goalOut + salaryOut + offDaysOut;
     res.unknownWorkplaceRefs = unknownWorkplace;
     res.defaultsAdded = wl.isEmpty() || tl.isEmpty();
     res.ok = res.errors.isEmpty();

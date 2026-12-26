@@ -34,8 +34,13 @@ public final class WeeklyAudit {
   public static final int STATUS_ABSENT = 3;
   public static final int STATUS_DISABLED = 4;
   public static final int STATUS_NO_WAGE = 5;
+  /** v0.2.3: 월급제(정규직) — 월 기본급에 주휴가 포함되어 주휴수당을 따로 계산하지 않는다. */
+  public static final int STATUS_SALARY = 6;
 
   private WeeklyAudit() {}
+
+  /** v0.2.3: 월급제 근무지의 주차 사유. */
+  public static final String STATUS_SALARY_REASON = "월급제 · 기본급에 주휴 포함";
 
   /** 한 주 안의 근무지별 판정 한 줄. */
   public static final class Row {
@@ -98,6 +103,8 @@ public final class WeeklyAudit {
           return "주휴 제외 설정";
         case STATUS_NO_WAGE:
           return "시급 미설정";
+        case STATUS_SALARY:
+          return STATUS_SALARY_REASON;
         default:
           return "근무 없음";
       }
@@ -248,6 +255,7 @@ public final class WeeklyAudit {
       Row bestAbsent = null;
       Row bestDisabled = null;
       Row bestNoWage = null;
+      Row bestSalary = null;
       for (PayCalculator.WeekWorkplace ww : ws.rows) {
         Workplace wp = find(workplaces, ww.workplaceId);
         Row row = new Row();
@@ -260,6 +268,16 @@ public final class WeeklyAudit {
         row.weeklyAllowanceEnabled = wp == null || wp.weeklyAllowance;
         row.hourlyWage = wp == null ? 0L : Math.max(0L, wp.hourlyWage);
         row.allowance = ww.allowance;
+
+        // v0.2.3: 월급제 근무지는 월 기본급에 주휴가 포함되어 별도 주휴수당·누수 점검 대상이 아니다.
+        if (wp != null && wp.baseSalary > 0) {
+          row.weeklyAllowanceEnabled = false;
+          row.status = STATUS_SALARY;
+          row.reason = STATUS_SALARY_REASON;
+          if (ww.hasShift && bestSalary == null) bestSalary = row;
+          w.rows.add(row);
+          continue;
+        }
 
         if (ww.eligible && ww.allowance > 0) {
           row.status = STATUS_ELIGIBLE;
@@ -333,6 +351,9 @@ public final class WeeklyAudit {
       } else if (bestNoWage != null) {
         w.status = STATUS_NO_WAGE;
         w.primary = bestNoWage;
+      } else if (bestSalary != null) {
+        w.status = STATUS_SALARY;
+        w.primary = bestSalary;
       } else {
         w.status = STATUS_EMPTY;
       }

@@ -9,7 +9,7 @@
 PayCal 讓你在 **像 Naver 日曆一樣一目瞭然的月曆**上記錄班表，並依韓國 2026·2027 年最低工資、法定公休日、
 《勞動基準法》的週休津貼（주휴수당）與加班/夜間/休假加班加成、3.3% 或四大保險扣除，計算出預估實領金額。
 
-目前版本：**v0.2.2**（`versionCode 22`）· 套件 `dev.warage.paycal` · 授權 GPL-3.0-only
+目前版本：**v0.2.3**（`versionCode 23`）· 套件 `dev.warage.paycal` · 授權 GPL-3.0-only
 
 ## 分頁與區塊
 
@@ -19,6 +19,15 @@ PayCal 讓你在 **像 Naver 日曆一樣一目瞭然的月曆**上記錄班表�
 | **급여·통계（薪資·統計）** | `SUMMARY` · `SEARCH` · `BREAKDOWN` · `BY WORKPLACE` · `WEEKLY ALLOWANCE` | 依結算月與工作地點篩選的結算摘要（稅前·預估實領·扣除·發薪日 D-day·目標進度條·統計摘要）、最近6個月比較與年度累計、工時紀錄搜尋（`[수정]` 直接修改）、逐項明細、各地點彙總、每週週休津貼表與週休漏損檢查。 |
 | **스캔（掃描）** | `SCAN` | 拍攝或選擇薪資單·勞動契約照片，**EXIF 旋轉校正**後裝置端 OCR（Tesseract 韓文+英文）·可選 Gemini API，在結果視窗用時間選擇器修正工時並儲存範本，剪貼簿·分享文字自動填入。 |
 | **설정（設定）** | `WORKPLACES` · `TEMPLATES` · `QUICK CLOCK` · `EXPORT · BACKUP` · `OCR` · `THEME` · `LIQUID GLASS` · `ICON` · `UPDATE` · `ABOUT` | 工作地點管理·範本·出退勤計時·CSV/文字/JSON 匯出與備份/還原·本人 Gemini API 金鑰（OCR 卡）·主題·Liquid Glass·5 種應用圖示·更新·應用資訊。 |
+
+## v0.2.3 新功能
+
+- **表單底部按鈕固定（`FormDialogBox`·`showFormDialog`）**：在新增/編輯工作地、新增/編輯班次、模板編輯等較長表單中，捲動區域曾佔滿整個對話框高度，把 `取消` / `新增` / `儲存修改` 按鈕擠出畫面。現在捲動區域使用 `new LinearLayout.LayoutParams(-1, 0, 1f)`（weight=1），外層由上限為螢幕高度 85% 的自訂 `FormDialogBox` 包裹：內容長時只縮小捲動區，按鈕始終固定在底部（內容短時對話框也只隨內容變高）。
+- **自訂月曆（`openDatePicker`）**：移除平台 `DatePickerDialog` 與選擇器樣式，改為應用程式自繪的不透明月曆——`<` `>` 切換月份、`2026年12月` 標題、`日~六` 星期列、國定假日/今天/選取標記、`今天` 按鈕、底部固定的 `取消`/`確認`。在 ColorOS 及任何裝置主題下都顯示相同月曆。
+- **只改數字的 24 小時時間選擇器（`openTimePicker`）**：不再彈出圓形時鐘盤，改用兩個 `NumberPicker`（時 00~23 · 分 00~59，兩位數格式、循環捲動、點擊數字可直接用鍵盤輸入），`00`·`15`·`30`·`45` 分鐘快捷按鈕，以及底部固定的 `取消`/`確認`。
+- **全職（月薪制）支援（`baseSalary`·`monthlyOffDays`）**：工作地設定新增 **月基本工資（韓元/月，選填）** 與 **每月固定休假日（次，選填）**。填寫月基本工資後該工作地按 月薪制 計算——稅前 = 月基本工資 + （5人以上延長/夜間/假日加班津貼） + 餐費補助 − 缺勤扣除（週休津貼含在基本工資中），3.3%/四大保險仍按扣除餐費（免稅）後的應稅金額計算。留空或 0 則沿用原有時薪計算。列表、薪資摘要與日曆摘要列會顯示 `月薪制 · 基本工資 2,500,000韓元 · 每月固定休假 4日`，JSON 備份/還原與內容指紋也包含新欄位（舊備份讀為 0）。
+- **驗證**：JVM 單元測試全部通過——weight=1 與 85% 上限、不使用平台選擇器、`NumberPicker` 契約、自訂月曆、`baseSalary`/`monthlyOffDays` 往返/截斷/舊備份、月薪制計算/扣除/週休 0、時薪向下相容、備份指紋、版本·文件·6 種語言 README。
+- **實機未驗證**：640dp 直向手機·橫向·平板上的表單底部按鈕顯示，ColorOS 上自訂月曆與 `NumberPicker` 滾輪/鍵盤輸入，月薪制工作地在日曆摘要中的換行——本建置環境（無 KVM）未執行驗證。
 
 ## v0.2.2 新功能
 
@@ -276,8 +285,8 @@ PayCal 讓你在 **像 Naver 日曆一樣一目瞭然的月曆**上記錄班表�
 
 ## 下載與安裝
 
-- Releases：<https://github.com/WaraGe/PayCal/releases/latest> — `PayCal-0.2.2.apk` 與 `PayCal-0.2.2.apk.sha256`
-- 版本說明：[docs/releases/v0.2.2.md](docs/releases/v0.2.2.md)
+- Releases：<https://github.com/WaraGe/PayCal/releases/latest> — `PayCal-0.2.3.apk` 與 `PayCal-0.2.3.apk.sha256`
+- 版本說明：[docs/releases/v0.2.3.md](docs/releases/v0.2.3.md)
 - 安裝前請驗證 SHA-256。簽章：僅 APK Signature Scheme v3（minSdk 28）。
 - 應用程式內 `[근무지 · 설정] → 앱 업데이트` 會檢查 GitHub `WaraGe/PayCal`，驗證 SHA-256 後才開啟安裝畫面。
 
@@ -304,7 +313,7 @@ set -a; . /workspace/paycal-keystore/keystore.env; set +a
 apksigner sign --ks "$PAYCAL_KEYSTORE" --ks-type JKS --ks-key-alias "$PAYCAL_KEY_ALIAS" \
   --ks-pass env:PAYCAL_STORE_PASS --key-pass env:PAYCAL_KEY_PASS \
   --v1-signing-enabled false --v2-signing-enabled false --v3-signing-enabled true \
-  --min-sdk-version 28 --out PayCal-0.2.2.apk paycal-unsigned.apk
+  --min-sdk-version 28 --out PayCal-0.2.3.apk paycal-unsigned.apk
 ```
 
 發布用金鑰庫位於儲存庫外 `/workspace/paycal-keystore/`（切勿提交 `*.jks`、`keystore.env`）。

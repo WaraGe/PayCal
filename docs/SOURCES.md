@@ -490,3 +490,32 @@ WorkersNote https://workersnote.com/alba_note · 하우머치 Google Play https:
 - **복원 요약 지문·360dp (`RestoreDelta`)**: 복원 전·뒤 지문과 마지막 JSON 백업 지문을 비교합니다. 안내창 내부 폭 272dp(360dp 화면, `NarrowLayout.dialogInnerWidthDp`)
   안에서 가장 긴 토큰도 들어가고 공백에서 줄바꿈하며, 본문(`op_text_secondary`)·힌트(`op_warning`) 대비는 WCAG 2.1 AA(4.5:1) 이상입니다.
   참고: `https://www.w3.org/TR/WCAG21/#contrast-minimum`.
+
+
+## 21. 폼 버튼 고정·커스텀 달력·숫자 전용 피커·정규직 월급제 (v0.2.3)
+
+- **폼 다이얼로그 높이 상한 (`MainActivity.FormDialogBox`·`showFormDialog`, `NarrowLayout.DIALOG_MAX_HEIGHT_PERCENT`)**:
+  Android `LinearLayout`의 가중치(weight)는 부모가 준 높이에서 자식 높이를 뺀 나머지를 배분합니다. `ScrollView`를 `new LinearLayout.LayoutParams(-1, 0, 1f)`로 두면
+  남는 높이만 차지하고 뒤에 붙은 버튼 행(`LayoutParams(-1, -2)`, weight 0)은 항상 아래에 남습니다. 다만 `Dialog` 창이 `WRAP_CONTENT`일 때
+  측정 모드가 `UNSPECIFIED`면 가중치 자식이 0px가 되고, `AT_MOST(화면 전체)`면 짧은 폼까지 화면 높이를 다 채웁니다. 그래서 v0.2.3은
+  커스텀 `LinearLayout` 서브클래스가 `onMeasure`에서 `MeasureSpec.makeMeasureSpec(상한, MeasureSpec.AT_MOST)`로 상한을 주고(상한 = 화면 높이의 85%,
+  `https://developer.android.com/reference/android/view/View.MeasureSpec`), 내용이 짧아 스크롤이 필요 없으면 스크롤 영역을 잠시 `WRAP_CONTENT`·weight 0으로 다시 재 상자를
+  내용만큼만 키웁니다(`https://developer.android.com/reference/android/widget/LinearLayout.LayoutParams`).
+- **커스텀 월간 달력 (`openDatePicker`·`CalendarGrid.build`)**: 기존 `android.app.DatePickerDialog`·`R.style.AppTheme_Picker`의 `datePickerStyle`/`datePickerMode`는
+  제조사 테마(ColorOS·One UI)에서 무시되거나 다른 모양(원형 시계판 등)으로 열릴 수 있어, 앱이 직접 그린 불투명 다이얼로그(제목 + `<`/`>` 달 이동 + 일~토 요일 + 날짜 격자)로 바꿨습니다.
+  격자·공휴일·오늘·요일 색은 이미 앱 달력이 쓰는 순수 Java `CalendarGrid.build`/`dateTone`(일~토 시작, `java.time`)을 그대로 씁니다.
+  날짜 표시·저장은 기존 `DateTimeInput.dateLabel`/`formatDate`(ISO `yyyy-MM-dd`)입니다.
+- **숫자 전용 24시간 피커 (`openTimePicker`·`timeNumberPicker`)**: `android.widget.NumberPicker` 두 개(시 0~23·분 0~59)로 숫자만 바꿉니다.
+  `setFormatter(v -> String.format(Locale.ROOT, "%02d", v))`로 두 자리를 보이고, `setWrapSelectorWheel(true)`로 순환하며,
+  `setDescendantFocusability(ViewGroup.FOCUS_AFTER_DESCENDANTS)`로 숫자를 누르면 내부 입력칸에 포커스가 가 키보드로 직접 입력할 수 있습니다
+  (`https://developer.android.com/reference/android/widget/NumberPicker`, `https://developer.android.com/reference/android/view/ViewGroup#FOCUS_AFTER_DESCENDANTS`).
+  저장 형식은 기존 `HH:MM`(`DateTimeInput.minutesOf`·`timeLabel`) 그대로입니다.
+- **정규직(월급제) 데이터 (`Workplace.baseSalary`·`monthlyOffDays`, `PayStore` `"baseSalary"`/`"monthlyOffDays"`)**: 월 기본급(원/월, 기본 0 — 0이면 기존 시급제)과
+  한 달 고정 휴무일(0~31, 예: 주 1회=4·주 2회=8)은 참고·요약 표시용 값입니다. 예전 백업에 없는 필드는 `Json.num(…, 0)`으로 0을 읽어 하위 호환되며,
+  `MAX_BASE_SALARY = 1,000,000,000원`·`MAX_MONTHLY_OFF_DAYS = 31` 밖의 값은 `PayStore.decode`가 자르고 `BackupValidator`가 경고합니다.
+  `backupSignature`는 `encode` 문자열의 SHA-256이라 새 필드도 자동으로 지문에 들어갑니다.
+- **월급제 계산 (`PayCalculator`)**: 월급제는 월 급여에 주휴수당이 포함된 것으로 보고 별도 주휴수당을 더하지 않습니다(주휴 관련 판정은 `WeeklyAudit.STATUS_SALARY`로 분리).
+  세전 = 월 기본급 + 5인 이상 연장·야간·휴일 가산수당(근로기준법 제56조, 기존과 같은 기준) + 식대(비과세) - 결근 차감, 공제는 식대를 뺀 과세 대상에 기존 3.3%·4대보험 요율
+  (v0.0.2절·§10)을 그대로 적용합니다. 월급제는 시급 최저임금과 직접 비교하지 않습니다. 가산수당의 환산 시급은 입력 시급이 있으면 그 시급, 없으면
+  월 기본급 ÷ 209시간(고용노동부 월 소정근로시간 209시간, 18절과 같은 출처) 반올림입니다(`PayRules.salaryHourlyRate`). 시급제(`baseSalary == 0`) 계산식은 변경하지 않았습니다.
+  새 권한·새 외부 라이브러리 없음.
