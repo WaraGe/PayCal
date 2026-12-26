@@ -415,3 +415,23 @@ WorkersNote https://workersnote.com/alba_note · 하우머치 Google Play https:
   `PayCal-*` 파일 삭제·덮어쓰기를 막습니다. 참고: `https://developer.android.com/reference/java/nio/file/Files#isSymbolicLink(java.nio.file.Path)`.
 - **0바이트 스트림·`.part` 경계 재확인**: `readHtmlTag`는 0바이트만 64번 돌려준 뒤 정상 바이트가 오면 그대로 읽고, 65번째 0에서 `IOException`으로 끝납니다.
   `cleanupStaleApks`는 `PART_STALE_MS`(6시간)를 넘은 `.part`만 지우고 정확히 6시간은 보존합니다.
+
+## 18. 태그 안 따옴표 속성 값의 주석 오인·ABOUT 정돈·달력 요약 두 줄 (v0.2.0)
+
+- **HTML 태그 안 따옴표 속성 값과 주석 (`AppUpdater.htmlSkip`)**: WHATWG HTML Standard §13.2.5 "Tokenization" — "Attribute value (double-quoted) state"에서는
+  `<`·`!`·`-`가 글자 그대로 속성 값에 들어가며 주석·선언·CDATA를 열지 않습니다(`https://html.spec.whatwg.org/multipage/parsing.html#attribute-value-double-quoted-state`).
+  문자열 경로 `tagFromHtml`은 `findElementEnd`가 따옴표를 존중해 `<a title="<!--">…<link rel="canonical">`에서 canonical을 찾았지만,
+  바이트 스캐너 `readHtmlTag`의 `htmlSkip`은 태그 안/따옴표 상태를 보지 않아 `<!--`를 주석으로 열어 뒤의 canonical을 삼켰습니다.
+  v0.2.0은 `htmlState`에 `tagQuote` 칸을 더해(길이 6) `<` 뒤 첫 글자부터 `sub = 5`(태그 안)로 보고, 같은 `attrStep` 규칙으로
+  따옴표를 `=` 뒤에서만 열고 따옴표 밖 `>`에서 태그를 닫습니다. 빈 선언 `<!>`는 제 `>`에서 닫히고, bogus 선언(`<!…`) 안의 `<`는
+  선언을 다시 시작하지 않습니다(HTML5 "Bogus comment state": `>`까지 한 구역). 참고: `https://html.spec.whatwg.org/multipage/parsing.html#bogus-comment-state`.
+- **ABOUT 앱 정보 카드 (`AppFacts.versionLine`·`featureSummary`)**: 카드 설명 줄은 설치된 `versionName`을 `현재 버전 v0.2.0`으로 보여 주고(v 접두·공백 정리,
+  빈 값은 `버전 정보 없음`), 기능 요약은 4탭(캘린더 · 급여·통계 · 스캔 · 설정)과 주휴수당·가산·공제 계산·사진 OCR·JSON 백업·GitHub 업데이트를 한 줄로 적습니다.
+  기존 `summaryBadge`·`permissionsLine`·`dataLine`은 그대로입니다. 새 권한·새 외부 라이브러리 없음.
+- **달력 요약 두 줄 예산 (`NarrowLayout.CALENDAR_SUMMARY_DP`)**: 12sp 글자가 좁은 화면에서 두 줄로 줄바꿈해도 잘리지 않도록
+  요약 줄 높이 예산을 22dp에서 40dp(12sp × 1.15 × 2)로 늘리고 `CALENDAR_CHROME_DP`를 224로 했습니다.
+  360×640 한 화면 달력 주 행은 6주 달 62.3dp·5주 달 75.0dp이며, `calendarCellFit`(칩 1~상한·급여 줄·`+N`) 불변식은 그대로입니다.
+- **코어 경계 재확인 (`PayStore`·`BackupStamp`·`ScanStamp`·`DocumentParser`·`OcrMessages`)**: `cleanText`/`unsafeCharCount`의
+  NUL·U+2028·짝 없는 서로게이트 U+FFFD·U+FFFE/FFFF 처리, 스탬프 16/17자리 시각·상한 9,999,999·`ScanStamp` 항목 1~99·결과/항목 일치,
+  월급 209시간 역산(고용노동부 월 소정근로시간 209시간)·중간 BOM 제거·`truncate` 서로게이트 경계, `OcrMessages` 공통 문구를 JVM 테스트로 고정했습니다.
+  참고: `https://www.moel.go.kr/` (월 소정근로시간 209시간), `https://www.unicode.org/versions/latest/corebook/ch5/`.

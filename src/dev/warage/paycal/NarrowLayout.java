@@ -318,8 +318,13 @@ public final class NarrowLayout {
   // 낮다. 360dp 좁은 화면·태블릿 가로에서 칸 내용(날짜 원 + 공휴일 + 근무 칩 + "+N" + 하루 급여)이
   // 칸 높이를 넘어 잘리지 않도록, 화면 높이와 주 수로 칸에 들어갈 줄 수를 계산한다.
 
-  /** 달력 탭 고정 여백: 상태 표시줄·내비게이션 바 여유 48 + 초슬림 상단 바 48 + 한 줄 요약 22 + 페이지 위 2 + 아래 독 86. */
-  public static final int CALENDAR_CHROME_DP = 48 + 48 + 22 + 2 + (DOCK_HEIGHT_DP + DOCK_MARGIN_DP + 8);
+  /**
+   * v0.2.0: 달력 위 요약 줄의 최대 높이(dp). 12sp 글자가 좁은 화면에서 두 줄로 줄바꿈해도
+   * 잘리지 않도록 두 줄(12sp × 1.15 × 2 ≈ 40dp)을 예산으로 잡는다. 한 줄로 들어가면 그대로 한 줄이다.
+   */
+  public static final int CALENDAR_SUMMARY_DP = 40;
+  /** 달력 탭 고정 여백: 상태 표시줄·내비게이션 바 여유 48 + 초슬림 상단 바 48 + 요약 줄 40(최대 두 줄) + 페이지 위 2 + 아래 독 86. */
+  public static final int CALENDAR_CHROME_DP = 48 + 48 + CALENDAR_SUMMARY_DP + 2 + (DOCK_HEIGHT_DP + DOCK_MARGIN_DP + 8);
   /** 달력 카드 위·아래 패딩 8+8. */
   public static final int CALENDAR_CARD_VPAD_DP = 16;
   /** 주 행 사이 구분선 1dp. */

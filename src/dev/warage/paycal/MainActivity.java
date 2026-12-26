@@ -1312,15 +1312,19 @@ public final class MainActivity extends Activity {
     LocalDate[] prevRange = PayCycle.calendarMonth(prevMonth.getYear(), prevMonth.getMonthValue());
     PayCalculator.Result prevResult = PayCalculator.calculate(data.workplaces, data.shifts, prevRange[0], prevRange[1]);
 
-    // 아주 얇은 한 줄 요약 — 이번 달 예상 실수령·시간·급여일 D-day·지난달 대비(넘치면 말줄임).
+    // 아주 얇은 한 줄 요약 — 이번 달 예상 실수령·근무일수·총 시간·급여일 D-day·지난달 대비.
+    // v0.2.0: 근무일수 추가하고, 360dp처럼 좁은 화면에서 잘리지 않도록 최대 두 줄까지 줄바꿈을 허용한다
+    // (한 줄에 들어가면 그대로 한 줄 — 태블릿). 넘치면 말줄임. 접근성 설명은 전체 문장.
     final String summary = monthSummaryLine(monthResult, prevResult);
     TextView line = new TextView(this);
     line.setText(summary);
     line.setTextSize(12);
     line.setTypeface(Views.medium());
     line.setTextColor(ink(R.color.op_text_secondary));
-    line.setSingleLine(true);
+    line.setSingleLine(false);
+    line.setMaxLines(2);
     line.setEllipsize(TextUtils.TruncateAt.END);
+    line.setLineSpacing(0, 1.15f);
     line.setGravity(Gravity.CENTER);
     line.setPadding(dp(4), 0, dp(4), dp(6));
     line.setContentDescription(summary);
@@ -1329,11 +1333,11 @@ public final class MainActivity extends Activity {
     buildCalendarGrid(page, today, monthResult);
   }
 
-  /** v0.1.3: 달력 위 한 줄 요약 — "12월 예상 1,234,567원 · 96시간 · 급여일 D-3 · 지난달 …". */
+  /** v0.1.3: 달력 위 한 줄 요약 — "12월 예상 1,234,567원 · 96시간 · 급여일 D-3 · 지난달 …" · v0.2.0: 근무일수 추가 */
   private String monthSummaryLine(PayCalculator.Result r, PayCalculator.Result previous) {
     StringBuilder sb = new StringBuilder();
-    sb.append(month).append("월 예상 ").append(PayRules.won(r.net)).append("원 · ")
-        .append(PayRules.hoursLabel(r.minutes));
+    sb.append(month).append("월 예상 ").append(PayRules.won(r.net)).append("원 · 근무 ")
+        .append(Math.max(0, r.workedDays)).append("일 · ").append(PayRules.hoursLabel(r.minutes));
     PaydayCountdown payday = PaydayCountdown.nearest(data.workplaces, LocalDate.now());
     if (payday != null) sb.append(" · 급여일 ").append(payday.badgeLabel());
     String delta = MonthComparison.label(previous.net, previous.shiftCount, r.net);
@@ -4281,8 +4285,9 @@ public final class MainActivity extends Activity {
   // ---- ABOUT (v0.1.0)
 
   /**
-   * v0.1.0: 앱 정보 카드 — 버전(v0.1.0) · 권한(2개) · 저장된 근무지/근무/템플릿 수를 한 줄 배지와
-   * 설명 줄로 보여 준다. 권한 목록은 AppFacts(매니페스트와 같은 순서)에서 가져온다.
+   * v0.1.0: 앱 정보 카드 — 버전·권한(2개)·기능 요약·저장된 근무지/근무/템플릿 수를 배지와 설명 줄로 보여 준다.
+   * v0.2.0: 현재 버전 줄(AppFacts.versionLine)과 기능 요약(AppFacts.featureSummary)을 추가해 정돈했다.
+   * 권한 목록은 AppFacts(매니페스트와 같은 순서)에서 가져온다.
    */
   private void buildAppInfoCard(LinearLayout page) {
     LinearLayout card = Views.card(page);
@@ -4295,7 +4300,8 @@ public final class MainActivity extends Activity {
     LinearLayout.LayoutParams blp = new LinearLayout.LayoutParams(-1, -2);
     blp.setMargins(0, dp(6), 0, dp(6));
     card.addView(badge, blp);
-    Views.body(card, "버전 " + AppFacts.versionLabel(ver) + " · " + AppFacts.permissionsLine());
+    Views.body(card, AppFacts.versionLine(ver) + " · " + AppFacts.permissionsLine());
+    Views.caption(card, AppFacts.featureSummary());
     Views.caption(card, "권한 용도: " + AppFacts.permissionsDetail() + ". 저장소·카메라·위치·연락처 권한은 요청하지 않습니다.");
     Views.caption(card, "기기에 저장된 기록: " + AppFacts.dataLine(data.workplaces.size(), data.shifts.size(), data.templates.size())
         + ". 기록은 이 기기에만 저장되며 외부로 자동 전송되지 않습니다.");

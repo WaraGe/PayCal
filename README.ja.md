@@ -9,7 +9,7 @@
 PayCal は **Naver カレンダーのように見やすい月間カレンダー**に勤務を記録し、韓国の 2026・2027 年最低賃金、法定休日、
 労働基準法の週休手当（주휴수당）・時間外・深夜・休日割増、3.3% または四大保険の控除を計算して、推定手取り額まで表示します。
 
-現在のバージョン：**v0.1.9**（`versionCode 19`）· パッケージ `dev.warage.paycal` · ライセンス GPL-3.0-only
+現在のバージョン：**v0.2.0**（`versionCode 20`）· パッケージ `dev.warage.paycal` · ライセンス GPL-3.0-only
 
 ## タブとセクション
 
@@ -19,6 +19,15 @@ PayCal は **Naver カレンダーのように見やすい月間カレンダー*
 | **급여·통계（給与・統計）** | `SUMMARY` · `SEARCH` · `BREAKDOWN` · `BY WORKPLACE` · `WEEKLY ALLOWANCE` | 정산 월·근무지 필터 기준 정산 요약(세전·실수령·공제·급여일 D-day·목표 진행률·통계 요약), 최근 6개월 비교·연간 누적, 근무 검색(`[수정]`), 항목별 상세, 근무지별 집계, 주차별 주휴수당 표·주휴 누수 점검. |
 | **스캔（スキャン）** | `SCAN` | 급여명세서·근로계약서 사진 촬영·선택, **EXIF 회전 보정**, 단말 내 OCR(Tesseract 한국어+영어)·선택형 Gemini API, 결과 창에서 시간 피커로 근무 시간을 고쳐 템플릿 저장, 클립보드·공유 글자 자동 입력. |
 | **설정（設定）** | `WORKPLACES` · `TEMPLATES` · `QUICK CLOCK` · `EXPORT · BACKUP` · `OCR` · `THEME` · `LIQUID GLASS` · `ICON` · `UPDATE` · `ABOUT` | 근무지 관리·템플릿·출퇴근 타이머·CSV/텍스트/JSON 내보내기와 백업/복원·본인 Gemini API 키(OCR 카드)·테마·리퀴드 글래스·앱 아이콘 5종·업데이트·앱 정보. |
+
+## v0.2.0 の新機能
+
+- **ストリーム HTML スキップ修正（`AppUpdater.htmlSkip` · `readHtmlTag`）**: バイトスキャナーがタグの引用符付き属性値の中の `<!--`・`<![CDATA[` をコメント/CDATA と誤読し、後ろの canonical リンクを飲み込んでいました。`<a title="<!--">…<link rel="canonical" href="…">` のような正常な HTML で、ストリーム経路だけが古いリリースのリンクへ落ちていました。`htmlState` に `tagQuote` の一欄を足し（長さ 6）、`<` の直後の一文字目からタグ内（`sub = 5`）として扱い、文字列経路と同じ `attrStep` 規則で `=` の後だけ引用符を開き、引用符の外の `>` でタグを閉じます。空の宣言 `<!>` は自身の `>` で閉じ、bogus 宣言内の `<` は宣言を再開しません。12 種のページで `tagFromHtml`・`readHtmlTag` の 1~40・64 バイト全チャンク境界とも同じ canonical `v0.2.0` に固定しました。
+- **ABOUT アプリ情報カードの整理（`AppFacts.versionLine` · `featureSummary`）**: 説明行を `현재 버전 v0.2.0 · 권한 2개 · INTERNET · REQUEST_INSTALL_PACKAGES` にし、機能要約 `4탭(캘린더 · 급여·통계 · 스캔 · 설정) · 주휴수당·가산·공제 · 사진 OCR · JSON 백업 · GitHub 업데이트` の説明文を追加しました。
+- **実用改善 — カレンダー要約に勤務日数＋最大二行（`MainActivity.monthSummaryLine`）**: カレンダー上の細い要約行を勤務日数と合計時間が先頭に来るよう `12월 예상 1,234,567원 · 근무 12일 · 96시간 30분 · 급여일 D-3 · 지난달 대비 +50,000원` の形にし、最大二行の折り返しを許したので 360dp の画面でも給与日 D-day・前月比が切れません。`NarrowLayout.CALENDAR_SUMMARY_DP = 40`、`CALENDAR_CHROME_DP` 224（360×640 の行高 6 週 62.3dp・5 週 75.0dp）。
+- **全数回帰の再確認**: AppUpdater `rel` トークンリスト・非 ASCII U+FFFD・`attrStep`・0 バイト 64/65・`.part` 6 時間境界・リンクされた `updates` ディレクトリ防護、`PayStore`・`BackupStamp`・`ScanStamp`・`DocumentParser`・`OcrMessages` の境界、360dp/タブレットのバッジ・スタンプのコントラスト 6 組 ≥ 4.5:1。
+- **検証**: JVM 単体テスト **1,955/1,955 合格** — 引用符付き属性コメント 12 種 × 1~40/64 バイトチャンク、空 `<!>` と bogus 宣言、0 バイト/`.part`/シンボリックリンク、コア境界、ABOUT 接続、カレンダー二行予算と行高、コントラスト 6 組、バージョン・権限 2 個、6 言語 README·CHANGELOG·リリースノート。
+- **実機未検証**: 360dp でのカレンダー要約二行・ABOUT 機能要約の折り返しとダークコントラスト、実 GitHub リリースページの引用符属性内 `<!--` は、このビルド環境（KVM なし）で実行検証していません。
 
 ## v0.1.9 の新機能
 
@@ -246,8 +255,8 @@ PayCal は **Naver カレンダーのように見やすい月間カレンダー*
 
 ## ダウンロードとインストール
 
-- リリース：<https://github.com/WaraGe/PayCal/releases/latest> — `PayCal-0.1.9.apk` と `PayCal-0.1.9.apk.sha256`
-- リリースノート：[docs/releases/v0.1.9.md](docs/releases/v0.1.9.md)
+- リリース：<https://github.com/WaraGe/PayCal/releases/latest> — `PayCal-0.2.0.apk` と `PayCal-0.2.0.apk.sha256`
+- リリースノート：[docs/releases/v0.2.0.md](docs/releases/v0.2.0.md)
 - インストール前に SHA-256 を確認してください。署名：APK Signature Scheme v3 のみ（minSdk 28）。
 - アプリ内 `[근무지 · 설정] → 앱 업데이트` が GitHub `WaraGe/PayCal` を確認し、SHA-256 検証後にのみインストーラーを開きます。
 
@@ -264,7 +273,7 @@ PayCal は **Naver カレンダーのように見やすい月間カレンダー*
 
 ```bash
 ./build.sh                 # → paycal-unsigned.apk（ANDROID_HOME か /workspace/.cache/toolchain/sdk を使用）
-sh tests/run-tests.sh      # デスクトップ JVM 単体テスト（1,929 チェック）
+sh tests/run-tests.sh      # デスクトップ JVM 単体テスト（1,955 チェック）
 ```
 
 署名（v3 のみ）：
@@ -274,7 +283,7 @@ set -a; . /workspace/paycal-keystore/keystore.env; set +a
 apksigner sign --ks "$PAYCAL_KEYSTORE" --ks-type JKS --ks-key-alias "$PAYCAL_KEY_ALIAS" \
   --ks-pass env:PAYCAL_STORE_PASS --key-pass env:PAYCAL_KEY_PASS \
   --v1-signing-enabled false --v2-signing-enabled false --v3-signing-enabled true \
-  --min-sdk-version 28 --out PayCal-0.1.9.apk paycal-unsigned.apk
+  --min-sdk-version 28 --out PayCal-0.2.0.apk paycal-unsigned.apk
 ```
 
 リリース用キーストアはリポジトリ外 `/workspace/paycal-keystore/` にあります（`*.jks`・`keystore.env` はコミット禁止）。
@@ -325,18 +334,18 @@ src/dev/warage/paycal/
 res/                       values(-night) colors/styles、ベクターアイコン、5 種 mipmap アイコン
 assets/tessdata/           번들 OCR 언어 데이터 kor·eng (tessdata_fast, Apache-2.0)
 libs/tesseract4android/   Tesseract4Android 4.9.0 classes.jar + arm64-v8a·armeabi-v7a JNI .so
-tests/                     PayCalTest.java + run-tests.sh（1,929 チェック）
+tests/                     PayCalTest.java + run-tests.sh（1,955 チェック）
 tools/make_icons.py        5 種アイコン生成スクリプト（PIL）
 docs/SOURCES.md            公式出典・休日表・ベンチマーク記録
 docs/OCR_DECISION.md       OCR 決定：v0.1.1 端末内 Tesseract 採用の根拠・ファイルハッシュ・任意 Gemini API キーモード
-docs/releases/v0.1.9.md    v0.1.9 リリースノート（バックアップ変更ヒント·rel トークンリスト·ストリーム U+FFFD·リンクされた updates フォルダ）
+docs/releases/v0.2.0.md    v0.2.0 リリースノート（タグ内コメント誤読修正·ABOUT 整理·カレンダー要約二行）
 docs/releases/v0.1.4.md    v0.1.4 リリースノート（HTML5 空コメント·SafePrefs 型安全·6 週の月セル予算·シフト複製）
 docs/releases/v0.1.3.md    v0.1.3 リリースノート（1 画面カレンダー·4 タブ、EXIF 回転補正·OCR 堅牢化）
 docs/releases/v0.1.2.md    v0.1.2 リリースノート（ボタン式カレンダー·時刻スピナーピッカー、全画面 [수정] ボタン）
 docs/releases/v0.1.1.md    v0.1.1 リリースノート（端末内韓国語 OCR・本人 Gemini API キー OCR）
 docs/releases/v0.0.7.md    v0.0.7 リリースノート（v0.0.6 → v0.0.6.md, v0.0.5 → v0.0.5.md, v0.0.4 → v0.0.4.md）
 docs/releases/v0.0.5.md    v0.0.5 リリースノート（v0.0.4 → v0.0.4.md）
-CHANGELOG.md               v0.1.9 変更履歴
+CHANGELOG.md               v0.2.0 変更履歴
 ```
 
 ## v0.0.7 で未検証の事項

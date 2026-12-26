@@ -1,16 +1,22 @@
 // SPDX-License-Identifier: GPL-3.0-only
 // PayCal v0.1.0 — 앱 정보 카드용 사실 요약(순수 Java, Android 의존 없음).
+// v0.2.0 — 현재 버전 줄(versionLine)과 기능 요약(featureSummary) 추가.
 package dev.warage.paycal;
 
 /**
  * 설정 탭의 <b>앱 정보</b> 카드에 보여 줄 사실을 한곳에서 만든다.
  *
- * <p>버전 표시({@link #versionLabel}), 매니페스트에 선언된 권한 목록({@link #PERMISSIONS} — 순서까지
- * {@code AndroidManifest.xml}과 같으며 테스트로 대조한다), 그리고 지금 기기에 저장된 근무지·근무·템플릿
- * 수를 한 줄 배지({@link #summaryBadge})와 설명 줄({@link #permissionsLine}, {@link #dataLine})로 만든다.
+ * <p>버전 표시({@link #versionLabel}·{@link #versionLine}), 매니페스트에 선언된 권한 목록({@link #PERMISSIONS} — 순서까지
+ * {@code AndroidManifest.xml}과 같으며 테스트로 대조한다), 지금 기기에 저장된 근무지·근무·템플릿
+ * 수를 한 줄 배지({@link #summaryBadge})와 설명 줄({@link #permissionsLine}, {@link #dataLine}),
+ * 그리고 v0.2.0의 기능 요약({@link #featureSummary})으로 만든다.
  */
 public final class AppFacts {
   private AppFacts() {}
+
+  /** v0.2.0: 앱 정보 카드의 기능 요약 — 4탭과 대표 기능을 한 줄로. */
+  public static final String FEATURE_SUMMARY =
+      "4탭(캘린더 · 급여·통계 · 스캔 · 설정) · 주휴수당·가산·공제 · 사진 OCR · JSON 백업 · GitHub 업데이트";
 
   /** 매니페스트가 선언한 권한 정확히 2개(이 순서 그대로). 저장소·카메라·위치 권한은 없다. */
   public static final String[] PERMISSIONS = {
@@ -31,6 +37,17 @@ public final class AppFacts {
     if (v.startsWith("v") || v.startsWith("V")) v = v.substring(1).trim();
     if (v.isEmpty()) return "버전 정보 없음";
     return "v" + v;
+  }
+
+  /** v0.2.0: 앱 정보 카드의 현재 버전 줄 — 예: "현재 버전 v0.2.0". 비었으면 versionLabel 안내만 쓴다. */
+  public static String versionLine(String versionName) {
+    String label = versionLabel(versionName);
+    return "버전 정보 없음".equals(label) ? label : "현재 버전 " + label;
+  }
+
+  /** v0.2.0: 기능 요약 한 줄(카드 캐션). */
+  public static String featureSummary() {
+    return FEATURE_SUMMARY;
   }
 
   public static int permissionCount() {

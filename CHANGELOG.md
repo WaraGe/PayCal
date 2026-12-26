@@ -1,5 +1,52 @@
 # PayCal — Changelog
 
+## v0.2.0 — 2026-12-26
+
+`versionCode 20`. `v0.1.9` 다음 마이너 도약입니다. 마이너 정돈 감사로 업데이트 스캐너의 **스트림 HTML 스킵이 태그 안 따옴표 속성 값의
+`<!--`·`<![CDATA[`를 주석/CDATA로 오인해 canonical 링크를 삼키던 불일치**를 고치고, `ABOUT` 앱 정보 카드를
+**현재 버전 줄·기능 요약**으로 정돈했으며, 달력 요약에 **근무일수**를 더해 **최대 두 줄**로 읽기 좋게 했습니다. 권한은 2개 그대로입니다.
+
+### 심층 감사 수정
+- **스트림 HTML 스킵 — 태그 안 따옴표 속성 값의 주석/CDATA 오인 (`AppUpdater.htmlSkip`·`readHtmlTag`)**:
+  예전에는 태그 안인지 따옴표 속성 값 안인지 보지 않아 `<a title="<!--">x</a><link rel="canonical" href="…v0.2.0">` 같은 정상 HTML에서
+  `title` 값 안의 `<!--`가 스트림 경로만 주석을 열어 뒤의 canonical 링크를 문서 끝까지 삼켰습니다(앞의 옛 릴리스 링크로 떨어짐).
+  `htmlState`에 `tagQuote` 칸을 더해(길이 6) `<` 뒤 첫 글자부터 태그 안(`sub = 5`)으로 보고, 문자열 경로와 같은 `attrStep`으로
+  따옴표를 `=` 뒤에서만 열고 따옴표 밖 `>`에서 태그를 닫습니다. 빈 선언 `<!>`는 제 `>`에서 닫히고, bogus 선언 안의 `<`는
+  선언을 다시 시작하지 않습니다(HTML5 bogus comment). 12종 페이지 × `tagFromHtml`·`readHtmlTag` 1~40·64바이트 청크로 고정했습니다.
+- **AppUpdater 전수 회귀**: `rel` 토큰 목록(`relHasCanonical`)·비ASCII U+FFFD(`canonicalTagOf`)·`attrStep` 따옴표 짝·
+  `readHtmlTag` 0바이트 64/65·`.part` 6시간 경계(`cleanupStaleApks`)·링크된 `updates` 디렉터리 0개 삭제·`storeVerifiedApk`의
+  `unsafe cache dir` 거부를 다시 고정했습니다.
+- **코어 경계 (`PayStore`·`BackupStamp`·`ScanStamp`·`DocumentParser`·`OcrMessages`)**: `cleanText`/`unsafeCharCount`의
+  NUL·U+2028·짝 없는 서로게이트·U+FFFE/FFFF 처리, 스탬프 16/17자리 시각·상한 9,999,999·`ScanStamp` 항목 1~99·int 오버플로우·
+  전각/아랍어 숫자 거부, 월급 209시간 역산(2,500,000 → 11,960원)·중간 BOM 제거·`truncate` 서로게이트 경계, `OcrMessages` 공통 문구를 재확인했습니다.
+- **360dp·태블릿 배지/스탬프 정합성**: 주의 힌트·캡션·요약 배지 3색조 6쌍의 라이트·다크 대비 ≥ 4.5:1,
+  요약 배지·ABOUT 배지 줄바꿈, `BackupStamp` 힌트·`ScanStamp` 캡션 `Views.caption`, 카드 내용폭 288dp(360dp)·704dp(800dp), 다이얼로그 272dp 계약.
+
+### 정돈
+- **ABOUT 앱 정보 카드 (`AppFacts.versionLine`·`featureSummary`)**: 설명 줄을 `현재 버전 v0.2.0 · 권한 2개 · INTERNET · REQUEST_INSTALL_PACKAGES`로
+  바꾸고 기능 요약 캡션 `4탭(캘린더 · 급여·통계 · 스캔 · 설정) · 주휴수당·가산·공제 · 사진 OCR · JSON 백업 · GitHub 업데이트`를 더했습니다.
+  버전을 못 읽으면 `버전 정보 없음`만 보여 줍니다. 기존 배지·권한 용도·저장 기록 줄은 그대로입니다.
+
+### 실용 개선
+- **달력 요약에 근무일수 + 최대 두 줄 (`MainActivity.monthSummaryLine`)**: `12월 예상 1,234,567원 · 근무 12일 · 96시간 30분 · 급여일 D-3 · 지난달 대비 +50,000원`처럼
+  `workedDays`·`hoursLabel`을 앞에 두고, `setSingleLine(false)`·`setMaxLines(2)`·`setEllipsize(END)`·줄간격 1.15로
+  360dp에서도 급여일 D-day·지난달 대비가 잘리지 않게 했습니다(한 줄에 들어가면 한 줄 그대로, 접근성 설명은 전체 문장).
+  `NarrowLayout.CALENDAR_SUMMARY_DP = 40`으로 `CALENDAR_CHROME_DP` 224(48+48+40+2+86) — 360×640 주 행 6주 62.3dp·5주 75.0dp, 칸 예산은 그대로.
+
+### 변경
+- 매니페스트 `versionCode 20` / `versionName 0.2.0`, `AppUpdater.USER_AGENT` `PayCal/0.2.0`.
+- `docs/releases/v0.2.0.md`·`docs/SOURCES.md`(18절)·6개 언어 README(v0.2.0 절)·CHANGELOG 갱신.
+
+### 검증
+- JVM 단위 테스트 **1,955/1,955 통과** (`sh tests/run-tests.sh`, v0.1.9 1,929 + v0.2.0 신규 26개 검사):
+  따옴표 속성 값 주석/CDATA 12종 페이지 × 1~40·64청크, 빈 `<!>`·bogus 선언, `rel` 토큰·NBSP·`attrStep` 회귀, 0바이트 64/65, `.part` 6시간·심링크,
+  코어 5종 경계, `AppFacts.versionLine`·`featureSummary`·ABOUT 연결, 달력 요약 근무일수·두 줄·`CALENDAR_SUMMARY_DP`·주 행 높이·칸 예산,
+  대비 6쌍, 360dp/태블릿 계약, 버전·권한 2개·문서.
+- 서명: 기존 `/workspace/paycal-keystore/` 재사용, APK Signature Scheme v3 전용(v1/v2 비활성), signer cert SHA-256 `AC:E3:65:E5:D0:D6:14:DA:51:16:E4:D5:36:9A:2E:E5:63:21:D5:F6:1A:27:5A:6A:19:F7:B7:9D:67:A0:64:70`(v0.1.9과 동일).
+- `zipalign -c 4`·`apksigner verify` OK(v1 false / v2 false / v3 true), versionCode 20 / versionName 0.2.0 / minSdk 28 / targetSdk 35 / 권한 2개.
+- 릴리스 자산 `PayCal-0.2.0.apk`(**9,757,465 bytes**, SHA-256 `71ad7618ff675ba42d972a18a2fb84d1b4ad475b453830292dc5c22def099b2f`)·`PayCal-0.2.0.apk.sha256` (GitHub Releases `Latest`).
+- 실기기 미검증: 360dp 달력 요약 두 줄·ABOUT 기능 요약 줄바꿈·다크 대비 체감, 실제 GitHub 릴리스 페이지의 따옴표 속성 값 `<!--` 표기는 이 빌드 환경(KVM 없음)에서 실행 검증하지 못했습니다.
+
 ## v0.1.9 — 2026-12-26
 
 `versionCode 19`. `v0.1.x` 마감 품질 감사로 백업 스탬프·업데이트 HTML 스캐너·업데이트 폴더 방어를 다시 점검해

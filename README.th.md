@@ -10,7 +10,7 @@ PayCal บันทึกกะการทำงานบน **ปฏิทิ�
 วันหยุดราชการตามกฎหมาย เงินชดเชยวันหยุดรายสัปดาห์ (주휴수당) และค่าล่วงเวลา/กลางคืน/วันหยุดตามกฎหมายแรงงาน
 รวมทั้งหัก 3.3% หรือประกันสังคม 4 ประเภท จนถึงเงินสุทธิโดยประมาณ
 
-เวอร์ชันปัจจุบัน: **v0.1.9** (`versionCode 19`) · แพ็กเกจ `dev.warage.paycal` · สัญญาอนุญาต GPL-3.0-only
+เวอร์ชันปัจจุบัน: **v0.2.0** (`versionCode 20`) · แพ็กเกจ `dev.warage.paycal` · สัญญาอนุญาต GPL-3.0-only
 
 ## แท็บและส่วนต่างๆ
 
@@ -20,6 +20,15 @@ PayCal บันทึกกะการทำงานบน **ปฏิทิ�
 | **급여·통계 (ค่าจ้าง·สถิติ)** | `SUMMARY` · `SEARCH` · `BREAKDOWN` · `BY WORKPLACE` · `WEEKLY ALLOWANCE` | สรุปรอบบัญชีตามเดือน/ตัวกรองสถานที่ทำงาน (ยอดก่อนหัก·เงินสุทธิ·ยอดหัก·วันจ่ายเงิน D-day·แถบเป้าหมาย·สรุปสถิติ), เปรียบเทียบ 6 เดือนล่าสุด·สะสมรายปี, ค้นหากะ (`[수정]` แก้ทันที), รายละเอียดรายการ, สรุปตามสถานที่ทำงาน, ตารางเงินชดเชยวันหยุดรายสัปดาห์·ตรวจการรั่วไหล. |
 | **สแกน (스캔)** | `SCAN` | ถ่าย/เลือกภาพสลิปเงินเดือน·สัญญาจ้าง, **แก้การหมุน EXIF**, OCR ในอุปกรณ์ (Tesseract เกาหลี+อังกฤษ)·Gemini API แบบเลือกได้, แก้เวลางานในหน้าต่างผลลัพธ์ด้วยตัวเลือกเวลาและบันทึกเป็นเทมเพลต, กรอกอัตโนมัติจากคลิปบอร์ด·ข้อความที่แชร์. |
 | **ตั้งค่า (설정)** | `WORKPLACES` · `TEMPLATES` · `QUICK CLOCK` · `EXPORT · BACKUP` · `OCR` · `THEME` · `LIQUID GLASS` · `ICON` · `UPDATE` · `ABOUT` | จัดการสถานที่ทำงาน·เทมเพลต·จับเวลาเข้า/ออกงาน·ส่งออก/สำรอง CSV·ข้อความ·JSON·คีย์ Gemini API ของตัวเอง (การ์ด OCR)·ธีม·Liquid Glass·ไอคอนแอป 5 แบบ·อัปเดต·ข้อมูลแอป. |
+
+## ฟีเจอร์ใหม่ใน v0.2.0
+
+- **แก้การข้าม HTML แบบสตรีม (`AppUpdater.htmlSkip` · `readHtmlTag`)**: ตัวสแกนไบต์เคยอ่าน `<!--` และ `<![CDATA[` ในค่าอแทรกไบต์แบบมีเครื่องหมายคำพูดของแท็กเป็นคอมเมนต์/CDATA แล้วกลืนลิงก์ canonical ที่ตามมาทิ้ง บน HTML ปกติอย่าง `<a title="<!--">…<link rel="canonical" href="…">` มีเพียงเส้นทางสตรีมที่ตกไปยังลิงก์รุ่นเก่า ตอนนี้ `htmlState` มีช่อง `tagQuote` เพิ่ม (ยาว 6) และนับว่าอยู่ในแท็ก (`sub = 5`) ตั้งแต่อักขระแรกหลัง `<` เปิดเครื่องหมายคำพูดเฉพาะหลัง `=` และปิดแท็กที่ `>` นอกเครื่องหมายคำพูดด้วยกฎ `attrStep` เดียวกับเส้นทางสตริง ประกาศว่าง `<!>` ปิดที่ `>` ของตัวเอง และ `<` ในประกาศ bogus ไม่เริ่มประกาศใหม่ 12 หน้า × ชังก์ 1~40/64 ไบต์ให้ canonical `v0.2.0` เหมือนกันทั้ง `tagFromHtml` และ `readHtmlTag`
+- **จัดระเบียบการ์ดข้อมูลแอป ABOUT (`AppFacts.versionLine` · `featureSummary`)**: บรรทัดคำอธิบายเปลี่ยนเป็น `현재 버전 v0.2.0 · 권한 2개 · INTERNET · REQUEST_INSTALL_PACKAGES` และเพิ่มคำอธิบายสรุปฟีเจอร์ `4탭(캘린더 · 급여·통계 · 스캔 · 설정) · 주휴수당·가산·공제 · 사진 OCR · JSON 백업 · GitHub 업데이트`
+- **ปรับปรุงใช้งานจริง — เพิ่มจำนวนวันทำงานและสูงสุดสองบรรทัดในสรุปปฏิทิน (`MainActivity.monthSummaryLine`)**: บรรทัดสรุปบาง ๆ เหนือปฏิทินขึ้นต้นด้วยจำนวนวันทำงานและเวลารวม — `12월 예상 1,234,567원 · 근무 12일 · 96시간 30분 · 급여일 D-3 · 지난달 대비 +50,000원` — และอนุญาตขึ้นบรรทัดใหม่ได้ไม่เกินสองบรรทัด จึงไม่ตัดวันจ่ายเงิน D-day และส่วนต่างจากเดือนก่อนบนหน้าจอ 360dp `NarrowLayout.CALENDAR_SUMMARY_DP = 40`, `CALENDAR_CHROME_DP` 224 (360×640 ความสูงแถว 6 สัปดาห์ 62.3dp · 5 สัปดาห์ 75.0dp)
+- **ตรวจรีเกรสชันทั้งหมดซ้ำ**: รายการโทเคน `rel` ของ AppUpdater · non-ASCII U+FFFD · `attrStep` · 0 ไบต์ 64/65 · ขอบเขต `.part` 6 ชั่วโมง · การป้องกันโฟลเดอร์ `updates` ที่ลิงก์; ขอบเขต `PayStore` · `BackupStamp` · `ScanStamp` · `DocumentParser` · `OcrMessages`; คอนทราสต์ป้าย/สแตมป์ 6 คู่ ≥ 4.5:1 บน 360dp/แท็บเล็ต
+- **การตรวจสอบ**: JVM unit tests **ผ่าน 1,955/1,955** — หน้าแอตทริบิวต์คอมเมนต์ในเครื่องหมายคำพูด 12 แบบ × ชังก์ 1~40/64 ไบต์, `<!>` ว่างและประกาศ bogus, 0 ไบต์/`.part`/symlink, ขอบเขตแกนหลัก, การเชื่อม ABOUT, งบประมาณสองบรรทัดและความสูงแถวปฏิทิน, คอนทราสต์ 6 คู่, เวอร์ชัน·สิทธิ์ 2 รายการ, README 6 ภาษา·CHANGELOG·บันทึกเวอร์ชัน
+- **ยังไม่ได้ตรวจบนอุปกรณ์จริง**: การขึ้นสองบรรทัดของสรุปปฏิทินและคำอธิบายฟีเจอร์ ABOUT และคอนทราสต์โหมดมืดที่ 360dp, และ `<!--` ในแอตทริบิวต์แบบมีเครื่องหมายคำพูดบนหน้า GitHub release จริง ยังไม่ได้ทดสอบรันในสภาพแวดล้อมบิลด์นี้ (ไม่มี KVM)
 
 ## ฟีเจอร์ใหม่ใน v0.1.9
 
@@ -247,8 +256,8 @@ PayCal บันทึกกะการทำงานบน **ปฏิทิ�
 
 ## ดาวน์โหลดและติดตั้ง
 
-- Releases: <https://github.com/WaraGe/PayCal/releases/latest> — `PayCal-0.1.9.apk` และ `PayCal-0.1.9.apk.sha256`
-- บันทึกการเปลี่ยนแปลง: [docs/releases/v0.1.9.md](docs/releases/v0.1.9.md)
+- Releases: <https://github.com/WaraGe/PayCal/releases/latest> — `PayCal-0.2.0.apk` และ `PayCal-0.2.0.apk.sha256`
+- บันทึกการเปลี่ยนแปลง: [docs/releases/v0.2.0.md](docs/releases/v0.2.0.md)
 - ตรวจสอบ SHA-256 ก่อนติดตั้ง. ลายเซ็น: APK Signature Scheme v3 เท่านั้น (minSdk 28)
 - ในแอป `[근무지 · 설정] → 앱 업데이트` ตรวจสอบ GitHub `WaraGe/PayCal` และเปิดหน้าติดตั้งหลังตรวจ SHA-256 ผ่านแล้วเท่านั้น
 
@@ -265,7 +274,7 @@ PayCal บันทึกกะการทำงานบน **ปฏิทิ�
 
 ```bash
 ./build.sh                 # → paycal-unsigned.apk (ใช้ ANDROID_HOME หรือ /workspace/.cache/toolchain/sdk)
-sh tests/run-tests.sh      # การทดสอบหน่วย JVM บนเดสก์ท็อป (1,929 การตรวจ)
+sh tests/run-tests.sh      # การทดสอบหน่วย JVM บนเดสก์ท็อป (1,955 การตรวจ)
 ```
 
 ลงลายเซ็น (v3 เท่านั้น):
@@ -275,7 +284,7 @@ set -a; . /workspace/paycal-keystore/keystore.env; set +a
 apksigner sign --ks "$PAYCAL_KEYSTORE" --ks-type JKS --ks-key-alias "$PAYCAL_KEY_ALIAS" \
   --ks-pass env:PAYCAL_STORE_PASS --key-pass env:PAYCAL_KEY_PASS \
   --v1-signing-enabled false --v2-signing-enabled false --v3-signing-enabled true \
-  --min-sdk-version 28 --out PayCal-0.1.9.apk paycal-unsigned.apk
+  --min-sdk-version 28 --out PayCal-0.2.0.apk paycal-unsigned.apk
 ```
 
 คีย์สโตร์สำหรับรีลีสอยู่นอกรีโปที่ `/workspace/paycal-keystore/` (ห้ามคอมมิต `*.jks` หรือ `keystore.env`)
@@ -326,18 +335,18 @@ src/dev/warage/paycal/
 res/                       values(-night) colors/styles, ไอคอนเวกเตอร์, ชุดไอคอน mipmap 5 ชุด
 assets/tessdata/           번들 OCR 언어 데이터 kor·eng (tessdata_fast, Apache-2.0)
 libs/tesseract4android/   Tesseract4Android 4.9.0 classes.jar + arm64-v8a·armeabi-v7a JNI .so
-tests/                     PayCalTest.java + run-tests.sh (1,929 การตรวจ)
+tests/                     PayCalTest.java + run-tests.sh (1,955 การตรวจ)
 tools/make_icons.py        สคริปต์สร้างไอคอน 5 แบบ (PIL)
 docs/SOURCES.md            แหล่งที่มาทางการ ตารางวันหยุด บันทึกการเทียบคู่แข่ง
 docs/OCR_DECISION.md       การตัดสินใจ OCR: เหตุผลที่ v0.1.1 ใช้ Tesseract ในอุปกรณ์ · แฮชไฟล์ · โหมดคีย์ Gemini API แบบเลือกเอง
-docs/releases/v0.1.9.md    บันทึกเวอร์ชัน v0.1.9 (คำใบ้การเปลี่ยนแปลงแบ็กอัป·รายการโทเคน rel·สตรีม U+FFFD·โฟลเดอร์ updates ที่ลิงก์)
+docs/releases/v0.2.0.md    บันทึกเวอร์ชัน v0.2.0 (แก้การอ่านคอมเมนต์ในแท็ก·จัด ABOUT·สรุปปฏิทินสองบรรทัด)
 docs/releases/v0.1.4.md    บันทึกการเปลี่ยนแปลง v0.1.4 (คอมเมนต์ว่าง HTML5·SafePrefs·งบช่องเดือน 6 สัปดาห์·คัดลอกกะงาน)
 docs/releases/v0.1.3.md    บันทึกการเปลี่ยนแปลง v0.1.3 (ปฏิทินหน้าเดียว·4 แท็บ, แก้การหมุน EXIF·ความทนทาน OCR)
 docs/releases/v0.1.2.md    บันทึกการเปลี่ยนแปลง v0.1.2 (ปุ่มปฏิทิน·ตัวเลือกเวลาวงล้อ, ปุ่ม [수정] ทุกหน้าจอ)
 docs/releases/v0.1.1.md    บันทึกการเปลี่ยนแปลง v0.1.1 (OCR เกาหลีในอุปกรณ์ · OCR คีย์ Gemini API ของผู้ใช้)
 docs/releases/v0.0.7.md    บันทึกการเปลี่ยนแปลง v0.0.7 (v0.0.6 → v0.0.6.md, v0.0.5 → v0.0.5.md, v0.0.4 → v0.0.4.md)
 docs/releases/v0.0.5.md    บันทึกการเปลี่ยนแปลง v0.0.5 (v0.0.4 → v0.0.4.md)
-CHANGELOG.md               บันทึกการเปลี่ยนแปลง v0.1.9
+CHANGELOG.md               บันทึกการเปลี่ยนแปลง v0.2.0
 ```
 
 ## สิ่งที่ยังไม่ได้ตรวจสอบใน v0.0.7

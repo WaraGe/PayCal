@@ -47,7 +47,7 @@ public final class AppUpdater {
   public static final String RELEASES_DOWNLOAD_BASE =
       "https://github.com/" + REPO + "/releases/download/";
   /** User-Agent sent with every update request. */
-  public static final String USER_AGENT = "PayCal/0.1.9";
+  public static final String USER_AGENT = "PayCal/0.2.0";
   /** Connect/read timeout for the release check. */
   public static final int TIMEOUT_MS = 8000;
   /** Download timeout for the APK (bytes can be slower than the JSON check). */
@@ -1125,7 +1125,8 @@ public final class AppUpdater {
     final byte[] ring = new byte[RING_SIZE];
     final ArrayDeque<TagCandidate> pending = new ArrayDeque<>();
     final String[] firstTag = new String[1];
-    final int[] htmlState = new int[5]; // v0.1.0: 주석·선언·처리 명령어 건너뛰기 상태 (v0.1.4: 빈 주석·CDATA 포함)
+    // v0.1.0: 주석·선언·처리 명령어 건너뛰기 상태 (v0.1.4: 빈 주석·CDATA 포함 · v0.2.0: 태그 안 따옴표 상태)
+    final int[] htmlState = new int[6];
     long total = 0;
     int matchLen = 0;
     boolean collecting = false;
@@ -1224,8 +1225,15 @@ public final class AppUpdater {
    * 닫히고, 주석은 {@code --!>}로도 끝나며, {@code <![CDATA[ … ]]>}는 {@code ]]>}까지 한 구역으로
    * 건너뛴다. 예전에는 {@code <!-->} 뒤의 문서 전체를 주석으로 삼켜 폴백 스캔이 태그를 찾지 못했다.
    *
-   * <p>state = {mode, sub, dashes, commentStart, extra} (길이 5): mode 0 일반, 1 주석, 2 선언/처리
-   * 명령어(bogus comment), 3 CDATA. sub 0 일반, 1 '<' 뒤, 2 '<!' 뒤, 3 '<!-' 뒤, 4 "[CDATA[" 접두 맞추는 중.
+   * <p>v0.2.0: 태그 안(따옴표 속성 값 포함)에서는 {@code <!--}·{@code <![CDATA[}·{@code <!}·{@code <?}를
+   * 주석/선언/처리 명령어로 보지 않는다. 예전에는 {@code <a title="<!--">}처럼 따옴표 속성 값 안에 든
+   * {@code <!--}가 스트림 경로에서만 주석을 열어 뒤의 canonical 링크를 통째로 삼켰다(문자 경로
+   * {@code tagFromHtml}은 {@code findElementEnd}가 따옴표를 존중해 canonical을 찾는다 — 두 경로 불일치).
+   * 태그 경계는 문자열 경로처럼 {@link #attrStep}으로 따옴표를 '=' 뒤에서만 열고 따옴표 밖 '>'에서 닫는다.
+   *
+   * <p>state = {mode, sub, dashes, commentStart, extra, tagQuote} (길이 6): mode 0 일반, 1 주석, 2 선언/처리
+   * 명령어(bogus comment), 3 CDATA. sub 0 일반, 1 '<' 뒤, 2 '<!' 뒤, 3 '<!-' 뒤, 4 "[CDATA[" 접두 맞추는 중,
+   * 5 태그 안(attrStep 따옴표 상태 tagQuote).
    */
   private static boolean htmlSkip(byte b, int[] state) {
     int mode = state[0];
@@ -1233,6 +1241,7 @@ public final class AppUpdater {
     int dashes = state[2];
     int commentStart = state[3];
     int extra = state[4];
+    int tagQuote = state[5];
     boolean skip;
     if (mode == 1) {
       // 주석: --> 또는 --!> 로 닫힌다. 여는 직후의 <!-->·<!---> 는 빈 주석이라 즉시 닫힌다.
@@ -1268,9 +1277,22 @@ public final class AppUpdater {
     } else if (mode == 2) {
       if (b == '>') mode = 0;
       skip = true;
+    } else if (sub == 5) {
+      // v0.2.0: 태그 안 — 따옴표 속성 값 안의 글자는 주석/선언/CDATA 여는 표시가 아니다.
+      // 따옴표는 '=' 뒤에서만 열리고(attrStep), 따옴표 밖 '>'에서 태그가 닫힌다(문자열 경로 findElementEnd와 같음).
+      skip = false;
+      if (inQuotedAttr(tagQuote)) {
+        tagQuote = attrStep(tagQuote, b & 0xff);
+      } else if (b == '>') {
+        sub = 0;
+        tagQuote = ATTR_NONE;
+      } else {
+        tagQuote = attrStep(tagQuote, b & 0xff);
+      }
     } else if (sub == 4) {
       // "<![CDATA[" 접두를 맞추는 중 — extra = 지금까지 맞춘 글자 수(1..6).
       char want = CDATA_OPEN.charAt(extra);
+      tagQuote = ATTR_NONE;
       if (asciiIgnoreCase(b, want)) {
         if (extra == CDATA_OPEN.length() - 1) {
           mode = 3;
@@ -1281,14 +1303,17 @@ public final class AppUpdater {
           extra++;
         }
         skip = false;
-      } else if (b == '<') {
-        sub = 1;
-        extra = 0;
-        skip = false;
       } else if (b == '>') {
+        // v0.2.0: CDATA 접두가 아닌 '<!…'는 이 '>'에서 끝나는 bogus 선언이다(문자열 경로 indexOf('>')).
         sub = 0;
         extra = 0;
-        skip = false;
+        skip = true;
+      } else if (b == '<') {
+        // v0.2.0: bogus 선언 안의 '<'는 선언을 다시 시작하지 않는다(HTML5 bogus comment — '>'까지 한 구역).
+        mode = 2;
+        sub = 0;
+        extra = 0;
+        skip = true;
       } else {
         mode = 2;
         sub = 0;
@@ -1300,24 +1325,29 @@ public final class AppUpdater {
     } else if (sub == 1) {
       if (b == '!') { sub = 2; skip = false; }
       else if (b == '?') { mode = 2; sub = 0; skip = false; }
-      else if (b == '<') { sub = 1; skip = false; }
-      else { sub = 0; skip = false; }
+      else {
+        // v0.2.0: '<' 뒤 첫 글자부터 태그 안(따옴표 상태 추적). 예전에는 이 자리에서 바로 일반 상태로 돌아가
+        // 태그 속성 값 안의 <!--·<![CDATA[를 주석/CDATA로 잘못 읽었다.
+        sub = 5;
+        tagQuote = attrStep(ATTR_NONE, b & 0xff);
+        skip = false;
+      }
     } else if (sub == 2) {
       if (b == '-') { sub = 3; skip = false; }
       else if (b == '[') { sub = 4; extra = 1; skip = false; }
-      else if (b == '<') { sub = 1; skip = false; }
-      else { mode = 2; sub = 0; skip = true; }
+      else if (b == '>') { sub = 0; skip = true; } // v0.2.0: <!> 는 빈 bogus 선언 — 자기 '>'에서 끝난다
+      else { mode = 2; sub = 0; skip = true; } // v0.2.0: '<'도 bogus 선언 안의 글자다(재시작 아님)
     } else {
       if (b == '-') { mode = 1; sub = 0; dashes = 0; commentStart = 1; extra = 0; skip = false; }
-      else if (b == '<') { sub = 1; skip = false; }
       else if (b == '>') { sub = 0; skip = false; }
-      else { mode = 2; sub = 0; skip = true; }
+      else { mode = 2; sub = 0; skip = true; } // v0.2.0: '<'도 bogus 선언 안의 글자다
     }
     state[0] = mode;
     state[1] = sub;
     state[2] = dashes;
     state[3] = commentStart;
     state[4] = extra;
+    state[5] = tagQuote;
     return skip;
   }
 

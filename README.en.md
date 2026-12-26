@@ -10,7 +10,7 @@ PayCal records your shifts on a **monthly calendar as clear as Naver Calendar** 
 minimum wage, statutory public holidays, the Labor Standards Act's weekly holiday allowance (주휴수당) and
 overtime / night / holiday premiums, plus 3.3% or four major insurances, down to your estimated take-home pay.
 
-Current version: **v0.1.9** (`versionCode 19`) · package `dev.warage.paycal` · license GPL-3.0-only
+Current version: **v0.2.0** (`versionCode 20`) · package `dev.warage.paycal` · license GPL-3.0-only
 
 ## Tabs & sections
 
@@ -20,6 +20,15 @@ Current version: **v0.1.9** (`versionCode 19`) · package `dev.warage.paycal` ·
 | **급여·통계 (Pay & stats)** | `SUMMARY` · `SEARCH` · `BREAKDOWN` · `BY WORKPLACE` · `WEEKLY ALLOWANCE` | Period summary by pay cycle & workplace filter (gross, net, deductions, payday D-day, goal progress bar, stats summary), recent 6-month comparison & yearly totals, shift search (fix straight from `[수정]`), itemised breakdown, per-workplace totals, weekly allowance table & weekly-allowance leak check. |
 | **스캔 (Scan)** | `SCAN` | Capture or pick a payslip/contract photo, **EXIF rotation correction**, on-device OCR (Tesseract Korean+English) / optional Gemini API, fix the work time in the result dialog with time pickers and save a template, clipboard / shared-text auto-fill. |
 | **설정 (Settings)** | `WORKPLACES` · `TEMPLATES` · `QUICK CLOCK` · `EXPORT · BACKUP` · `OCR` · `THEME` · `LIQUID GLASS` · `ICON` · `UPDATE` · `ABOUT` | Workplaces (colour · wage · break · 5+ employees · weekly allowance · tax · pay-cycle start · payday · meal · monthly goal), templates, clock-in timer, CSV/text/JSON export & backup/restore, own Gemini API key (OCR card), theme, Liquid Glass, 5 app icons, update, app info. |
+
+## What's new in v0.2.0
+
+- **Streaming HTML skip fix (`AppUpdater.htmlSkip` · `readHtmlTag`)**: the byte scanner misread `<!--` and `<![CDATA[` inside a quoted attribute value of a tag as a comment/CDATA and swallowed the following canonical link. On valid HTML like `<a title="<!--">…<link rel="canonical" href="…">`, only the stream path fell back to an older release link. `htmlState` gains a `tagQuote` slot (length 6) and tracks being inside a tag (`sub = 5`) from the first character after `<`, opening quotes only after `=` and closing the tag at an unquoted `>` with the same `attrStep` rule as the string path. An empty declaration `<!>` now closes at its own `>`, and `<` inside a bogus declaration no longer restarts it. 12 page variants give the same canonical `v0.2.0` through `tagFromHtml` and `readHtmlTag` at every 1–40 and 64-byte chunk boundary.
+- **ABOUT app info card tidy-up (`AppFacts.versionLine` · `featureSummary`)**: the description line now reads `현재 버전 v0.2.0 · 권한 2개 · INTERNET · REQUEST_INSTALL_PACKAGES` and a feature caption `4탭(캘린더 · 급여·통계 · 스캔 · 설정) · 주휴수당·가산·공제 · 사진 OCR · JSON 백업 · GitHub 업데이트` is added.
+- **Practical improvement — workday count + up to two lines in the calendar summary (`MainActivity.monthSummaryLine`)**: the thin summary line above the calendar now leads with workdays and total time — `12월 예상 1,234,567원 · 근무 12일 · 96시간 30분 · 급여일 D-3 · 지난달 대비 +50,000원` — and wraps to at most two lines so the payday D-day and month-over-month delta are not cut on 360dp screens. `NarrowLayout.CALENDAR_SUMMARY_DP = 40`, `CALENDAR_CHROME_DP` 224 (360×640 row height 6-week 62.3dp · 5-week 75.0dp).
+- **Full regression re-check**: AppUpdater `rel` token list · non-ASCII U+FFFD · `attrStep` · 0-byte 64/65 · `.part` 6-hour boundary · linked `updates` directory guard; `PayStore` · `BackupStamp` · `ScanStamp` · `DocumentParser` · `OcrMessages` boundaries; 360dp/tablet badges and stamps contrast 6 pairs ≥ 4.5:1.
+- **Verification**: JVM unit tests **1,955/1,955 passed** — 12 quoted-attribute comment pages × 1–40/64-byte chunks, empty `<!>` and bogus declaration, 0-byte/`.part`/symlink, core boundaries, ABOUT wiring, calendar two-line budget and row heights, 6 contrast pairs, version/2 permissions, six-language READMEs·CHANGELOG·release notes.
+- **Not verified on a device**: the two-line calendar summary and ABOUT feature caption wrapping and dark contrast at 360dp, and a real GitHub release page with `<!--` inside a quoted attribute, were not run-verified in this build environment (no KVM).
 
 ## What's new in v0.1.9
 
@@ -248,8 +257,8 @@ Current version: **v0.1.9** (`versionCode 19`) · package `dev.warage.paycal` ·
 
 ## Download & install
 
-- Releases: <https://github.com/WaraGe/PayCal/releases/latest> — `PayCal-0.1.9.apk` and `PayCal-0.1.9.apk.sha256`
-- Release notes: [docs/releases/v0.1.9.md](docs/releases/v0.1.9.md)
+- Releases: <https://github.com/WaraGe/PayCal/releases/latest> — `PayCal-0.2.0.apk` and `PayCal-0.2.0.apk.sha256`
+- Release notes: [docs/releases/v0.2.0.md](docs/releases/v0.2.0.md)
 - Verify SHA-256 before installing. Signature: APK Signature Scheme v3 only (minSdk 28).
 - In-app: `[근무지 · 설정] → 앱 업데이트` checks GitHub `WaraGe/PayCal` and verifies SHA-256 before opening the installer.
 
@@ -266,7 +275,7 @@ Requirements: JDK 17, Android SDK platform 35 + build-tools 35.0.0 (`aapt2`, `d8
 
 ```bash
 ./build.sh                 # → paycal-unsigned.apk (uses ANDROID_HOME or /workspace/.cache/toolchain/sdk)
-sh tests/run-tests.sh      # desktop JVM unit tests (1,929 checks)
+sh tests/run-tests.sh      # desktop JVM unit tests (1,955 checks)
 ```
 
 Signing (v3 only):
@@ -276,7 +285,7 @@ set -a; . /workspace/paycal-keystore/keystore.env; set +a
 apksigner sign --ks "$PAYCAL_KEYSTORE" --ks-type JKS --ks-key-alias "$PAYCAL_KEY_ALIAS" \
   --ks-pass env:PAYCAL_STORE_PASS --key-pass env:PAYCAL_KEY_PASS \
   --v1-signing-enabled false --v2-signing-enabled false --v3-signing-enabled true \
-  --min-sdk-version 28 --out PayCal-0.1.9.apk paycal-unsigned.apk
+  --min-sdk-version 28 --out PayCal-0.2.0.apk paycal-unsigned.apk
 ```
 
 The release keystore stays outside the repo at `/workspace/paycal-keystore/` (never commit `*.jks` or `keystore.env`).
@@ -327,18 +336,18 @@ src/dev/warage/paycal/
 res/                       values(-night) colors/styles, vector icons, 5 mipmap icon sets
 assets/tessdata/           번들 OCR 언어 데이터 kor·eng (tessdata_fast, Apache-2.0)
 libs/tesseract4android/   Tesseract4Android 4.9.0 classes.jar + arm64-v8a·armeabi-v7a JNI .so
-tests/                     PayCalTest.java + run-tests.sh (1,929 checks)
+tests/                     PayCalTest.java + run-tests.sh (1,955 checks)
 tools/make_icons.py        generates the 5 icon variants (PIL)
 docs/SOURCES.md            official sources, holiday tables, benchmark notes
 docs/OCR_DECISION.md       OCR decision: why v0.1.1 adopts on-device Tesseract, file hashes, optional Gemini API key mode
-docs/releases/v0.1.9.md    v0.1.9 release notes (backup change hint · rel token list · stream U+FFFD · linked updates dir)
+docs/releases/v0.2.0.md    v0.2.0 release notes (quoted-tag comment skip fix · ABOUT tidy-up · two-line calendar summary)
 docs/releases/v0.1.4.md    v0.1.4 release notes (HTML5 empty comments · SafePrefs · 6-week cell budget · shift duplicate)
 docs/releases/v0.1.3.md    v0.1.3 release notes (one-screen calendar · 4 tabs, EXIF rotation · OCR robustness)
 docs/releases/v0.1.2.md    v0.1.2 release notes (button calendar · time spinner pickers, [수정] button everywhere)
 docs/releases/v0.1.1.md    v0.1.1 release notes (on-device Korean OCR, own Gemini API key OCR)
 docs/releases/v0.0.7.md    v0.0.7 release notes (v0.0.6 → v0.0.6.md, v0.0.5 → v0.0.5.md, v0.0.4 → v0.0.4.md, v0.0.3 → v0.0.3.md, v0.0.2 → v0.0.2.md)
 docs/releases/v0.0.5.md    v0.0.5 release notes (v0.0.4 → v0.0.4.md, v0.0.3 → v0.0.3.md, v0.0.2 → v0.0.2.md)
-CHANGELOG.md               v0.1.9 change log
+CHANGELOG.md               v0.2.0 change log
 ```
 
 ## Not verified at v0.0.7
