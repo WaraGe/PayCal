@@ -9,7 +9,7 @@
 PayCal 讓你在 **像 Naver 日曆一樣一目瞭然的月曆**上記錄班表，並依韓國 2026·2027 年最低工資、法定公休日、
 《勞動基準法》的週休津貼（주휴수당）與加班/夜間/休假加班加成、3.3% 或四大保險扣除，計算出預估實領金額。
 
-目前版本：**v0.1.6**（`versionCode 16`）· 套件 `dev.warage.paycal` · 授權 GPL-3.0-only
+目前版本：**v0.1.7**（`versionCode 17`）· 套件 `dev.warage.paycal` · 授權 GPL-3.0-only
 
 ## 分頁與區塊
 
@@ -19,6 +19,17 @@ PayCal 讓你在 **像 Naver 日曆一樣一目瞭然的月曆**上記錄班表�
 | **급여·통계（薪資·統計）** | `SUMMARY` · `SEARCH` · `BREAKDOWN` · `BY WORKPLACE` · `WEEKLY ALLOWANCE` | 依結算月與工作地點篩選的結算摘要（稅前·預估實領·扣除·發薪日 D-day·目標進度條·統計摘要）、最近6個月比較與年度累計、工時紀錄搜尋（`[수정]` 直接修改）、逐項明細、各地點彙總、每週週休津貼表與週休漏損檢查。 |
 | **스캔（掃描）** | `SCAN` | 拍攝或選擇薪資單·勞動契約照片，**EXIF 旋轉校正**後裝置端 OCR（Tesseract 韓文+英文）·可選 Gemini API，在結果視窗用時間選擇器修正工時並儲存範本，剪貼簿·分享文字自動填入。 |
 | **설정（設定）** | `WORKPLACES` · `TEMPLATES` · `QUICK CLOCK` · `EXPORT · BACKUP` · `OCR` · `THEME` · `LIQUID GLASS` · `ICON` · `UPDATE` · `ABOUT` | 工作地點管理·範本·出退勤計時·CSV/文字/JSON 匯出與備份/還原·本人 Gemini API 金鑰（OCR 卡）·主題·Liquid Glass·5 種應用圖示·更新·應用資訊。 |
+
+## v0.1.7 新功能
+
+- **修正 HTML 屬性引號配對（prevSig 缺陷）(`AppUpdater.attrStep`, `ATTR_DQ/SQ/EQ`, `elementAttrStateAt`)**：依 HTML5 屬性規則，帶引號的值只在 `=` 之後開啟，閉合引號後留在屬性名位置的孤立引號會被忽略。`<a x="1" "><a href="/x/releases/tag/v0.1.0">x</a><link rel="canonical" href="/x/releases/tag/v0.0.9">` 以前回傳前一個連結的 `v0.1.0`，現在回傳 canonical 的 `v0.0.9`。`tagFromHtml` 與 `readHtmlTag` 共用同一狀態機。
+- **拒絕全形·阿拉伯-印度數字的十六進位與數字 (`Json.isAsciiInt`, `DateTimeInput`, `GlassOpacity`, `AppUpdater.leadingInt`, `DocumentParser`)**：`Long.parseLong`/`Integer.parseInt` 原本會讀取的 Unicode 數字（`１２０００`·`١٢٠٠٠`）在備份字串、時間輸入、版本比較、文件金額中被拒絕，只接受 ASCII 0-9。`Json.isHex4` 仍只允許 ASCII 4 位 hex。
+- **以 `NOFOLLOW_LINKS` 開啟（防禦 TOCTOU）**：`AppUpdater.fileMatchesSha256`、`MainActivity.readPendingExport`·`restoreScanBitmapFromCache`、`LocalOcr.sha256Hex` 在連結檢查後以 `Files.newInputStream(..., NOFOLLOW_LINKS)` 開啟，防止檢查與開啟之間被替換為連結。
+- **僅有 BOM 的檔案按空內容處理·損壞備份文案一致 (`BackupValidator.EMPTY_MESSAGE`·`CORRUPT_PREFIX`)**：只含 `\uFEFF` 的檔案也給出空備份提示，語法損壞的備份統一使用共同前綴加行列號。
+- **複查**：`readHtmlTag` 0 位元組串流不傳回截斷標籤、`cleanupStaleApks` 6 小時邊界、摘要徽章 360dp 換行與無障礙說明、`rethemeOpenDialog` 狀態保持、工作地修改·刪除後薪資·統計·最近比較立即刷新。
+- **實用改進 — 最後一次 JSON 備份時間·數量 (`BackupStamp`)**：設定 `내보내기 · 백업` 卡片顯示 `마지막 JSON 백업: 2026-12-26 15:40 · 근무지 2개 · 근무 35건 · 템플릿 3개` 一行（沒有時顯示 `아직 JSON 백업을 저장한 적이 없습니다.`）。
+- **驗證**：JVM 單元測試 **1,866/1,866 通過** —— prevSig 引號配對·分塊邊界、全形/阿拉伯數字拒絕、`NOFOLLOW_LINKS` 符號連結拒絕、僅 BOM 空內容、`BackupStamp`、版本·2 項權限、6 語言 README·CHANGELOG·版本說明。
+- **未在真機驗證**：360dp 摘要徽章換行與 `BackupStamp` 行、應用專用快取中符號連結的 `NOFOLLOW_LINKS` 拒絕、真實 GitHub 頁面上的引號配對未能在本建置環境（無 KVM）中執行驗證。
 
 ## v0.1.6 新功能
 
@@ -211,8 +222,8 @@ PayCal 讓你在 **像 Naver 日曆一樣一目瞭然的月曆**上記錄班表�
 
 ## 下載與安裝
 
-- Releases：<https://github.com/WaraGe/PayCal/releases/latest> — `PayCal-0.1.6.apk` 與 `PayCal-0.1.6.apk.sha256`
-- 版本說明：[docs/releases/v0.1.6.md](docs/releases/v0.1.6.md)
+- Releases：<https://github.com/WaraGe/PayCal/releases/latest> — `PayCal-0.1.7.apk` 與 `PayCal-0.1.7.apk.sha256`
+- 版本說明：[docs/releases/v0.1.7.md](docs/releases/v0.1.7.md)
 - 安裝前請驗證 SHA-256。簽章：僅 APK Signature Scheme v3（minSdk 28）。
 - 應用程式內 `[근무지 · 설정] → 앱 업데이트` 會檢查 GitHub `WaraGe/PayCal`，驗證 SHA-256 後才開啟安裝畫面。
 
@@ -229,7 +240,7 @@ PayCal 讓你在 **像 Naver 日曆一樣一目瞭然的月曆**上記錄班表�
 
 ```bash
 ./build.sh                 # → paycal-unsigned.apk（使用 ANDROID_HOME 或 /workspace/.cache/toolchain/sdk）
-sh tests/run-tests.sh      # 桌面 JVM 單元測試（1,820 項檢查）
+sh tests/run-tests.sh      # 桌面 JVM 單元測試（1,866 項檢查）
 ```
 
 簽章（僅 v3）：
@@ -239,7 +250,7 @@ set -a; . /workspace/paycal-keystore/keystore.env; set +a
 apksigner sign --ks "$PAYCAL_KEYSTORE" --ks-type JKS --ks-key-alias "$PAYCAL_KEY_ALIAS" \
   --ks-pass env:PAYCAL_STORE_PASS --key-pass env:PAYCAL_KEY_PASS \
   --v1-signing-enabled false --v2-signing-enabled false --v3-signing-enabled true \
-  --min-sdk-version 28 --out PayCal-0.1.6.apk paycal-unsigned.apk
+  --min-sdk-version 28 --out PayCal-0.1.7.apk paycal-unsigned.apk
 ```
 
 發布用金鑰庫位於儲存庫外 `/workspace/paycal-keystore/`（切勿提交 `*.jks`、`keystore.env`）。
@@ -290,17 +301,18 @@ src/dev/warage/paycal/
 res/                       values(-night) colors/styles、向量圖示、5 套 mipmap 圖示
 assets/tessdata/           번들 OCR 언어 데이터 kor·eng (tessdata_fast, Apache-2.0)
 libs/tesseract4android/   Tesseract4Android 4.9.0 classes.jar + arm64-v8a·armeabi-v7a JNI .so
-tests/                     PayCalTest.java + run-tests.sh（1,755 項檢查）
+tests/                     PayCalTest.java + run-tests.sh（1,866 項檢查）
 tools/make_icons.py        產生 5 種圖示（PIL）
 docs/SOURCES.md            官方來源、公休日表、競品基準
 docs/OCR_DECISION.md       OCR 決定：v0.1.1 採用裝置端 Tesseract 的依據、檔案雜湊、可選 Gemini API 金鑰模式
+docs/releases/v0.1.7.md    v0.1.7 版本說明（prevSig 引號配對·全形/阿拉伯數字拒絕·NOFOLLOW_LINKS·BackupStamp）
 docs/releases/v0.1.4.md    v0.1.4 版本說明（HTML5 空註解·SafePrefs 型別安全·6 週月份儲存格預算·班次複製）
 docs/releases/v0.1.3.md    v0.1.3 版本說明（一頁日曆·4 分頁，EXIF 旋轉校正·OCR 穩健性）
 docs/releases/v0.1.2.md    v0.1.2 版本說明（按鈕式日曆·時間滾輪選擇器、全畫面 [수정] 按鈕）
 docs/releases/v0.1.1.md    v0.1.1 版本說明（裝置端韓文 OCR、本人 Gemini API 金鑰 OCR）
 docs/releases/v0.0.7.md    v0.0.7 版本說明（v0.0.6 → v0.0.6.md, v0.0.5 → v0.0.5.md, v0.0.4 → v0.0.4.md）
 docs/releases/v0.0.5.md    v0.0.5 版本說明（v0.0.4 → v0.0.4.md）
-CHANGELOG.md               v0.1.6 變更紀錄
+CHANGELOG.md               v0.1.7 變更紀錄
 ```
 
 ## v0.0.7 未驗證事項

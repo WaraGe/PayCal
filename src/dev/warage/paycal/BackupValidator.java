@@ -49,6 +49,11 @@ public final class BackupValidator {
   public static final String SUPPORTED_SCHEMA = PayData.SCHEMA;
   public static final String EXPECTED_APP = PayStore.APP_ID;
 
+  /** v0.1.7: 빈 백업·BOM만 있는 파일·공백만 있는 입력에 모두 쓰는 공통 문구. */
+  public static final String EMPTY_MESSAGE = "백업 내용이 비어 있습니다. JSON 백업 파일이나 복사한 글자를 넣어 주세요.";
+  /** v0.1.7: 문법이 깨진 백업에 붙는 공통 접두(뒤에 Json.ParseException의 줄·칸 안내가 붙는다). */
+  public static final String CORRUPT_PREFIX = "JSON이 손상되었거나 형식이 올바르지 않습니다: ";
+
   private BackupValidator() {}
 
   public static final class Result {
@@ -136,18 +141,24 @@ public final class BackupValidator {
 
   public static Result validate(String raw) {
     Result res = new Result();
-    if (raw == null || raw.trim().isEmpty()) {
-      res.errors.add("백업 내용이 비어 있습니다. JSON 백업 파일이나 복사한 글자를 넣어 주세요.");
+    if (raw == null) {
+      res.errors.add(EMPTY_MESSAGE);
       return res;
     }
     // v0.0.8: 앞쪽 공백 뒤에 붙은 BOM(" \uFEFF{...}")도 제거한다. 예전에는 text.charAt(0)만 봐서
     // PayStore.decode는 읽는 백업을 검증만 'JSON 객체가 아닙니다'로 거부했다.
+    // v0.1.7: BOM만 있는 파일(\uFEFF·공백\uFEFF\n)도 BOM을 떼고 나면 빈 백업이다 — 예전에는
+    // 'JSON 객체({ ... })가 아닙니다'로 안내해 빈 파일 안내와 달랐다.
     String text = Json.stripLeadingBom(raw);
     if (text.length() != raw.length()) {
       res.bomRemoved = true;
       res.warnings.add("앞쪽의 UTF-8 BOM을 제거하고 읽었습니다.");
     }
     res.text = text;
+    if (text.trim().isEmpty()) {
+      res.errors.add(EMPTY_MESSAGE);
+      return res;
+    }
 
     // 거대 입력 방어: 문자 수를 먼저 보고, 통과하면 UTF-8 바이트 수를 본다.
     if (text.length() > MAX_CHARS) {
@@ -173,7 +184,7 @@ public final class BackupValidator {
     try {
       root = Json.parseObject(text);
     } catch (Json.ParseException e) {
-      res.errors.add("JSON이 손상되었거나 형식이 올바르지 않습니다: " + e.getMessage());
+      res.errors.add(CORRUPT_PREFIX + e.getMessage());
       return res;
     } catch (IllegalArgumentException e) {
       res.errors.add("JSON을 읽을 수 없습니다: " + e.getMessage());
@@ -325,7 +336,7 @@ public final class BackupValidator {
     try {
       res.data = PayStore.decode(text);
     } catch (RuntimeException e) {
-      res.errors.add("백업을 해석하지 못했습니다: " + (e.getMessage() == null ? e.getClass().getSimpleName() : e.getMessage()));
+      res.errors.add(CORRUPT_PREFIX + (e.getMessage() == null ? e.getClass().getSimpleName() : e.getMessage()));
       return res;
     }
     res.workplaceCount = res.data.workplaces.size();

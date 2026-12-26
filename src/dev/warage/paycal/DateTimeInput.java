@@ -40,6 +40,11 @@ public final class DateTimeInput {
     s = s.replaceAll("\\s*\\([^)]*\\)\\s*$", "");
     s = s.replace('.', '-').replace('/', '-').replaceAll("\\s+", "");
     if (s.isEmpty()) return null;
+    // v0.1.7: 전각·아랍어-인도 숫자 같은 비ASCII 숫자는 날짜로 받지 않는다(ASCII 0-9와 '-'만).
+    for (int i = 0; i < s.length(); i++) {
+      char c = s.charAt(i);
+      if (!((c >= '0' && c <= '9') || c == '-')) return null;
+    }
     try {
       return LocalDate.parse(s);
     } catch (RuntimeException e) {
@@ -98,6 +103,11 @@ public final class DateTimeInput {
     String s = raw.trim().replace("：", ":").replace("시", ":").replace("분", "").replaceAll("\\s+", "");
     if (s.endsWith(":")) s = s.substring(0, s.length() - 1);
     if (s.isEmpty()) return -1;
+    // v0.1.7: Integer.parseInt는 전각(９)·아랍어-인도(٩) 숫자도 읽는다 — ASCII 0-9와 ':'만 받는다.
+    for (int i = 0; i < s.length(); i++) {
+      char c = s.charAt(i);
+      if (!((c >= '0' && c <= '9') || c == ':')) return -1;
+    }
     String[] parts = s.split(":");
     try {
       int h, m = 0;

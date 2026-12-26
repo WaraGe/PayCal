@@ -91,6 +91,13 @@ public final class GlassOpacity {
     if (raw == null) return INVALID;
     String s = raw.trim();
     if (s.isEmpty()) return INVALID;
+    // v0.1.7: Integer.parseInt는 전각·아랍어 숫자도 읽는다 — ASCII 0-9(+선택 부호)만 받는다.
+    int at = (s.charAt(0) == '+' || s.charAt(0) == '-') ? 1 : 0;
+    if (at >= s.length()) return INVALID;
+    for (int i = at; i < s.length(); i++) {
+      char c = s.charAt(i);
+      if (c < '0' || c > '9') return INVALID;
+    }
     try {
       return Integer.parseInt(s);
     } catch (NumberFormatException e) {

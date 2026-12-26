@@ -57,7 +57,6 @@ import android.widget.TextView;
 import android.widget.Toast;
 
 import java.io.File;
-import java.io.FileInputStream;
 import java.io.FileOutputStream;
 import java.io.InputStream;
 import java.io.OutputStream;
@@ -3011,6 +3010,9 @@ public final class MainActivity extends Activity {
       String json = PayStore.encode(data);
       copyToClipboard(json, "PayCal 백업");
       toast("JSON 백업을 클립보드에 복사했습니다");
+      // v0.1.7: 마지막 JSON 백업 시각·건수를 카드에 남긴다.
+      rememberBackupStamp();
+      if (alive()) render();
     });
     Views.button(er2, "JSON 백업 파일 저장", () -> {
       String json = PayStore.encode(data);
@@ -3045,8 +3047,17 @@ public final class MainActivity extends Activity {
     if (exportNotice != null && !exportNotice.isEmpty()) {
       Views.callout(ex, Views.Tone.SUCCESS, "파일로 저장했습니다", exportNotice);
     }
+    // v0.1.7: 마지막 JSON 백업 시각·건수 — 백업을 한 번도 하지 않았거나 저장값이 깨졌으면 안내 문구.
+    Views.caption(ex, BackupStamp.labelOrNone(SafePrefs.getString(appPrefs().getAll(), BackupStamp.PREFS_KEY, null)));
     Views.caption(ex, "복원하면 지금 기기의 PayCal 데이터를 백업 내용으로 덮어씁니다. 복사·공유는 기기 안에서만 처리되며 외부로 자동 전송되지 않습니다.");
 
+  }
+
+  /** v0.1.7: JSON 백업 성공(클립보드 복사·파일 저장) 시각과 건수를 저장해 설정 카드에 보여 준다. */
+  private void rememberBackupStamp() {
+    if (data == null) return;
+    appPrefs().edit().putString(BackupStamp.PREFS_KEY, BackupStamp.encode(
+        System.currentTimeMillis(), data.workplaces.size(), data.shifts.size(), data.templates.size())).apply();
   }
 
   /**
@@ -3459,7 +3470,8 @@ public final class MainActivity extends Activity {
   private String readPendingExport() {
     File f = new File(getCacheDir(), PENDING_EXPORT_FILE);
     if (!f.isFile()) return null;
-    try (InputStream in = new java.io.FileInputStream(f)) {
+    // v0.1.7: 검사 뒤 열기 사이에 링크로 바뀌는 TOCTOU를 막는다 — NOFOLLOW_LINKS로 연다.
+    try (InputStream in = java.nio.file.Files.newInputStream(f.toPath(), java.nio.file.LinkOption.NOFOLLOW_LINKS)) {
       java.io.ByteArrayOutputStream bos = new java.io.ByteArrayOutputStream();
       byte[] buf = new byte[8192];
       int n;
@@ -3550,6 +3562,8 @@ public final class MainActivity extends Activity {
         }
       }
       String summary = exportSavedSummary(kind, bytes.length);
+      // v0.1.7: JSON 백업 파일 저장 성공도 마지막 백업 시각·건수에 기록한다.
+      if ("json".equals(kind)) rememberBackupStamp();
       // v0.1.0: 토스트는 금방 사라지므로 내보낸 근무 건수·근무지 수 요약을 EXPORT 카드 안내로도 남긴다.
       exportNotice = summary;
       toast(summary);
@@ -3694,7 +3708,7 @@ public final class MainActivity extends Activity {
     try {
       if (AppUpdater.isSymlink(f) || !f.isFile() || f.length() <= 0L || f.length() > 16L * 1024 * 1024) throw new java.io.IOException("no scan cache");
       byte[] bytes;
-      try (FileInputStream in = new FileInputStream(f)) {
+      try (InputStream in = java.nio.file.Files.newInputStream(f.toPath(), java.nio.file.LinkOption.NOFOLLOW_LINKS)) {
         bytes = readAllLimited(in, 16 * 1024 * 1024);
       }
       if (bytes.length == 0) throw new java.io.IOException("no scan cache");

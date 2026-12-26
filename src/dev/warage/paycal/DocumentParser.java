@@ -451,14 +451,24 @@ public final class DocumentParser {
     return null;
   }
 
+  /** v0.1.7: ASCII 0-9만으로 된 문자열인지(전각·아랍어-인도 숫자는 Long/Integer.parseLong이 읽으므로 먼저 거른다). */
+  private static boolean isAsciiDigits(String s) {
+    if (s == null || s.isEmpty()) return false;
+    for (int i = 0; i < s.length(); i++) {
+      char c = s.charAt(i);
+      if (c < '0' || c > '9') return false;
+    }
+    return true;
+  }
+
   private static Long toLong(String s) {
     if (s == null) return null;
     String t = s.replace(",", "").trim();
     if (t.endsWith(".")) t = t.substring(0, t.length() - 1);
     if (t.isEmpty()) return null;
     try {
-      // "10.32"처럼 소수점이 있는 숫자는 금액(원)이 아니다.
-      if (t.indexOf('.') >= 0) return null;
+      // "10.32"처럼 소수점이 있는 숫자는 금액(원)이 아니다. v0.1.7: ASCII 0-9만 받는다.
+      if (t.indexOf('.') >= 0 || !isAsciiDigits(t)) return null;
       return Long.parseLong(t);
     } catch (NumberFormatException e) {
       return null;

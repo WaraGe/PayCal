@@ -112,7 +112,8 @@ public final class LocalOcr {
     InputStream in = null;
     try {
       MessageDigest md = MessageDigest.getInstance("SHA-256");
-      in = new FileInputStream(f);
+      // v0.1.7: 검사 뒤 열기 사이 링크 치환(TOCTOU)을 막는다 — NOFOLLOW_LINKS로 연다.
+      in = java.nio.file.Files.newInputStream(f.toPath(), java.nio.file.LinkOption.NOFOLLOW_LINKS);
       byte[] buf = new byte[65536];
       int n;
       int zeroReads = 0;

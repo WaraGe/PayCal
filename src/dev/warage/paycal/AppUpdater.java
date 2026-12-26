@@ -47,7 +47,7 @@ public final class AppUpdater {
   public static final String RELEASES_DOWNLOAD_BASE =
       "https://github.com/" + REPO + "/releases/download/";
   /** User-Agent sent with every update request. */
-  public static final String USER_AGENT = "PayCal/0.1.6";
+  public static final String USER_AGENT = "PayCal/0.1.7";
   /** Connect/read timeout for the release check. */
   public static final int TIMEOUT_MS = 8000;
   /** Download timeout for the APK (bytes can be slower than the JSON check). */
@@ -288,7 +288,9 @@ public final class AppUpdater {
 
   private static int leadingInt(String part) {
     int i = 0;
-    while (i < part.length() && Character.isDigit(part.charAt(i))) i++;
+    // v0.1.7: 버전 숫자는 ASCII 0-9만 인정한다(Character.isDigit는 전각·아랍어 숫자도 받아
+    //   "v０.１.７" 같은 태그가 정식 버전보다 새 버전으로 비교됐다).
+    while (i < part.length() && part.charAt(i) >= '0' && part.charAt(i) <= '9') i++;
     if (i == 0) return 0;
     try {
       return Integer.parseInt(part.substring(0, i));
@@ -472,12 +474,27 @@ public final class AppUpdater {
   private static long num(Object o) {
     if (o instanceof Number) return ((Number) o).longValue();
     if (o instanceof String) {
+      // v0.1.7: Long.parseLong은 전각·아랍어 숫자도 읽는다 — ASCII 정수만 받는다.
+      String s = ((String) o).trim();
+      if (!isAsciiInt(s)) return 0L;
       try {
-        return Long.parseLong(((String) o).trim());
+        return Long.parseLong(s);
       } catch (NumberFormatException ignored) {
       }
     }
     return 0L;
+  }
+
+  /** v0.1.7: 부호(선택) + ASCII 0-9만으로 된 정수 문자열인지. 전각·아랍어 숫자·공백·구분자는 거부한다. */
+  static boolean isAsciiInt(String s) {
+    if (s == null || s.isEmpty()) return false;
+    int i = (s.charAt(0) == '+' || s.charAt(0) == '-') ? 1 : 0;
+    if (i >= s.length()) return false;
+    for (; i < s.length(); i++) {
+      char c = s.charAt(i);
+      if (c < '0' || c > '9') return false;
+    }
+    return true;
   }
 
   /** Minimal recursive-descent JSON reader (objects → LinkedHashMap, arrays → ArrayList). */
@@ -927,17 +944,50 @@ public final class AppUpdater {
     return b + 4;
   }
 
+  /**
+   * v0.1.7: 태그 속성 따옴표 상태 — 0 따옴표 밖, 1 '"' 값 안, 2 '\'' 값 안, 3 '=' 직후(값 시작 대기).
+   */
+  private static final int ATTR_NONE = 0;
+  private static final int ATTR_DQ = 1;
+  private static final int ATTR_SQ = 2;
+  private static final int ATTR_EQ = 3;
+
+  /**
+   * v0.1.7: HTML5 속성 토크나이저 규칙대로 따옴표 상태를 한 글자 진행한다. 값 따옴표는 '=' 뒤(공백 허용)에
+   * 값이 시작될 때만 열리고, 속성 이름 자리의 따옴표(예: {@code <a x="1" ">})는 값 따옴표가 아니다.
+   * 예전에는 따옴표 밖에서 만난 모든 '"'·'\''를 값 따옴표로 열어, 닫힌 인용부호 뒤 홀로 남은 따옴표가
+   * '>'를 요소 끝으로 보지 못하게 만들고 다음 canonical 요소를 앞 링크 요소에 삼켰다
+   * ({@code <a x="1" "><a href="/x/releases/tag/v0.1.0">x</a><link rel="canonical" href="/x/releases/tag/v0.0.9">} →
+   * v0.0.9 대신 앞 링크의 v0.1.0을 canonical로 잘못 귀속).
+   */
+  private static int attrStep(int state, int c) {
+    if (state == ATTR_DQ) return c == '"' ? ATTR_NONE : ATTR_DQ;
+    if (state == ATTR_SQ) return c == '\'' ? ATTR_NONE : ATTR_SQ;
+    if (state == ATTR_EQ) {
+      if (c == ' ' || c == '\t' || c == '\n' || c == '\r' || c == '\f') return ATTR_EQ;
+      if (c == '"') return ATTR_DQ;
+      if (c == '\'') return ATTR_SQ;
+      // 값이 따옴표로 시작하지 않으면(따옴표 없는 값) 이 글자부터 일반 상태로 본다.
+    }
+    return c == '=' ? ATTR_EQ : ATTR_NONE;
+  }
+
+  /** v0.1.7: 따옴표 값 안인지. */
+  private static boolean inQuotedAttr(int state) {
+    return state == ATTR_DQ || state == ATTR_SQ;
+  }
+
   /** v0.1.0: {@code from}부터 {@code limit} 앞까지에서 따옴표 바깥의 첫 '>' 위치. 없으면 -1. */
   private static int findElementEnd(String s, int from, int limit) {
-    int quote = 0;
+    int state = ATTR_NONE;
     for (int i = from; i < limit; i++) {
       char c = s.charAt(i);
-      if (quote != 0) {
-        if (c == quote) quote = 0;
-      } else if (c == '"' || c == '\'') {
-        quote = c;
+      if (inQuotedAttr(state)) {
+        state = attrStep(state, c);
       } else if (c == '>') {
         return i;
+      } else {
+        state = attrStep(state, c);
       }
     }
     return -1;
@@ -1027,7 +1077,8 @@ public final class AppUpdater {
     int stage;
     long elemStart = -1;
     long scanPos;
-    int quote;
+    /** v0.1.7: 요소 안 속성 따옴표 상태(ATTR_NONE/ATTR_DQ/ATTR_SQ/ATTR_EQ). */
+    int attr;
     long elemEnd = -1;
 
     TagCandidate(String tag, long markerStart, long tagEnd) {
@@ -1054,7 +1105,9 @@ public final class AppUpdater {
    *   <li><b>인용 속성 안의 '>'</b>: 요소 끝 '>'를 따옴표 바깥에서만 찾아 {@code title="a>b"}가 요소를
    *       일찍 끝내지 않는다.</li>
    *   <li><b>선형 시간</b>: canonical 판정을 후보마다 바이트를 한 번씩만 읽는 증분 상태({@code stage}·
-   *       {@code scanPos}·{@code quote})로 이어 가 적대적 페이지에서도 O(n)이다.</li>
+   *       {@code scanPos}·{@code attr})로 이어 가 적대적 페이지에서도 O(n)이다.</li>
+   *   <li><b>따옴표 짝(HTML5 속성 규칙)</b>(v0.1.7): 값 따옴표는 '=' 뒤에만 열고, 닫힌 인용부호 뒤 홀로 남은
+   *       따옴표나 속성 이름 자리의 따옴표는 무시해 다음 요소를 삼키지 않는다.</li>
    *   <li><b>예산 중단 조각 태그</b>: 상한이 태그 한가운데에서 끝나면 조각을 돌려주지 않고, 태그를
    *       끝내는 구분 글자까지 실제로 읽었을 때만 후보로 인정한다.</li>
    * </ul>
@@ -1317,13 +1370,13 @@ public final class AppUpdater {
     if (c.stage == 0) {
       long from = Math.max(0L, c.markerStart - CANONICAL_WINDOW);
       long found = -1;
-      int quoteAtMarker = 0;
+      int attrAtMarker = ATTR_NONE;
       for (long i = from; i < c.markerStart; i++) {
         if (ringAt(ring, i) != '<') continue;
-        int q = elementQuoteAt(ring, i, c.markerStart);
+        int q = elementAttrStateAt(ring, i, c.markerStart);
         if (q >= 0) {
           found = i;
-          quoteAtMarker = q;
+          attrAtMarker = q;
           break;
         }
       }
@@ -1332,7 +1385,7 @@ public final class AppUpdater {
         c.stage = 3;
         return;
       }
-      c.quote = quoteAtMarker;
+      c.attr = attrAtMarker;
       c.scanPos = c.markerStart;
       c.stage = 1;
     }
@@ -1340,14 +1393,14 @@ public final class AppUpdater {
       long limit = Math.min(total, c.tagEnd + CANONICAL_WINDOW);
       while (c.scanPos < limit) {
         int v = ringAt(ring, c.scanPos) & 0xff;
-        if (c.quote != 0) {
-          if (v == c.quote) c.quote = 0;
-        } else if (v == '"' || v == '\'') {
-          c.quote = v;
+        if (inQuotedAttr(c.attr)) {
+          c.attr = attrStep(c.attr, v);
         } else if (v == '>') {
           c.elemEnd = c.scanPos;
           c.stage = 2;
           return;
+        } else {
+          c.attr = attrStep(c.attr, v);
         }
         c.scanPos++;
       }
@@ -1359,22 +1412,23 @@ public final class AppUpdater {
   }
 
   /**
-   * v0.1.0: {@code lt}의 '<'부터 {@code markerStart}까지 따옴표 밖 '>'가 없으면 마커 위치의 따옴표
-   * 상태(0 / '"' / '\'')를, 중간에 요소가 끝나면('>'가 따옴표 밖) -1을 돌려준다.
+   * v0.1.0: {@code lt}의 '<'부터 {@code markerStart}까지 따옴표 밖 '>'가 없으면 마커 위치의 속성
+   * 상태(ATTR_NONE/ATTR_DQ/ATTR_SQ/ATTR_EQ)를, 중간에 요소가 끝나면('>'가 따옴표 밖) -1을 돌려준다.
+   * v0.1.7: 따옴표 짝은 HTML5 속성 규칙(값 따옴표는 '=' 뒤에만)으로 센다.
    */
-  private static int elementQuoteAt(byte[] ring, long lt, long markerStart) {
-    int quote = 0;
+  private static int elementAttrStateAt(byte[] ring, long lt, long markerStart) {
+    int state = ATTR_NONE;
     for (long i = lt + 1; i < markerStart; i++) {
       int v = ringAt(ring, i) & 0xff;
-      if (quote != 0) {
-        if (v == quote) quote = 0;
-      } else if (v == '"' || v == '\'') {
-        quote = v;
+      if (inQuotedAttr(state)) {
+        state = attrStep(state, v);
       } else if (v == '>') {
         return -1;
+      } else {
+        state = attrStep(state, v);
       }
     }
-    return quote;
+    return state;
   }
 
   /** 요소 문자열 [elemStart, elemEnd)이 rel="canonical"을 담고 있으면 그 태그, 아니면 null. */
@@ -1503,7 +1557,8 @@ public final class AppUpdater {
     if (len <= 0L || len > MAX_APK_BYTES) return false;
     InputStream in = null;
     try {
-      in = new java.io.FileInputStream(file);
+      // v0.1.7: isSymlink 검사 뒤 열기까지 사이에 링크로 바뀌는 TOCTOU를 막는다 — NOFOLLOW_LINKS로 연다.
+      in = java.nio.file.Files.newInputStream(file.toPath(), java.nio.file.LinkOption.NOFOLLOW_LINKS);
       ByteArrayOutputStream out = new ByteArrayOutputStream((int) Math.min(len, 1_048_576L));
       byte[] buf = new byte[16 * 1024];
       int n;

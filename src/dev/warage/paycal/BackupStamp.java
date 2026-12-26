@@ -1,0 +1,99 @@
+// SPDX-License-Identifier: GPL-3.0-only
+// PayCal v0.1.7 — 마지막 JSON 백업 시각·건수 기록 (순수 Java, Android 의존 없음).
+package dev.warage.paycal;
+
+import java.time.Instant;
+import java.time.LocalDateTime;
+import java.time.ZoneId;
+import java.util.Locale;
+
+/**
+ * v0.1.7: 설정 탭의 내보내기 · 백업 카드에 <b>마지막 JSON 백업 시각과 건수</b>를 보여 주기 위한 기록.
+ *
+ * <p>JSON 백업을 클립보드로 복사하거나 파일로 저장하는 데 성공하면 그 순간의 시각(ms)과
+ * 근무지·근무·템플릿 수를 {@code atMs|workplaces|shifts|templates} 문자열 하나로 만들어
+ * SharedPreferences에 둔다. 화면에는 {@link #label}이 만든
+ * {@code "마지막 JSON 백업: 2026-12-26 15:40 · 근무지 2개 · 근무 35건 · 템플릿 3개"} 같은 한 줄로 보여 준다.
+ *
+ * <p>저장값이 없거나 깨졌으면 {@link #NONE_LABEL}을 보여 주고 예외를 던지지 않는다. 숫자는
+ * ASCII 0-9만 받는다(전각·아랍어 숫자 우회 거부).
+ */
+public final class BackupStamp {
+  /** SharedPreferences 키 이름. */
+  public static final String PREFS_KEY = "last_backup_stamp";
+  /** 아직 백업한 적이 없거나 저장값이 깨졌을 때 보여 줄 문구. */
+  public static final String NONE_LABEL = "아직 JSON 백업을 저장한 적이 없습니다.";
+  /** 건수 상한 — 손상된 저장값이 화면을 어지럽히지 않게 자른다. */
+  static final int MAX_COUNT = 9_999_999;
+
+  public final long atMs;
+  public final int workplaces;
+  public final int shifts;
+  public final int templates;
+
+  private BackupStamp(long atMs, int workplaces, int shifts, int templates) {
+    this.atMs = atMs;
+    this.workplaces = workplaces;
+    this.shifts = shifts;
+    this.templates = templates;
+  }
+
+  /** 백업 성공 순간의 시각·건수를 저장 문자열로 만든다. 음수 건수는 0, 상한을 넘는 건수는 상한으로 자른다. */
+  public static String encode(long atMs, int workplaces, int shifts, int templates) {
+    return atMs + "|" + clampCount(workplaces) + "|" + clampCount(shifts) + "|" + clampCount(templates);
+  }
+
+  private static int clampCount(int n) {
+    if (n < 0) return 0;
+    return Math.min(n, MAX_COUNT);
+  }
+
+  /** 저장 문자열을 읽는다. 없거나 깨졌거나 시각이 0 이하이면 null. */
+  public static BackupStamp parse(String raw) {
+    if (raw == null) return null;
+    String[] parts = raw.split("\\|", -1);
+    if (parts.length != 4) return null;
+    for (int i = 0; i < 4; i++) {
+      if (!isDigits(parts[i])) return null;
+    }
+    try {
+      long at = Long.parseLong(parts[0]);
+      int w = Integer.parseInt(parts[1]);
+      int s = Integer.parseInt(parts[2]);
+      int t = Integer.parseInt(parts[3]);
+      if (at <= 0L || w > MAX_COUNT || s > MAX_COUNT || t > MAX_COUNT) return null;
+      return new BackupStamp(at, w, s, t);
+    } catch (NumberFormatException e) {
+      return null;
+    }
+  }
+
+  private static boolean isDigits(String s) {
+    if (s == null || s.isEmpty() || s.length() > 16) return false;
+    for (int i = 0; i < s.length(); i++) {
+      char c = s.charAt(i);
+      if (c < '0' || c > '9') return false;
+    }
+    return true;
+  }
+
+  /** 기기 시간대 기준 한 줄 문구. */
+  public String label() {
+    return label(ZoneId.systemDefault());
+  }
+
+  /** 지정한 시간대 기준 한 줄 문구(테스트용). */
+  public String label(ZoneId zone) {
+    LocalDateTime t = LocalDateTime.ofInstant(Instant.ofEpochMilli(atMs), zone == null ? ZoneId.systemDefault() : zone);
+    String when = String.format(Locale.ROOT, "%04d-%02d-%02d %02d:%02d",
+        t.getYear(), t.getMonthValue(), t.getDayOfMonth(), t.getHour(), t.getMinute());
+    return "마지막 JSON 백업: " + when + " · 근무지 " + PayRules.won(workplaces) + "개 · 근무 "
+        + PayRules.won(shifts) + "건 · 템플릿 " + PayRules.won(templates) + "개";
+  }
+
+  /** 저장 문자열 → 표시 문구. 없거나 깨졌으면 {@link #NONE_LABEL}. */
+  public static String labelOrNone(String raw) {
+    BackupStamp s = parse(raw);
+    return s == null ? NONE_LABEL : s.label();
+  }
+}

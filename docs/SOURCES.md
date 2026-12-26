@@ -344,3 +344,30 @@ WorkersNote https://workersnote.com/alba_note · 하우머치 Google Play https:
   `op_warning`/`op_warning_container`, `op_primary_container`/`op_on_primary_container`)만 사용하며 단색 무채색 배경
   규칙을 바꾸지 않습니다. 접근성 설명은 배지마다 `setContentDescription`으로 붙입니다. 새 권한·새 외부 라이브러리 없음.
 
+## 15. HTML 속성 따옴표 짝(prevSig)·전각/아랍어 숫자 거부·NOFOLLOW_LINKS·백업 스탬프 (v0.1.7)
+
+- **HTML 속성 따옴표 상태 기계 (`AppUpdater.attrStep`·`ATTR_DQ/SQ/EQ`)**: HTML Standard §13.2.5.32~38 “Attribute name state / After
+  attribute name state / Before attribute value state / Attribute value (double-quoted) state” — 따옴표 있는 속성 값은 `=` 뒤
+  Before attribute value state에서 `"` 또는 `'`를 만났을 때만 시작하고, 속성 이름 자리의 `"`는 속성 이름 글자(parse error)로 취급됩니다.
+  예전 스캐너는 따옴표 밖에서 만난 모든 `"`·`'`를 값 따옴표로 열어, 닫힌 인용부호 뒤 홀로 남은 따옴표(`<a x="1" ">`)가 다음 `>`를
+  요소 끝으로 보지 못하고 다음 canonical 요소를 앞 링크에 삼켰습니다(prevSig 버그). `findElementEnd`·`elementAttrStateAt`·
+  `advanceCandidate`가 같은 상태 기계를 씁니다. 참고: `https://html.spec.whatwg.org/multipage/parsing.html#tokenization`.
+- **전각·아랍어-인도 숫자 우회 거부 (`Json.isAsciiInt`, `DateTimeInput`, `GlassOpacity`, `AppUpdater.leadingInt`, `DocumentParser`)**:
+  Java `Long.parseLong`/`Integer.parseInt`는 `Character.digit(ch, radix)`를 사용해 Unicode Nd 숫자(FULLWIDTH ０-９ U+FF10~FF19,
+  ARABIC-INDIC ٠-٩ U+0660~0669)를 그대로 숫자로 읽습니다. RFC 8259의 JSON 숫자는 ASCII 0-9만 허용하고, 백업 문자열 값·시각 입력·
+  버전 비교·문서 금액은 ASCII 정수만 의미가 있으므로 파싱 전에 `'0' <= c <= '9'`인지 확인합니다. `Json.isHex4`는 계속 ASCII 4자리
+  hex(0-9a-fA-F)만 허용합니다. 참고: `https://www.rfc-editor.org/rfc/rfc8259#section-6`,
+  `https://docs.oracle.com/en/java/javase/17/docs/api/java.base/java/lang/Character.html#digit(int,int)`.
+- **`NOFOLLOW_LINKS` 열기 (TOCTOU 방어)**: `java.nio.file.Files.newInputStream(Path, OpenOption...)`에
+  `LinkOption.NOFOLLOW_LINKS`를 넘기면 경로가 심볼릭 링크일 때 `IOException`으로 거부됩니다(Unix `O_NOFOLLOW`, API 26+, minSdk 28).
+  `isSymlink` 검사와 열기 사이에 링크로 바뀌는 경쟁(TOCTOU)을 막기 위해 `AppUpdater.fileMatchesSha256`·`MainActivity` 캐시 읽기·
+  `LocalOcr.sha256Hex`가 이 방식으로 엽니다. 참고:
+  `https://developer.android.com/reference/java/nio/file/Files#newInputStream(java.nio.file.Path,java.nio.file.OpenOption...)`,
+  `https://docs.oracle.com/en/java/javase/17/docs/api/java.base/java/nio/file/LinkOption.html`.
+- **BOM-only 파일 empty 처리 (`BackupValidator.EMPTY_MESSAGE`·`CORRUPT_PREFIX`)**: Unicode BOM(U+FEFF)만 있는 파일·공백+BOM만 있는
+  파일은 BOM을 뗀 뒤 내용이 비므로 빈 입력과 같은 문장으로 안내합니다. 문법 오류는 공통 접두와 `Json.ParseException`의 줄·칸을 붙입니다.
+  참고: `https://www.unicode.org/versions/latest/corebook/ch5/`.
+- **마지막 JSON 백업 스탬프 (`BackupStamp`)**: 성공한 JSON 백업(클립보드 복사·파일 저장)의 시각(ms)·근무지·근무·템플릿 수를
+  `atMs|workplaces|shifts|templates` 한 문자열로 `SharedPreferences`에 두고 설정 `내보내기 · 백업` 카드에 한 줄로 표시합니다.
+  `Label`은 `java.time.LocalDateTime` + 기기 시간대(`ZoneId.systemDefault()`). 저장값 숫자는 ASCII 0-9만 받고, 없거나 깨졌으면
+  `아직 JSON 백업을 저장한 적이 없습니다.`를 보여 줍니다. 새 권한·새 외부 라이브러리 없음.

@@ -1,5 +1,60 @@
 # PayCal — Changelog
 
+## v0.1.7 — 2026-12-26
+
+`versionCode 17`. v0.1.6의 업데이트 HTML 스캐너·문서 파서·백업 검증·4탭 UI를 **추가 심층 감사**해
+**HTML 속성 따옴표 짝(닫힌 인용부호 뒤 홀로 남은 따옴표, prevSig) 버그**를 고치고, **전각/아랍어-인도
+16진수·숫자 우회 거부**, **`NOFOLLOW_LINKS` 열기(TOCTOU 방어)**, **BOM-only 파일 empty 처리·손상 백업
+문구 일관성**을 보강했으며, **마지막 JSON 백업 시각·건수 표시**(`BackupStamp`)를 새로 넣었습니다.
+권한은 2개 그대로입니다.
+
+### 심층 감사 수정
+- **HTML 속성 따옴표 상태 기계 (`AppUpdater.attrStep`·`ATTR_DQ/SQ/EQ`·`elementAttrStateAt`, prevSig 버그)**: 값 따옴표는
+  HTML5 속성 규칙대로 `=` 뒤(공백 허용)에만 열고, 닫힌 인용부호 뒤 속성 이름 자리에 홀로 남은 따옴표는 값 따옴표로 보지 않습니다.
+  예전에는 그 따옴표가 따옴표를 다시 열어 다음 `>`를 요소 끝으로 보지 않고 다음 요소를 삼켰고, `rel="canonical"`을 앞 링크에
+  잘못 귀속했습니다(`<a x="1" "><a href="/x/releases/tag/v0.1.0">x</a><link rel="canonical" href="/x/releases/tag/v0.0.9">` →
+  예전 v0.1.0, 지금 v0.0.9). `tagFromHtml`(문자)과 `readHtmlTag`(바이트 증분) 두 경로가 같은 상태 기계를 씁니다.
+- **`readHtmlTag` 0바이트 스트림 재확인**: 0바이트만 돌려주는 스트림은 65번째에 `IOException`으로 끝나고 잘린 태그를 돌려주지 않으며,
+  일시적 0바이트 뒤 정상 스트림은 canonical을 그대로 읽습니다. `isSymlink`·`cleanupStaleApks` 고아 `.part` 6시간 경계(정확히 6시간 보존,
+  6시간+1ms 삭제, 심링크는 시각 무관)도 회귀 테스트로 다시 고정했습니다.
+- **전각·아랍어-인도 16진수·숫자 우회 거부 (`Json.isAsciiInt`·`AppUpdater.leadingInt`·`DateTimeInput`·`GlassOpacity`·`DocumentParser`)**:
+  `Long.parseLong`·`Integer.parseInt`는 `Character.digit`을 써서 `１２０００`·`١٢٠٠٠` 같은 유니코드 숫자도 숫자로 읽습니다.
+  `Json.num` 문자열 값, `DateTimeInput.parseTime/parseDate`, `GlassOpacity.parse`, `AppUpdater` 버전 비교(`leadingInt`)·API 숫자,
+  `DocumentParser.toLong`이 이제 ASCII 0-9(+선택 부호)만 받습니다. `Json.isHex4`는 계속 ASCII 4자리 hex만 허용하고 전각·아랍어 hex는
+  `ParseException`으로 거부합니다.
+- **`NOFOLLOW_LINKS` 열기(TOCTOU 방어)**: `AppUpdater.fileMatchesSha256`, `MainActivity.readPendingExport`·`restoreScanBitmapFromCache`,
+  `LocalOcr.sha256Hex`가 링크 검사 뒤 `Files.newInputStream(path, LinkOption.NOFOLLOW_LINKS)`로 열어 검사와 열기 사이 링크 치환을 막습니다.
+  `MainActivity`에서 `FileInputStream` 직접 열기를 모두 없앴습니다.
+- **BOM-only 파일 empty 처리·손상 백업 문구 일관성 (`BackupValidator.EMPTY_MESSAGE`·`CORRUPT_PREFIX`)**: `\uFEFF`·공백+BOM만 있는 파일은
+  이제 'JSON 객체가 아닙니다'가 아니라 빈 입력과 같은 문장(`EMPTY_MESSAGE`)으로 안내합니다. 문법이 깨진 백업은 `CORRUPT_PREFIX` +
+  줄·칸 안내, `PayStore.decode` 실패도 같은 접두를 씁니다.
+- **4탭·배지·다이얼로그 상태 재확인**: `PaySummaryBadges` 배지가 `tag()` 뒤 `singleLine(false)`로 360dp에서 줄바꿈되고 배지마다
+  접근성 설명을 유지합니다. `rethemeOpenDialog`가 초안·날짜 문구를 dismiss 전에 복사하고 그 사이 다른 다이얼로그가 열렸으면 건드리지 않으며,
+  근무지 삭제·수정 뒤 `saveData`+`render`(폼 성공 후 `render`)로 급여·통계·최근 비교가 즉시 갱신되는 것을 다시 확인했습니다.
+
+### 실용 개선
+- **마지막 JSON 백업 시각·건수 표시 (`BackupStamp`, 설정 `내보내기 · 백업` 카드)**: JSON 백업을 클립보드로 복사하거나 파일로 저장하는 데
+  성공하면 그 순간의 시각과 근무지·근무·템플릿 수를 저장해 `마지막 JSON 백업: 2026-12-26 15:40 · 근무지 2개 · 근무 35건 · 템플릿 3개`
+  한 줄로 보여 줍니다. 백업한 적이 없거나 저장값이 깨졌으면 `아직 JSON 백업을 저장한 적이 없습니다.`를 보여 줍니다. 순수 Java.
+
+### 변경
+- 매니페스트 `versionCode 17` / `versionName 0.1.7`, `AppUpdater.USER_AGENT` `PayCal/0.1.7`.
+- `docs/releases/v0.1.7.md`·`docs/SOURCES.md`(15절)·6개 언어 README(v0.1.7 절)·CHANGELOG 갱신.
+
+### 검증
+- JVM 단위 테스트 **1,866/1,866 통과** (`sh tests/run-tests.sh`, v0.1.6 1,820 + v0.1.7 신규 46개 검사):
+  prevSig 따옴표 짝(청크 1~40바이트)·정상 따옴표 4종·0바이트 스트림·6시간 경계·`isSymlink`·전각/아랍어 숫자 거부(Json/DateTimeInput/GlassOpacity/
+  AppUpdater/DocumentParser/BackupValidator)·`NOFOLLOW_LINKS` 심링크 거부·BOM-only empty·손상 백업 문구·배지 줄바꿈/접근성·`rethemeOpenDialog`·
+  근무지 수정/삭제 갱신·`BackupStamp`·버전·권한 2개·문서.
+- 서명: 기존 PayCal 릴리스 키스토어 재사용, APK Signature Scheme v3 전용(v1/v2 비활성), signer cert SHA-256
+  `AC:E3:65:E5:D0:D6:14:DA:51:16:E4:D5:36:9A:2E:E5:63:21:D5:F6:1A:27:5A:6A:19:F7:B7:9D:67:A0:64:70` (v0.1.6과 동일).
+- `zipalign -c 4` OK · `apksigner verify` OK(v1 false / v2 false / v3 true) · `aapt dump badging` versionCode 17 / versionName 0.1.7 /
+  minSdk 28 / targetSdk 35 / native-code `arm64-v8a` `armeabi-v7a` · 권한 `INTERNET`, `REQUEST_INSTALL_PACKAGES` 2개만.
+- 릴리스 자산 `PayCal-0.1.7.apk` (**9,753,369 bytes**) SHA-256 `eb3470c3682f70eb1b3bb5cefd9c6ae1ae708abffab821fd023fe63e5385d592`,
+  `PayCal-0.1.7.apk.sha256` (GitHub Releases `Latest`).
+- 실기기 미검증: 360dp에서 요약 배지 줄바꿈·`BackupStamp` 한 줄의 좁은 화면 표시, Android 앱 전용 캐시 파일에 심긴 링크의
+  `NOFOLLOW_LINKS` 거부, 실제 GitHub 페이지의 따옴표 짝 재현은 이 빌드 환경(KVM 없음)에서 실행 검증하지 못했습니다.
+
 ## v0.1.6 — 2026-12-26
 
 `versionCode 16`. v0.1.5의 업데이트 정리·JSON/백업·OCR 경로를 **추가 심층 감사**해 **고아 `.part` 정리 6시간 시간 경계**,

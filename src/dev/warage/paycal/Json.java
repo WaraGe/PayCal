@@ -192,14 +192,34 @@ public final class Json {
     Object v = m.get(key);
     if (v instanceof Number) return ((Number) v).longValue();
     if (v instanceof String) {
-      try {
-        // v0.1.5: 문자열로 적힌 숫자에 중간·앞에 섞인 U+FEFF BOM은 보고, 지워서 읽는다.
-        // 예전에는 "\uFEFF12000"이 Long.parseLong에서 실패해 기본값(시급 10,320원)으로 바뀌었다.
-        return Long.parseLong(((String) v).replace(",", "").replace("\uFEFF", "").trim());
-      } catch (RuntimeException ignored) {
+      // v0.1.5: 문자열로 적힌 숫자에 중간·앞에 섞인 U+FEFF BOM은 보고, 지워서 읽는다.
+      // 예전에는 "\uFEFF12000"이 Long.parseLong에서 실패해 기본값(시급 10,320원)으로 바뀌었다.
+      // v0.1.7: Long.parseLong은 전각·아랍어 숫자(１２３·١٢٣)도 숫자로 읽는다 — ASCII 0-9(+부호)만 받는다.
+      String s = ((String) v).replace(",", "").replace("\uFEFF", "").trim();
+      if (isAsciiInt(s)) {
+        try {
+          return Long.parseLong(s);
+        } catch (RuntimeException ignored) {
+        }
       }
     }
     return fallback;
+  }
+
+  /**
+   * v0.1.7: 부호(선택) + ASCII 0-9만으로 된 정수 문자열인지. 전각(FULLWIDTH)·아랍어-인도 숫자,
+   * 공백·구분자·소수점은 거부한다(Long.parseLong/Integer.parseInt는 Character.digit을 써서
+   * 유니코드 숫자를 그대로 받으므로 파싱 전에 ASCII만 받는다).
+   */
+  static boolean isAsciiInt(String s) {
+    if (s == null || s.isEmpty()) return false;
+    int i = (s.charAt(0) == '+' || s.charAt(0) == '-') ? 1 : 0;
+    if (i >= s.length()) return false;
+    for (; i < s.length(); i++) {
+      char c = s.charAt(i);
+      if (c < '0' || c > '9') return false;
+    }
+    return true;
   }
 
   public static boolean bool(Map<String, Object> m, String key, boolean fallback) {
