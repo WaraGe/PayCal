@@ -9,7 +9,7 @@
 PayCal은 **네이버 캘린더처럼 한눈에 들어오는 월간 달력**에 근무를 기록하고, 2026·2027 대한민국 최저임금과
 법정공휴일, 근로기준법의 주휴수당·연장·야간·휴일 가산, 3.3%·4대보험 공제를 계산해 예상 실수령액까지 보여 주는 앱입니다.
 
-현재 버전: **v0.2.6** (`versionCode 26`) · 패키지 `dev.warage.paycal` · 라이선스 GPL-3.0-only
+현재 버전: **v0.2.7** (`versionCode 27`) · 패키지 `dev.warage.paycal` · 라이선스 GPL-3.0-only
 
 ## 탭과 섹션
 
@@ -19,6 +19,17 @@ PayCal은 **네이버 캘린더처럼 한눈에 들어오는 월간 달력**에 
 | **급여·통계** | `SUMMARY` · `SEARCH` · `BREAKDOWN` · `BY WORKPLACE` · `WEEKLY ALLOWANCE` | 정산 월·근무지 필터 기준 정산 요약(세전·예상 실수령액·공제액·급여일 D-day·월 목표 진행률 막대·통계 요약), 최근 6개월 비교·연간 누적, 근무 기록 검색(`[수정]` 바로 수정), 항목별 상세, 근무지별 집계, 주차별 주휴수당 표와 주휴 누수 점검. |
 | **스캔** | `SCAN` | 급여명세서·근로계약서 사진 촬영·선택, **EXIF 회전 보정** 뒤 기기 안 OCR(Tesseract 한글+영문)·선택형 Gemini API로 글자 읽기, OCR 확인 창에서 근무 시간을 시간 피커로 고쳐 템플릿 저장, 기기 글자 추출·공유 글자 자동 기입. |
 | **설정** | `WORKPLACES` · `TEMPLATES` · `QUICK CLOCK` · `EXPORT · BACKUP` · `OCR` · `THEME` · `LIQUID GLASS` · `ICON` · `UPDATE` · `ABOUT` | 근무지 관리(색상·시급·휴게·5인 이상·주휴수당·공제·정산 시작일·급여일·식대·월 목표), 근무 템플릿, 출퇴근 타이머, CSV·텍스트·JSON 내보내기와 백업·복원, 본인 Gemini API 키(OCR 카드), 테마, 리퀴드 글래스, 앱 아이콘 5종, 업데이트, 앱 정보. |
+
+## v0.2.7 새 기능
+
+- **[수정]·[삭제] 컴팩트 캡슐 버튼 (`compactActionButton`·`actionPair`)**: `급여·통계` → `휴무 · 유급휴가 현황`·`당월 추가 지급·차감`, 검색 결과, 주별 상세, 날짜 상세, 근무지·템플릿 목록의 동작 버튼을 13sp·높이 34dp·캡슐(둥근 끝) 하나로 통일하고 버튼 사이를 8dp 띄워 둥근 끝이 겹쳐 보이던 문제를 고쳤습니다. 좁은 화면에서는 글을 전체 폭으로 두고 `[수정]`/`[삭제]`를 아래 오른쪽 정렬 줄에 둡니다.
+- **접이식 5묶음 `설정` (`SettingsGroups`)**: `근무지 · 급여 기준` / `스캔 · OCR · AI` / `화면 · 테마 · 언어` / `백업 · 복원 · 내보내기` / `업데이트 · 앱 정보`를 한 줄 요약(`2곳 · 정직원 포함`, `온디바이스 · Gemini OFF`, `자동 · 한국어`, `최근 백업 12/26`, `v0.2.7 · 최신`)과 함께 한 화면에 보여 주고, 누르면 한 묶음씩만 펼칩니다. 펼친 묶음은 다시 그리기·테마 전환·회전에도 유지되며 기존 설정 기능은 하나도 빠지지 않았습니다.
+- **급여·통계 [기본급·기준 수정] 버튼**: 정산 요약 카드와 `내 예상 급여명세서` 카드에서 바로 근무지 편집 창을 열어 월 기본급·기본 출퇴근 시간·고정 휴무를 고칩니다(근무지가 여럿이면 고르는 창 먼저). `설정 → 근무지 · 급여 기준`에서 근무지 행을 눌러도 편집 창이 열립니다.
+- **공휴일 급여가 정직원(기본 시간 설정)에서 0원으로 건너뛰던 버그 수정**: 12/25 성탄절처럼 공휴일에 근무하면 이제 `holidayExtra`가 붙습니다. 기본 `holidayPayMode = "legal"`(법정 기준)은 월 기본급에 공휴일 유급이 포함된 것으로 보고 기본 시간 안 8h 이내 0.5배·초과 1.0배 가산(12/25 16:00~22:00 6h = 27,273원), 근무지 편집에서 고르는 `"extra_15"`(추가수당형 · 빨간날 별도 1.5배)는 공휴일 근무 시간 전부에 1.5배를 따로 더하며 기본 시간 밖 연장 1.5배와 각각 더합니다(같은 6h = 81,819원). 5인 미만 법정 기준이면 0원이지만 날짜 상세에 `공휴일 (성탄절) — 공휴일 가산 꺼짐 · 5인 이상 사업장 켜면 반영` 배지·안내가 나옵니다.
+- **특근(휴무일 근무) 수당 (`specialWorkExtra`·`specialWorkFormula`)**: `특근`을 켜면 월급제는 휴무일 근무 시간 × 통상시급 × 1.5(6h = 81,819원)를 `특근수당`으로 더하고(기본 시간 창·연장과 같은 시간을 두 번 세지 않음), 시급제는 5인 이상일 때 0.5배 가산, 5인 미만은 표시만 남습니다. 날짜 상세·`BREAKDOWN`·`내 예상 급여명세서`·CSV·텍스트에 `특근수당`과 `휴일수당`이 각각 보이고 `gross`·`taxable`·`net`에 반영됩니다.
+- **저장·백업**: `Workplace.holidayPayMode`가 JSON 백업·내용 지문·복원 검증에 포함됩니다(예전 백업·모르는 값은 `legal`).
+- **검증**: JVM 단위 테스트 전체 통과 — 특근·공휴일(성탄절·설날·추석·대체공휴일) 4조합, 토글 truth-table(특근·공휴일·야간·5인 이상·기본 시간·휴게·휴가·결근·고정수당·식대·추가지급·세금·실제 입금액), 접이식 설정 5묶음, compact 버튼 계약. 릴리스 노트: [docs/releases/v0.2.7.md](docs/releases/v0.2.7.md)
+- **실기기 미검증**: 360dp에서의 캡슐 버튼 간격, 접이식 설정 펼침·스크롤 위치, 날짜 상세 공휴일·특근 수당 줄, [기본급·기준 수정] 창은 이 빌드 환경(KVM 없음)에서 실행 검증하지 못했습니다.
 
 ## v0.2.6 새 기능
 
@@ -312,8 +323,8 @@ PayCal은 **네이버 캘린더처럼 한눈에 들어오는 월간 달력**에 
 
 ## 다운로드 · 설치
 
-- 릴리스: <https://github.com/WaraGe/PayCal/releases/latest> — `PayCal-0.2.6.apk` 와 `PayCal-0.2.6.apk.sha256`
-- 릴리스 노트: [docs/releases/v0.2.6.md](docs/releases/v0.2.6.md)
+- 릴리스: <https://github.com/WaraGe/PayCal/releases/latest> — `PayCal-0.2.7.apk` 와 `PayCal-0.2.7.apk.sha256`
+- 릴리스 노트: [docs/releases/v0.2.7.md](docs/releases/v0.2.7.md)
 - SHA-256 확인 후 설치하세요. 서명: APK Signature Scheme v3 전용(minSdk 28).
 - 앱 안 `[근무지 · 설정] → 앱 업데이트`에서 새 버전을 확인할 수 있습니다(GitHub `WaraGe/PayCal`, SHA-256 검증 후 설치 화면).
 
@@ -341,7 +352,7 @@ set -a; . /workspace/paycal-keystore/keystore.env; set +a
 apksigner sign --ks "$PAYCAL_KEYSTORE" --ks-type JKS --ks-key-alias "$PAYCAL_KEY_ALIAS" \
   --ks-pass env:PAYCAL_STORE_PASS --key-pass env:PAYCAL_KEY_PASS \
   --v1-signing-enabled false --v2-signing-enabled false --v3-signing-enabled true \
-  --min-sdk-version 28 --out PayCal-0.2.6.apk paycal-unsigned.apk
+  --min-sdk-version 28 --out PayCal-0.2.7.apk paycal-unsigned.apk
 ```
 
 릴리스 키스토어는 저장소 밖 `/workspace/paycal-keystore/`에 있습니다(`*.jks`, `keystore.env` 커밋 금지).

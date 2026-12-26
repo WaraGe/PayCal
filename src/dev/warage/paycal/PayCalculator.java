@@ -87,6 +87,14 @@ public final class PayCalculator {
     public int leaveDays;
     /** v0.2.4: 특근으로 표시한 근무 날짜 수. */
     public int specialWorkDays;
+    /** v0.2.7: 특근으로 수당이 붙은 근무 시간(분). */
+    public int specialWorkMinutes;
+    /** v0.2.7: 특근 수당 — 월급제 1.5배, 시급제(5인 이상) 0.5배 가산. */
+    public long specialWorkExtra;
+    /** v0.2.7: 공휴일에 일한 시간(분, 수당 지급 여부와 무관). */
+    public int holidayWorkMinutes;
+    /** v0.2.7: 적용한 공휴일 급여 방식("legal" / "extra_15"). */
+    public String holidayPayMode = PayRules.HOLIDAY_LEGAL;
     /** v0.2.4: 정산 기간 달력 일수. */
     public int calendarDays;
     /** v0.2.4: 쉰 날(달력 일수 - 근무일수 - 휴가일수) — 월급제 고정 휴무 참고치. */
@@ -129,6 +137,8 @@ public final class PayCalculator {
     public String fixedAllowanceFormula = "";
     public String fixedMealFormula = "";
     public String paidLeaveFormula = "";
+    /** v0.2.7: 특근 수당 계산식 한 줄(예: "특근 6.0h × 9,091원 × 1.5"). */
+    public String specialWorkFormula = "";
     public Deduction deductions = new Deduction();
 
     /** v0.2.4: 이 근무지에 귀속된 당월 추가 지급·차감 한 줄 요약. 없으면 빈 문자열. */
@@ -196,6 +206,12 @@ public final class PayCalculator {
     public int regularMinutes;
     /** v0.2.6: 정직원 기본 시간 밖 자동 연장(분) — 1.5배. */
     public int overtimeMinutes;
+    /** v0.2.7: 그날의 특근 수당·공휴일 수당(달력·날짜 상세용). */
+    public long specialWorkExtra;
+    public long holidayExtra;
+    public int specialWorkMinutes;
+    public int holidayWorkMinutes;
+    public boolean specialWork;
   }
 
   public static final class Result {
@@ -242,6 +258,11 @@ public final class PayCalculator {
     public int leaveDays;
     /** v0.2.4: 특근으로 표시한 날짜 수(근무지 합). */
     public int specialWorkDays;
+    /** v0.2.7: 특근 수당 합계·특근 수당이 붙은 시간(분). */
+    public long specialWorkExtra;
+    public int specialWorkMinutes;
+    /** v0.2.7: 공휴일에 일한 시간(분). */
+    public int holidayWorkMinutes;
     /** v0.2.4: 추가 지급(과세) 합 — 근무지 귀속 + 공통. */
     public long adjustAddTaxable;
     /** v0.2.4: 추가 지급(비과세) 합. */
@@ -269,6 +290,8 @@ public final class PayCalculator {
     public String fixedAllowanceFormula = "";
     public String fixedMealFormula = "";
     public String paidLeaveFormula = "";
+    /** v0.2.7: 특근 수당 계산식 합계. */
+    public String specialWorkFormula = "";
     public final Deduction deductions = new Deduction();
 
     public DaySummary day(LocalDate d) {
@@ -450,7 +473,7 @@ public final class PayCalculator {
         ? 0 : (int) java.time.temporal.ChronoUnit.DAYS.between(from, toExclusive);
     // v0.2.4: 항목별 계산식 한 줄 — 근무지별 수식을 모아 합계 행에 쓴다.
     List<String> fBase = new ArrayList<>(), fWeekly = new ArrayList<>(), fOt = new ArrayList<>(),
-        fNight = new ArrayList<>(), fHoliday = new ArrayList<>(), fMeal = new ArrayList<>(),
+        fNight = new ArrayList<>(), fHoliday = new ArrayList<>(), fSpecial = new ArrayList<>(), fMeal = new ArrayList<>(),
         fAbs = new ArrayList<>(), fFixedAllow = new ArrayList<>(), fFixedMeal = new ArrayList<>(),
         fPaidLeave = new ArrayList<>();
 
@@ -503,6 +526,9 @@ public final class PayCalculator {
       final boolean salaried = w.isSalaried();
       final long wage = effectiveHourlyWage(w);
       final boolean regMode = salaried && RegularHours.isSet(w.regularStartMin, w.regularEndMin);
+      // v0.2.7: 공휴일 급여 방식 — 법정 기준(기본) / 추가수당형(빨간날 별도 1.5배).
+      final String holidayMode = PayRules.normalizeHolidayPayMode(w.holidayPayMode);
+      final boolean holidayExtraMode = salaried && PayRules.HOLIDAY_EXTRA_15.equals(holidayMode);
 
       for (LocalDate d : dates) {
         List<Shift> dayShifts = byDay.get(d);
@@ -511,8 +537,10 @@ public final class PayCalculator {
         int nightRaw = 0;
         int paidLeaveMin = 0;
         int regInToday = 0, regOutToday = 0, regNightToday = 0;
+        int specialMinToday = 0;
         boolean hasLeave = false;
         boolean hasSpecial = false;
+        boolean hasSpecialWorking = false;
         for (Shift s : dayShifts) {
           if (s.absent) {
             absent++;
@@ -526,10 +554,16 @@ public final class PayCalculator {
           }
           int wm = s.workedMinutes();
           worked += wm;
-          if (s.specialWork && wm > 0) hasSpecial = true;
+          // v0.2.7: 특근으로 표시한 근무는 휴무일 근무라 기본 시간 창(정직원)에 포함하지 않는다.
+          boolean specialThis = s.specialWork && wm > 0;
+          if (specialThis) {
+            hasSpecial = true;
+            hasSpecialWorking = true;
+            specialMinToday += wm;
+          }
           int rn = s.rawNightMinutes();
           nightRaw += Math.min(rn, wm);
-          if (regMode && wm > 0) {
+          if (regMode && wm > 0 && !specialThis) {
             RegularHours.Split sp = RegularHours.split(s.startMin, s.endMin, s.breakMinutes,
                 w.regularStartMin, w.regularEndMin);
             regInToday += sp.regularMinutes;
@@ -546,18 +580,45 @@ public final class PayCalculator {
         if (worked > 0) t.workedDays++;
 
         boolean holiday = Holiday.isHoliday(d);
+        // 공휴일 수당: 5인 이상이면 법정 기준, 추가수당형(extra_15)은 5인 여부와 무관하게 사용자가 고른 별도 1.5배.
+        boolean holidayPayOn = holiday && (w.fivePlus || holidayExtraMode);
         int dayOT = 0, holBase = 0, holOver = 0;
-        if (!regMode && w.fivePlus) {
-          if (holiday) {
+        int specialPaidMinToday = 0;
+        long specialPayToday = 0;
+        // v0.2.7: 특근 수당 — 월급제는 기본급과 무관하게 통상시급 × 1.5 × 특근 시간.
+        // 시급제는 5인 이상일 때만 0.5배 가산(미만이면 특근 표시만 남고 0원).
+        if (specialMinToday > 0 && wage > 0) {
+          if (salaried) {
+            specialPaidMinToday = specialMinToday;
+            specialPayToday = Math.round(specialMinToday * (double) wage * PayRules.SPECIAL_WORK_SALARY_RATE / 60.0);
+          } else if (w.fivePlus) {
+            specialPaidMinToday = specialMinToday;
+            specialPayToday = Math.round(specialMinToday * (double) wage * PayRules.SPECIAL_WORK_HOURLY_RATE / 60.0);
+          }
+        }
+        if (holiday && holidayPayOn) {
+          if (holidayExtraMode) {
+            // 빨간날 별도 1.5배: 공휴일에 일한 모든 시간에 1.5배를 따로 더한다(기본 시간 밖 연장 1.5배와 각각 더함).
             holBase = Math.min(worked, PayRules.DAILY_FULL_MINUTES);
             holOver = Math.max(0, worked - PayRules.DAILY_FULL_MINUTES);
-            t.holidayMinutes += holBase;
-            t.holidayOverMinutes += holOver;
+          } else if (regMode) {
+            // 법정 기준(월급제 기본 시간 설정): 월 기본급에 공휴일 유급이 포함된 것으로 보고
+            // 기본 시간 안 근무에 0.5배 가산. 기본 시간 밖은 연장 1.5배로 이미 세므로 같은 시간을 두 번 넣지 않는다.
+            holBase = Math.min(regInToday, PayRules.DAILY_FULL_MINUTES);
+            holOver = Math.max(0, regInToday - PayRules.DAILY_FULL_MINUTES);
           } else {
-            dayOT = Math.max(0, worked - PayRules.DAILY_FULL_MINUTES);
+            // 법정 기준(기본 시간 미설정·시급제): 특근으로 따로 센 시간을 뺀 근무에 8h 이내 0.5배·초과 1.0배.
+            int holMin = Math.max(0, worked - specialMinToday);
+            holBase = Math.min(holMin, PayRules.DAILY_FULL_MINUTES);
+            holOver = Math.max(0, holMin - PayRules.DAILY_FULL_MINUTES);
           }
-          t.nightMinutes += nightRaw;
+          t.holidayMinutes += holBase;
+          t.holidayOverMinutes += holOver;
         }
+        if (!regMode && !holiday && w.fivePlus) {
+          dayOT = Math.max(0, worked - PayRules.DAILY_FULL_MINUTES);
+        }
+        if (!regMode && w.fivePlus) t.nightMinutes += w.nightAllowance ? nightRaw : 0;
         t.overtimeMinutes += dayOT; // 날짜별 1일 8시간 초과(이 정산 기간 안의 날짜)
         if (regMode) {
           // v0.2.6: 기본 시간 안 = 기본급 포함(추가 0원), 기본 시간 밖 = 자동 연장 1.5배(+야간 0.5배).
@@ -565,6 +626,19 @@ public final class PayCalculator {
           t.regularMinutes += regInToday;
           t.overtimeMinutes += regOutToday;
           if (w.nightAllowance) t.nightMinutes += regNightToday;
+        }
+        t.specialWorkMinutes += specialPaidMinToday;
+        t.holidayWorkMinutes += holiday ? worked : 0;
+
+        long holidayPayToday = 0;
+        if (holiday && holidayPayOn && worked > 0 && wage > 0) {
+          if (holidayExtraMode) {
+            holidayPayToday = Math.round(holBase * (double) wage * PayRules.HOLIDAY_EXTRA15_RATE / 60.0)
+                + Math.round(holOver * (double) wage * PayRules.HOLIDAY_EXTRA15_RATE / 60.0);
+          } else {
+            holidayPayToday = Math.round(holBase * (double) wage * PayRules.PREMIUM_HALIDAY / 60.0)
+                + Math.round(holOver * (double) wage * PayRules.PREMIUM_FULL / 60.0);
+          }
         }
 
         // 그날의 예상 급여(기본+가산, 주휴 제외)
@@ -580,12 +654,16 @@ public final class PayCalculator {
             pay += RegularHours.overtimePay(regOutToday, wage);
             if (w.nightAllowance) pay += RegularHours.nightExtraPay(regNightToday, wage);
           }
-          if (!regMode && w.fivePlus && worked > 0) {
+          if (!regMode && !holiday && w.fivePlus && worked > 0) {
             pay += Math.round(dayOT * (double) wage * PayRules.PREMIUM_HALF / 60.0);
-            pay += Math.round(nightRaw * (double) wage * PayRules.PREMIUM_HALF / 60.0);
-            pay += Math.round(holBase * (double) wage * PayRules.PREMIUM_HALIDAY / 60.0);
-            pay += Math.round(holOver * (double) wage * PayRules.PREMIUM_FULL / 60.0);
+            if (w.nightAllowance) pay += Math.round(nightRaw * (double) wage * PayRules.PREMIUM_HALF / 60.0);
           }
+          if (holiday && holidayPayOn && worked > 0) {
+            pay += holidayPayToday;
+            if (!regMode && w.fivePlus && w.nightAllowance) pay += Math.round(nightRaw * (double) wage * PayRules.PREMIUM_HALF / 60.0);
+          }
+          // v0.2.7: 특근 수당은 그날 급여에 포함.
+          pay += specialPayToday;
         }
 
         DaySummary ds = dayMap.get(d);
@@ -599,6 +677,11 @@ public final class PayCalculator {
         ds.absentCount += absent;
         ds.pay += pay;
         ds.holiday = holiday || ds.holiday;
+        ds.holidayExtra += holidayPayToday;
+        ds.specialWorkExtra += specialPayToday;
+        ds.specialWorkMinutes += specialPaidMinToday;
+        ds.holidayWorkMinutes += holiday ? worked : 0;
+        if (hasSpecialWorking) ds.specialWork = true;
         ds.regularMinutes += regInToday;
         ds.overtimeMinutes += regOutToday;
       }
@@ -670,8 +753,18 @@ public final class PayCalculator {
       t.nightExtra = regMode
           ? RegularHours.nightExtraPay(t.nightMinutes, wage)
           : Math.round(t.nightMinutes * (double) wage * PayRules.PREMIUM_HALF / 60.0);
-      t.holidayExtra = Math.round(t.holidayMinutes * (double) wage * PayRules.PREMIUM_HALIDAY / 60.0)
-          + Math.round(t.holidayOverMinutes * (double) wage * PayRules.PREMIUM_FULL / 60.0);
+      t.holidayExtra = holidayExtraMode
+          ? Math.round(t.holidayMinutes * (double) wage * PayRules.HOLIDAY_EXTRA15_RATE / 60.0)
+              + Math.round(t.holidayOverMinutes * (double) wage * PayRules.HOLIDAY_EXTRA15_RATE / 60.0)
+          : Math.round(t.holidayMinutes * (double) wage * PayRules.PREMIUM_HALIDAY / 60.0)
+              + Math.round(t.holidayOverMinutes * (double) wage * PayRules.PREMIUM_FULL / 60.0);
+      // v0.2.7: 시급제·월급제 모두 야간 가산 끄면 0원(월급제 기본 시간 밖 야간 연장 포함).
+      if (!w.nightAllowance) t.nightExtra = 0L;
+      // v0.2.7: 특근 수당 — 월급제 1.5배, 시급제(5인 이상) 0.5배. 5인 미만 시급제는 0원(표시만).
+      t.specialWorkExtra = salaried
+          ? Math.round(t.specialWorkMinutes * (double) wage * PayRules.SPECIAL_WORK_SALARY_RATE / 60.0)
+          : (w.fivePlus ? Math.round(t.specialWorkMinutes * (double) wage * PayRules.SPECIAL_WORK_HOURLY_RATE / 60.0) : 0L);
+      t.holidayPayMode = holidayMode;
 
       // 주휴수당(근무지별·주별)
       for (int wk = 0; wk < weekCount; wk++) {
@@ -705,7 +798,11 @@ public final class PayCalculator {
       t.weeklyFormula = PayFormula.weekly(eligWeeks, wage);
       t.overtimeFormula = regMode ? PayFormula.regularOvertime(t.overtimeMinutes, wage) : PayFormula.overtime(t.overtimeMinutes, wage);
       t.nightFormula = regMode ? PayFormula.regularNight(t.nightMinutes, wage) : PayFormula.night(t.nightMinutes, wage);
-      t.holidayFormula = PayFormula.holiday(t.holidayMinutes, t.holidayOverMinutes, wage);
+      t.holidayFormula = holidayExtraMode
+          ? PayFormula.holidayExtra15(t.holidayMinutes, t.holidayOverMinutes, wage)
+          : PayFormula.holiday(t.holidayMinutes, t.holidayOverMinutes, wage);
+      t.specialWorkFormula = PayFormula.specialWork(t.specialWorkMinutes, wage,
+          salaried ? PayRules.SPECIAL_WORK_SALARY_RATE : PayRules.SPECIAL_WORK_HOURLY_RATE);
       t.mealFormula = PayFormula.meal(Math.max(0, w.mealAllowance), mealDays);
       t.absenceFormula = PayFormula.absence(t.absentDays, Math.max(0, w.absenceDeduct));
       t.fixedAllowanceFormula = PayFormula.fixedAllowance(t.fixedAllowance);
@@ -716,6 +813,7 @@ public final class PayCalculator {
       if (t.overtimeExtra > 0 && !t.overtimeFormula.isEmpty()) fOt.add(t.overtimeFormula);
       if (t.nightExtra > 0 && !t.nightFormula.isEmpty()) fNight.add(t.nightFormula);
       if (t.holidayExtra > 0 && !t.holidayFormula.isEmpty()) fHoliday.add(t.holidayFormula);
+      if (t.specialWorkExtra > 0 && !t.specialWorkFormula.isEmpty()) fSpecial.add(t.specialWorkFormula);
       if (t.mealAllowance > 0 && !t.mealFormula.isEmpty()) fMeal.add(t.mealFormula);
       if (t.absenceDeduct > 0 && !t.absenceFormula.isEmpty()) fAbs.add(t.absenceFormula);
       if (t.fixedAllowance > 0 && !t.fixedAllowanceFormula.isEmpty()) fFixedAllow.add(t.fixedAllowanceFormula);
@@ -742,7 +840,7 @@ public final class PayCalculator {
       }
 
       t.gross = Math.max(0, t.basePay + t.paidLeavePay + t.overtimeExtra + t.nightExtra + t.holidayExtra
-          + t.weeklyAllowance + t.mealAllowance + t.fixedAllowance + t.fixedMealNonTax
+          + t.specialWorkExtra + t.weeklyAllowance + t.mealAllowance + t.fixedAllowance + t.fixedMealNonTax
           + t.adjustAddTaxable + t.adjustAddNonTax - t.absenceDeduct);
       // 비과세: 출근일 식대·월 고정 식대(20만원까지)·비과세 추가 지급.
       t.taxable = Math.max(0, t.gross - t.mealAllowance - t.fixedMealNonTaxFree - t.adjustAddNonTax);
@@ -793,6 +891,9 @@ public final class PayCalculator {
       r.overtimeExtra += t.overtimeExtra;
       r.nightExtra += t.nightExtra;
       r.holidayExtra += t.holidayExtra;
+      r.specialWorkExtra += t.specialWorkExtra;
+      r.specialWorkMinutes += t.specialWorkMinutes;
+      r.holidayWorkMinutes += t.holidayWorkMinutes;
       r.mealAllowance += t.mealAllowance;
       r.absenceDeduct += t.absenceDeduct;
       r.gross += t.gross;
@@ -862,6 +963,7 @@ public final class PayCalculator {
     r.overtimeFormula = joinFormulas(fOt);
     r.nightFormula = joinFormulas(fNight);
     r.holidayFormula = joinFormulas(fHoliday);
+    r.specialWorkFormula = joinFormulas(fSpecial);
     r.mealFormula = joinFormulas(fMeal);
     r.absenceFormula = joinFormulas(fAbs);
     r.fixedAllowanceFormula = joinFormulas(fFixedAllow);

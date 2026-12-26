@@ -88,6 +88,8 @@ public final class BackupValidator {
     public int adjustedTimes;
     /** v0.0.6: 허용 범위를 벗어나 보정한 숫자 수. */
     public int clampedNumbers;
+    /** v0.2.7: 알 수 없는 공휴일 급여 방식(holidayPayMode)을 법정 기준으로 보정한 수. */
+    public int holidayModeBad;
     /** v0.0.6: 등록되지 않은 근무지를 가리키는 근무 수. */
     public int unknownWorkplaceRefs;
     /** v0.0.6: 근무지·템플릿이 비어 있어 기본값을 넣었는지. */
@@ -252,7 +254,7 @@ public final class BackupValidator {
     int dupW = 0, dupS = 0, dupT = 0, dupA = 0;
     int wageOut = 0, breakOut = 0, startDayOut = 0, payDayOut = 0, allowOut = 0, goalOut = 0, salaryOut = 0, offDaysOut = 0;
     int fixedOut = 0, adjustAmountOut = 0, adjustMonthBad = 0, unknownAdjustWorkplace = 0, leaveBad = 0, payTypeBad = 0;
-    int regTimeOut = 0, leaveDaysOut = 0;
+    int regTimeOut = 0, leaveDaysOut = 0, holidayModeBad = 0;
     int unsafeChars = 0;
     int shiftTimeOut = 0, templateTimeOut = 0;
 
@@ -298,6 +300,12 @@ public final class BackupValidator {
       if (regE != -1 && outOfRange(regE, 0, 1439)) regTimeOut++;
       double annDays = Json.numDecimal(asMap(m), "annualPaidLeaveDays", LeaveBalance.DEFAULT_ANNUAL_PAID_DAYS);
       if (annDays < 0 || annDays > LeaveBalance.MAX_ANNUAL_PAID_DAYS) leaveDaysOut++;
+      Object hpm = m.get("holidayPayMode");
+      if (hpm != null) {
+        String hpms = PayStore.cleanText(str(hpm));
+        if (!PayRules.isKnownHolidayPayMode(hpms)) holidayModeBad++;
+        unsafeChars += PayStore.unsafeCharCount(str(hpm));
+      }
     }
     Set<String> seenW = new HashSet<>();
     for (Object o : wl) {
@@ -390,6 +398,7 @@ public final class BackupValidator {
         + "건은 어느 정산에도 반영되지 않습니다.");
     if (leaveBad > 0) res.warnings.add("알 수 없는 휴가 상태(leaveType) " + leaveBad + "건은 일반 근무로 읽습니다.");
     if (payTypeBad > 0) res.warnings.add("알 수 없는 급여 모드(payType) " + payTypeBad + "건은 월 기본급 기준(시급제·월급제)으로 보정합니다.");
+    if (holidayModeBad > 0) res.warnings.add("알 수 없는 공휴일 급여 방식(holidayPayMode) " + holidayModeBad + "건은 법정 기준(legal)으로 보정합니다.");
     if (dupA > 0) res.warnings.add("같은 id의 추가 지급·차감 항목이 " + dupA + "개 있습니다. 첫 항목만 id를 유지하고 나머지는 새 id로 바꿉니다.");
     if (badDates > 0) res.warnings.add("날짜(yyyy-MM-dd)가 없거나 잘못된 근무 " + badDates + "건은 복원에서 빠집니다.");
     if (unknownWorkplace > 0) res.warnings.add("등록되지 않은 근무지를 가리키는 근무 " + unknownWorkplace
@@ -439,6 +448,7 @@ public final class BackupValidator {
     res.renamedIds = dupW + dupS + dupT + dupA;
     res.cleanedChars = unsafeChars;
     res.adjustedTimes = shiftTimeOut + templateTimeOut + regTimeOut;
+    res.holidayModeBad = holidayModeBad;
     res.clampedNumbers = wageOut + breakOut + startDayOut + payDayOut + allowOut + goalOut + salaryOut + offDaysOut
         + fixedOut + adjustAmountOut + leaveDaysOut;
     res.unknownWorkplaceRefs = unknownWorkplace;

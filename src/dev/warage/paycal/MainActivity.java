@@ -122,6 +122,8 @@ public final class MainActivity extends Activity {
   private String activeWorkplaceId = "";
   /** v0.0.8: 급여·통계 탭 근무 기록 검색어(회전·재생성에도 유지). */
   private String shiftSearchQuery = "";
+  /** v0.2.7: 설정 탭에서 지금 펼쳐 둔 묶음 id(빈 값 = 모두 접힘). render·테마 전환·회전에도 유지된다. */
+  private String expandedSettingsGroup = SettingsGroups.NONE;
   /** v0.0.8: 검색 결과를 카드 안에서만 새로 그리는 컨테이너와 입력칸. */
   private EditText shiftSearchEdit;
   private LinearLayout shiftSearchResults;
@@ -243,6 +245,7 @@ public final class MainActivity extends Activity {
       payYear = state.getInt("payYear", payYear);
       payMonth = state.getInt("payMonth", payMonth);
       payFilter = state.getString("payFilter", "");
+      expandedSettingsGroup = SettingsGroups.normalize(state.getString("expandedSettingsGroup", ""));
       shiftSearchQuery = state.getString("shiftQuery", "");
       activeWorkplaceId = state.getString("activeWorkplaceId", "");
       iconNotice = state.getString("iconNotice");
@@ -354,6 +357,7 @@ public final class MainActivity extends Activity {
     out.putInt("payYear", payYear);
     out.putInt("payMonth", payMonth);
     out.putString("payFilter", payFilter);
+    out.putString("expandedSettingsGroup", SettingsGroups.normalize(expandedSettingsGroup));
     // v0.0.8: 회전·재생성에도 근무 기록 검색어를 그대로 되살린다(거대한 붙여넣기로 Bundle이 커지지 않게 상한).
     out.putString("shiftQuery", shiftSearchQuery == null || shiftSearchQuery.length() > 2000 ? "" : shiftSearchQuery);
     out.putString("activeWorkplaceId", activeWorkplaceId);
@@ -789,25 +793,81 @@ public final class MainActivity extends Activity {
     return t;
   }
 
-  private Button smallButton(String label, boolean primary, Runnable action) {
+  /** v0.2.7: 목록 줄 동작 버튼 톤 — 채움(강조) · 연한 테두리(기본) · 위험(삭제). */
+  private static final int ACTION_TONE_TONAL = 0;
+  private static final int ACTION_TONE_PRIMARY = 1;
+  private static final int ACTION_TONE_DANGER = 2;
+
+  /**
+   * v0.2.7: 목록 줄의 [수정]·[삭제] 같은 작은 동작 버튼 하나 — 어디서나 같은 컴팩트 캡슐 모양.
+   * 13sp 한 줄, 좌우 12dp·위아래 6dp 여백, 높이 34dp, 둥근 끝(캡슐). 연한 테두리 톤은
+   * 라이트·다크 모두에서 표면과 구분되고, 8dp 간격({@link #actionPair})과 함께 쓰면 둥근 끝이
+   * 겹쳐 보이지 않는다.
+   */
+  private Button compactActionButton(String label, int tone, Runnable action) {
     Button b = new Button(this);
     b.setText(label);
     b.setAllCaps(false);
     b.setTextSize(13);
     b.setTypeface(Views.medium());
-    b.setTextColor(ink(primary ? R.color.op_on_primary : R.color.op_on_primary_container));
+    int fgRes;
+    int fillRes;
+    int strokeRes;
+    if (tone == ACTION_TONE_PRIMARY) {
+      fgRes = R.color.op_on_primary;
+      fillRes = R.color.op_primary;
+      strokeRes = R.color.op_primary;
+    } else if (tone == ACTION_TONE_DANGER) {
+      fgRes = R.color.op_danger;
+      fillRes = R.color.op_danger_container;
+      strokeRes = R.color.op_outline;
+    } else {
+      fgRes = R.color.op_on_primary_container;
+      fillRes = R.color.op_choice_fill;
+      strokeRes = R.color.op_outline;
+    }
+    b.setTextColor(ink(fgRes));
     b.setStateListAnimator(null);
     b.setBackgroundTintList(null);
-    b.setBackground(new RippleDrawable(
-        ColorStateList.valueOf(0x33000000),
-        Views.rounded(this, ink(primary ? R.color.op_primary : R.color.op_primary_container), 14),
-        null));
-    b.setMinHeight(dp(48));
-    b.setMinimumHeight(dp(48));
-    b.setMinWidth(dp(56));
+    GradientDrawable bg = Views.rounded(this, ink(fillRes), 999);
+    bg.setStroke(Math.max(1, dp(1)), ink(strokeRes));
+    b.setBackground(new RippleDrawable(ColorStateList.valueOf(0x33000000), bg, null));
+    b.setMinHeight(dp(34));
+    b.setMinimumHeight(dp(34));
+    b.setMinWidth(dp(48));
+    b.setMinimumWidth(dp(48));
     b.setPadding(dp(12), dp(6), dp(12), dp(6));
+    b.setSingleLine(true);
+    b.setEllipsize(TextUtils.TruncateAt.END);
+    b.setGravity(Gravity.CENTER);
+    b.setIncludeFontPadding(false);
     b.setOnClickListener(v -> action.run());
     return b;
+  }
+
+  /** 기존 호출부 호환 — primary=true는 채움, [삭제] 라벨은 위험 톤, 나머지는 연한 테두리 톤. */
+  private Button smallButton(String label, boolean primary, Runnable action) {
+    int tone = primary ? ACTION_TONE_PRIMARY : ("삭제".equals(label) ? ACTION_TONE_DANGER : ACTION_TONE_TONAL);
+    return compactActionButton(label, tone, action);
+  }
+
+  /**
+   * v0.2.7: [수정]·[삭제]처럼 나란히 두는 동작 버튼을 8dp 간격으로 담는 줄. 버튼은
+   * WRAP_CONTENT라 옆 글자가 길어도 눌리거나 겹치지 않는다.
+   */
+  private LinearLayout actionPair(View... buttons) {
+    LinearLayout pair = new LinearLayout(this);
+    pair.setOrientation(LinearLayout.HORIZONTAL);
+    pair.setGravity(Gravity.CENTER_VERTICAL);
+    pair.setClipChildren(false);
+    pair.setClipToPadding(false);
+    for (int i = 0; i < buttons.length; i++) {
+      LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(
+          LinearLayout.LayoutParams.WRAP_CONTENT, LinearLayout.LayoutParams.WRAP_CONTENT);
+      if (i > 0) lp.setMargins(dp(8), 0, 0, 0);
+      pair.addView(buttons[i], lp);
+    }
+    return pair;
   }
 
   private EditText field(String hint, String value, int inputType) {
@@ -2788,11 +2848,27 @@ public final class MainActivity extends Activity {
     box.addView(title);
 
     if (h != null) {
-      String holidayLine = h.name + (h.isSubstitute() && !h.basis.isEmpty() ? " (" + h.basis + " 대체)" : "") + (h.isOvertimeSubject() ? " · 5인 이상 사업장은 휴일 가산(1.5배/8시간 초과 2배)" : " · 공휴일");
+      String holidayLine = h.name + (h.isSubstitute() && !h.basis.isEmpty() ? " (" + h.basis + " 대체)" : "") + (h.isOvertimeSubject() ? " · 공휴일" : " · 공휴일");
       TextView hl = textLabel(holidayLine, Views.CAPTION, R.color.cal_holiday_text, true);
       LinearLayout.LayoutParams hlp = new LinearLayout.LayoutParams(-1, -2);
       hlp.setMargins(0, dp(4), 0, 0);
       box.addView(hl, hlp);
+      // v0.2.7: 공휴일 가산이 켜져 있는지·어떤 방식인지 항상 한 줄로 보여 준다(0원이면 이유도).
+      boolean anyOn = false, anyOff = false, anyExtra15 = false;
+      for (Workplace w : data.workplaces) {
+        if (w == null) continue;
+        if (PayRules.HOLIDAY_EXTRA_15.equals(PayRules.normalizeHolidayPayMode(w.holidayPayMode))) anyExtra15 = true;
+        if (w.fivePlus || PayRules.HOLIDAY_EXTRA_15.equals(PayRules.normalizeHolidayPayMode(w.holidayPayMode))) anyOn = true;
+        else anyOff = true;
+      }
+      String payHint = anyExtra15
+          ? (anyOff ? "근무지 설정에서 빨간날 별도 1.5배(추가수당형) 선택됨 · 5인 미만 근무지는 공휴일 가산 꺼짐" : "근무지 설정에서 빨간날 별도 1.5배(추가수당형) 선택됨")
+          : (anyOn ? "5인 이상 사업장 공휴일 가산(8시간 이내 0.5배 · 초과 1.0배)" : "공휴일 가산 꺼짐 · 5인 이상 사업장 켜면 반영 (근무지 기준에서 빨간날 별도 1.5배 선택 가능)");
+      TextView ph = textLabel(payHint, Views.CAPTION, anyOn ? R.color.op_primary : R.color.op_warning, true);
+      ph.setLineSpacing(0, 1.15f);
+      LinearLayout.LayoutParams phlp = new LinearLayout.LayoutParams(-1, -2);
+      phlp.setMargins(0, dp(2), 0, 0);
+      box.addView(ph, phlp);
     }
 
     final LinearLayout body = new LinearLayout(this);
@@ -2864,6 +2940,21 @@ public final class MainActivity extends Activity {
       TextView offNote = textLabel("휴무일 출근 — 근무 칩에 '특' 표시(특근)로 표시됩니다.", Views.CAPTION, R.color.op_warning, true);
       listBox.addView(offNote);
     }
+    // v0.2.7: 공휴일·특근 수당이 그날 얼마나 붙었는지 날짜 상세 맨 위에 한 줄로 보여 준다.
+    Holiday.Day todayHoliday = Holiday.find(date);
+    if (todayHoliday != null && !list.isEmpty()) {
+      PayCalculator.Result dayR = PayCalculator.calculate(data.workplaces, data.shifts, date, date.plusDays(1), null, null, null);
+      PayCalculator.DaySummary ds = dayR.day(date);
+      long hpay = ds == null ? 0L : ds.holidayExtra;
+      if (hpay > 0) {
+        listBox.addView(textLabel("공휴일 (" + todayHoliday.shortLabel() + ") 수당 +" + PayRules.won(hpay) + "원", Views.CAPTION, R.color.op_primary, true));
+      } else {
+        listBox.addView(textLabel("공휴일 (" + todayHoliday.shortLabel() + ") — 공휴일 가산 꺼짐 · 5인 이상 사업장 켜면 반영 (또는 근무지 기준에서 빨간날 별도 1.5배 선택)", Views.CAPTION, R.color.op_warning, true));
+      }
+      if (ds != null && ds.specialWorkExtra > 0) {
+        listBox.addView(textLabel("특근 수당 +" + PayRules.won(ds.specialWorkExtra) + "원", Views.CAPTION, R.color.op_warning, true));
+      }
+    }
 
     long dayTotal = 0;
     int dayMinutes = 0;
@@ -2900,7 +2991,24 @@ public final class MainActivity extends Activity {
             payLine = s.leaveLabel() + (s.isPaidLeave() ? " · 유급(월급제는 기본급 포함)" : " · 무급휴가(결근 차감 없음)");
           }
         } else if (!s.absent && w != null) {
-          if (w.isSalaried() && RegularHours.isSet(w.regularStartMin, w.regularEndMin)) {
+          if (s.specialWork) {
+            // v0.2.7: 특근은 휴무일 근무 — 기본 시간 창과 무관하게 특근 수당을 보여 준다.
+            long ow = PayCalculator.effectiveHourlyWage(w);
+            if (w.isSalaried()) {
+              long sp = Math.round(s.workedMinutes() * (double) ow * PayRules.SPECIAL_WORK_SALARY_RATE / 60.0);
+              payLine += " · 특근 " + PayRules.hoursLabel(s.workedMinutes()) + " × " + PayRules.won(ow) + "원 × 1.5 (+" + PayRules.won(sp) + "원)";
+              dayTotal += sp;
+            } else if (w.fivePlus) {
+              long sp = Math.round(s.workedMinutes() * (double) ow * PayRules.SPECIAL_WORK_HOURLY_RATE / 60.0);
+              payLine += " · 특근 " + PayRules.hoursLabel(s.workedMinutes()) + " × " + PayRules.won(ow) + "원 × 0.5 (+" + PayRules.won(sp) + "원)";
+              dayTotal += sp;
+            } else {
+              payLine += " · 특근(표시만 · 5인 이상 켜면 0.5배 가산)";
+            }
+            long pay = Math.round(s.workedMinutes() * (w.hourlyWage / 60.0));
+            if (!w.isSalaried()) dayTotal += pay;
+            dayMinutes += s.workedMinutes();
+          } else if (w.isSalaried() && RegularHours.isSet(w.regularStartMin, w.regularEndMin)) {
             // v0.2.6: 정직원 기본 시간 안/밖 — "기본 6시간 · 연장 2시간 (+27,273원)" / "기본 6시간 · 기본 근무"
             RegularHours.Split sp = RegularHours.split(s.startMin, s.endMin, s.breakMinutes, w.regularStartMin, w.regularEndMin);
             long ow = PayCalculator.effectiveHourlyWage(w);
@@ -2914,6 +3022,9 @@ public final class MainActivity extends Activity {
             payLine += " · 약 " + PayRules.won(pay) + "원" + (s.specialWork ? " · 특근" : "");
             dayTotal += pay;
             dayMinutes += s.workedMinutes();
+          }
+          if (Holiday.isHoliday(date) && !w.isSalaried()) {
+            payLine += (w.fivePlus ? " · 공휴일 가산 적용" : " · 공휴일 가산 꺼짐(5인 이상 켜면 반영)");
           }
         }
         TextView pt = textLabel(payLine, Views.CAPTION, R.color.op_text_secondary, false);
@@ -2937,7 +3048,7 @@ public final class MainActivity extends Activity {
         });
         dup.setContentDescription((w == null ? "알 수 없는 근무지" : w.name) + " " + s.timeLabel() + " 근무를 다른 날로 복제");
         LinearLayout.LayoutParams alb = new LinearLayout.LayoutParams(-2, -2);
-        alb.setMargins(0, 0, dp(6), 0);
+        alb.setMargins(0, 0, dp(8), 0);
         acts.addView(dup, alb);
         Button edit = smallButton("수정", true, () -> {
           dialog.dismiss();
@@ -2945,7 +3056,7 @@ public final class MainActivity extends Activity {
         });
         edit.setContentDescription((w == null ? "알 수 없는 근무지" : w.name) + " " + s.timeLabel() + " 근무 수정");
         LinearLayout.LayoutParams elp = new LinearLayout.LayoutParams(-2, -2);
-        elp.setMargins(0, 0, dp(6), 0);
+        elp.setMargins(0, 0, dp(8), 0);
         acts.addView(edit, elp);
         Button del = smallButton("삭제", false, () -> {
           dialog.dismiss();
@@ -3046,7 +3157,7 @@ public final class MainActivity extends Activity {
       });
       edit.setContentDescription(e.kindLabel() + " 기록 수정");
       LinearLayout.LayoutParams elp = new LinearLayout.LayoutParams(-2, -2);
-      elp.setMargins(0, 0, dp(6), 0);
+      elp.setMargins(0, 0, dp(8), 0);
       acts.addView(edit, elp);
       Button del = smallButton("삭제", false, () -> {
         dialog.dismiss();
@@ -3619,7 +3730,7 @@ public final class MainActivity extends Activity {
     absentSwitchRef[0] = absentSwitch;
     final boolean[] specialWork = {draft != null ? draft.getBoolean("specialWork", existing != null && existing.specialWork)
         : (existing != null && existing.specialWork)};
-    Views.toggleRow(content, "특근 (휴무일·고정 휴무 초과 근무)", "월급제 고정 휴무 대비 특근 일수 배지(고정 휴무 N일 · 특근 M일)에 셉니다.", specialWork[0],
+    Views.toggleRow(content, "특근 (휴무일·고정 휴무 초과 근무)", "월급제는 특근 시간 × 통상시급 × 1.5를 특근수당으로 더하고, 시급제는 5인 이상일 때 0.5배 가산합니다. 고정 휴무 N일 · 특근 M일 배지에도 셉니다.", specialWork[0],
         (buttonView, isChecked) -> specialWork[0] = isChecked);
 
     content.addView(formLabel("메모 (선택)"));
@@ -3931,6 +4042,14 @@ public final class MainActivity extends Activity {
       sllp.setMargins(0, dp(8), 0, 0);
       sum.addView(salaryLine, sllp);
     }
+    // v0.2.7: 월급제·시급제 기준(월 기본급·기본 출퇴근 시간·고정 휴무·시급)을 이 카드에서 바로 고친다.
+    LinearLayout baseEditRow = horizontal();
+    LinearLayout.LayoutParams belp = new LinearLayout.LayoutParams(-1, -2);
+    belp.setMargins(0, dp(8), 0, 0);
+    sum.addView(baseEditRow, belp);
+    Button baseEditBtn = compactActionButton("기본급·기준 수정", ACTION_TONE_TONAL, this::openBasePayEditor);
+    baseEditBtn.setContentDescription("근무지 기본급·근무 기준 수정");
+    baseEditRow.addView(baseEditBtn, new LinearLayout.LayoutParams(LinearLayout.LayoutParams.WRAP_CONTENT, LinearLayout.LayoutParams.WRAP_CONTENT));
     // v0.2.4: 월급제 고정 휴무·특근 한 줄 배지(예: 고정 휴무 4일 · 특근 2일) + 휴가 일수.
     String offBadge = r.salaryOffBadge();
     if (!offBadge.isEmpty() || r.leaveDays > 0) {
@@ -3974,6 +4093,9 @@ public final class MainActivity extends Activity {
     detail.addView(detailRow("연장근로 가산", !r.overtimeFormula.isEmpty() ? r.overtimeFormula : "5인 이상 · 1일 8시간/주 40시간 초과", r.overtimeExtra, false));
     detail.addView(detailRow("야간근로 가산", !r.nightFormula.isEmpty() ? r.nightFormula : "5인 이상 · 22:00~06:00", r.nightExtra, false));
     detail.addView(detailRow("휴일근로 가산", !r.holidayFormula.isEmpty() ? r.holidayFormula : "5인 이상 · 공휴일 1.5배(8h 초과 2배)", r.holidayExtra, false));
+    // v0.2.7: 특근 수당을 별도 줄로 보여 준다.
+    detail.addView(detailRow("특근수당", !r.specialWorkFormula.isEmpty() ? r.specialWorkFormula
+        : (r.specialWorkDays > 0 ? "특근 " + r.specialWorkDays + "일 · 시급제는 5인 이상일 때 0.5배 가산" : "특근 없음"), r.specialWorkExtra, false));
     detail.addView(detailRow("식대·수당", !r.mealFormula.isEmpty() ? r.mealFormula + " · 비과세" : "출근일 기준 · 비과세", r.mealAllowance, false));
     if (r.fixedAllowance > 0) {
       detail.addView(detailRow("월 고정 수당", !r.fixedAllowanceFormula.isEmpty() ? r.fixedAllowanceFormula + " · 과세" : "월 고정 수당 · 과세", r.fixedAllowance, false));
@@ -4143,6 +4265,15 @@ public final class MainActivity extends Activity {
     section(page, "PAYSLIP", "내 예상 급여명세서", Payslip.CAPTION);
     LinearLayout card = Views.card(page);
 
+    // v0.2.7: 예상 급여명세서 카드에서도 월 기본급·기준을 바로 고칠 수 있게 맨 위에 버튼을 둔다.
+    LinearLayout baseEditRow = horizontal();
+    LinearLayout.LayoutParams belp = new LinearLayout.LayoutParams(-1, -2);
+    belp.setMargins(0, 0, 0, dp(8));
+    card.addView(baseEditRow, belp);
+    Button baseEditBtn = compactActionButton("기본급·기준 수정", ACTION_TONE_PRIMARY, this::openBasePayEditor);
+    baseEditBtn.setContentDescription("근무지 기본급·근무 기준 수정");
+    baseEditRow.addView(baseEditBtn, new LinearLayout.LayoutParams(LinearLayout.LayoutParams.WRAP_CONTENT, LinearLayout.LayoutParams.WRAP_CONTENT));
+
     card.addView(textLabel("지급 내역", Views.LABEL, R.color.op_text_secondary, true));
     String baseSub = !r.baseFormula.isEmpty() ? r.baseFormula
         : (r.salaryBasePay > 0
@@ -4159,9 +4290,11 @@ public final class MainActivity extends Activity {
         : (r.overtimeMinutes > 0 ? "연장 " + PayRules.hoursLabel(r.overtimeMinutes) : "연장 없음"), r.overtimeExtra, false));
     card.addView(detailRow("야간수당 (0.5배)", !r.nightFormula.isEmpty() ? r.nightFormula
         : (r.nightMinutes > 0 ? "야간 " + PayRules.hoursLabel(r.nightMinutes) : "야간 없음"), r.nightExtra, false));
-    String specialSub = !r.holidayFormula.isEmpty() ? r.holidayFormula
-        : (r.specialWorkDays > 0 ? "특근 " + r.specialWorkDays + "일 · 별도 수당 없음(기본급·연장 계산에 포함)" : "특근 없음");
-    card.addView(detailRow("특근수당", specialSub, r.holidayExtra, false));
+    String specialSub = !r.specialWorkFormula.isEmpty() ? r.specialWorkFormula
+        : (r.specialWorkDays > 0 ? "특근 " + r.specialWorkDays + "일 · 시급제는 5인 이상일 때 0.5배 가산" : "특근 없음");
+    card.addView(detailRow("특근수당", specialSub, r.specialWorkExtra, false));
+    String holidaySub = !r.holidayFormula.isEmpty() ? r.holidayFormula : (r.holidayExtra > 0 ? "공휴일 근무" : "공휴일 근무 없음");
+    card.addView(detailRow("휴일수당", holidaySub, r.holidayExtra, false));
     if (r.weeklyAllowance > 0) {
       card.addView(detailRow("주휴수당", !r.weeklyFormula.isEmpty() ? r.weeklyFormula : "주휴수당", r.weeklyAllowance, false));
     }
@@ -4293,22 +4426,25 @@ public final class MainActivity extends Activity {
       Views.divider(card);
       card.addView(textLabel("이번 달 기록", Views.LABEL, R.color.op_text_secondary, true));
       for (final LeaveEntry e : monthEntries) {
-        LinearLayout row = horizontal();
+        // v0.2.7: 글자가 길어도 버튼과 부딪히지 않게 글은 전체 폭, [수정]·[삭제]는 오른쪽 정렬 아래 줄에 8dp 간격으로 둔다.
+        LinearLayout row = new LinearLayout(this);
+        row.setOrientation(LinearLayout.VERTICAL);
+        LinearLayout.LayoutParams rlp = new LinearLayout.LayoutParams(-1, -2);
+        rlp.setMargins(0, dp(6), 0, dp(2));
+        card.addView(row, rlp);
         LocalDate d = e.day();
         String dateLbl = d == null ? e.date : (d.getMonthValue() + "/" + d.getDayOfMonth());
         Workplace ew = data.workplace(e.workplaceId);
         TextView txt = textLabel(dateLbl + " · " + e.describe() + (ew == null ? "" : " · " + ew.name), Views.CAPTION, R.color.op_text, false);
         txt.setLineSpacing(0, 1.12f);
-        LinearLayout.LayoutParams tlp = new LinearLayout.LayoutParams(0, -2, 1f);
-        tlp.setMargins(0, dp(4), dp(6), dp(4));
-        row.addView(txt, tlp);
+        row.addView(txt, new LinearLayout.LayoutParams(-1, -2));
         Button edit = smallButton("수정", true, () -> openLeaveEntryEditor(e, d == null ? LocalDate.now() : d, "leave"));
-        LinearLayout.LayoutParams elp = new LinearLayout.LayoutParams(-2, -2);
-        elp.setMargins(0, 0, dp(4), 0);
-        row.addView(edit, elp);
         Button del = smallButton("삭제", false, () -> confirmDeleteLeave(e, null));
-        row.addView(del);
-        card.addView(row, new LinearLayout.LayoutParams(-1, -2));
+        LinearLayout acts = actionPair(edit, del);
+        acts.setGravity(Gravity.END);
+        LinearLayout.LayoutParams actsLp = new LinearLayout.LayoutParams(-1, -2);
+        actsLp.setMargins(0, dp(6), 0, 0);
+        row.addView(acts, actsLp);
       }
     }
 
@@ -4335,15 +4471,19 @@ public final class MainActivity extends Activity {
       Views.caption(card, PayAdjustment.monthLabel(monthKey) + "에 등록된 추가 지급·차감 항목이 없습니다. 아래 빠른 선택으로 1탭 추가하세요.");
     }
     for (final PayAdjustment a : mine) {
-      LinearLayout row = horizontal();
+      // v0.2.7: 금액·글이 길어도 [수정]·[삭제]가 글자와 부딪히지 않게 아래 오른쪽 정렬 줄에 8dp 간격으로 둔다.
+      LinearLayout row = new LinearLayout(this);
+      row.setOrientation(LinearLayout.VERTICAL);
       LinearLayout.LayoutParams rlp = new LinearLayout.LayoutParams(-1, -2);
-      rlp.setMargins(0, dp(4), 0, dp(8));
+      rlp.setMargins(0, dp(4), 0, dp(10));
       card.addView(row, rlp);
+      LinearLayout top = horizontal();
+      row.addView(top, new LinearLayout.LayoutParams(-1, -2));
       LinearLayout words = new LinearLayout(this);
       words.setOrientation(LinearLayout.VERTICAL);
       LinearLayout.LayoutParams wlp = new LinearLayout.LayoutParams(0, -2, 1f);
       wlp.setMargins(0, 0, dp(8), 0);
-      row.addView(words, wlp);
+      top.addView(words, wlp);
       String name = a.label == null || a.label.isEmpty() ? "항목" : a.label;
       words.addView(textLabel(name, Views.BODY, R.color.op_text, true));
       String wname = "공통";
@@ -4358,15 +4498,16 @@ public final class MainActivity extends Activity {
       TextView amt = textLabel((a.deduct ? "-" : "+") + PayRules.won(Math.max(0L, a.amount)) + "원", Views.BODY,
           a.deduct ? R.color.op_danger : R.color.op_primary, true);
       amt.setGravity(Gravity.END);
-      row.addView(amt);
+      top.addView(amt);
       Button edit = smallButton("수정", true, () -> openAdjustmentEditor(a, null));
       edit.setContentDescription(name + " 수정");
-      LinearLayout.LayoutParams elp = new LinearLayout.LayoutParams(-2, -2);
-      elp.setMargins(dp(4), 0, dp(4), 0);
-      row.addView(edit, elp);
       Button del = smallButton("삭제", false, () -> confirmDeleteAdjustment(a));
       del.setContentDescription(name + " 삭제");
-      row.addView(del);
+      LinearLayout rowActs = actionPair(edit, del);
+      rowActs.setGravity(Gravity.END);
+      LinearLayout.LayoutParams ralp = new LinearLayout.LayoutParams(-1, -2);
+      ralp.setMargins(0, dp(6), 0, 0);
+      row.addView(rowActs, ralp);
     }
     // 프리셋 칩 — 1탭으로 이름·구분·과세가 채워진 편집 창을 연다.
     contentRowAdd(card, formLabel("빠른 선택 (1탭 추가)"));
@@ -4852,7 +4993,7 @@ public final class MainActivity extends Activity {
       Button editHit = smallButton("수정", true, () -> openShiftEditor(hit.shift, hit.shift.date));
       editHit.setContentDescription(hit.workplaceName() + " " + hit.line() + " 수정");
       LinearLayout.LayoutParams ehlp = new LinearLayout.LayoutParams(-2, -2);
-      ehlp.setMargins(dp(4), 0, 0, 0);
+      ehlp.setMargins(dp(8), 0, 0, 0);
       row.addView(editHit, ehlp);
       row.setContentDescription(hit.accessibilityLabel());
       row.setClickable(true);
@@ -5000,7 +5141,7 @@ public final class MainActivity extends Activity {
       Button edit = smallButton("수정", true, () -> openShiftEditor(s, s.date));
       edit.setContentDescription(DateTimeInput.dateLabel(s.date) + " " + s.timeLabel() + " 근무 수정");
       LinearLayout.LayoutParams elp = new LinearLayout.LayoutParams(-2, -2);
-      elp.setMargins(0, 0, dp(6), 0);
+      elp.setMargins(0, 0, dp(8), 0);
       row.addView(edit, elp);
       row.addView(smallButton("삭제", false, () -> confirmDeleteShift(s)));
       content.addView(row);
@@ -5919,33 +6060,157 @@ public final class MainActivity extends Activity {
    * 사진 스캔 카드는 스캔 탭으로, 백업 카드는 급여·통계 탭에서 이곳으로 옮겼다.
    */
   private void buildSettingsPage(LinearLayout page) {
+    // v0.2.7: 설정 탭 — 5개의 접이식 묶음. 처음에는 모두 접혀 한 화면에 다 보인다.
+    LinearLayout header = new LinearLayout(this);
+    header.setOrientation(LinearLayout.HORIZONTAL);
+    header.setGravity(Gravity.CENTER_VERTICAL);
+    LinearLayout.LayoutParams hlp = new LinearLayout.LayoutParams(-1, -2);
+    hlp.setMargins(dp(4), dp(2), dp(4), dp(8));
+    page.addView(header, hlp);
+    TextView ht = new TextView(this);
+    ht.setText("설정");
+    ht.setTextSize(Views.TITLE);
+    ht.setTypeface(Views.medium());
+    ht.setTextColor(ink(R.color.op_text));
+    header.addView(ht, new LinearLayout.LayoutParams(0, -2, 1f));
+    TextView hc = textLabel("5묶음 · 눌러서 펼치기", Views.CAPTION, R.color.op_text_secondary, false);
+    hc.setGravity(Gravity.END);
+    header.addView(hc);
+
+    LinearLayout groupCard = null;
+    for (int i = 0; i < SettingsGroups.count(); i++) {
+      final String id = SettingsGroups.idAt(i);
+      if (groupCard == null) {
+        groupCard = Views.card(page);
+      } else {
+        addSettingsHairline(groupCard);
+      }
+      boolean expanded = SettingsGroups.isExpanded(expandedSettingsGroup, id);
+      groupCard.addView(settingsGroupRow(i, expanded));
+      if (expanded) {
+        groupCard = null;
+        buildSettingsGroupContent(page, id);
+      }
+    }
+  }
+
+  /** v0.2.7: 묶음 사이 1dp 머리카락 구분선(iOS·토스 설정 느낌). */
+  private void addSettingsHairline(LinearLayout card) {
+    View line = new View(this);
+    line.setBackgroundColor(ink(R.color.op_outline));
+    card.addView(line, new LinearLayout.LayoutParams(-1, Math.max(1, dp(1))));
+  }
+
+  /** v0.2.7: 묶음 머리줄 — 왼쪽 제목·오른쪽 현재 상태 요약·펼침/접힘 셰브론. 높이 56dp. */
+  private LinearLayout settingsGroupRow(final int index, final boolean expanded) {
+    final String id = SettingsGroups.idAt(index);
+    final String title = SettingsGroups.titleAt(index);
+    final String subtitle = settingsGroupSubtitle(id);
+    LinearLayout row = new LinearLayout(this);
+    row.setOrientation(LinearLayout.HORIZONTAL);
+    row.setGravity(Gravity.CENTER_VERTICAL);
+    row.setMinimumHeight(dp(56));
+    row.setPadding(0, dp(10), 0, dp(10));
+    row.setClickable(true);
+    row.setFocusable(true);
+    row.setBackground(new RippleDrawable(ColorStateList.valueOf(ink(R.color.op_outline)), null, Views.rounded(this, 0xffffffff, 12)));
+    TextView tv = new TextView(this);
+    tv.setText(title);
+    tv.setTextSize(15);
+    tv.setTypeface(Views.medium());
+    tv.setTextColor(ink(R.color.op_text));
+    tv.setSingleLine(true);
+    tv.setEllipsize(TextUtils.TruncateAt.END);
+    LinearLayout.LayoutParams tlp = new LinearLayout.LayoutParams(0, -2, 1f);
+    tlp.setMargins(0, 0, dp(8), 0);
+    row.addView(tv, tlp);
+    TextView sub = new TextView(this);
+    sub.setText(subtitle);
+    sub.setTextSize(12);
+    sub.setTextColor(ink(R.color.op_text_secondary));
+    sub.setSingleLine(true);
+    sub.setEllipsize(TextUtils.TruncateAt.END);
+    sub.setGravity(Gravity.END);
+    row.addView(sub, new LinearLayout.LayoutParams(LinearLayout.LayoutParams.WRAP_CONTENT, -2));
+    ImageView chev = new ImageView(this);
+    chev.setImageResource(R.drawable.op_ic_expand_more);
+    chev.setImageTintList(ColorStateList.valueOf(ink(R.color.op_text_secondary)));
+    chev.setRotation(expanded ? 180 : 0);
+    LinearLayout.LayoutParams clp = new LinearLayout.LayoutParams(dp(20), dp(20));
+    clp.setMargins(dp(4), 0, 0, 0);
+    row.addView(chev, clp);
+    row.setContentDescription(title + " · " + subtitle + " · " + Lang.f(expanded ? "a11y_expanded" : "a11y_collapsed", title));
+    row.setOnClickListener(v -> {
+      expandedSettingsGroup = SettingsGroups.toggle(expandedSettingsGroup, id);
+      render();
+    });
+    return row;
+  }
+
+  /** v0.2.7: 묶음 오른쪽 한 줄 요약 — 실제 현재 값에서 바로 만든다. */
+  private String settingsGroupSubtitle(String id) {
+    if (SettingsGroups.WORK.equals(id)) {
+      boolean salaried = false;
+      for (Workplace w : data.workplaces) if (w != null && w.isSalaried()) salaried = true;
+      return SettingsGroups.workSubtitle(data.workplaces.size(), salaried);
+    }
+    if (SettingsGroups.SCAN.equals(id)) return SettingsGroups.scanSubtitle(OcrPrefs.hasGeminiKey(this));
+    if (SettingsGroups.DISPLAY.equals(id)) return SettingsGroups.displaySubtitle(ThemePreference.mode(this));
+    if (SettingsGroups.BACKUP.equals(id)) {
+      return SettingsGroups.backupSubtitle(SafePrefs.getString(appPrefs().getAll(), BackupStamp.PREFS_KEY, null));
+    }
+    if (SettingsGroups.ABOUT.equals(id)) {
+      String cur = UpdateCenter.currentVersion(this);
+      if (UpdateCenter.lastCheckedMs(this) <= 0L) return SettingsGroups.updateSubtitle(cur, "");
+      String latest = UpdateCenter.latestVersion(this);
+      if (!UpdateCenter.available(this)) latest = cur;
+      return SettingsGroups.updateSubtitle(cur, latest);
+    }
+    return "";
+  }
+
+  /** v0.2.7: 펼친 묶음의 내용 — 기존 설정 카드 빌더를 그대로 불러 기능 손실이 없다. */
+  private void buildSettingsGroupContent(LinearLayout page, String id) {
+    if (SettingsGroups.WORK.equals(id)) buildSettingsWorkGroup(page);
+    else if (SettingsGroups.SCAN.equals(id)) buildSettingsScanGroup(page);
+    else if (SettingsGroups.DISPLAY.equals(id)) buildSettingsDisplayGroup(page);
+    else if (SettingsGroups.BACKUP.equals(id)) buildSettingsBackupGroup(page);
+    else if (SettingsGroups.ABOUT.equals(id)) buildSettingsAboutGroup(page);
+  }
+
+  private void buildSettingsWorkGroup(LinearLayout page) {
     section(page, "WORKPLACES", "근무지 관리", "근무지마다 시급·휴게시간·5인 이상 여부·주휴수당·공제 방식·정산 시작일을 따로 둡니다.");
     buildWorkplacesCard(page);
-
     section(page, "TEMPLATES", "자주 쓰는 근무 템플릿", "오픈 09:00~15:00, 마감 17:00~23:00 같은 시간대를 저장해 두고 날짜 상세에서 원탭으로 등록합니다.");
     buildTemplatesCard(page);
-
     section(page, "QUICK CLOCK", "빠른 출퇴근 기록", "출근을 누르면 시간과 예상 급여가 쌓이고, 퇴근을 누르면 오늘 근무로 저장됩니다.");
     buildQuickClockCard(page);
+  }
 
-    section(page, "EXPORT · BACKUP", "내보내기 · 백업", "CSV 급여명세서와 텍스트 정산 내역, JSON 백업. 저장 권한은 묻지 않으며, 시스템 파일 선택창으로 고른 파일만 씁니다.");
-    buildExportCard(page);
-
+  private void buildSettingsScanGroup(LinearLayout page) {
     section(page, "OCR", "사진 글자 읽기 · OCR", "기본은 기기 안 Tesseract OCR(한글+영문, 오프라인, 무료)입니다. 선택형으로 본인 Gemini API 키를 저장해 쓸 수 있습니다.");
     buildOcrCard(page);
+  }
 
+  private void buildSettingsDisplayGroup(LinearLayout page) {
     section(page, "THEME", "화면 · 테마", "라이트는 #F5F6F8, 다크는 #0E1014 단색 무채색 배경입니다. 자동은 기기 설정을 따릅니다.");
     buildThemeCard(page);
-
     section(page, "LIQUID GLASS", "리퀴드 글래스", "하단 독과 카드의 투명도를 각각 0%(불투명) ~ 100%(완전 투명)로 조절합니다.");
     buildGlassCard(page);
-
     section(page, "ICON", "앱 아이콘 (5종)", "선택하면 홈 화면 아이콘과 앱 안 상단 로고가 함께 바뀝니다.");
     buildIconCard(page);
+    section(page, "LANGUAGE", "언어", "PayCal 앱은 한국어 단일 지원입니다. 6개 언어 README는 GitHub 문서로 제공합니다.");
+    Views.caption(page, "언어: 한국어 (앱은 한국어 단일 지원 · README 6개 언어는 GitHub)");
+  }
 
+  private void buildSettingsBackupGroup(LinearLayout page) {
+    section(page, "EXPORT · BACKUP", "내보내기 · 백업", "CSV 급여명세서와 텍스트 정산 내역, JSON 백업. 저장 권한은 묻지 않으며, 시스템 파일 선택창으로 고른 파일만 씁니다.");
+    buildExportCard(page);
+  }
+
+  private void buildSettingsAboutGroup(LinearLayout page) {
     section(page, "UPDATE", "앱 업데이트", "GitHub WaraGe/PayCal Releases의 최신 버전을 확인합니다.");
     buildUpdateCard(page);
-
     section(page, "ABOUT", "앱 정보", "설치된 버전·허용 권한 2개·지금 기기에 저장된 기록 수를 요약합니다.");
     buildAppInfoCard(page);
   }
@@ -6142,17 +6407,26 @@ public final class MainActivity extends Activity {
       Views.body(card, "등록된 근무지가 없습니다. [+ 근무지 추가]로 시작하세요.");
     }
     for (final Workplace w : data.workplaces) {
-      LinearLayout row = horizontal();
+      // v0.2.7: 근무지 행을 눌러도 편집 창이 열리고, [수정]·[삭제]는 오른쪽 정렬 아래 줄에 8dp 간격으로 둔다.
+      LinearLayout block = new LinearLayout(this);
+      block.setOrientation(LinearLayout.VERTICAL);
       LinearLayout.LayoutParams rlp = new LinearLayout.LayoutParams(-1, -2);
-      rlp.setMargins(0, dp(6), 0, dp(10));
-      card.addView(row, rlp);
+      rlp.setMargins(0, dp(6), 0, dp(12));
+      card.addView(block, rlp);
+      LinearLayout row = horizontal();
+      row.setGravity(Gravity.CENTER_VERTICAL);
+      block.addView(row, new LinearLayout.LayoutParams(-1, -2));
+      row.setClickable(true);
+      row.setFocusable(true);
+      row.setContentDescription(w.name + " 근무지 수정");
+      row.setOnClickListener(v -> openWorkplaceEditor(w));
       row.addView(dot(Workplace.Colors.colorOf(w.color), 14), new LinearLayout.LayoutParams(dp(14), dp(14)));
       LinearLayout words = new LinearLayout(this);
       words.setOrientation(LinearLayout.VERTICAL);
       LinearLayout.LayoutParams wlp = new LinearLayout.LayoutParams(0, -2, 1f);
-      wlp.setMargins(dp(10), 0, dp(8), 0);
+      wlp.setMargins(dp(10), 0, dp(0), 0);
       row.addView(words, wlp);
-      words.addView(textLabel(w.name + (w.id.equals(activeWorkplaceId) ? " · 기본" : ""), Views.BODY, R.color.op_text, true));
+      words.addView(textLabel(w.name + (w.id.equals(activeWorkplaceId) ? " · 기본" : "") + "  ▸", Views.BODY, R.color.op_text, true));
       // v0.2.4: 모드별 한 줄 — 시급제는 시급·주휴, 월급제는 월급제 배지·통상시급(자동/직접).
       String modeLine = w.isSalaried()
           ? w.salaryBadge() + " · 통상시급 " + PayRules.won(PayCalculator.effectiveHourlyWage(w)) + "원" + (w.hourlyWage > 0 ? " (직접)" : " (자동)")
@@ -6162,6 +6436,7 @@ public final class MainActivity extends Activity {
           + " · " + (w.fivePlus ? "5인 이상" : "5인 미만")
           + " · 정산 " + w.payStartDay + "일~" + (w.payDay > 0 ? " · 지급 " + w.payDay + "일" : "")
           + " · 휴게 " + w.breakMinutes + "분"
+          + " · 공휴일 " + (PayRules.HOLIDAY_EXTRA_15.equals(PayRules.normalizeHolidayPayMode(w.holidayPayMode)) ? "별도 1.5배" : "법정 기준")
           + (w.monthlyGoal > 0 ? " · 목표 " + PayRules.won(w.monthlyGoal) + "원" : "");
       TextView l2 = textLabel(line, Views.CAPTION, R.color.op_text_secondary, false);
       l2.setLineSpacing(0, 1.15f);
@@ -6174,10 +6449,12 @@ public final class MainActivity extends Activity {
         words.addView(wl);
       }
       Button edit = smallButton("수정", true, () -> openWorkplaceEditor(w));
-      LinearLayout.LayoutParams elp = new LinearLayout.LayoutParams(-2, -2);
-      elp.setMargins(0, 0, dp(6), 0);
-      row.addView(edit, elp);
-      row.addView(smallButton("삭제", false, () -> confirmDeleteWorkplace(w)));
+      Button del = smallButton("삭제", false, () -> confirmDeleteWorkplace(w));
+      LinearLayout rowActs = actionPair(edit, del);
+      rowActs.setGravity(Gravity.END);
+      LinearLayout.LayoutParams ralp = new LinearLayout.LayoutParams(-1, -2);
+      ralp.setMargins(0, dp(6), 0, 0);
+      block.addView(rowActs, ralp);
     }
     LinearLayout actions = Views.actions(card);
     Views.primaryButton(actions, "+ 근무지 추가", () -> openWorkplaceEditor(null));
@@ -6215,6 +6492,51 @@ public final class MainActivity extends Activity {
    * v0.2.4: 근무지 편집 — 맨 위에서 시급제(알바) / 월급제(정규직) 모드를 고르고, 고른 모드에 맞는
    * 입력칸만 보여 준다. 숨긴 칸은 저장할 때 쓰지 않는다(Workplace.payType: HOURLY / SALARY).
    */
+  /**
+   * v0.2.7: 급여·통계에서 [기본급·기준 수정] — 필터로 고른 근무지가 있으면 그 근무지를, 없으면
+   * 근무지가 하나일 때 바로 편집 창을 연다. 여럿이면 먼저 근무지를 고르는 짧은 창을 띄운다.
+   */
+  private void openBasePayEditor() {
+    if (!alive()) return;
+    if (payFilter != null && !payFilter.isEmpty()) {
+      Workplace filtered = data.workplace(payFilter);
+      if (filtered != null) {
+        openWorkplaceEditor(filtered);
+        return;
+      }
+    }
+    if (data.workplaces.isEmpty()) {
+      toast("먼저 근무지를 추가해 주세요");
+      openWorkplaceEditor(null);
+      return;
+    }
+    if (data.workplaces.size() == 1) {
+      openWorkplaceEditor(data.workplaces.get(0));
+      return;
+    }
+    LinearLayout content = new LinearLayout(this);
+    content.setOrientation(LinearLayout.VERTICAL);
+    Views.caption(content, "기본급·근무 기준을 고칠 근무지를 고르세요. 월급제(정직원)는 월 기본급과 기본 출퇴근 시간을 바로 고칩니다.");
+    final Dialog[] pickerRef = new Dialog[1];
+    for (final Workplace w : data.workplaces) {
+      String line = w.isSalaried()
+          ? w.salaryBadge() + (RegularHours.isSet(w.regularStartMin, w.regularEndMin) ? " · 기본 " + RegularHours.windowLabel(w.regularStartMin, w.regularEndMin) : "")
+          : "시급제 · 시급 " + PayRules.won(w.hourlyWage) + "원";
+      Button b = compactActionButton(w.name + " · " + line, ACTION_TONE_TONAL, () -> {
+        if (pickerRef[0] != null) pickerRef[0].dismiss();
+        openWorkplaceEditor(w);
+      });
+      b.setSingleLine(false);
+      b.setGravity(Gravity.CENTER_VERTICAL | Gravity.START);
+      b.setMinHeight(dp(48));
+      b.setMinimumHeight(dp(48));
+      LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(-1, -2);
+      lp.setMargins(0, dp(6), 0, 0);
+      content.addView(b, lp);
+    }
+    pickerRef[0] = showFormDialog("기본급·기준 수정", content, "닫기", null, null, null, false);
+  }
+
   private void openWorkplaceEditor(final Workplace existing) {
     final boolean isNew = existing == null;
     LinearLayout content = new LinearLayout(this);
@@ -6311,6 +6633,37 @@ public final class MainActivity extends Activity {
     final EditText salaryEdit = field("예: 1900000", isNew || existing.baseSalary <= 0 ? "" : String.valueOf(existing.baseSalary), InputType.TYPE_CLASS_NUMBER);
     salarySection.addView(salaryEdit);
     Views.caption(salarySection, "정직원 월 기본급은 근무 일수와 상관없이 매달 이 금액 그대로 유지되고, 추가 수당만 더해집니다.");
+
+    // v0.2.7: 공휴일 급여 방식 — 기본은 법정 기준, 빨간날 별도 1.5배를 원하면 추가수당형을 고른다.
+    salarySection.addView(formLabel("공휴일 급여 방식 (빨간날)"));
+    final String[] holidayMode = {isNew ? PayRules.HOLIDAY_LEGAL : PayRules.normalizeHolidayPayMode(existing.holidayPayMode)};
+    final TextView holLegalChip = choiceChip("법정 기준 · 0.5배 가산", PayRules.HOLIDAY_LEGAL.equals(holidayMode[0]), () -> {});
+    final TextView holExtraChip = choiceChip("추가수당형 · 별도 1.5배", PayRules.HOLIDAY_EXTRA_15.equals(holidayMode[0]), () -> {});
+    final TextView holNotice = textLabel(PayRules.holidayPayModeLabel(holidayMode[0]), Views.CAPTION, R.color.op_text_secondary, false);
+    holNotice.setLineSpacing(0, 1.15f);
+    final Runnable refreshHol = () -> {
+      boolean extra = PayRules.HOLIDAY_EXTRA_15.equals(holidayMode[0]);
+      restyleChip(holLegalChip, !extra);
+      restyleChip(holExtraChip, extra);
+      holNotice.setText(PayRules.holidayPayModeLabel(holidayMode[0]));
+      holNotice.setTextColor(ink(extra ? R.color.op_primary : R.color.op_text_secondary));
+    };
+    holLegalChip.setOnClickListener(v -> {
+      holidayMode[0] = PayRules.HOLIDAY_LEGAL;
+      refreshHol.run();
+    });
+    holExtraChip.setOnClickListener(v -> {
+      holidayMode[0] = PayRules.HOLIDAY_EXTRA_15;
+      refreshHol.run();
+    });
+    LinearLayout holRow = chipRow();
+    holRow.addView(holLegalChip);
+    holRow.addView(holExtraChip);
+    salarySection.addView(scrollRow(holRow), new LinearLayout.LayoutParams(-1, -2));
+    LinearLayout.LayoutParams hnLp = new LinearLayout.LayoutParams(-1, -2);
+    hnLp.setMargins(dp(2), dp(4), 0, dp(4));
+    salarySection.addView(holNotice, hnLp);
+    refreshHol.run();
 
     // ---- v0.2.6: 기본 출퇴근 시간(예: 16:00~22:00) — 범위 밖 근무는 자동 연장 1.5배
     salarySection.addView(formLabel("기본 출퇴근 시간 (예: 16:00~22:00)"));
@@ -6562,6 +6915,7 @@ public final class MainActivity extends Activity {
       w.regularStartMin = regOk ? RegularHours.normalizeClock(regStart) : RegularHours.UNSET;
       w.regularEndMin = regOk ? RegularHours.normalizeClock(regEnd) : RegularHours.UNSET;
       w.nightAllowance = nightAllow[0];
+      w.holidayPayMode = salaried ? PayRules.normalizeHolidayPayMode(holidayMode[0]) : PayRules.HOLIDAY_LEGAL;
       w.annualPaidLeaveDays = LeaveBalance.normalizeAnnualDays(
           parseDoubleOr(annualLeaveEdit.getText().toString(), LeaveBalance.DEFAULT_ANNUAL_PAID_DAYS));
       w.breakMinutes = br;
@@ -6619,15 +6973,15 @@ public final class MainActivity extends Activity {
       Views.body(card, "등록된 템플릿이 없습니다.");
     }
     for (final ShiftTemplate t : data.templates) {
-      LinearLayout row = horizontal();
+      // v0.2.7: 글은 전체 폭, [수정]·[삭제]는 오른쪽 정렬 아래 줄에 8dp 간격으로.
+      LinearLayout block = new LinearLayout(this);
+      block.setOrientation(LinearLayout.VERTICAL);
       LinearLayout.LayoutParams rlp = new LinearLayout.LayoutParams(-1, -2);
-      rlp.setMargins(0, dp(4), 0, dp(8));
-      card.addView(row, rlp);
+      rlp.setMargins(0, dp(4), 0, dp(10));
+      card.addView(block, rlp);
       LinearLayout words = new LinearLayout(this);
       words.setOrientation(LinearLayout.VERTICAL);
-      LinearLayout.LayoutParams wlp = new LinearLayout.LayoutParams(0, -2, 1f);
-      wlp.setMargins(0, 0, dp(8), 0);
-      row.addView(words, wlp);
+      block.addView(words, new LinearLayout.LayoutParams(-1, -2));
       Workplace tw = data.workplace(t.workplaceId);
       words.addView(textLabel(t.name, Views.BODY, R.color.op_text, true));
       String sub = t.timeLabel() + " · 휴게 " + t.breakMinutes + "분" + (tw != null ? " · " + tw.name : " · 모든 근무지");
@@ -6635,15 +6989,17 @@ public final class MainActivity extends Activity {
       // v0.1.2: 템플릿도 시간을 잘못 넣었으면 바로 고칠 수 있게 [수정] 버튼을 둔다.
       Button tplEdit = smallButton("수정", true, () -> openTemplateEditor(t));
       tplEdit.setContentDescription(t.name + " 템플릿 수정");
-      LinearLayout.LayoutParams telp = new LinearLayout.LayoutParams(-2, -2);
-      telp.setMargins(0, 0, dp(6), 0);
-      row.addView(tplEdit, telp);
-      row.addView(smallButton("삭제", false, () -> {
+      Button tplDel = smallButton("삭제", false, () -> {
         data.templates.remove(t);
         saveData();
         toast("템플릿을 삭제했습니다");
         render();
-      }));
+      });
+      LinearLayout rowActs = actionPair(tplEdit, tplDel);
+      rowActs.setGravity(Gravity.END);
+      LinearLayout.LayoutParams ralp = new LinearLayout.LayoutParams(-1, -2);
+      ralp.setMargins(0, dp(6), 0, 0);
+      block.addView(rowActs, ralp);
     }
     LinearLayout actions = Views.actions(card);
     Views.primaryButton(actions, "+ 템플릿 추가", this::openTemplateEditor);

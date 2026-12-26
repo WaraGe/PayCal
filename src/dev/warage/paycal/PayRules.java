@@ -60,6 +60,35 @@ public final class PayRules {
   /** 휴일근로 8시간 이내: 1.5배 = 기본 1.0 + 0.5 가산. */
   public static final double PREMIUM_HALIDAY = 0.5;
 
+  // ---- v0.2.7 공휴일 급여 방식·특근 수당 ----
+  /** v0.2.7: 법정 기준(기본) — 월급제 기본급에 공휴일 유급이 포함된 것으로 보고 8h 이내 0.5배, 8h 초과 1.0배 가산. */
+  public static final String HOLIDAY_LEGAL = "legal";
+  /** v0.2.7: 추가수당형 — 공휴일에 일한 모든 시간에 1.5배를 별도로 더한다(사용자가 직접 고른 경우만). */
+  public static final String HOLIDAY_EXTRA_15 = "extra_15";
+  /** v0.2.7: 추가수당형 공휴일 급여 배수(별도 1.5배). */
+  public static final double HOLIDAY_EXTRA15_RATE = 1.5;
+  /** v0.2.7: 월급제 특근 수당 배수 — 통상시급 × 1.5 × 특근 시간. */
+  public static final double SPECIAL_WORK_SALARY_RATE = 1.5;
+  /** v0.2.7: 시급제(5인 이상) 특근 가산 배수 — 통상시급 × 0.5 × 특근 시간. */
+  public static final double SPECIAL_WORK_HOURLY_RATE = 0.5;
+
+  /** v0.2.7: 공휴일 급여 방식 값 정리 — 알 수 없거나 빈 값은 법정 기준. */
+  public static String normalizeHolidayPayMode(String raw) {
+    return HOLIDAY_EXTRA_15.equals(raw) ? HOLIDAY_EXTRA_15 : HOLIDAY_LEGAL;
+  }
+
+  /** v0.2.7: 공휴일 급여 방식이 저장할 수 있는 알려진 값인지. */
+  public static boolean isKnownHolidayPayMode(String raw) {
+    return HOLIDAY_LEGAL.equals(raw) || HOLIDAY_EXTRA_15.equals(raw);
+  }
+
+  /** v0.2.7: 공휴일 급여 방식 한 줄 설명. */
+  public static String holidayPayModeLabel(String mode) {
+    return HOLIDAY_EXTRA_15.equals(normalizeHolidayPayMode(mode))
+        ? "추가수당형 · 빨간날 별도 1.5배 (연장 1.5배와 각각 더함)"
+        : "법정 기준 · 5인 이상 공휴일 8h 이내 0.5배·초과 1.0배 가산";
+  }
+
   // ---- v0.2.3 정규직(월급제) ----
   /** v0.2.3: 월급제 기본급에서 가산수당을 계산할 때 쓰는 환산 기준시간(주 40시간 기준 월 소정근로 209시간). */
   public static final int SALARY_MONTHLY_HOURS = MONTHLY_HOURS_209;

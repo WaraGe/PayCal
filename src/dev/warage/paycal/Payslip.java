@@ -66,7 +66,8 @@ public final class Payslip {
     line(sb, "월 비과세 식대", r.fixedMealNonTax);
     line(sb, "연장수당 (1.5배)", r.overtimeExtra);
     line(sb, "야간수당 (0.5배)", r.nightExtra);
-    line(sb, "특근·휴일수당", r.holidayExtra);
+    line(sb, "특근수당", r.specialWorkExtra);
+    line(sb, "휴일수당", r.holidayExtra);
     line(sb, "주휴수당", r.weeklyAllowance);
     line(sb, "식대·수당", r.mealAllowance);
     line(sb, "유급 휴가", r.paidLeavePay);

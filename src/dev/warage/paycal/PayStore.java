@@ -298,6 +298,7 @@ public final class PayStore {
           "regularStartMin", regStartOut,
           "regularEndMin", regEndOut,
           "nightAllowance", w.nightAllowance,
+          "holidayPayMode", PayRules.normalizeHolidayPayMode(w.holidayPayMode),
           "annualPaidLeaveDays", LeaveBalance.normalizeAnnualDays(w.annualPaidLeaveDays),
           "memo", cleanText(w.memo)));
       sb.append(wo);
@@ -452,6 +453,8 @@ public final class PayStore {
         w.regularEndMin = RegularHours.UNSET;
       }
       w.nightAllowance = Json.bool(m, "nightAllowance", true);
+      // v0.2.7: 공휴일 급여 방식 — 예전 백업에는 없어 법정 기준(legal)으로 읽는다.
+      w.holidayPayMode = PayRules.normalizeHolidayPayMode(cleanText(Json.str(m, "holidayPayMode", PayRules.HOLIDAY_LEGAL)));
       w.annualPaidLeaveDays = LeaveBalance.normalizeAnnualDays(
           Json.numDecimal(m, "annualPaidLeaveDays", LeaveBalance.DEFAULT_ANNUAL_PAID_DAYS));
       w.memo = cleanText(Json.str(m, "memo", ""));
@@ -626,6 +629,7 @@ public final class PayStore {
     row(sb, "연장근로 가산", r.overtimeExtra, r.overtimeFormula);
     row(sb, "야간근로 가산", r.nightExtra, r.nightFormula);
     row(sb, "휴일근로 가산", r.holidayExtra, r.holidayFormula);
+    row(sb, "특근수당", r.specialWorkExtra, r.specialWorkFormula);
     row(sb, "식대·수당", r.mealAllowance, r.mealFormula);
     row(sb, "월 고정 수당", r.fixedAllowance, r.fixedAllowanceFormula);
     row(sb, "월 고정 식대", r.fixedMealNonTax, r.fixedMealFormula);
@@ -656,7 +660,7 @@ public final class PayStore {
     row(sb, "근무지", "시급", "근무시간", "기본급", "주휴수당", "가산 합계", "식대·수당", "결근 차감", "세전", "공제", "실수령");
     for (PayCalculator.WorkplaceTotal t : r.workplaces) {
       row(sb, t.name, t.hourlyWage, PayRules.hoursLabel(t.minutes), t.basePay, t.weeklyAllowance,
-          t.overtimeExtra + t.nightExtra + t.holidayExtra, t.mealAllowance, -t.absenceDeduct, t.gross, t.deduction, t.net);
+          t.overtimeExtra + t.nightExtra + t.holidayExtra + t.specialWorkExtra, t.mealAllowance, -t.absenceDeduct, t.gross, t.deduction, t.net);
     }
     row(sb);
     row(sb, "주차별 주휴수당");
@@ -722,6 +726,7 @@ public final class PayStore {
     line2(sb, "연장근로 가산", r.overtimeExtra, r.overtimeFormula);
     line2(sb, "야간근로 가산", r.nightExtra, r.nightFormula);
     line2(sb, "휴일근로 가산", r.holidayExtra, r.holidayFormula);
+    line2(sb, "특근수당", r.specialWorkExtra, r.specialWorkFormula);
     line2(sb, "식대·수당", r.mealAllowance, r.mealFormula);
     line2(sb, "월 고정 수당", r.fixedAllowance, r.fixedAllowanceFormula);
     line2(sb, "월 고정 식대", r.fixedMealNonTax, r.fixedMealFormula);

@@ -67,6 +67,30 @@ public final class PayFormula {
     return sb.toString();
   }
 
+  /**
+   * v0.2.7: 추가수당형 공휴일 급여(빨간날 별도 1.5배): "공휴일 6.0h × 9,091원 × 1.5".
+   * 8시간 초과분도 같은 1.5배를 더한다.
+   */
+  public static String holidayExtra15(int in8Minutes, int over8Minutes, long wage) {
+    if ((in8Minutes <= 0 && over8Minutes <= 0) || wage <= 0) return "";
+    int total = Math.max(0, in8Minutes) + Math.max(0, over8Minutes);
+    return "공휴일 " + h(total) + " × " + PayRules.won(wage) + "원 × 1.5";
+  }
+
+  /**
+   * v0.2.7: 특근 수당: "특근 6.0h × 9,091원 × 1.5" (월급제) / "특근 6.0h × 10,320원 × 0.5" (시급제 5인 이상).
+   */
+  public static String specialWork(int minutes, long wage, double rate) {
+    if (minutes <= 0 || wage <= 0 || rate <= 0) return "";
+    return "특근 " + h(minutes) + " × " + PayRules.won(wage) + "원 × " + rateLabel(rate);
+  }
+
+  /** 배수 표시: 1.5 → "1.5", 0.5 → "0.5", 1.0 → "1.0". */
+  public static String rateLabel(double rate) {
+    java.math.BigDecimal bd = java.math.BigDecimal.valueOf(rate).setScale(1, java.math.RoundingMode.HALF_UP);
+    return bd.toPlainString();
+  }
+
   /** 주휴수당: "주휴 2주 · 주 근무(min 40h) ÷ 40 × 8 × 10,320원". */
   public static String weekly(int eligibleWeeks, long wage) {
     if (eligibleWeeks <= 0 || wage <= 0) return "";

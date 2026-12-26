@@ -10,7 +10,7 @@ PayCal records your shifts on a **monthly calendar as clear as Naver Calendar** 
 minimum wage, statutory public holidays, the Labor Standards Act's weekly holiday allowance (주휴수당) and
 overtime / night / holiday premiums, plus 3.3% or four major insurances, down to your estimated take-home pay.
 
-Current version: **v0.2.6** (`versionCode 26`) · package `dev.warage.paycal` · license GPL-3.0-only
+Current version: **v0.2.7** (`versionCode 27`) · package `dev.warage.paycal` · license GPL-3.0-only
 
 ## Tabs & sections
 
@@ -20,6 +20,17 @@ Current version: **v0.2.6** (`versionCode 26`) · package `dev.warage.paycal` ·
 | **급여·통계 (Pay & stats)** | `SUMMARY` · `SEARCH` · `BREAKDOWN` · `BY WORKPLACE` · `WEEKLY ALLOWANCE` | Period summary by pay cycle & workplace filter (gross, net, deductions, payday D-day, goal progress bar, stats summary), recent 6-month comparison & yearly totals, shift search (fix straight from `[수정]`), itemised breakdown, per-workplace totals, weekly allowance table & weekly-allowance leak check. |
 | **스캔 (Scan)** | `SCAN` | Capture or pick a payslip/contract photo, **EXIF rotation correction**, on-device OCR (Tesseract Korean+English) / optional Gemini API, fix the work time in the result dialog with time pickers and save a template, clipboard / shared-text auto-fill. |
 | **설정 (Settings)** | `WORKPLACES` · `TEMPLATES` · `QUICK CLOCK` · `EXPORT · BACKUP` · `OCR` · `THEME` · `LIQUID GLASS` · `ICON` · `UPDATE` · `ABOUT` | Workplaces (colour · wage · break · 5+ employees · weekly allowance · tax · pay-cycle start · payday · meal · monthly goal), templates, clock-in timer, CSV/text/JSON export & backup/restore, own Gemini API key (OCR card), theme, Liquid Glass, 5 app icons, update, app info. |
+
+## What's new in v0.2.7
+
+- **Compact `[수정]`/`[삭제]` capsule buttons (`compactActionButton`·`actionPair`)**: one 13sp, 34dp-tall capsule style with a 1dp outline and an 8dp gap between buttons across the leave summary, adjustments, search hits, week dialog, day detail, workplaces and templates, fixing the rounded corners that looked overlapped. On narrow rows the text takes the full width and the action pair sits right-aligned underneath.
+- **Collapsible 5-group `설정` (`SettingsGroups`)**: `근무지 · 급여 기준` / `스캔 · OCR · AI` / `화면 · 테마 · 언어` / `백업 · 복원 · 내보내기` / `업데이트 · 앱 정보` appear in one screen with live subtitles (`2곳 · 정직원 포함`, `온디바이스 · Gemini OFF`, `자동 · 한국어`, `최근 백업 12/26`, `v0.2.7 · 최신`); one group opens at a time and stays open across re-render, theme changes and rotation. No setting was removed.
+- **`[기본급·기준 수정]` in Pay & stats**: a compact button in the period summary and `내 예상 급여명세서` cards opens the workplace editor directly (workplace picker first when there are several); tapping a workplace row in `설정 → 근무지 · 급여 기준` also opens it.
+- **Public holiday pay fix for salaried regular-hours mode**: 2026-12-25 (Christmas) and other public holidays no longer silently add 0. Default `holidayPayMode = "legal"` adds 0.5× for the regular-window 8h (1.0× beyond) on top of the monthly base covering the paid holiday — 12/25 16:00–22:00 (6h) = 27,273 KRW. The optional `"extra_15"` mode (chosen in the workplace editor: 빨간날 별도 1.5배) adds 1.5× of all holiday hours separately (6h = 81,819 KRW) and stacks with the 1.5× outside-window overtime. Under 5 employees with legal mode, the day sheet still shows a clear holiday badge and why it is 0.
+- **Special-work pay (`specialWorkExtra`·`specialWorkFormula`)**: toggling `특근` now changes pay. Salaried: special-work hours × ordinary hourly × 1.5 (6h = 81,819 KRW) as its own `특근수당` line (no double counting with the regular window); hourly: 0.5× surcharge when 5+ employees, badge only below 5. Shown separately from `휴일수당` in day detail, `BREAKDOWN`, payslip, CSV and text.
+- **Storage**: `Workplace.holidayPayMode` is saved in JSON backups, content signature and restore validation (old backups and unknown values default to `legal`).
+- **Verification**: all JVM unit tests pass — special work and public holidays (Christmas, Seollal, Chuseok, substitute holidays) in all four combinations, a toggle truth table (special work, holiday, night, 5+ employees, regular hours, breaks, leave, absence, fixed allowance/meal, adjustments, tax modes, actual deposit), collapsible settings groups, compact button contract. Release notes: [docs/releases/v0.2.7.md](docs/releases/v0.2.7.md)
+- **Not verified on a device**: capsule button spacing at 360dp, collapsing/expanding settings and scroll position, holiday/special-work lines in the day sheet and the base-pay editor were not run on a device (no KVM in this build environment).
 
 ## What's new in v0.2.6
 
@@ -312,8 +323,8 @@ Current version: **v0.2.6** (`versionCode 26`) · package `dev.warage.paycal` ·
 
 ## Download & install
 
-- Releases: <https://github.com/WaraGe/PayCal/releases/latest> — `PayCal-0.2.6.apk` and `PayCal-0.2.6.apk.sha256`
-- Release notes: [docs/releases/v0.2.6.md](docs/releases/v0.2.6.md)
+- Releases: <https://github.com/WaraGe/PayCal/releases/latest> — `PayCal-0.2.7.apk` and `PayCal-0.2.7.apk.sha256`
+- Release notes: [docs/releases/v0.2.7.md](docs/releases/v0.2.7.md)
 - Verify SHA-256 before installing. Signature: APK Signature Scheme v3 only (minSdk 28).
 - In-app: `[근무지 · 설정] → 앱 업데이트` checks GitHub `WaraGe/PayCal` and verifies SHA-256 before opening the installer.
 
@@ -340,7 +351,7 @@ set -a; . /workspace/paycal-keystore/keystore.env; set +a
 apksigner sign --ks "$PAYCAL_KEYSTORE" --ks-type JKS --ks-key-alias "$PAYCAL_KEY_ALIAS" \
   --ks-pass env:PAYCAL_STORE_PASS --key-pass env:PAYCAL_KEY_PASS \
   --v1-signing-enabled false --v2-signing-enabled false --v3-signing-enabled true \
-  --min-sdk-version 28 --out PayCal-0.2.6.apk paycal-unsigned.apk
+  --min-sdk-version 28 --out PayCal-0.2.7.apk paycal-unsigned.apk
 ```
 
 The release keystore stays outside the repo at `/workspace/paycal-keystore/` (never commit `*.jks` or `keystore.env`).

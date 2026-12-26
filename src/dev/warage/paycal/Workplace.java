@@ -33,6 +33,11 @@ public final class Workplace {
   public int regularEndMin = -1;
   /** v0.2.6: 기본 시간 밖 연장 중 야간(22:00~06:00)에 겹치면 야간 가산 0.5배를 더한다(기본 켜짐). */
   public boolean nightAllowance = true;
+  /**
+   * v0.2.7: 공휴일 급여 방식 — "legal"(법정 기준, 기본) / "extra_15"(빨간날 별도 1.5배 추가수당형).
+   * 예전 데이터·백업에는 없어 기본값은 법정 기준이다.
+   */
+  public String holidayPayMode = PayRules.HOLIDAY_LEGAL;
   /** v0.2.6: 연간 유급휴가 일수(0.5일 단위, 기본 15일). 유급 휴가 잔여 계산에 쓴다. */
   public double annualPaidLeaveDays = LeaveBalance.DEFAULT_ANNUAL_PAID_DAYS;
   /**
@@ -73,6 +78,7 @@ public final class Workplace {
     this.regularStartMin = RegularHours.UNSET;
     this.regularEndMin = RegularHours.UNSET;
     this.nightAllowance = true;
+    this.holidayPayMode = PayRules.HOLIDAY_LEGAL;
     this.annualPaidLeaveDays = LeaveBalance.DEFAULT_ANNUAL_PAID_DAYS;
     this.breakMinutes = 0;
     this.fivePlus = false;
@@ -113,6 +119,7 @@ public final class Workplace {
       w.regularEndMin = RegularHours.UNSET;
     }
     w.nightAllowance = nightAllowance;
+    w.holidayPayMode = PayRules.normalizeHolidayPayMode(holidayPayMode);
     w.annualPaidLeaveDays = LeaveBalance.normalizeAnnualDays(annualPaidLeaveDays);
     w.breakMinutes = breakMinutes;
     w.fivePlus = fivePlus;
