@@ -171,6 +171,8 @@ public final class MainActivity extends Activity {
   private FrameLayout frame;
   private ScrollView scroll;
   private boolean resumed;
+  /** v0.2.1: 마지막으로 화면을 그린 날짜 — 다른 앱에 다녀오는 사이 날짜가 바뀌면(자정) '오늘' 표시를 다시 그린다. */
+  private LocalDate lastRenderedDay;
 
   // v0.0.5: 다이얼로그 수명·중복 방지·재생성 보존
   /** 지금 떠 있는 불투명 다이얼로그(한 번에 하나). 새 다이얼로그를 열면 먼저 닫는다. */
@@ -390,7 +392,11 @@ public final class MainActivity extends Activity {
     }
     scheduleTimerTick();
     // v0.1.3: 복사한 문서 글자 배너는 스캔 탭 카드에 있다.
-    if (refreshClipboardDoc() && TAB_SCAN.equals(tab)) render();
+    boolean clipChanged = refreshClipboardDoc();
+    // v0.2.1: 다른 앱에 다녀오는 사이 날짜가 바뀌었으면(자정) 달력의 '오늘' 표시·'오늘' 버튼 선택·급여일 D-day·요약을
+    // 지금 날짜로 다시 그린다. 같은 날이면 다시 그리지 않아 스크롤·검색 입력이 그대로 남는다.
+    boolean dayRolled = lastRenderedDay != null && !lastRenderedDay.equals(LocalDate.now());
+    if (dayRolled || (clipChanged && TAB_SCAN.equals(tab))) render();
   }
 
   @Override
@@ -968,6 +974,7 @@ public final class MainActivity extends Activity {
 
   private void render() {
     if (!alive()) return;
+    lastRenderedDay = LocalDate.now();
     int oldY = scrollToTopNext ? 0 : currentScrollY();
     scrollToTopNext = false;
     pendingScrollY = oldY;
@@ -3409,8 +3416,15 @@ public final class MainActivity extends Activity {
     }
   }
 
-  /** v0.0.4: 검증을 통과한 백업을 데이터에 반영한다. v0.0.6: 경고 유무와 상관없이 상세 요약 카드로 결과를 보여 준다. */
+  /**
+   * v0.0.4: 검증을 통과한 백업을 데이터에 반영한다. v0.0.6: 경고 유무와 상관없이 상세 요약 카드로 결과를 보여 준다.
+   * v0.2.1: 복원 전 이 기기의 기록 수와 마지막 JSON 백업(BackupStamp) 건수를 견준 달라진 점을 요약에 붙인다.
+   */
   private void applyRestoredBackup(BackupValidator.Result res) {
+    // v0.2.1: data를 덮어쓰기 전에 이 기기에 있던 기록 수를 기억해 둔다(복원 뒤 달라진 점 계산용).
+    int beforeWorkplaces = data == null ? 0 : data.workplaces.size();
+    int beforeShifts = data == null ? 0 : data.shifts.size();
+    int beforeTemplates = data == null ? 0 : data.templates.size();
     data = res.data;
     // v0.1.0: 복원으로 데이터가 바뀌면 예전 내보내기 안내의 건수는 더 이상 맞지 않는다.
     exportNotice = null;
@@ -3421,6 +3435,12 @@ public final class MainActivity extends Activity {
     toast(summary);
     // v0.0.6: 복원 결과 상세 요약 카드 — 근무지·근무·템플릿 수와 건너뜀·보정 건수를 함께 보여 준다.
     StringBuilder msg = new StringBuilder(res.summaryText());
+    // v0.2.1: 복원된 건수 + 이 기기의 이전 기록·마지막 JSON 백업과 달라진 점을 분명히 요약한다.
+    msg.append("\n\n").append(RestoreDelta.summaryBlock(
+        beforeWorkplaces, beforeShifts, beforeTemplates,
+        data.workplaces.size(), data.shifts.size(), data.templates.size(),
+        SafePrefs.getString(appPrefs().getAll(), BackupStamp.PREFS_KEY, null),
+        java.time.ZoneId.systemDefault()));
     if (res.hasWarnings()) msg.append("\n\n확인할 내용\n").append(res.warningText());
     showGlassDialog("백업 복원 완료", msg.toString(), "확인", null, null, null, false);
   }

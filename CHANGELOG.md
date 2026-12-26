@@ -1,5 +1,54 @@
 # PayCal — Changelog
 
+## v0.2.1 — 2026-12-26
+
+`versionCode 21`. `v0.2.0` 다음 심층 감사·안정화 릴리스입니다. 업데이트 HTML 스캐너의 canonical 요소 길이 예산을
+**글자(코드 포인트) 4096**으로 고쳐 한글 제목이 든 canonical 링크를 놓치던 불일치를 없앴고, 백업·문서 분석 스탬프의
+시각 상한 **`MAX_AT_MS`**, **C1 제어 문자(U+0080–U+009F)** 이스케이프·정리, 업데이트 APK 제공자의 **`O_NOFOLLOW`+`fstat` `S_ISREG`**
+TOCTOU 방어, `onResume` 날짜 변경 재렌더를 넣었습니다. 실용 개선으로 **JSON 백업 복원 완료 요약**(`RestoreDelta`)을 더했습니다.
+권한은 2개 그대로입니다.
+
+### 심층 감사 수정
+- **`AppUpdater` canonical 요소 예산을 글자(코드 포인트)로 (`CANONICAL_WINDOW`·`windowStartCodePoints`·`countCodePoints`)**: 문자열 경로는 400글자,
+  스트림 경로(`readHtmlTag`)는 같은 창을 400바이트로 세어, `<link title="한글…130자" rel="canonical" href="…">`처럼 마커 앞에 한글 제목이 있으면
+  스트림 경로만 400바이트에서 요소를 잘라 canonical 링크를 놓치고 앞의 옛 링크로 떨어졌습니다(한글 1400자=4200바이트는 두 경로 모두 놓침).
+  이제 두 경로 모두 글자로 세고 예산을 4096글자로 넓혔습니다 — 스트림 경로는 UTF-8 연속 바이트(`10xxxxxx`)를 새 글자로 세지 않습니다.
+  한글 제목 1400자 태그를 `tagFromHtml`·`readHtmlTag` 1~4096바이트 모든 청크에서 `v0.2.1`로 고정, 4200자는 버려 첫 링크로 떨어짐.
+  경계 3900~4300자 401종 전수에서 두 경로 결과 일치·창 끝 조각 태그(`v0.2.`) 없음(`firstTagInCutElement`). `RING_SIZE = 65536`,
+  2MB 마커 밀집·적대적 페이지 선형 시간(<2초/<5초) 유지.
+- **`relHasCanonical` 재확인**: 수직 탭(U+000B)은 HTML5 ASCII 공백이 아니라 토큰 구분자가 아님(`rel="canonical\u000balternate"` 거부, 문자열·스트림 경로 같음).
+  탭·FF 인정, NBSP·U+2028·U+3000·U+0085·U+009B 거부.
+- **`UpdateProvider.openFile` TOCTOU 방어**: `ParcelFileDescriptor.open(f, …)` 대신 `Os.open(path, O_RDONLY | O_NOFOLLOW | O_CLOEXEC)`으로 한 번에 열고
+  `Os.fstat(fd).st_mode`의 `S_ISREG` 확인 뒤에만 `ParcelFileDescriptor.dup(fd)`로 넘깁니다(fd는 `Os.close`).
+- **`storeVerifiedApk` 하드 링크 `.part` 방어**: 남아 있던 일반 `.part`를 먼저 지우고 새 파일로 만들며, 연 직후에도 링크·비일반 파일이면
+  쓰지 않고 거절합니다(`isRegularNoFollow`). 예전에는 하드 링크된 `.part`를 `O_TRUNC`로 열어 다른 파일 내용까지 잘렸습니다.
+- **`BackupStamp`·`ScanStamp` 시각 상한 `MAX_AT_MS`**: `253402250399999`(UTC+14:00에서도 9999-12-31 23:59) — `parse`는 이보다 큰 시각·16~18자리 시각을
+  깨진 값으로 거부하고, `encode`·`label`은 0~`MAX_AT_MS`로 보정합니다. UTC·KST(`9999-12-31 18:59`)·UTC+14(`9999-12-31 23:59`)·UTC−12·뉴욕 모두 16자 날짜.
+- **C1 제어 문자(`U+0080`–`U+009F`, `U+0085` NEL·`U+009B` CSI)**: `Json.quote`가 C1도 `\uXXXX`로 이스케이프하고(`parse`는 원문 C1도 읽음),
+  `PayStore.cleanText`·`unsafeCharCount`가 `Character.isISOControl`으로 C1을 제거·집계합니다. 스탬프 저장값 필드의 C1은 거부합니다.
+- **`onResume` 재렌더 일관성 (`MainActivity.lastRenderedDay`)**: `render()`가 마지막으로 그린 날짜를 기록하고, `onResume`은 오늘과 다르면(자정) 다시 그립니다.
+  같은 날에는 스캔 탭 클립보드 배너 갱신 때만 다시 그립니다.
+
+### 실용 개선
+- **JSON 백업 복원 완료 요약 (`RestoreDelta`, 설정 `백업 · 복원`)**: 복원 결과 카드에 `복원 전 이 기기: 근무지 1개 · 근무 5건 · 템플릿 2개`와
+  `달라진 점: 근무지 1 → 2개 (+1개) · 근무 5 → 38건 (+33건) · 템플릿 2 → 3개 (+1개)`, 그리고 마지막 JSON 백업(`BackupStamp`)이 있으면
+  `마지막 JSON 백업: … · 근무지 2개 · 근무 35건 · 템플릿 3개` / `이번에 복원한 백업과의 차이: 근무 35 → 38건 (+3건)`을 덧붙입니다.
+  기록 수가 같으면 `없음 — … 기록 수와 같습니다.`, 백업 기록이 없으면 그 문단은 생략합니다.
+
+### 변경
+- 매니페스트 `versionCode 21` / `versionName 0.2.1`, `AppUpdater.USER_AGENT` `PayCal/0.2.1`.
+- `docs/releases/v0.2.1.md`·`docs/SOURCES.md`(19절)·6개 언어 README(v0.2.1 절)·CHANGELOG 갱신.
+
+### 검증
+- JVM 단위 테스트 **1,999/1,999 통과** (`sh tests/run-tests.sh`, v0.2.0 1,955 + v0.2.1 신규 44개 검사):
+  한글 제목 1400·4200·100·130·133자, 경계 4033·4090자·401종 전수, 잘못된 UTF-8, `rel` 토큰·U+000B·NBSP·U+2028·U+3000·U+0085·U+009B,
+  `UpdateProvider.openFile` 계약, 하드 링크 `.part`·`storeVerifiedApk`, `MAX_AT_MS` 5개 시간대·보정·거부, C1(`cleanText`·`unsafeCharCount`·`Json`·`BackupValidator`·스탬프),
+  `onResume` `lastRenderedDay`, `RestoreDelta` 문장·`summaryBlock`·`applyRestoredBackup` 연결, 대비·360dp 계약·절대 규칙, 버전·문서·6개 언어 README.
+- 서명: 기존 `/workspace/paycal-keystore/` 재사용, APK Signature Scheme v3 전용(v1/v2 비활성), signer cert SHA-256 `AC:E3:65:E5:D0:D6:14:DA:51:16:E4:D5:36:9A:2E:E5:63:21:D5:F6:1A:27:5A:6A:19:F7:B7:9D:67:A0:64:70`(v0.2.0과 동일).
+- `zipalign -c 4`·`apksigner verify` OK(v1 false / v2 false / v3 true), versionCode 21 / versionName 0.2.1 / minSdk 28 / targetSdk 35 / 권한 2개.
+- 릴리스 자산 `PayCal-0.2.1.apk`(**9,757,465 bytes**, SHA-256 `6552581f7ca8562920f47e1730335a86c1645f8b4f93fb7927569a7a6dcd5e60`)·`PayCal-0.2.1.apk.sha256` (GitHub Releases `Latest`).
+- 실기기 미검증: `Os.open(O_NOFOLLOW)`·`Os.fstat`·`ParcelFileDescriptor.dup` 업데이트 설치 화면, `onResume` 자정 복귀 재렌더, 복원 완료 다이얼로그의 달라진 점 문단 줄바꿈·360dp 다크 대비 체감은 이 빌드 환경(KVM 없음)에서 실행 검증하지 못했습니다.
+
 ## v0.2.0 — 2026-12-26
 
 `versionCode 20`. `v0.1.9` 다음 마이너 도약입니다. 마이너 정돈 감사로 업데이트 스캐너의 **스트림 HTML 스킵이 태그 안 따옴표 속성 값의

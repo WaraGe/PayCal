@@ -30,6 +30,12 @@ public final class BackupStamp {
   public static final String NONE_LABEL = "아직 JSON 백업을 저장한 적이 없습니다.";
   /** 건수 상한 — 손상된 저장값이 화면을 어지럽히지 않게 자른다. */
   static final int MAX_COUNT = 9_999_999;
+  /**
+   * v0.2.1: 기록할 수 있는 가장 늦은 시각(ms). UTC+14:00에서도 연도가 네 자리(9999)로 끝나
+   * {@code yyyy-MM-dd HH:mm} 날짜가 언제나 16자다. 예전에는 16~18자리 atMs(예: 9999999999999999)를
+   * 받아들여 카드에 {@code 318857-05-21 02:46} 같은 다섯~여덟 자리 연도가 나왔다.
+   */
+  public static final long MAX_AT_MS = 253402300799999L - 14L * 60L * 60L * 1000L; // 9999-12-31 23:59 UTC+14
   /** v0.1.9: 백업 시점 건수와 지금 건수가 모두 같을 때의 변경 감지 힌트. */
   public static final String SAME_HINT = "지금과 같음";
   /** v0.1.9: 백업 뒤 하나 이상의 건수가 달라졌을 때의 변경 감지 힌트. */
@@ -49,7 +55,13 @@ public final class BackupStamp {
 
   /** 백업 성공 순간의 시각·건수를 저장 문자열로 만든다. 음수 건수는 0, 상한을 넘는 건수는 상한으로 자른다. */
   public static String encode(long atMs, int workplaces, int shifts, int templates) {
-    return atMs + "|" + clampCount(workplaces) + "|" + clampCount(shifts) + "|" + clampCount(templates);
+    return clampAt(atMs) + "|" + clampCount(workplaces) + "|" + clampCount(shifts) + "|" + clampCount(templates);
+  }
+
+  /** v0.2.1: 시각을 0~{@link #MAX_AT_MS}로 보정한다(연도가 네 자리인 날짜만 만든다). */
+  private static long clampAt(long atMs) {
+    if (atMs < 0L) return 0L;
+    return Math.min(atMs, MAX_AT_MS);
   }
 
   private static int clampCount(int n) {
@@ -57,7 +69,10 @@ public final class BackupStamp {
     return Math.min(n, MAX_COUNT);
   }
 
-  /** 저장 문자열을 읽는다. 없거나 깨졌거나 시각이 0 이하이면 null. */
+  /**
+   * 저장 문자열을 읽는다. 없거나 깨졌거나 시각이 0 이하이거나 {@link #MAX_AT_MS}보다 크면(16~18자리 시각 →
+   * 다섯 자리 이상의 연도) null.
+   */
   public static BackupStamp parse(String raw) {
     if (raw == null) return null;
     String[] parts = raw.split("\\|", -1);
@@ -70,7 +85,7 @@ public final class BackupStamp {
       int w = Integer.parseInt(parts[1]);
       int s = Integer.parseInt(parts[2]);
       int t = Integer.parseInt(parts[3]);
-      if (at <= 0L || w > MAX_COUNT || s > MAX_COUNT || t > MAX_COUNT) return null;
+      if (at <= 0L || at > MAX_AT_MS || w > MAX_COUNT || s > MAX_COUNT || t > MAX_COUNT) return null;
       return new BackupStamp(at, w, s, t);
     } catch (NumberFormatException e) {
       return null;
@@ -91,13 +106,22 @@ public final class BackupStamp {
     return label(ZoneId.systemDefault());
   }
 
-  /** 지정한 시간대 기준 한 줄 문구(테스트용). */
+  /** 지정한 시간대 기준 한 줄 문구(테스트용). 범위 밖 시각은 0~{@link #MAX_AT_MS}로 보정한다. */
   public String label(ZoneId zone) {
-    LocalDateTime t = LocalDateTime.ofInstant(Instant.ofEpochMilli(atMs), zone == null ? ZoneId.systemDefault() : zone);
-    String when = String.format(Locale.ROOT, "%04d-%02d-%02d %02d:%02d",
-        t.getYear(), t.getMonthValue(), t.getDayOfMonth(), t.getHour(), t.getMinute());
-    return "마지막 JSON 백업: " + when + " · 근무지 " + PayRules.won(workplaces) + "개 · 근무 "
+    return "마지막 JSON 백업: " + whenLabel(zone) + " · 근무지 " + PayRules.won(workplaces) + "개 · 근무 "
         + PayRules.won(shifts) + "건 · 템플릿 " + PayRules.won(templates) + "개";
+  }
+
+  /** v0.2.1: 백업 시각만 "2026-12-26 15:40" 형식으로(복원 요약의 '마지막 JSON 백업' 줄에 쓴다). */
+  public String whenLabel(ZoneId zone) {
+    LocalDateTime t = LocalDateTime.ofInstant(Instant.ofEpochMilli(clampAt(atMs)), zone == null ? ZoneId.systemDefault() : zone);
+    return String.format(Locale.ROOT, "%04d-%02d-%02d %02d:%02d",
+        t.getYear(), t.getMonthValue(), t.getDayOfMonth(), t.getHour(), t.getMinute());
+  }
+
+  /** v0.2.1: 건수만 "근무지 2개 · 근무 35건 · 템플릿 3개" 형식으로. */
+  public String countsLabel() {
+    return RestoreDelta.counts(workplaces, shifts, templates);
   }
 
   /** 저장 문자열 → 표시 문구. 없거나 깨졌으면 {@link #NONE_LABEL}. */

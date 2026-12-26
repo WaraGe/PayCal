@@ -31,6 +31,12 @@ public final class ScanStamp {
   public static final int OUTCOME_OCR_FAILED = 2;
   /** 항목 수 상한 — 손상된 저장값이 화면을 어지럽히지 않게 자른다. */
   static final int MAX_FIELDS = 99;
+  /**
+   * v0.2.1: 기록할 수 있는 가장 늦은 시각(ms) — {@link BackupStamp#MAX_AT_MS}와 같은 상한이다.
+   * UTC+14:00에서도 연도가 네 자리(9999)로 끝나 {@code yyyy-MM-dd HH:mm} 날짜가 언제나 16자다.
+   * 예전에는 16~18자리 atMs를 받아들여 카드에 다섯~여덟 자리 연도가 나왔다.
+   */
+  public static final long MAX_AT_MS = 253402300799999L - 14L * 60L * 60L * 1000L; // 9999-12-31 23:59 UTC+14
 
   public final long atMs;
   public final int outcome;
@@ -54,10 +60,19 @@ public final class ScanStamp {
   public static String encode(long atMs, int outcome, int fields) {
     int o = normalizeOutcome(outcome);
     int f = o == OUTCOME_OK ? Math.max(1, Math.min(MAX_FIELDS, fields)) : 0;
-    return atMs + "|" + o + "|" + f;
+    return clampAt(atMs) + "|" + o + "|" + f;
   }
 
-  /** 저장 문자열을 읽는다. 없거나 깨졌거나 시각이 0 이하이면 null. */
+  /** v0.2.1: 시각을 0~{@link #MAX_AT_MS}로 보정한다. */
+  private static long clampAt(long atMs) {
+    if (atMs < 0L) return 0L;
+    return Math.min(atMs, MAX_AT_MS);
+  }
+
+  /**
+   * 저장 문자열을 읽는다. 없거나 깨졌거나 시각이 0 이하이거나 {@link #MAX_AT_MS}보다 크면(다섯 자리 이상 연도)
+   * null.
+   */
   public static ScanStamp parse(String raw) {
     if (raw == null) return null;
     String[] parts = raw.split("\\|", -1);
@@ -69,7 +84,7 @@ public final class ScanStamp {
       long at = Long.parseLong(parts[0]);
       int outcome = Integer.parseInt(parts[1]);
       int fields = Integer.parseInt(parts[2]);
-      if (at <= 0L) return null;
+      if (at <= 0L || at > MAX_AT_MS) return null;
       if (outcome != OUTCOME_OK && outcome != OUTCOME_NO_FIELDS && outcome != OUTCOME_OCR_FAILED) return null;
       if (fields < 0 || fields > MAX_FIELDS) return null;
       if (outcome == OUTCOME_OK && fields < 1) return null;
@@ -94,9 +109,9 @@ public final class ScanStamp {
     return label(ZoneId.systemDefault());
   }
 
-  /** 지정한 시간대 기준 한 줄 문구(테스트용). */
+  /** 지정한 시간대 기준 한 줄 문구(테스트용). 범위 밖 시각은 0~{@link #MAX_AT_MS}로 보정한다. */
   public String label(ZoneId zone) {
-    LocalDateTime t = LocalDateTime.ofInstant(Instant.ofEpochMilli(atMs), zone == null ? ZoneId.systemDefault() : zone);
+    LocalDateTime t = LocalDateTime.ofInstant(Instant.ofEpochMilli(clampAt(atMs)), zone == null ? ZoneId.systemDefault() : zone);
     String when = String.format(Locale.ROOT, "%04d-%02d-%02d %02d:%02d",
         t.getYear(), t.getMonthValue(), t.getDayOfMonth(), t.getHour(), t.getMinute());
     String tail;

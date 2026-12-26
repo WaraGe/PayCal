@@ -9,7 +9,7 @@
 PayCal 像 **Naver 日历一样清晰**的月历上记录班次，并按韩国 2026·2027 年最低工资、法定公休日、《劳动基准法》
 的周休津贴（주휴수당）与加班/夜间/休息日加成、3.3% 或四大保险扣除，计算出预计实发工资。
 
-当前版本：**v0.2.0**（`versionCode 20`）· 包名 `dev.warage.paycal` · 许可证 GPL-3.0-only
+当前版本：**v0.2.1**（`versionCode 21`）· 包名 `dev.warage.paycal` · 许可证 GPL-3.0-only
 
 ## 标签页与分区
 
@@ -19,6 +19,17 @@ PayCal 像 **Naver 日历一样清晰**的月历上记录班次，并按韩国 2
 | **급여·통계（工资·统计）** | `SUMMARY` · `SEARCH` · `BREAKDOWN` · `BY WORKPLACE` · `WEEKLY ALLOWANCE` | 按结算月与工作单位筛选的结算摘要（税前·预计实发·扣除·发薪日 D-day·目标进度条·统计摘要）、最近6个月比较与年度累计、工时记录搜索（`[수정]` 直接修改）、逐项明细、按工作单位汇总、每周周休津贴表与周休漏损检查。 |
 | **스캔（扫描）** | `SCAN` | 拍摄或选择工资单·劳动合同照片，**EXIF 旋转校正**后端侧 OCR（Tesseract 韩文+英文）·可选 Gemini API，在结果窗口用时间选择器修正工时并保存模板，剪贴板·分享文字自动填写。 |
 | **설정（设置）** | `WORKPLACES` · `TEMPLATES` · `QUICK CLOCK` · `EXPORT · BACKUP` · `OCR` · `THEME` · `LIQUID GLASS` · `ICON` · `UPDATE` · `ABOUT` | 工作单位管理·模板·出退勤计时·CSV/文本/JSON 导出与备份/还原·本人 Gemini API 密钥（OCR 卡）·主题·Liquid Glass·5 种应用图标·更新·应用信息。 |
+
+## v0.2.1 新功能
+
+- **含韩文标题的 canonical 标签预算改为按字符（码点）计算（`AppUpdater.CANONICAL_WINDOW` · `windowStartCodePoints` · `countCodePoints`）**：流式扫描器曾按字节（400）计算 canonical 元素窗口，只要 `rel="canonical"` 前有 130 个韩文字（约 390 字节）就会截断元素、漏掉 canonical 链接。现在字符串与流两条路径都按 **4096 个字符（码点）** 计算，UTF-8 续字节（`10xxxxxx`）不算新字符——含 1400 字（4200 字节）韩文标题的 `<link … rel="canonical" …>` 标签会读成 `v0.2.1`，4200 字则被丢弃并回落到第一个链接；窗口边缘截断的碎片标签（`v0.2.`）也会丢弃（`firstTagInCutElement`）。并再次确认 `rel="canonical\u000balternate"`（垂直制表符 U+000B）不是 canonical。
+- **更新 APK 提供程序 TOCTOU 防护（`UpdateProvider.openFile` · `AppUpdater.storeVerifiedApk`）**：用 `Os.open(path, O_RDONLY | O_NOFOLLOW | O_CLOEXEC)` 一次打开，`Os.fstat` 检查 `S_ISREG` 后再 `ParcelFileDescriptor.dup` 交出。残留的 `.part` 先删除，打开后再次确认不是链接、是普通文件（保护被硬链接的 `.part`）。
+- **`MAX_AT_MS` 时间上限（`BackupStamp` · `ScanStamp`）**：`253402250399999`（在 UTC+14 也是 9999-12-31 23:59）——拒绝 16–18 位时间（5–8 位年份），`encode`·`label` 会修正。UTC、KST、UTC+14、UTC−12、纽约都是 16 字日期。
+- **C1 控制字符（`U+0080`–`U+009F`，U+0085·U+009B）**：`Json.quote` 以 `\uXXXX` 转义，`PayStore.cleanText`·`unsafeCharCount` 用 `Character.isISOControl` 清除并计数。
+- **实用改进 — JSON 备份恢复完成摘要（`RestoreDelta`）**：在设置 `백업 · 복원` 恢复完成后，结果框会显示 `복원 전 이 기기: 근무지 1개 · 근무 5건 · 템플릿 2개` / `달라진 점: 근무지 1 → 2개 (+1개) · 근무 5 → 38건 (+33건)` 以及与上次 JSON 备份（`BackupStamp`）的差异。
+- **返回时重绘（`MainActivity.lastRenderedDay`）**：在其他应用中期间日期变化（午夜）时，`onResume` 会重画日历的“今天”标记与发薪日 D-day。
+- **验证**：JVM 单元测试 **1,999/1,999 通过** —— 韩文标题 1400·4200 字、401 种边界全量、错误 UTF-8、`rel` 词元·垂直制表符、`O_NOFOLLOW`·`S_ISREG` 契约、硬链接 `.part`、`MAX_AT_MS` 5 个时区、C1、`onResume`、`RestoreDelta`、对比度·360dp 契约·绝对规则、6 种语言 README。
+- **未在真机验证**：`Os.open(O_NOFOLLOW)`·`fstat`·`dup` 更新安装界面、午夜返回重绘、恢复完成对话框差异段落的换行，在本构建环境（无 KVM）未做运行验证。
 
 ## v0.2.0 新功能
 
@@ -255,8 +266,8 @@ PayCal 像 **Naver 日历一样清晰**的月历上记录班次，并按韩国 2
 
 ## 下载与安装
 
-- Releases：<https://github.com/WaraGe/PayCal/releases/latest> — `PayCal-0.2.0.apk` 与 `PayCal-0.2.0.apk.sha256`
-- 发行说明：[docs/releases/v0.2.0.md](docs/releases/v0.2.0.md)
+- Releases：<https://github.com/WaraGe/PayCal/releases/latest> — `PayCal-0.2.1.apk` 与 `PayCal-0.2.1.apk.sha256`
+- 发行说明：[docs/releases/v0.2.1.md](docs/releases/v0.2.1.md)
 - 安装前请校验 SHA-256。签名：仅 APK Signature Scheme v3（minSdk 28）。
 - 应用内 `[근무지 · 설정] → 앱 업데이트` 检查 GitHub `WaraGe/PayCal`，校验 SHA-256 后才打开安装界面。
 
@@ -273,7 +284,7 @@ PayCal 像 **Naver 日历一样清晰**的月历上记录班次，并按韩国 2
 
 ```bash
 ./build.sh                 # → paycal-unsigned.apk（使用 ANDROID_HOME 或 /workspace/.cache/toolchain/sdk）
-sh tests/run-tests.sh      # 桌面 JVM 单元测试（1,955 项检查）
+sh tests/run-tests.sh      # 桌面 JVM 单元测试（1,999 项检查）
 ```
 
 签名（仅 v3）：
@@ -283,7 +294,7 @@ set -a; . /workspace/paycal-keystore/keystore.env; set +a
 apksigner sign --ks "$PAYCAL_KEYSTORE" --ks-type JKS --ks-key-alias "$PAYCAL_KEY_ALIAS" \
   --ks-pass env:PAYCAL_STORE_PASS --key-pass env:PAYCAL_KEY_PASS \
   --v1-signing-enabled false --v2-signing-enabled false --v3-signing-enabled true \
-  --min-sdk-version 28 --out PayCal-0.2.0.apk paycal-unsigned.apk
+  --min-sdk-version 28 --out PayCal-0.2.1.apk paycal-unsigned.apk
 ```
 
 发布用密钥库位于仓库外 `/workspace/paycal-keystore/`（切勿提交 `*.jks`、`keystore.env`）。
@@ -315,6 +326,7 @@ src/dev/warage/paycal/
   RecentMonths.java        近6个月对比与年度累计摘要（平均·最高月·累计）(纯 Java, v0.0.7)
   ShiftSearch.java        结算期间工时记录快速搜索（工作地点·备注·日期，NFC·AND·税前估算徽章）(纯 Java, v0.0.8/v0.0.9)
   AppFacts.java            应用信息卡用的版本·权限·已保存记录数摘要 (纯 Java, v0.1.0)
+  RestoreDelta.java        JSON 备份恢复完成摘要 — 与恢复前本机·上次 JSON 备份的差异 (纯 Java, v0.2.1)
   ShiftPlanner.java        复制上周同星期·复制到其他日期(copyDay)·按星期重复登记（纯 Java）
   ScanIntake.java          剪贴板文档检测·摘要（纯 Java）
   CalendarGrid.java        月历格（公休日、今天、班次标签）
@@ -334,18 +346,18 @@ src/dev/warage/paycal/
 res/                       values(-night) colors/styles、矢量图标、5 套 mipmap 图标
 assets/tessdata/           번들 OCR 언어 데이터 kor·eng (tessdata_fast, Apache-2.0)
 libs/tesseract4android/   Tesseract4Android 4.9.0 classes.jar + arm64-v8a·armeabi-v7a JNI .so
-tests/                     PayCalTest.java + run-tests.sh（1,955 项检查）
+tests/                     PayCalTest.java + run-tests.sh（1,999 项检查）
 tools/make_icons.py        生成 5 种图标（PIL）
 docs/SOURCES.md            官方来源、公休日表、竞品基准
 docs/OCR_DECISION.md       OCR 决定：v0.1.1 采用端侧 Tesseract 的依据、文件哈希、可选 Gemini API 密钥模式
-docs/releases/v0.2.0.md    v0.2.0 发行说明（标签内注释误读修复·ABOUT 整理·日历摘要两行）
+docs/releases/v0.2.1.md    v0.2.1 发行说明（码点标签预算·MAX_AT_MS·C1·O_NOFOLLOW·恢复摘要）
 docs/releases/v0.1.4.md    v0.1.4 发行说明（HTML5 空注释·SafePrefs 类型安全·6 周月份格子预算·班次复制）
 docs/releases/v0.1.3.md    v0.1.3 发行说明（一屏日历·4 标签，EXIF 旋转校正·OCR 稳健性）
 docs/releases/v0.1.2.md    v0.1.2 发行说明（按钮式日历·时间滚轮选择器、全画面 [수정] 按钮）
 docs/releases/v0.1.1.md    v0.1.1 发行说明（端侧韩语 OCR、本人 Gemini API 密钥 OCR）
 docs/releases/v0.0.7.md    v0.0.7 发行说明（v0.0.6 → v0.0.6.md, v0.0.5 → v0.0.5.md, v0.0.4 → v0.0.4.md）
 docs/releases/v0.0.5.md    v0.0.5 发行说明（v0.0.4 → v0.0.4.md）
-CHANGELOG.md               v0.2.0 变更记录
+CHANGELOG.md               v0.2.1 变更记录
 ```
 
 ## v0.0.7 未验证的内容

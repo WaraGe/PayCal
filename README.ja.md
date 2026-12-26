@@ -9,7 +9,7 @@
 PayCal は **Naver カレンダーのように見やすい月間カレンダー**に勤務を記録し、韓国の 2026・2027 年最低賃金、法定休日、
 労働基準法の週休手当（주휴수당）・時間外・深夜・休日割増、3.3% または四大保険の控除を計算して、推定手取り額まで表示します。
 
-現在のバージョン：**v0.2.0**（`versionCode 20`）· パッケージ `dev.warage.paycal` · ライセンス GPL-3.0-only
+現在のバージョン：**v0.2.1**（`versionCode 21`）· パッケージ `dev.warage.paycal` · ライセンス GPL-3.0-only
 
 ## タブとセクション
 
@@ -19,6 +19,17 @@ PayCal は **Naver カレンダーのように見やすい月間カレンダー*
 | **급여·통계（給与・統計）** | `SUMMARY` · `SEARCH` · `BREAKDOWN` · `BY WORKPLACE` · `WEEKLY ALLOWANCE` | 정산 월·근무지 필터 기준 정산 요약(세전·실수령·공제·급여일 D-day·목표 진행률·통계 요약), 최근 6개월 비교·연간 누적, 근무 검색(`[수정]`), 항목별 상세, 근무지별 집계, 주차별 주휴수당 표·주휴 누수 점검. |
 | **스캔（スキャン）** | `SCAN` | 급여명세서·근로계약서 사진 촬영·선택, **EXIF 회전 보정**, 단말 내 OCR(Tesseract 한국어+영어)·선택형 Gemini API, 결과 창에서 시간 피커로 근무 시간을 고쳐 템플릿 저장, 클립보드·공유 글자 자동 입력. |
 | **설정（設定）** | `WORKPLACES` · `TEMPLATES` · `QUICK CLOCK` · `EXPORT · BACKUP` · `OCR` · `THEME` · `LIQUID GLASS` · `ICON` · `UPDATE` · `ABOUT` | 근무지 관리·템플릿·출퇴근 타이머·CSV/텍스트/JSON 내보내기와 백업/복원·본인 Gemini API 키(OCR 카드)·테마·리퀴드 글래스·앱 아이콘 5종·업데이트·앱 정보. |
+
+## v0.2.1 の新機能
+
+- **ハングル題名を含む canonical タグの予算を文字（コードポイント）で（`AppUpdater.CANONICAL_WINDOW` · `windowStartCodePoints` · `countCodePoints`）**: ストリームスキャナーが canonical 要素の窓を 400 バイトで数えていたため、`rel="canonical"` の前にハングル題名 130 字（約 390 バイト）があるだけで要素を切り、canonical リンクを見落としていました。いまは文字列・ストリーム両経路とも **4096 文字（コードポイント）** で数え、UTF-8 の継続バイト（`10xxxxxx`）は新しい文字と数えません — ハングル題名 1400 字（4200 バイト）を含む `<link … rel="canonical" …>` タグを `v0.2.1` として読み、4200 字は破棄して最初のリンクに落ちます。窓の端で切れた断片タグ（`v0.2.`）も破棄します（`firstTagInCutElement`）。`rel="canonical\u000balternate"`（垂直タブ U+000B）が canonical でないことを再確認しました。
+- **更新 APK プロバイダの TOCTOU 防御（`UpdateProvider.openFile` · `AppUpdater.storeVerifiedApk`）**: `Os.open(path, O_RDONLY | O_NOFOLLOW | O_CLOEXEC)` で一度に開き、`Os.fstat` の `S_ISREG` を確認してから `ParcelFileDescriptor.dup` で渡します。残っていた `.part` は先に削除し、開いた直後にもリンク・非通常ファイルなら拒否します（ハードリンクされた `.part` を保護）。
+- **`MAX_AT_MS` 時刻上限（`BackupStamp` · `ScanStamp`）**: `253402250399999`（UTC+14 でも 9999-12-31 23:59）— 16〜18 桁の時刻（5〜8 桁の年）は拒否し、`encode`・`label` は補正します。UTC・KST・UTC+14・UTC−12・ニューヨークのどれでも 16 文字の日付です。
+- **C1 制御文字（`U+0080`–`U+009F`、U+0085・U+009B）**: `Json.quote` が `\uXXXX` としてエスケープし、`PayStore.cleanText`・`unsafeCharCount` が `Character.isISOControl` で除去・集計します。
+- **実用改善 — JSON バックアップ復元完了の要約（`RestoreDelta`）**: 設定 `백업 · 복원` で復元を終えると、`복원 전 이 기기: 근무지 1개 · 근무 5건 · 템플릿 2개` / `달라진 점: 근무지 1 → 2개 (+1개) · 근무 5 → 38건 (+33건)` と最後の JSON バックアップ（`BackupStamp`）との差を表示します。
+- **復帰時の再描画（`MainActivity.lastRenderedDay`）**: 他のアプリから戻る間に日付が変わると（深夜 0 時）、`onResume` がカレンダーの「今日」表示と給料日 D-day を描き直します。
+- **検証**: JVM 単体テスト **1,999/1,999 合格** — ハングル題名 1400・4200 字、境界 401 種の全数、不正 UTF-8、`rel` トークン・垂直タブ、`O_NOFOLLOW`・`S_ISREG` 契約、ハードリンク `.part`、`MAX_AT_MS` 5 タイムゾーン、C1、`onResume`、`RestoreDelta`、コントラスト・360dp 契約・絶対規則、6 言語 README。
+- **実機未検証**: `Os.open(O_NOFOLLOW)`・`fstat`・`dup` の更新インストール画面、深夜復帰の再描画、復元完了ダイアログの差分段落の折り返しは、このビルド環境（KVM なし）で実行検証できていません。
 
 ## v0.2.0 の新機能
 
@@ -255,8 +266,8 @@ PayCal は **Naver カレンダーのように見やすい月間カレンダー*
 
 ## ダウンロードとインストール
 
-- リリース：<https://github.com/WaraGe/PayCal/releases/latest> — `PayCal-0.2.0.apk` と `PayCal-0.2.0.apk.sha256`
-- リリースノート：[docs/releases/v0.2.0.md](docs/releases/v0.2.0.md)
+- リリース：<https://github.com/WaraGe/PayCal/releases/latest> — `PayCal-0.2.1.apk` と `PayCal-0.2.1.apk.sha256`
+- リリースノート：[docs/releases/v0.2.1.md](docs/releases/v0.2.1.md)
 - インストール前に SHA-256 を確認してください。署名：APK Signature Scheme v3 のみ（minSdk 28）。
 - アプリ内 `[근무지 · 설정] → 앱 업데이트` が GitHub `WaraGe/PayCal` を確認し、SHA-256 検証後にのみインストーラーを開きます。
 
@@ -273,7 +284,7 @@ PayCal は **Naver カレンダーのように見やすい月間カレンダー*
 
 ```bash
 ./build.sh                 # → paycal-unsigned.apk（ANDROID_HOME か /workspace/.cache/toolchain/sdk を使用）
-sh tests/run-tests.sh      # デスクトップ JVM 単体テスト（1,955 チェック）
+sh tests/run-tests.sh      # デスクトップ JVM 単体テスト（1,999 チェック）
 ```
 
 署名（v3 のみ）：
@@ -283,7 +294,7 @@ set -a; . /workspace/paycal-keystore/keystore.env; set +a
 apksigner sign --ks "$PAYCAL_KEYSTORE" --ks-type JKS --ks-key-alias "$PAYCAL_KEY_ALIAS" \
   --ks-pass env:PAYCAL_STORE_PASS --key-pass env:PAYCAL_KEY_PASS \
   --v1-signing-enabled false --v2-signing-enabled false --v3-signing-enabled true \
-  --min-sdk-version 28 --out PayCal-0.2.0.apk paycal-unsigned.apk
+  --min-sdk-version 28 --out PayCal-0.2.1.apk paycal-unsigned.apk
 ```
 
 リリース用キーストアはリポジトリ外 `/workspace/paycal-keystore/` にあります（`*.jks`・`keystore.env` はコミット禁止）。
@@ -315,6 +326,7 @@ src/dev/warage/paycal/
   RecentMonths.java        直近6か月比較・年間累計サマリー(平均・最高月・累計) (純粋 Java, v0.0.7)
   ShiftSearch.java        精算期間の勤務記録クイック検索（勤務先名・メモ・日付、NFC・AND・税込推計バッジ）(純粋 Java, v0.0.8/v0.0.9)
   AppFacts.java            アプリ情報カード用のバージョン・権限・保存記録数要約 (純粋 Java, v0.1.0)
+  RestoreDelta.java        JSON バックアップ復元完了の要約 — 復元前の端末・最後の JSON バックアップとの差 (純粋 Java, v0.2.1)
   ShiftPlanner.java        先週の同じ曜日コピー・別の日へのコピー(copyDay)・曜日繰り返し登録（pure Java）
   ScanIntake.java          クリップボード文書検知・要約（pure Java）
   CalendarGrid.java        月間グリッド（休日・今日・シフトチップ）
@@ -334,18 +346,18 @@ src/dev/warage/paycal/
 res/                       values(-night) colors/styles、ベクターアイコン、5 種 mipmap アイコン
 assets/tessdata/           번들 OCR 언어 데이터 kor·eng (tessdata_fast, Apache-2.0)
 libs/tesseract4android/   Tesseract4Android 4.9.0 classes.jar + arm64-v8a·armeabi-v7a JNI .so
-tests/                     PayCalTest.java + run-tests.sh（1,955 チェック）
+tests/                     PayCalTest.java + run-tests.sh（1,999 チェック）
 tools/make_icons.py        5 種アイコン生成スクリプト（PIL）
 docs/SOURCES.md            公式出典・休日表・ベンチマーク記録
 docs/OCR_DECISION.md       OCR 決定：v0.1.1 端末内 Tesseract 採用の根拠・ファイルハッシュ・任意 Gemini API キーモード
-docs/releases/v0.2.0.md    v0.2.0 リリースノート（タグ内コメント誤読修正·ABOUT 整理·カレンダー要約二行）
+docs/releases/v0.2.1.md    v0.2.1 リリースノート（コードポイント予算·MAX_AT_MS·C1·O_NOFOLLOW·復元要約）
 docs/releases/v0.1.4.md    v0.1.4 リリースノート（HTML5 空コメント·SafePrefs 型安全·6 週の月セル予算·シフト複製）
 docs/releases/v0.1.3.md    v0.1.3 リリースノート（1 画面カレンダー·4 タブ、EXIF 回転補正·OCR 堅牢化）
 docs/releases/v0.1.2.md    v0.1.2 リリースノート（ボタン式カレンダー·時刻スピナーピッカー、全画面 [수정] ボタン）
 docs/releases/v0.1.1.md    v0.1.1 リリースノート（端末内韓国語 OCR・本人 Gemini API キー OCR）
 docs/releases/v0.0.7.md    v0.0.7 リリースノート（v0.0.6 → v0.0.6.md, v0.0.5 → v0.0.5.md, v0.0.4 → v0.0.4.md）
 docs/releases/v0.0.5.md    v0.0.5 リリースノート（v0.0.4 → v0.0.4.md）
-CHANGELOG.md               v0.2.0 変更履歴
+CHANGELOG.md               v0.2.1 変更履歴
 ```
 
 ## v0.0.7 で未検証の事項

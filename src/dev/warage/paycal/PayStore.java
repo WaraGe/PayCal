@@ -60,6 +60,9 @@ public final class PayStore {
    *
    * <p>v0.1.6: 유니코드 줄바꿈 U+2028·U+2029는 줄바꿈({@code \n})으로 바꾼다. 한 줄 배지·CSV 셀·TextView에서
    * 보이지 않는 줄바꿈으로 남거나 내보낼 때 문제를 일으키지 않고, 줄 의미는 그대로 지킨다.
+   *
+   * <p>v0.2.1: C1 제어 문자(U+0080–U+009F — U+0085 NEL·U+009B CSI 등)도 제어 문자로 보고 지운다.
+   * 예전에는 C0와 DEL(0x7F)만 걸러 C1이 이름·메모·배지 한 줄에 그대로 남았다.
    */
   public static String cleanText(String s) {
     if (s == null) return "";
@@ -74,7 +77,8 @@ public final class PayStore {
       }
       boolean changed;
       char out = c;
-      if (c == 0x7F || c == 0xFFFE || c == 0xFFFF || (c < 0x20 && c != '\n' && c != '\t')) {
+      if ((Character.isISOControl(c) && c != '\n' && c != '\t') || c == 0xFFFE || c == 0xFFFF) {
+        // v0.2.1: isISOControl은 C0(0x00–0x1F)·DEL(0x7F)·C1(0x80–0x9F)을 모두 포함한다.
         changed = true;
         out = 0;
       } else if (c == '\u2028' || c == '\u2029') {
@@ -100,7 +104,7 @@ public final class PayStore {
     return sb == null ? s : sb.toString();
   }
 
-  /** cleanText가 바꿀 글자 수(제어문자·DEL·U+FFFE·U+FFFF·U+2028/U+2029·짝 없는 서로게이트). BackupValidator 경고용. */
+  /** cleanText가 바꿀 글자 수(제어문자·DEL·C1·U+FFFE·U+FFFF·U+2028/U+2029·짝 없는 서로게이트). BackupValidator 경고용. */
   public static int unsafeCharCount(String s) {
     if (s == null) return 0;
     int count = 0;
@@ -115,8 +119,8 @@ public final class PayStore {
         count++;
       } else if (Character.isLowSurrogate(c)) {
         count++;
-      } else if (c == 0x7F || c == 0xFFFE || c == 0xFFFF || c == '\u2028' || c == '\u2029'
-          || (c < 0x20 && c != '\n' && c != '\t')) {
+      } else if (c == '\u2028' || c == '\u2029' || c == 0xFFFE || c == 0xFFFF
+          || (Character.isISOControl(c) && c != '\n' && c != '\t')) {
         count++;
       }
     }

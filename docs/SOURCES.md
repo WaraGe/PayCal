@@ -435,3 +435,31 @@ WorkersNote https://workersnote.com/alba_note · 하우머치 Google Play https:
   NUL·U+2028·짝 없는 서로게이트 U+FFFD·U+FFFE/FFFF 처리, 스탬프 16/17자리 시각·상한 9,999,999·`ScanStamp` 항목 1~99·결과/항목 일치,
   월급 209시간 역산(고용노동부 월 소정근로시간 209시간)·중간 BOM 제거·`truncate` 서로게이트 경계, `OcrMessages` 공통 문구를 JVM 테스트로 고정했습니다.
   참고: `https://www.moel.go.kr/` (월 소정근로시간 209시간), `https://www.unicode.org/versions/latest/corebook/ch5/`.
+
+## 19. 한글 제목 코드 포인트 예산·MAX_AT_MS·C1 제어 문자·O_NOFOLLOW·복원 요약 (v0.2.1)
+
+- **canonical 요소 예산을 글자(코드 포인트)로 (`AppUpdater.CANONICAL_WINDOW`·`windowStartCodePoints`·`countCodePoints`)**: WHATWG Encoding Standard의 UTF-8은
+  한글(U+AC00–U+D7A3)을 3바이트로 적으며, 연속 바이트는 `10xxxxxx`(`(b & 0xC0) == 0x80`)입니다
+  (`https://encoding.spec.whatwg.org/#utf-8`). 예전 스트림 스캐너는 canonical 요소 창을 400**바이트**로 세어 마커 앞에 한글 제목이 있으면
+  문자열 경로(400글자)와 답이 갈렸고(한글 130자 ≈ 390바이트 + 속성 이름 → 400바이트 초과), 한글 1400자(4200바이트) 제목은 두 경로 모두 놓쳤습니다.
+  v0.2.1은 두 경로 모두 **글자(코드 포인트) 4096** 예산으로 세고, 스트림 경로는 연속 바이트를 새 글자로 세지 않습니다.
+  `<link title="한글…" rel="canonical" href="…">`를 한글 1400자까지 canonical로 읽고 4200자는 버립니다. 창 끝의 조각 태그(`v0.2.`)는 문자열 경로
+  `firstTagInCutElement`도 버립니다. `RING_SIZE`는 4096글자×4바이트×2 + 마커 14 + 태그 96을 담도록 65536입니다.
+- **HTML5 `rel` 토큰과 수직 탭 (`AppUpdater.relHasCanonical`·`isHtmlSpace`)**: WHATWG HTML Standard “space-separated tokens”의 ASCII whitespace는
+  U+0009 TAB·U+000A LF·U+000C FF·U+000D CR·U+0020 SPACE 다섯뿐이며(`https://infra.spec.whatwg.org/#ascii-whitespace`) 수직 탭(U+000B)은 구분자가 아닙니다.
+  `rel="canonical\u000balternate"`·`rel="\u000bcanonical"`은 canonical이 아니고, NBSP(U+00A0)·U+2028·U+3000·U+0085·U+009B도 한 토큰입니다.
+- **TOCTOU 방어 (`UpdateProvider.openFile`·`AppUpdater.storeVerifiedApk`)**: Android `android.system.Os.open(path, flags, mode)`에 `OsConstants.O_NOFOLLOW`를
+  주면 마지막 경로 요소가 심볼릭 링크일 때 `ELOOP`으로 실패합니다(`man 2 open`의 `O_NOFOLLOW`, Android API 21+ `android.system.Os`/`OsConstants`).
+  연 fd를 `Os.fstat(fd).st_mode`의 `S_ISREG`로 확인하고 `ParcelFileDescriptor.dup(fd)`로 넘긴 뒤 `Os.close(fd)` 합니다(`ParcelFileDescriptor.open(f, …)`은
+  경로를 다시 열어 링크를 따라갑니다). `storeVerifiedApk`는 남은 `.part`(심볼릭 링크·일반 파일·하드 링크)를 먼저 지우고 새 파일로 만들며,
+  연 직후 `isSymlink`·`isRegularNoFollow`(java.nio.file `Files.readAttributes(…, NOFOLLOW_LINKS)`)로 다시 확인합니다.
+- **스탬프 시각 상한 (`BackupStamp.MAX_AT_MS`·`ScanStamp.MAX_AT_MS`)**: `253402300799999`(9999-12-31 23:59 UTC)에서 UTC+14:00(태평양 키리티마티)의
+  14시간을 뺀 `253402250399999`를 상한으로 두면, 세계 어느 시간대에서도 `yyyy-MM-dd HH:mm`의 연도가 네 자리(9999)입니다.
+  16~18자리 `atMs`(예: `9999999999999999`)는 다섯~여덟 자리 연도를 만들므로 `parse`가 깨진 값(null)으로 거부하고 `encode`·`label`은 보정합니다.
+- **C1 제어 문자 (`Json.quote`·`PayStore.cleanText`·`unsafeCharCount`)**: Unicode C1 Controls(U+0080–U+009F — U+0085 NEXT LINE, U+009B CONTROL SEQUENCE
+  INTRODUCER)은 `Character.isISOControl`이 참입니다(`https://www.unicode.org/reports/tr44/`). RFC 8259는 U+0000–U+001F만 이스케이프 없이 못 쓰지만,
+  v0.2.1은 C1도 `\uXXXX`로 이스케이프해 내보내고(`parse`는 원문 C1도 읽음) 복원 때 `cleanText`가 지웁니다.
+- **복원 완료 요약 (`RestoreDelta`, `MainActivity.applyRestoredBackup`)**: 복원 전 이 기기의 기록 수와 복원 뒤 기록 수, 마지막 JSON 백업(`BackupStamp`)의 기록 수를
+  견주어 바뀐 항목만 `근무지 1 → 2개 (+1개)`·`근무 5 → 38건 (+33건)`처럼 적습니다. 영속 상태·권한 변화 없음.
+- **복귀 재렌더 (`MainActivity.lastRenderedDay`)**: `render()`가 마지막으로 그린 `LocalDate.now()`를 기록하고 `onResume`은 오늘과 다르면(자정) 다시 그립니다.
+  `LocalDate.now()`는 기기 기본 시간대(`java.time.ZoneId.systemDefault()`)를 씁니다. 새 권한·새 외부 라이브러리 없음.

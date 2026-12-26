@@ -47,7 +47,7 @@ public final class AppUpdater {
   public static final String RELEASES_DOWNLOAD_BASE =
       "https://github.com/" + REPO + "/releases/download/";
   /** User-Agent sent with every update request. */
-  public static final String USER_AGENT = "PayCal/0.2.0";
+  public static final String USER_AGENT = "PayCal/0.2.1";
   /** Connect/read timeout for the release check. */
   public static final int TIMEOUT_MS = 8000;
   /** Download timeout for the APK (bytes can be slower than the JSON check). */
@@ -879,13 +879,16 @@ public final class AppUpdater {
       int gt = findElementEnd(html, lt + 1, limit);
       int elemEnd = gt < 0 ? limit : gt;
       String elem = html.substring(lt, Math.max(lt + 1, elemEnd));
-      boolean headCut = gt < 0 && limit == n && truncatedAtEnd;
+      // v0.2.1: 예산(4096글자)에 걸려 닫는 '>' 전에 잘렸으면(windowCut) 태그를 요소 밖까지 이어 읽어
+      // 완성된 태그만 돌려준다 — 예전에는 창 끝의 조각("v0.2.")을 그대로 돌려줬다.
+      boolean windowCut = gt < 0 && limit < n;
+      boolean headCut = gt < 0 && (windowCut || (limit == n && truncatedAtEnd));
       if (isCanonicalElement(elem)) {
-        String t = firstTagIn(elem, headCut);
+        String t = windowCut ? firstTagInCutElement(html, lt, elemEnd, truncatedAtEnd) : firstTagIn(elem, headCut);
         if (t != null) return t;
       }
       if (gt < 0) {
-        i = lt + 1; // 닫히지 않은 요소(400자 초과): '<' 다음부터 다시 찾는다
+        i = lt + 1; // 닫히지 않은 요소(예산 초과): '<' 다음부터 다시 찾는다
         continue;
       }
       i = gt + 1;
@@ -994,11 +997,19 @@ public final class AppUpdater {
   }
 
   private static String firstTagIn(String html, boolean truncatedAtEnd) {
+    return firstTagIn(html, truncatedAtEnd, html.length());
+  }
+
+  /**
+   * v0.2.1: 마커는 {@code markerLimit} 앞에서 시작해야 하고(예산에 걸려 잘린 요소의 안쪽), 태그 글자는
+   * 문자열 끝까지 이어 읽는다. {@code truncatedAtEnd}면 끝에 닿아 완성되지 못한 태그는 버린다.
+   */
+  private static String firstTagIn(String html, boolean truncatedAtEnd, int markerLimit) {
     final int mlen = "/releases/tag/".length();
     int from = 0;
     while (true) {
       int i = html.indexOf("/releases/tag/", from);
-      if (i < 0) return null;
+      if (i < 0 || i >= markerLimit) return null;
       // v0.0.7: 나머지 전체를 substring으로 복사하지 않고 그 위치에서 바로 읽는다(O(n)).
       String t = tagAt(html, i + mlen);
       if (t != null) {
@@ -1008,6 +1019,23 @@ public final class AppUpdater {
       }
       from = i + mlen;
     }
+  }
+
+  /**
+   * v0.2.1: 예산(4096글자)에 걸려 요소가 잘렸을 때(닫는 '>'가 예산 안에 없음) 요소 안에서 시작하는
+   * 첫 태그를 찾는다. 스트림 경로처럼 마커는 요소 안에서 시작하고 태그 글자는 요소 밖까지 이어질 수 있으며,
+   * 창 끝에 닿은 불완전한 태그 조각은 버린다.
+   */
+  private static String firstTagInCutElement(String html, int lt, int elemEnd, boolean truncatedAtEnd) {
+    int n = html.length();
+    int srcEnd = Math.min(n, elemEnd + 14 + MAX_TAG_CHARS + 4);
+    String source = html.substring(lt, Math.max(lt + 1, srcEnd));
+    // 스트림 경로는 마커 바로 앞까지의 글자 수가 예산과 같을 때(요소가 마커 자리에서 끝남)도
+    // 그 요소를 보고, 그 요소까지 예산이 다 찬 경우만 canonical 판정을 한다 — 같은 경계를 쓰려면 마커가
+    // elemEnd에서 시작하는 경우(글자 수 == 예산)까지 허용해야 한다.
+    int markerLimit = Math.max(0, elemEnd - lt + 1);
+    boolean srcCut = srcEnd < n || truncatedAtEnd;
+    return firstTagIn(source, srcCut, markerLimit);
   }
 
   /**
@@ -1043,10 +1071,21 @@ public final class AppUpdater {
   private static final byte[] TAG_MARKER = "/releases/tag/".getBytes(StandardCharsets.US_ASCII);
   /** v0.0.7: KMP 실패 함수 — 겹치는 접두("/releases/releases/tag/…")를 놓치지 않고 O(n)로 찾기 위해. */
   private static final int[] TAG_MARKER_FAILURE = markerFailure(TAG_MARKER);
-  /** canonical 요소 판정 시 마커 앞쪽/뒤쪽으로 살펴보는 최대 바이트. */
-  private static final int CANONICAL_WINDOW = 400;
-  /** 최근 바이트만 남기는 링 크기(2의 거듭제곱). CANONICAL_WINDOW×2 + 마커 14 + 태그 96보다 크다. */
-  private static final int RING_SIZE = 1024;
+  /**
+   * canonical 요소 판정 시 요소의 '<'부터 요소 끝(또는 예산 소진)까지 살펴보는 최대 <b>글자(코드 포인트)</b> 수.
+   *
+   * <p>v0.2.1: 예전에는 400이었고, 스트림 경로는 이 값을 <b>바이트</b>로 세어 문자열 경로(400글자)와 달랐다.
+   * 그래서 한글 제목(한 글자 3바이트)이 든 속성이 마커 앞에 있으면 스트림 경로만 요소를 400바이트에서 잘라
+   * canonical 링크를 놓쳤다(예: 한글 130자 ≈ 390바이트 + 속성 이름 → 400바이트 초과, 문자열 경로는 통과).
+   * 이제 두 경로 모두 글자(코드 포인트)로 세고, 예산을 4096글자로 넓혀 한글 제목 1400자(4200바이트)가 든
+   * {@code <link … rel="canonical" …>} 태그도 canonical로 읽는다. 4096글자를 넘는 태그는 예전처럼 버린다.
+   * 스트림 경로에서는 UTF-8 연속 바이트(10xxxxxx)를 앞 글자의 일부로 보고 새 글자로 세지 않는다.
+   */
+  private static final int CANONICAL_WINDOW = 4096;
+  /** UTF-8 한 글자는 최대 4바이트 — 링 크기·순차 상한을 바이트로 잡을 때 쓰는 보수적 상한. */
+  private static final int CANONICAL_WINDOW_BYTES = CANONICAL_WINDOW * 4;
+  /** 최근 바이트만 남기는 링 크기(2의 거듭제곱). CANONICAL_WINDOW_BYTES×2 + 마커 14 + 태그 96보다 크다. */
+  private static final int RING_SIZE = 65536;
 
   private static int[] markerFailure(byte[] p) {
     int[] f = new int[p.length];
@@ -1080,6 +1119,8 @@ public final class AppUpdater {
     /** v0.1.7: 요소 안 속성 따옴표 상태(ATTR_NONE/ATTR_DQ/ATTR_SQ/ATTR_EQ). */
     int attr;
     long elemEnd = -1;
+    /** v0.2.1: 요소의 '<'부터 지금까지 센 글자(코드 포인트) 수 — UTF-8 연속 바이트는 세지 않는다. */
+    int chars = 0;
 
     TagCandidate(String tag, long markerStart, long tagEnd) {
       this.tag = tag;
@@ -1376,10 +1417,10 @@ public final class AppUpdater {
       TagCandidate c = pending.peekFirst();
       advanceCandidate(c, ring, total);
       if (c.stage == 1 && flush) {
-        c.elemEnd = Math.min(total, c.tagEnd + CANONICAL_WINDOW);
+        c.elemEnd = Math.min(total, c.tagEnd + CANONICAL_WINDOW_BYTES);
         c.stage = 2;
       }
-      boolean complete = flush || c.stage == 2 || c.stage == 3 || total - c.tagEnd >= CANONICAL_WINDOW;
+      boolean complete = flush || c.stage == 2 || c.stage == 3 || total - c.tagEnd >= CANONICAL_WINDOW_BYTES;
       if (!complete) return null; // 뒤 후보들은 이 후보보다 좁은 구간만 보므로 아직 확정되지 않았다
       pending.removeFirst();
       if (c.stage == 2) {
@@ -1393,12 +1434,16 @@ public final class AppUpdater {
 
   /**
    * v0.1.0: 후보의 canonical 요소 판정을 이어서 진행한다(한 후보가 읽는 바이트는 최대 한 번 → O(n)).
-   * 요소 시작 '<'는 마커 앞 400바이트 안에서 가장 먼(바깥) 것부터 찾아, 그 '<'부터 마커까지 따옴표 밖
-   * '>'가 없어야 한다. 요소 끝 '>'는 따옴표 바깥에서만 찾는다(인용 속성 안 '>' 무시).
+   * 요소 시작 '<'는 마커 앞 {@link #CANONICAL_WINDOW}글자 안에서 가장 먼(바깥) 것부터 찾아, 그 '<'부터
+   * 마커까지 따옴표 밖 '>'가 없어야 한다. 요소 끝 '>'는 따옴표 바깥에서만 찾는다(인용 속성 안 '>' 무시).
+   *
+   * <p>v0.2.1: 창을 바이트가 아니라 글자(코드 포인트)로 센다 — 마커 앞쪽은 UTF-8 연속 바이트(10xxxxxx)를
+   * 새 글자로 세지 않고 뒤로 훑어 창의 시작을 정하고, 요소 끝까지는 '<'부터 센 글자가
+   * {@link #CANONICAL_WINDOW}를 넘으면 그 자리에서 요소를 자른다(문자열 경로의 lt + CANONICAL_WINDOW와 같은 예산).
    */
   private static void advanceCandidate(TagCandidate c, byte[] ring, long total) {
     if (c.stage == 0) {
-      long from = Math.max(0L, c.markerStart - CANONICAL_WINDOW);
+      long from = windowStartCodePoints(ring, c.markerStart);
       long found = -1;
       int attrAtMarker = ATTR_NONE;
       for (long i = from; i < c.markerStart; i++) {
@@ -1417,12 +1462,20 @@ public final class AppUpdater {
       }
       c.attr = attrAtMarker;
       c.scanPos = c.markerStart;
+      c.chars = countCodePoints(ring, found, c.markerStart);
       c.stage = 1;
     }
     if (c.stage == 1) {
-      long limit = Math.min(total, c.tagEnd + CANONICAL_WINDOW);
+      long limit = Math.min(total, c.tagEnd + CANONICAL_WINDOW_BYTES);
       while (c.scanPos < limit) {
         int v = ringAt(ring, c.scanPos) & 0xff;
+        boolean continuation = (v & 0xC0) == 0x80; // v0.2.1: UTF-8 연속 바이트는 앞 글자의 일부
+        if (!continuation && c.chars >= CANONICAL_WINDOW) {
+          // 글자 예산 소진 — 다음 글자(4097번째)부터는 요소 밖으로 본다(문자열 경로 limit과 같은 예산).
+          c.elemEnd = c.scanPos;
+          c.stage = 2;
+          return;
+        }
         if (inQuotedAttr(c.attr)) {
           c.attr = attrStep(c.attr, v);
         } else if (v == '>') {
@@ -1432,13 +1485,40 @@ public final class AppUpdater {
         } else {
           c.attr = attrStep(c.attr, v);
         }
+        if (!continuation) c.chars++;
         c.scanPos++;
       }
-      if (total - c.tagEnd >= CANONICAL_WINDOW) {
+      if (total - c.tagEnd >= CANONICAL_WINDOW_BYTES) {
         c.elemEnd = limit;
         c.stage = 2;
       }
     }
+  }
+
+  /**
+   * v0.2.1: {@code markerStart} 앞쪽으로 {@link #CANONICAL_WINDOW}글자(코드 포인트)만큼만 되짚은 위치.
+   * UTF-8 연속 바이트(10xxxxxx)는 앞 글자의 일부라 새 글자로 세지 않는다. 한 글자가 최대 4바이트이므로
+   * 바이트 하한({@code markerStart - CANONICAL_WINDOW_BYTES})을 함께 둔다.
+   */
+  private static long windowStartCodePoints(byte[] ring, long markerStart) {
+    long bound = Math.max(0L, markerStart - CANONICAL_WINDOW_BYTES);
+    int chars = 0;
+    for (long i = markerStart - 1; i >= bound; i--) {
+      int v = ringAt(ring, i) & 0xff;
+      if ((v & 0xC0) == 0x80) continue; // 연속 바이트는 앞 글자의 일부
+      if (chars >= CANONICAL_WINDOW) return i + 1; // 이 글자부터는 예산 밖
+      chars++;
+    }
+    return bound;
+  }
+
+  /** v0.2.1: [from, to) 바이트의 글자(코드 포인트) 수 — UTF-8 연속 바이트(10xxxxxx)는 세지 않는다. */
+  private static int countCodePoints(byte[] ring, long from, long to) {
+    int chars = 0;
+    for (long i = from; i < to; i++) {
+      if ((ringAt(ring, i) & 0xC0) != 0x80) chars++;
+    }
+    return chars;
   }
 
   /**
@@ -1682,6 +1762,20 @@ public final class AppUpdater {
   }
 
   /**
+   * v0.2.1: 링크를 따라가지 않고 그 자리의 항목이 일반 파일(레귤러)인지. 디렉터리·특수 파일·심볼릭 링크·
+   * 없는 파일은 false. `Files.readAttributes(..., NOFOLLOW_LINKS)`는 Android API 26부터라 minSdk 28에서 쓸 수 있다.
+   */
+  static boolean isRegularNoFollow(File f) {
+    if (f == null) return false;
+    try {
+      return java.nio.file.Files.readAttributes(f.toPath(), java.nio.file.attribute.BasicFileAttributes.class,
+          java.nio.file.LinkOption.NOFOLLOW_LINKS).isRegularFile();
+    } catch (Exception e) {
+      return false;
+    }
+  }
+
+  /**
    * v0.1.5: cheap structural check of a cached APK file on disk (no full read): it must not be a
    * symbolic link, and its size, ZIP local-header signature and end-of-central-directory record
    * (in the last 22 + 65,535 bytes) must be consistent. Returns false for missing files,
@@ -1784,7 +1878,17 @@ public final class AppUpdater {
     File dest = new File(dir, fileName);
     // v0.1.5: never open/write through a symbolic link planted at the .part path (it would
     // truncate the link's target outside the update directory). Remove the link itself first.
-    if (isSymlink(tmp) && !tmp.delete()) throw new IOException("unsafe part file");
+    // v0.2.1: 남아 있던 일반 .part(중단된 저장의 찌꺼기·다른 파일과 하드 링크된 .part)도 먼저 지우고 새 파일로
+    // 만든다 — 예전에는 그 자리에서 O_TRUNC로 열어, 하드 링크라면 그 파일 내용까지 잘렸다. 지울 수 없는
+    // 항목(디렉터리 등)이 남으면 거절한다.
+    try {
+      if (tmp.exists() || isSymlink(tmp)) java.nio.file.Files.delete(tmp.toPath());
+      if (tmp.exists() || isSymlink(tmp)) throw new IOException("unsafe part file");
+    } catch (IOException e) {
+      throw new IOException("unsafe part file");
+    } catch (RuntimeException e) {
+      throw new IOException("unsafe part file");
+    }
     if (isSymlink(dest)) {
       // The rename below replaces the link itself, never its target, but make sure a dangling
       // link cannot linger when the fallback path runs.
@@ -1792,6 +1896,8 @@ public final class AppUpdater {
     }
     try {
       try (FileOutputStream out = opener.open(tmp)) {
+        // v0.2.1: 열기 직전에 링크·비일반 파일로 바뀌었으면 쓰기 전에 거절한다(TOCTOU).
+        if (isSymlink(tmp) || !isRegularNoFollow(tmp)) throw new IOException("unsafe part file");
         out.write(bytes);
         out.getFD().sync();
       }

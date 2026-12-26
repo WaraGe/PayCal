@@ -47,7 +47,9 @@ public final class Json {
           // v0.0.9: DEL·U+FFFE·U+FFFF는 XML 1.0(SharedPreferences 저장)에서 쓸 수 없는 글자라
           // JSON 유니코드 이스케이프로만 내보낸다(JSON 값은 그대로 읽고, SharedPreferences XML은 안전).
           // v0.1.6: 유니코드 줄바꿈(U+2028·U+2029)도 JSON 유니코드 이스케이프로 내보내 한 줄 JSON·안전한 임베드를 유지한다.
-          if (c < 0x20 || c == 0x7F || c == 0xFFFE || c == 0xFFFF || c == 0x2028 || c == 0x2029) {
+          // v0.2.1: C1 제어 문자(U+0080–U+009F — U+0085 NEL·U+009B CSI 등)도 \\uXXXX로 이스케이프한다.
+          // 예전에는 0x20 미만과 DEL만 이스케이프해 저장된 C1이 내보내기 JSON에 원문으로 나왔다.
+          if (c < 0x20 || Character.isISOControl(c) || c == 0xFFFE || c == 0xFFFF || c == 0x2028 || c == 0x2029) {
             sb.append(String.format(java.util.Locale.ROOT, "\\u%04x", (int) c));
           } else {
             sb.append(c);
@@ -401,6 +403,8 @@ public final class Json {
           // (\\n·\\u0000처럼 이스케이프된 제어문자는 그대로 읽어 PayStore.cleanText가 정리·경고한다.)
           // v0.1.6: U+2028·U+2029는 RFC 8259 문자열에서 허용되므로 그대로 읽고, 복원 때 PayStore.cleanText가
           // 줄바꿈(\n)으로 정리한다(내보낼 때는 quote가 \\u2028·\\u2029로 이스케이프).
+          // v0.2.1: C1 제어 문자(U+0080–U+009F)도 RFC 8259가 허용하므로 그대로 읽고, 복원 때 cleanText가 지운다
+          // (예전 버전이 원문으로 내보낸 C1도 있는 백업을 읽을 수 있게).
           if (c < 0x20) throw err("문자열 안에 이스케이프되지 않은 제어문자가 있습니다", at);
           sb.append(c);
         }
