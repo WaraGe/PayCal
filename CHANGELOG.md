@@ -1,5 +1,44 @@
 # PayCal — Changelog
 
+## v0.2.6 — 2026-12-27
+
+`versionCode 26`. v0.2.5는 건너뛰고 **다이얼로그 글자 사라짐 수정 · 달력 스와이프·연월 선택·헤더 정렬·요약 정리 · 정직원 기본 시간과 자동 연장 1.5배 · 정기/추가 휴무·유급/무급 휴가 · 내 예상 급여명세서·실제 입금액 비교**를 한 번에 담았습니다.
+하단 탭은 4개 그대로, 권한은 2개 그대로이며 기존 데이터·계산·백업은 100% 하위 호환됩니다.
+
+### 다이얼로그·달력 UI 수정
+- **`CappedScrollView`·`FormDialogBox`·`DialogLayout`**: 측정 중 `lp.weight`·`lp.height`를 바꾸던 v0.2.3 방식을 없앴다. 스크롤 영역은 항상 (MATCH_PARENT, WRAP_CONTENT, weight 0)이고, `onMeasure`에서 스크롤 밖 높이를 먼저 재어 `max(72dp, min(화면 85% 상한, 창 높이) − chrome)`을 최대 높이로 정한다. 업데이트 팝업(`showGlassDialog`)도 `FormDialogBox`+`CappedScrollView`로 감싸 가로의 짧은 창에서 긴 릴리스 노트가 사라지지 않는다. 본문 `op_text_secondary`·제목 `op_text`·`setMinHeight(20dp)`.
+- **달력 좌우 스와이프 (`CalendarSwipe`·`SwipeFrameLayout`)**: 왼쪽 밀기=다음 달, 오른쪽=이전 달. |dx|>|dy|×1.3, 48dp 이상 또는 빠른 플링(120dp/s)·터치 슬롭 초과일 때만. 탭·길게 누르기·세로 스크롤은 그대로 전달, 밀기 확정 시 자식에 `ACTION_CANCEL` 후 햅틱+이동.
+- **연도·월 선택 (`MonthPicker`·`openMonthPicker`)**: 「2026년 12월 ▾」 48dp 단추 → 연도 ±10년·월 1~12 `NumberPicker` 2개 + `오늘`/`취소`/`이동`.
+- **헤더 가운데 정렬**: `calendarTopBar()`를 `FrameLayout`으로, 제목 단추 `Gravity.CENTER`+좌우 같은 여백(96dp), 왼쪽 `<`, 오른쪽 `>` `오늘`, 요약 줄 양끝 `+`·테마.
+- **요약 줄 (`CalendarSummary.line`)**: 빈 달 `1월 · 등록된 근무 없음`, 근무 달 `12월 예상 1,240,000원 · 근무 12일`, `singleLine`·말줄임. `예상0원` 붙여쓰기·끝 `~` 제거.
+
+### 정직원(월급제) 기본 출퇴근 시간·자동 연장 1.5배
+- **`RegularHours`**: `regularStartMin`/`regularEndMin`(−1=미설정) 기준으로 근무를 기본 시간 안(기본급 포함·추가 0원)과 밖(자동 연장 1.5배)으로 나눈다. 자정 넘김·휴게(기본 안에서 먼저 차감)·야간 겹침(22:00~06:00, `nightAllowance` 기본 켜짐 → +0.5배) 처리.
+- **예시**: `baseSalary 1,900,000`·`16:00~22:00` → 통상시급 9,091원 · `14:00~22:00` 연장 2h=27,273원 · `16:00~24:00` 연장 2h+야간 2h=36,364원 · `14:00~23:30` 연장 3.5h=47,728원. 월 기본급은 근무 건수와 무관하게 고정.
+- **근무지 편집**: 맨 위 전체 폭 `시급제 (알바)`/`월급제 (정직원)` 토글, 안내 한 줄, 정직원 칸 맨 위에 `월 기본급 (원)` → `기본 출퇴근 시간 (예: 16:00~22:00)` → `한 달 고정 휴무일 (회)` → `연간 유급휴가` 순서. 미리보기 `기본 6시간 · 범위 밖 근무 자동 연장 1.5배 · 통상시급 9,091원 (기본급 ÷ 209)`. 날짜 상세 `기본 6시간 · 연장 2시간 (+27,273원)`. 계산식 `연장 4.0h × 9,091원 × 1.5`.
+- **달력 모드 칩**: 알바·정직원이 둘 다 있으면 `전체 / 알바 / 정직원` 칩으로 달력·요약을 모드별로 본다.
+
+### 정기 휴무·추가 휴무·유급/무급 휴가
+- **`LeaveEntry`·`LeaveBalance`·`PayData.leaves`**: 정기 휴무(`regular`), 추가 휴무(`extra`), 연차(`annual` 1일), 반차(`half` 0.5일), 경조사·병가(`other`, 유급 1일 차감 선택), 무급 휴가(`unpaid`).
+- **날짜 상세 4탭**: `근무` | `정기 휴무` | `추가 휴무` | `유급 휴가`. 정기 휴무 `X/월 N일 (남음 M일)`·`1일 초과` 경고, 추가 휴무 사유 프리셋(대체휴무·회사휴무·개인사정), 유급 휴가 `잔여 연차 Z일`(연 15일 − 연차 1.0 − 반차 0.5 …) 표시. 기록마다 `[수정]`·`[삭제]`.
+- **달력 칸 태그**: `휴무`·`추가휴무`·`연차`·`반차`·`유급`·`무급`, 휴무일 출근은 `특근`(특, 자동 specialWork).
+- **급여·통계 `휴무 · 유급휴가 현황` 카드**: 근무지별 사용/남음·추가 휴무·유급휴가 잔여, `[기준 수정]`, 이번 달 기록 `[수정]`/`[삭제]`, `[+ 휴무·휴가 추가]`.
+
+### 내 예상 급여명세서·실제 입금액 비교
+- **`Payslip`·`Payslip.ActualDeposit`·`PayData.deposits`**: 급여·통계 탭 `PAYSLIP` 카드 — 지급 내역(기본급·고정수당·비과세 식대·연장수당 1.5배·야간수당 0.5배·특근수당·주휴·식대·유급휴가·추가 지급), 공제 내역(세금·4대보험·결근 차감·추가 차감), `예상 실수령액 (총지급 − 총공제)`. `명세서 텍스트 복사`·`명세서 공유`.
+- `실제 입금액 비교`: 입력 즉시 `일치 (0원)` / `덜 들어옴 (-XX,XXX원)` / `더 들어옴 (+XX,XXX원)`, `입금액 저장`으로 월별 저장(백업·지문 포함).
+
+### 저장·백업·문서
+- `PayStore` encode/decode: `regularStartMin`·`regularEndMin`·`nightAllowance`·`annualPaidLeaveDays`(소수 0.5 단위) · `leaves` · `deposits` 배열. 구버전 백업 하위 호환. `BackupValidator` 보정 카운트·`휴무·휴가 N건` 요약. `backupSignature` 자동 반영.
+- 매니페스트 `versionCode 26` / `versionName 0.2.6`, `AppUpdater.USER_AGENT` `PayCal/0.2.6`, `AppFacts.FEATURE_SUMMARY`, `docs/releases/v0.2.6.md`, `docs/SOURCES.md` 23절, 6개 언어 README v0.2.6 절.
+- `tests/run-tests.sh`에 `CalendarSwipe`·`MonthPicker`·`CalendarSummary`·`DialogLayout`·`RegularHours`·`LeaveEntry`·`LeaveBalance`·`Payslip` 추가.
+
+### 검증
+- JVM 단위 테스트 **2,167/2,167 통과** (`sh tests/run-tests.sh`).
+- 서명: 기존 `/workspace/paycal-keystore/` 재사용, APK Signature Scheme v3 전용(v1/v2 비활성). `zipalign -c 4`·`apksigner verify` OK, versionCode 26 / versionName 0.2.6 / minSdk 28 / targetSdk 35 / 권한 2개.
+- 릴리스 자산 `PayCal-0.2.6.apk` (**9,810,713 bytes**, SHA-256 `5d7ae1871d82b07556b1e522236e6fe5236115138106e1bc805bf92e44cb230d`)·`PayCal-0.2.6.apk.sha256` (GitHub Releases `Latest`).
+- 실기기 미검증: 태블릿 가로 업데이트 팝업 글자 표시, 달력 스와이프 손맛, 연·월 피커, 360dp 헤더·요약·태그, 정직원 기본 시간 시간 피커 연동, 날짜 상세 4탭, 급여명세서 카드 렌더링은 이 빌드 환경(KVM 없음)에서 실행 검증하지 못했습니다.
+
 ## v0.2.4 — 2026-12-26
 
 `versionCode 24`. **시급제(알바) / 월급제(정규직) 모드 분리**와 국내 급여·근무 관리 앱 10종(하우머치·TICA·기그·시프티·카피오·스텝노트·위스토어·도토·PayTools·월급계산기끝판왕) 벤치마크 기능을 더했습니다.

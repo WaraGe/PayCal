@@ -14,6 +14,10 @@ public final class PayData {
   public final List<ShiftTemplate> templates = new ArrayList<>();
   /** v0.2.4: 당월 추가 지급·차감 항목(상여금·인센티브·교통비·가불·기타 차감). */
   public final List<PayAdjustment> adjustments = new ArrayList<>();
+  /** v0.2.6: 정기 휴무·추가 휴무·유급/무급 휴가 기록. */
+  public final List<LeaveEntry> leaves = new ArrayList<>();
+  /** v0.2.6: 월별 실제 입금액(예상 급여명세서와 비교). */
+  public final List<Payslip.ActualDeposit> deposits = new ArrayList<>();
 
   public static PayData defaults() {
     PayData d = new PayData();
@@ -49,12 +53,36 @@ public final class PayData {
     return null;
   }
 
+  /** v0.2.6: id로 휴무·휴가 기록을 찾는다. 없으면 null. */
+  public LeaveEntry leave(String id) {
+    for (LeaveEntry e : leaves) if (e != null && e.id != null && e.id.equals(id)) return e;
+    return null;
+  }
+
+  /** v0.2.6: 그 날짜(ISO)의 휴무·휴가 기록 목록. */
+  public List<LeaveEntry> leavesOn(String dateIso) {
+    List<LeaveEntry> out = new ArrayList<>();
+    if (dateIso == null) return out;
+    for (LeaveEntry e : leaves) if (e != null && dateIso.equals(e.date)) out.add(e);
+    return out;
+  }
+
+  /** v0.2.6: 그 달(yyyy-MM)의 실제 입금액 기록. 없으면 null. */
+  public Payslip.ActualDeposit deposit(String monthKey) {
+    String m = PayAdjustment.normalizeMonth(monthKey);
+    if (m.isEmpty()) return null;
+    for (Payslip.ActualDeposit d : deposits) if (d != null && m.equals(PayAdjustment.normalizeMonth(d.month))) return d;
+    return null;
+  }
+
   public PayData copy() {
     PayData d = new PayData();
     for (Workplace w : workplaces) d.workplaces.add(w.copy());
     for (Shift s : shifts) d.shifts.add(s.copy());
     for (ShiftTemplate t : templates) d.templates.add(t.copy());
     for (PayAdjustment a : adjustments) d.adjustments.add(a.copy());
+    for (LeaveEntry e : leaves) d.leaves.add(e.copy());
+    for (Payslip.ActualDeposit dep : deposits) d.deposits.add(dep.copy());
     return d;
   }
 
@@ -99,6 +127,13 @@ public final class PayData {
   public List<String> adjustmentIds() {
     List<String> out = new ArrayList<>();
     for (PayAdjustment a : adjustments) out.add(a.id);
+    return out;
+  }
+
+  /** v0.2.6: 휴무·휴가 기록 id 목록. */
+  public List<String> leaveIds() {
+    List<String> out = new ArrayList<>();
+    for (LeaveEntry e : leaves) out.add(e.id);
     return out;
   }
 }

@@ -75,6 +75,8 @@ public final class BackupValidator {
     public int templateCount;
     /** v0.2.4: 복원된 추가 지급·차감 항목 수. */
     public int adjustmentCount;
+    /** v0.2.6: 복원된 휴무·휴가 기록 수. */
+    public int leaveCount;
     public int droppedShifts;
     /** v0.0.6: 배열 안에 객체가 아니어서 건너뜈 항목 수. */
     public int droppedItems;
@@ -102,6 +104,7 @@ public final class BackupValidator {
       sb.append("근무지 ").append(PayRules.won(workplaceCount)).append("개 · 근무 ").append(PayRules.won(shiftCount))
           .append("건 · 템플릿 ").append(PayRules.won(templateCount)).append("개");
       if (adjustmentCount > 0) sb.append(" · 추가 지급·차감 ").append(PayRules.won(adjustmentCount)).append("건");
+      if (leaveCount > 0) sb.append(" · 휴무·휴가 ").append(PayRules.won(leaveCount)).append("건");
       // v0.0.9: 최상위 exportedAt(있으면)을 읽기 쉬운 시각으로 보여 준다. 예전 v1 백업(날짜만·없음)도 그대로 동작한다.
       String exportedLabel = PayStore.exportedAtLabel(exportedAt);
       if (!exportedLabel.isEmpty()) sb.append("\n내보낸 시각: ").append(exportedLabel);
@@ -249,6 +252,7 @@ public final class BackupValidator {
     int dupW = 0, dupS = 0, dupT = 0, dupA = 0;
     int wageOut = 0, breakOut = 0, startDayOut = 0, payDayOut = 0, allowOut = 0, goalOut = 0, salaryOut = 0, offDaysOut = 0;
     int fixedOut = 0, adjustAmountOut = 0, adjustMonthBad = 0, unknownAdjustWorkplace = 0, leaveBad = 0, payTypeBad = 0;
+    int regTimeOut = 0, leaveDaysOut = 0;
     int unsafeChars = 0;
     int shiftTimeOut = 0, templateTimeOut = 0;
 
@@ -287,6 +291,13 @@ public final class BackupValidator {
       }
       if (outOfRange(Json.num(asMap(m), "fixedAllowance", 0), 0, PayStore.MAX_FIXED_ALLOWANCE)) fixedOut++;
       if (outOfRange(Json.num(asMap(m), "fixedMealNonTax", 0), 0, PayStore.MAX_FIXED_ALLOWANCE)) fixedOut++;
+      // v0.2.6: 정직원 기본 출퇴근 시각(-1 또는 0~1439) · 연간 유급휴가(0~365).
+      long regS = Json.num(asMap(m), "regularStartMin", -1);
+      long regE = Json.num(asMap(m), "regularEndMin", -1);
+      if (regS != -1 && outOfRange(regS, 0, 1439)) regTimeOut++;
+      if (regE != -1 && outOfRange(regE, 0, 1439)) regTimeOut++;
+      double annDays = Json.numDecimal(asMap(m), "annualPaidLeaveDays", LeaveBalance.DEFAULT_ANNUAL_PAID_DAYS);
+      if (annDays < 0 || annDays > LeaveBalance.MAX_ANNUAL_PAID_DAYS) leaveDaysOut++;
     }
     Set<String> seenW = new HashSet<>();
     for (Object o : wl) {
@@ -422,13 +433,14 @@ public final class BackupValidator {
     res.shiftCount = res.data.shifts.size();
     res.templateCount = res.data.templates.size();
     res.adjustmentCount = res.data.adjustments.size();
+    res.leaveCount = res.data.leaves.size();
     res.droppedShifts = badDates;
     res.droppedItems = badW + badS + badT + badA;
     res.renamedIds = dupW + dupS + dupT + dupA;
     res.cleanedChars = unsafeChars;
-    res.adjustedTimes = shiftTimeOut + templateTimeOut;
+    res.adjustedTimes = shiftTimeOut + templateTimeOut + regTimeOut;
     res.clampedNumbers = wageOut + breakOut + startDayOut + payDayOut + allowOut + goalOut + salaryOut + offDaysOut
-        + fixedOut + adjustAmountOut;
+        + fixedOut + adjustAmountOut + leaveDaysOut;
     res.unknownWorkplaceRefs = unknownWorkplace;
     res.defaultsAdded = wl.isEmpty() || tl.isEmpty();
     res.ok = res.errors.isEmpty();

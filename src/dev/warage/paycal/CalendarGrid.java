@@ -6,7 +6,9 @@ import java.time.DayOfWeek;
 import java.time.LocalDate;
 import java.time.temporal.TemporalAdjusters;
 import java.util.ArrayList;
+import java.util.HashMap;
 import java.util.List;
+import java.util.Map;
 
 /** 네이버 캘린더처럼 한눈에 읽히는 월간 격자. */
 public final class CalendarGrid {
@@ -23,6 +25,7 @@ public final class CalendarGrid {
     public String holidayName; // 짧은 표시("삼일절", "대체·삼일절"), 없으면 null
     public String holidayFull; // 규정 이름("대체공휴일" 등)
     public final List<Shift> shifts = new ArrayList<>();
+    public final List<LeaveEntry> leaves = new ArrayList<>();
     public int minutes;
     public long pay; // 그날 예상 급여(주휴 제외)
     public int absentCount;
@@ -31,6 +34,12 @@ public final class CalendarGrid {
   /** 한 달을 일~토 7칸 주 단위로 나눈 격자(월 시작 전후는 inMonth=false). */
   public static List<List<Cell>> build(
       int year, int month, LocalDate today, List<Workplace> workplaces, List<Shift> shifts) {
+    return build(year, month, today, workplaces, shifts, null);
+  }
+
+  /** v0.2.6: 휴무·휴가 기록(LeaveEntry)까지 받아 날짜 칸에 태그를 보여 준다. */
+  public static List<List<Cell>> build(
+      int year, int month, LocalDate today, List<Workplace> workplaces, List<Shift> shifts, List<LeaveEntry> leaves) {
     LocalDate first = LocalDate.of(year, month, 1);
     LocalDate last = first.with(TemporalAdjusters.lastDayOfMonth());
     LocalDate gridStart = first.with(TemporalAdjusters.previousOrSame(DayOfWeek.SUNDAY));
@@ -39,7 +48,7 @@ public final class CalendarGrid {
     LocalDate[] range = PayCycle.calendarMonth(year, month);
     PayCalculator.Result monthResult = PayCalculator.calculate(workplaces, shifts, range[0], range[1]);
 
-    java.util.Map<String, List<Shift>> byDate = new java.util.HashMap<>();
+    Map<String, List<Shift>> byDate = new HashMap<>();
     if (shifts != null) {
       for (Shift s : shifts) {
         if (s == null || s.date == null) continue;
@@ -49,6 +58,18 @@ public final class CalendarGrid {
           byDate.put(s.date, l);
         }
         l.add(s);
+      }
+    }
+    Map<String, List<LeaveEntry>> leavesByDate = new HashMap<>();
+    if (leaves != null) {
+      for (LeaveEntry e : leaves) {
+        if (e == null || e.date == null) continue;
+        List<LeaveEntry> l = leavesByDate.get(e.date);
+        if (l == null) {
+          l = new ArrayList<>();
+          leavesByDate.put(e.date, l);
+        }
+        l.add(e);
       }
     }
 
@@ -68,6 +89,8 @@ public final class CalendarGrid {
         c.holidayName = h == null ? null : h.shortLabel();
         c.holidayFull = h == null ? null : h.name;
         c.today = today != null && today.equals(d);
+        List<LeaveEntry> dayLeaves = leavesByDate.get(d.toString());
+        if (dayLeaves != null) c.leaves.addAll(dayLeaves);
         List<Shift> dayShifts = byDate.get(d.toString());
         if (dayShifts != null) {
           dayShifts.sort((a, b) -> {

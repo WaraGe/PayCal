@@ -10,7 +10,7 @@ PayCal records your shifts on a **monthly calendar as clear as Naver Calendar** 
 minimum wage, statutory public holidays, the Labor Standards Act's weekly holiday allowance (주휴수당) and
 overtime / night / holiday premiums, plus 3.3% or four major insurances, down to your estimated take-home pay.
 
-Current version: **v0.2.4** (`versionCode 24`) · package `dev.warage.paycal` · license GPL-3.0-only
+Current version: **v0.2.6** (`versionCode 26`) · package `dev.warage.paycal` · license GPL-3.0-only
 
 ## Tabs & sections
 
@@ -20,6 +20,19 @@ Current version: **v0.2.4** (`versionCode 24`) · package `dev.warage.paycal` ·
 | **급여·통계 (Pay & stats)** | `SUMMARY` · `SEARCH` · `BREAKDOWN` · `BY WORKPLACE` · `WEEKLY ALLOWANCE` | Period summary by pay cycle & workplace filter (gross, net, deductions, payday D-day, goal progress bar, stats summary), recent 6-month comparison & yearly totals, shift search (fix straight from `[수정]`), itemised breakdown, per-workplace totals, weekly allowance table & weekly-allowance leak check. |
 | **스캔 (Scan)** | `SCAN` | Capture or pick a payslip/contract photo, **EXIF rotation correction**, on-device OCR (Tesseract Korean+English) / optional Gemini API, fix the work time in the result dialog with time pickers and save a template, clipboard / shared-text auto-fill. |
 | **설정 (Settings)** | `WORKPLACES` · `TEMPLATES` · `QUICK CLOCK` · `EXPORT · BACKUP` · `OCR` · `THEME` · `LIQUID GLASS` · `ICON` · `UPDATE` · `ABOUT` | Workplaces (colour · wage · break · 5+ employees · weekly allowance · tax · pay-cycle start · payday · meal · monthly goal), templates, clock-in timer, CSV/text/JSON export & backup/restore, own Gemini API key (OCR card), theme, Liquid Glass, 5 app icons, update, app info. |
+
+## What's new in v0.2.6
+
+- **Landscape popup text fix (`CappedScrollView`·`FormDialogBox`)**: every dialog, including the update popup, now scrolls inside `FormDialogBox` (85% screen / window height cap) + `CappedScrollView` (always MATCH_PARENT·WRAP_CONTENT·weight 0; LayoutParams never mutated while measuring). Max scroll height is `max(72dp, budget − chrome)`, so text never collapses to 0 px on short landscape windows.
+- **Calendar swipe month change (`CalendarSwipe`)**: swipe left on the month grid for next month, right for previous. Requires |dx| > |dy|×1.3 and either ≥48dp or a fast horizontal fling (120dp/s); taps, long-press copy and vertical scrolling still work.
+- **Year & month picker (`MonthPicker`)**: tap 「2026년 12월 ▾」 for two `NumberPicker` wheels (year ±10 years, month 1–12) with `오늘` (today), `취소` (cancel), `이동` (go).
+- **Centered header & one-line summary (`CalendarSummary`)**: `FrameLayout` + `Gravity.CENTER` keeps the month title at exactly 50% of the header width. Empty month shows `1월 · 등록된 근무 없음`; active month shows `12월 예상 1,240,000원 · 근무 12일` (single line, ellipsized).
+- **Salaried regular hours + automatic 1.5× overtime (`RegularHours`)**: full-width `시급제 (알바)` / `월급제 (정직원)` toggle at the top of the workplace editor; salaried fields start with `월 기본급 (원)` → `기본 출퇴근 시간 (예: 16:00~22:00)` → `한 달 고정 휴무일 (회)` → `연간 유급휴가`. Time inside the regular window is covered by the monthly base salary (0 extra); time outside is paid at ordinary hourly × 1.5 automatically, with an optional +0.5× night surcharge for 22:00–06:00 overlap. With 1,900,000 KRW and 16:00–22:00 (ordinary 9,091 KRW/h): 14:00–22:00 adds 27,273 KRW, 16:00–24:00 adds 36,364 KRW. A compact `전체 / 알바 / 정직원` calendar filter appears only when both modes exist.
+- **Regular off-days, extra off-days, paid/unpaid leave (`LeaveEntry`·`LeaveBalance`)**: tap a date → tabs `근무` | `정기 휴무` | `추가 휴무` | `유급 휴가`. Regular off-day shows `X/6일 (남음 M일)`; extra off-day has reason presets; paid leave offers annual (1 day), half-day (0.5), family/medical (deduction optional) and unpaid leave with `잔여 연차 Z일`. Every record has `[수정]`/`[삭제]`; calendar cells show tags `휴무`·`추가휴무`·`연차`·`반차`·`유급`·`무급`, and a work shift on an off-day is flagged `특근`. The pay tab adds a `휴무 · 유급휴가 현황` card.
+- **Expected payslip & actual deposit comparison (`Payslip`)**: `내 예상 급여명세서` card lists earnings (base, fixed allowance, tax-free meal, overtime 1.5×, night 0.5×, holiday/special, weekly allowance, meal, paid leave, adjustments), deductions (tax, insurance, absence, extra deductions) and `예상 실수령액 (총지급 − 총공제)`, with copy & share buttons. Enter `실제 입금된 금액 (원)` to see `일치 (0원)` / `덜 들어옴 (-XX,XXX원)` / `더 들어옴 (+XX,XXX원)` immediately; saved per month in backups.
+- **Storage & backup**: `Workplace.regularStartMin`·`regularEndMin`·`nightAllowance`·`annualPaidLeaveDays`, plus `leaves` and `deposits` arrays, are included in JSON backup, content signature and restore validation; old backups decode with safe defaults.
+- **Verification**: all JVM unit tests pass. Release notes: [docs/releases/v0.2.6.md](docs/releases/v0.2.6.md)
+- **Not verified on a device**: landscape popup text, swipe feel, year/month wheels, 360dp header/summary/tags, regular-time picker, 4-tab date detail and payslip card rendering were not run on a device (no KVM in this build environment).
 
 ## What's new in v0.2.4
 
@@ -299,8 +312,8 @@ Current version: **v0.2.4** (`versionCode 24`) · package `dev.warage.paycal` ·
 
 ## Download & install
 
-- Releases: <https://github.com/WaraGe/PayCal/releases/latest> — `PayCal-0.2.4.apk` and `PayCal-0.2.4.apk.sha256`
-- Release notes: [docs/releases/v0.2.4.md](docs/releases/v0.2.4.md)
+- Releases: <https://github.com/WaraGe/PayCal/releases/latest> — `PayCal-0.2.6.apk` and `PayCal-0.2.6.apk.sha256`
+- Release notes: [docs/releases/v0.2.6.md](docs/releases/v0.2.6.md)
 - Verify SHA-256 before installing. Signature: APK Signature Scheme v3 only (minSdk 28).
 - In-app: `[근무지 · 설정] → 앱 업데이트` checks GitHub `WaraGe/PayCal` and verifies SHA-256 before opening the installer.
 
@@ -327,7 +340,7 @@ set -a; . /workspace/paycal-keystore/keystore.env; set +a
 apksigner sign --ks "$PAYCAL_KEYSTORE" --ks-type JKS --ks-key-alias "$PAYCAL_KEY_ALIAS" \
   --ks-pass env:PAYCAL_STORE_PASS --key-pass env:PAYCAL_KEY_PASS \
   --v1-signing-enabled false --v2-signing-enabled false --v3-signing-enabled true \
-  --min-sdk-version 28 --out PayCal-0.2.4.apk paycal-unsigned.apk
+  --min-sdk-version 28 --out PayCal-0.2.6.apk paycal-unsigned.apk
 ```
 
 The release keystore stays outside the repo at `/workspace/paycal-keystore/` (never commit `*.jks` or `keystore.env`).

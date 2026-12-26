@@ -9,7 +9,7 @@
 PayCal 讓你在 **像 Naver 日曆一樣一目瞭然的月曆**上記錄班表，並依韓國 2026·2027 年最低工資、法定公休日、
 《勞動基準法》的週休津貼（주휴수당）與加班/夜間/休假加班加成、3.3% 或四大保險扣除，計算出預估實領金額。
 
-目前版本：**v0.2.4**（`versionCode 24`）· 套件 `dev.warage.paycal` · 授權 GPL-3.0-only
+目前版本：**v0.2.6**（`versionCode 26`）· 套件 `dev.warage.paycal` · 授權 GPL-3.0-only
 
 ## 分頁與區塊
 
@@ -19,6 +19,19 @@ PayCal 讓你在 **像 Naver 日曆一樣一目瞭然的月曆**上記錄班表�
 | **급여·통계（薪資·統計）** | `SUMMARY` · `SEARCH` · `BREAKDOWN` · `BY WORKPLACE` · `WEEKLY ALLOWANCE` | 依結算月與工作地點篩選的結算摘要（稅前·預估實領·扣除·發薪日 D-day·目標進度條·統計摘要）、最近6個月比較與年度累計、工時紀錄搜尋（`[수정]` 直接修改）、逐項明細、各地點彙總、每週週休津貼表與週休漏損檢查。 |
 | **스캔（掃描）** | `SCAN` | 拍攝或選擇薪資單·勞動契約照片，**EXIF 旋轉校正**後裝置端 OCR（Tesseract 韓文+英文）·可選 Gemini API，在結果視窗用時間選擇器修正工時並儲存範本，剪貼簿·分享文字自動填入。 |
 | **설정（設定）** | `WORKPLACES` · `TEMPLATES` · `QUICK CLOCK` · `EXPORT · BACKUP` · `OCR` · `THEME` · `LIQUID GLASS` · `ICON` · `UPDATE` · `ABOUT` | 工作地點管理·範本·出退勤計時·CSV/文字/JSON 匯出與備份/還原·本人 Gemini API 金鑰（OCR 卡）·主題·Liquid Glass·5 種應用圖示·更新·應用資訊。 |
+
+## v0.2.6 新功能
+
+- **修正橫向彈出視窗文字消失（`CappedScrollView`·`FormDialogBox`）**：包含更新彈出的所有對話框都放入 `FormDialogBox`（螢幕 85% / 視窗高度上限）與 `CappedScrollView`（固定 MATCH_PARENT·WRAP_CONTENT·weight 0，測量時不改 LayoutParams）中捲動，最大高度為 `max(72dp, 預算 − 標題/按鈕/內距)`，在較矮的橫向視窗文字也不會縮成 0px。
+- **日曆左右滑動切換月份（`CalendarSwipe`）**：向左滑下個月、向右滑上個月；需 |dx| > |dy|×1.3 且 ≥48dp 或快速橫滑(120dp/s)，點擊、長按複製、垂直捲動仍正常。
+- **年·月選擇（`MonthPicker`）**：點「2026년 12월 ▾」開啟年（±10年）·月（1~12）兩個 `NumberPicker` 與 `오늘`、`취소`、`이동`。
+- **標題置中·摘要一行（`CalendarSummary`）**：`FrameLayout` + `Gravity.CENTER` 讓月份標題精確位於 50%；空月份顯示 `1월 · 등록된 근무 없음`，有班次顯示 `12월 예상 1,240,000원 · 근무 12일`（單行省略）。
+- **正職員工（月薪）基本上下班時間與自動 1.5 倍加班（`RegularHours`）**：工作地點編輯頂部整行 `시급제 (알바)` / `월급제 (정직원)` 切換，月薪欄位依序 `월 기본급 (원)` → `기본 출퇴근 시간 (예: 16:00~22:00)` → `한 달 고정 휴무일 (회)` → `연간 유급휴가`。基本時間內含於月基本工資（額外 0 元），範圍外自動以普通時薪 × 1.5 加班，22:00~06:00 重疊再加 +0.5 倍夜間津貼（可開關）。例如 1,900,000 元、16:00~22:00（普通時薪 9,091 元）：14:00~22:00 加班 2 小時 27,273 元，16:00~24:00 加班 2 小時 + 夜間 2 小時 36,364 元。兩種模式並存時日曆顯示 `전체 / 알바 / 정직원` 小篩選。
+- **定期休息·額外休息·帶薪/無薪休假（`LeaveEntry`·`LeaveBalance`）**：點日期後頂部有 `근무` | `정기 휴무` | `추가 휴무` | `유급 휴가` 標籤。定期休息顯示 `X/6일 (남음 M일)`；額外休息有原因預設；帶薪休假含年假(1天)、半天(0.5)、婚喪病假(可選扣減)、無薪休假並顯示 `잔여 연차 Z일`。每筆有 `[수정]`/`[삭제]`，日曆格顯示 `휴무`·`추가휴무`·`연차`·`반차`·`유급`·`무급`，休息日出勤標記 `특근`。薪資頁新增 `휴무 · 유급휴가 현황` 卡片。
+- **預計薪資單與實際入帳比較（`Payslip`）**：`내 예상 급여명세서` 卡片列應發（基本工資、固定津貼、免稅餐費、加班 1.5 倍、夜間 0.5 倍、特勤、週休、餐費、帶薪休假、追加）與扣除（稅金、四大保險、缺勤、其他），顯示 `예상 실수령액 (총지급 − 총공제)`，可複製/分享。輸入 `실제 입금된 금액 (원)` 立即顯示 `일치 (0원)` / `덜 들어옴 (-XX,XXX원)` / `더 들어옴 (+XX,XXX원)`，按月儲存並包含在備份中。
+- **儲存·備份**：`Workplace.regularStartMin`·`regularEndMin`·`nightAllowance`·`annualPaidLeaveDays` 與 `leaves`、`deposits` 陣列納入 JSON 備份、內容指紋與還原驗證；舊備份以預設值安全讀取。
+- **驗證**：JVM 單元測試全部通過。發布說明：[docs/releases/v0.2.6.md](docs/releases/v0.2.6.md)
+- **未在實機驗證**：橫向彈出文字、滑動手勢、年月滾輪、360dp 標題/摘要/標籤、基本時間選擇、日期詳情 4 標籤、薪資單卡片渲染未在本建置環境（無 KVM）中執行驗證。
 
 ## v0.2.4 新功能
 
@@ -297,8 +310,8 @@ PayCal 讓你在 **像 Naver 日曆一樣一目瞭然的月曆**上記錄班表�
 
 ## 下載與安裝
 
-- Releases：<https://github.com/WaraGe/PayCal/releases/latest> — `PayCal-0.2.4.apk` 與 `PayCal-0.2.4.apk.sha256`
-- 版本說明：[docs/releases/v0.2.4.md](docs/releases/v0.2.4.md)
+- Releases：<https://github.com/WaraGe/PayCal/releases/latest> — `PayCal-0.2.6.apk` 與 `PayCal-0.2.6.apk.sha256`
+- 版本說明：[docs/releases/v0.2.6.md](docs/releases/v0.2.6.md)
 - 安裝前請驗證 SHA-256。簽章：僅 APK Signature Scheme v3（minSdk 28）。
 - 應用程式內 `[근무지 · 설정] → 앱 업데이트` 會檢查 GitHub `WaraGe/PayCal`，驗證 SHA-256 後才開啟安裝畫面。
 
@@ -325,7 +338,7 @@ set -a; . /workspace/paycal-keystore/keystore.env; set +a
 apksigner sign --ks "$PAYCAL_KEYSTORE" --ks-type JKS --ks-key-alias "$PAYCAL_KEY_ALIAS" \
   --ks-pass env:PAYCAL_STORE_PASS --key-pass env:PAYCAL_KEY_PASS \
   --v1-signing-enabled false --v2-signing-enabled false --v3-signing-enabled true \
-  --min-sdk-version 28 --out PayCal-0.2.4.apk paycal-unsigned.apk
+  --min-sdk-version 28 --out PayCal-0.2.6.apk paycal-unsigned.apk
 ```
 
 發布用金鑰庫位於儲存庫外 `/workspace/paycal-keystore/`（切勿提交 `*.jks`、`keystore.env`）。

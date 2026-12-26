@@ -47,6 +47,14 @@ mkdir -p build/test-classes
   src/dev/warage/paycal/ScanIntake.java \
   src/dev/warage/paycal/PayCalculator.java \
   src/dev/warage/paycal/CalendarGrid.java \
+  src/dev/warage/paycal/CalendarSwipe.java \
+  src/dev/warage/paycal/MonthPicker.java \
+  src/dev/warage/paycal/CalendarSummary.java \
+  src/dev/warage/paycal/DialogLayout.java \
+  src/dev/warage/paycal/RegularHours.java \
+  src/dev/warage/paycal/LeaveEntry.java \
+  src/dev/warage/paycal/LeaveBalance.java \
+  src/dev/warage/paycal/Payslip.java \
   src/dev/warage/paycal/Json.java \
   src/dev/warage/paycal/PayData.java \
   src/dev/warage/paycal/PayStore.java \

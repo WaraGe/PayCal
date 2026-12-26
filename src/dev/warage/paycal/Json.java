@@ -189,6 +189,49 @@ public final class Json {
     return String.valueOf(v);
   }
 
+  /**
+   * v0.2.6: 소수 숫자(예: 연간 유급휴가 15.5일) — 숫자면 double 값, ASCII 소수 문자열이면 파싱, 아니면 fallback.
+   */
+  public static double numDecimal(Map<String, Object> m, String key, double fallback) {
+    if (m == null) return fallback;
+    Object v = m.get(key);
+    if (v instanceof Number) {
+      double d = ((Number) v).doubleValue();
+      return Double.isNaN(d) || Double.isInfinite(d) ? fallback : d;
+    }
+    if (v instanceof String) {
+      String s = ((String) v).replace(",", "").replace("\uFEFF", "").trim();
+      if (isAsciiDecimal(s)) {
+        try {
+          double d = Double.parseDouble(s);
+          return Double.isNaN(d) || Double.isInfinite(d) ? fallback : d;
+        } catch (RuntimeException ignored) {
+        }
+      }
+    }
+    return fallback;
+  }
+
+  /** 부호(선택) + ASCII 0-9 + 소수점 하나 — 최소 한 자리 숫자. */
+  static boolean isAsciiDecimal(String s) {
+    if (s == null || s.isEmpty()) return false;
+    int i = 0;
+    if (s.charAt(0) == '+' || s.charAt(0) == '-') i = 1;
+    boolean digit = false;
+    boolean dot = false;
+    for (; i < s.length(); i++) {
+      char c = s.charAt(i);
+      if (c >= '0' && c <= '9') {
+        digit = true;
+      } else if (c == '.' && !dot) {
+        dot = true;
+      } else {
+        return false;
+      }
+    }
+    return digit;
+  }
+
   public static long num(Map<String, Object> m, String key, long fallback) {
     if (m == null) return fallback;
     Object v = m.get(key);

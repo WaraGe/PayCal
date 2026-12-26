@@ -271,6 +271,9 @@ public final class PayStore {
       Workplace w = data.workplaces.get(i);
       if (i > 0) sb.append(',');
       long baseOut = clamp(w.baseSalary, 0, MAX_BASE_SALARY);
+      boolean regOut = RegularHours.isSet(w.regularStartMin, w.regularEndMin);
+      int regStartOut = regOut ? RegularHours.normalizeClock(w.regularStartMin) : RegularHours.UNSET;
+      int regEndOut = regOut ? RegularHours.normalizeClock(w.regularEndMin) : RegularHours.UNSET;
       StringBuilder wo = new StringBuilder(Json.obj(
           "id", cleanText(w.id),
           "name", cleanText(w.name),
@@ -291,6 +294,11 @@ public final class PayStore {
           "payType", PayRules.resolvePayType(w.payType, baseOut),
           "fixedAllowance", clamp(w.fixedAllowance, 0, MAX_FIXED_ALLOWANCE),
           "fixedMealNonTax", clamp(w.fixedMealNonTax, 0, MAX_FIXED_ALLOWANCE),
+          // v0.2.6: 정직원 기본 출퇴근 시간(-1 = 미설정) · 야간 가산 · 연간 유급휴가 일수.
+          "regularStartMin", regStartOut,
+          "regularEndMin", regEndOut,
+          "nightAllowance", w.nightAllowance,
+          "annualPaidLeaveDays", LeaveBalance.normalizeAnnualDays(w.annualPaidLeaveDays),
           "memo", cleanText(w.memo)));
       sb.append(wo);
     }
@@ -347,6 +355,29 @@ public final class PayStore {
           "deduct", a.deduct,
           "taxable", a.taxable));
     }
+    // v0.2.6: 정기/추가 휴무 · 유급/무급 휴가 기록.
+    sb.append("],\"leaves\":[");
+    for (int i = 0; i < data.leaves.size(); i++) {
+      LeaveEntry e = data.leaves.get(i);
+      if (i > 0) sb.append(',');
+      sb.append(Json.obj(
+          "id", cleanText(e.id),
+          "workplaceId", cleanText(e.workplaceId),
+          "date", cleanText(e.date),
+          "kind", LeaveEntry.normalizeKind(e.kind),
+          "deductPaidLeave", e.deductPaidLeave,
+          "reason", cleanText(e.reason),
+          "memo", cleanText(e.memo)));
+    }
+    // v0.2.6: 월별 실제 입금액.
+    sb.append("],\"deposits\":[");
+    for (int i = 0; i < data.deposits.size(); i++) {
+      Payslip.ActualDeposit dep = data.deposits.get(i);
+      if (i > 0) sb.append(',');
+      sb.append(Json.obj(
+          "month", PayAdjustment.normalizeMonth(dep.month),
+          "amount", clamp(dep.amount, 0, MAX_ADJUSTMENT_AMOUNT)));
+    }
     sb.append("]}");
     return sb.toString();
   }
@@ -385,6 +416,7 @@ public final class PayStore {
     IdAllocator idsS = new IdAllocator("s");
     IdAllocator idsT = new IdAllocator("tpl");
     IdAllocator idsA = new IdAllocator("adj");
+    IdAllocator idsL = new IdAllocator("lv");
     for (Object o : Json.list(root, "workplaces")) {
       if (!(o instanceof Map)) continue;
       @SuppressWarnings("unchecked")
@@ -412,6 +444,16 @@ public final class PayStore {
       w.payType = PayRules.resolvePayType(cleanText(Json.str(m, "payType", "")), w.baseSalary);
       w.fixedAllowance = clamp(Json.num(m, "fixedAllowance", 0), 0, MAX_FIXED_ALLOWANCE);
       w.fixedMealNonTax = clamp(Json.num(m, "fixedMealNonTax", 0), 0, MAX_FIXED_ALLOWANCE);
+      // v0.2.6: 정직원 기본 출퇴근 시간·야간 가산·연간 유급휴가 — 예전 백업에는 없어 기본값(미설정·켜짐·15일).
+      w.regularStartMin = RegularHours.normalizeClock((int) Json.num(m, "regularStartMin", RegularHours.UNSET));
+      w.regularEndMin = RegularHours.normalizeClock((int) Json.num(m, "regularEndMin", RegularHours.UNSET));
+      if (!RegularHours.isSet(w.regularStartMin, w.regularEndMin)) {
+        w.regularStartMin = RegularHours.UNSET;
+        w.regularEndMin = RegularHours.UNSET;
+      }
+      w.nightAllowance = Json.bool(m, "nightAllowance", true);
+      w.annualPaidLeaveDays = LeaveBalance.normalizeAnnualDays(
+          Json.numDecimal(m, "annualPaidLeaveDays", LeaveBalance.DEFAULT_ANNUAL_PAID_DAYS));
       w.memo = cleanText(Json.str(m, "memo", ""));
       data.workplaces.add(w);
     }
@@ -463,6 +505,31 @@ public final class PayStore {
       a.deduct = Json.bool(m, "deduct", false);
       a.taxable = Json.bool(m, "taxable", true);
       data.adjustments.add(a);
+    }
+    // v0.2.6: 휴무·휴가 기록 — 날짜가 잘못된 항목은 버린다. 모르는 종류는 정기 휴무로 읽는다.
+    for (Object o : Json.list(root, "leaves")) {
+      if (!(o instanceof Map)) continue;
+      @SuppressWarnings("unchecked")
+      Map<String, Object> m = (Map<String, Object>) o;
+      LeaveEntry e = new LeaveEntry();
+      e.date = cleanText(Json.str(m, "date", ""));
+      if (e.day() == null) continue;
+      e.id = idsL.claimOrNext(cleanText(Json.str(m, "id", "")));
+      e.workplaceId = cleanText(Json.str(m, "workplaceId", ""));
+      e.kind = LeaveEntry.normalizeKind(cleanText(Json.str(m, "kind", LeaveEntry.KIND_REGULAR)));
+      e.deductPaidLeave = Json.bool(m, "deductPaidLeave", false);
+      e.reason = cleanText(Json.str(m, "reason", ""));
+      e.memo = cleanText(Json.str(m, "memo", ""));
+      data.leaves.add(e);
+    }
+    // v0.2.6: 월별 실제 입금액 — 귀속 월이 잘못된 항목은 버리고, 같은 달이 두 번이면 첫 기록만 남긴다.
+    for (Object o : Json.list(root, "deposits")) {
+      if (!(o instanceof Map)) continue;
+      @SuppressWarnings("unchecked")
+      Map<String, Object> m = (Map<String, Object>) o;
+      String month = PayAdjustment.normalizeMonth(cleanText(Json.str(m, "month", "")));
+      if (month.isEmpty() || data.deposit(month) != null) continue;
+      data.deposits.add(new Payslip.ActualDeposit(month, clamp(Json.num(m, "amount", 0), 0, MAX_ADJUSTMENT_AMOUNT)));
     }
     if (data.workplaces.isEmpty()) {
       // 백업에 근무지가 없으면 기본 근무지를 만들어 최소한 기록은 남길 수 있게 한다.

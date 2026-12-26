@@ -9,7 +9,7 @@
 PayCal は **Naver カレンダーのように見やすい月間カレンダー**に勤務を記録し、韓国の 2026・2027 年最低賃金、法定休日、
 労働基準法の週休手当（주휴수당）・時間外・深夜・休日割増、3.3% または四大保険の控除を計算して、推定手取り額まで表示します。
 
-現在のバージョン：**v0.2.4**（`versionCode 24`）· パッケージ `dev.warage.paycal` · ライセンス GPL-3.0-only
+現在のバージョン：**v0.2.6**（`versionCode 26`）· パッケージ `dev.warage.paycal` · ライセンス GPL-3.0-only
 
 ## タブとセクション
 
@@ -19,6 +19,19 @@ PayCal は **Naver カレンダーのように見やすい月間カレンダー*
 | **급여·통계（給与・統計）** | `SUMMARY` · `SEARCH` · `BREAKDOWN` · `BY WORKPLACE` · `WEEKLY ALLOWANCE` | 정산 월·근무지 필터 기준 정산 요약(세전·실수령·공제·급여일 D-day·목표 진행률·통계 요약), 최근 6개월 비교·연간 누적, 근무 검색(`[수정]`), 항목별 상세, 근무지별 집계, 주차별 주휴수당 표·주휴 누수 점검. |
 | **스캔（スキャン）** | `SCAN` | 급여명세서·근로계약서 사진 촬영·선택, **EXIF 회전 보정**, 단말 내 OCR(Tesseract 한국어+영어)·선택형 Gemini API, 결과 창에서 시간 피커로 근무 시간을 고쳐 템플릿 저장, 클립보드·공유 글자 자동 입력. |
 | **설정（設定）** | `WORKPLACES` · `TEMPLATES` · `QUICK CLOCK` · `EXPORT · BACKUP` · `OCR` · `THEME` · `LIQUID GLASS` · `ICON` · `UPDATE` · `ABOUT` | 근무지 관리·템플릿·출퇴근 타이머·CSV/텍스트/JSON 내보내기와 백업/복원·본인 Gemini API 키(OCR 카드)·테마·리퀴드 글래스·앱 아이콘 5종·업데이트·앱 정보. |
+
+## v0.2.6 の新機能
+
+- **横向きポップアップの文字が消える不具合を修正（`CappedScrollView`·`FormDialogBox`）**: 更新ポップアップを含むすべてのダイアログを `FormDialogBox`（画面 85%・ウィンドウ高さ上限）＋ `CappedScrollView`（常に MATCH_PARENT·WRAP_CONTENT·weight 0、測定中に LayoutParams を変更しない）でスクロール。最大高さは `max(72dp, 予算 − タイトル/ボタン/余白)` で、低い横向きウィンドウでも文字が 0px に潰れません。
+- **カレンダー左右スワイプで月移動（`CalendarSwipe`）**: 左へスワイプで翌月、右で前月。|dx| > |dy|×1.3 かつ 48dp 以上または高速横フリング(120dp/s)のみ反映。タップ・長押しコピー・縦スクロールはそのまま。
+- **年・月選択（`MonthPicker`）**: 「2026년 12월 ▾」をタップすると年（±10年）・月（1~12）の `NumberPicker` 2 個と `오늘`（今日）・`취소`（キャンセル）・`이동`（移動）。
+- **ヘッダー中央揃え・要約 1 行（`CalendarSummary`）**: `FrameLayout` + `Gravity.CENTER` で月タイトルを正確に 50% の位置へ。空の月は `1월 · 등록된 근무 없음`、シフトがある月は `12월 예상 1,240,000원 · 근무 12일`（1 行・省略）。
+- **正社員（月給）の基本勤務時間と自動 1.5 倍残業（`RegularHours`）**: 勤務先編集の最上部に全幅の `시급제 (알바)` / `월급제 (정직원)` 切替。月給項目は `월 기본급 (원)` → `기본 출퇴근 시간 (예: 16:00~22:00)` → `한 달 고정 휴무일 (회)` → `연간 유급휴가` の順。基本時間内は月給に含まれ追加 0 円、範囲外は通常時給 × 1.5 を自動加算、22:00~06:00 の重なりは +0.5 倍の夜間手当（オン/オフ可）。例: 1,900,000 円・16:00~22:00（通常時給 9,091 円）→ 14:00~22:00 は残業 2 時間 27,273 円、16:00~24:00 は残業 2 時間＋夜間 2 時間 36,364 円。両方のモードがあるときだけカレンダーに `전체 / 알바 / 정직원` チップ。
+- **定期休み・追加休み・有給/無給休暇（`LeaveEntry`·`LeaveBalance`）**: 日付をタップすると上部に `근무` | `정기 휴무` | `추가 휴무` | `유급 휴가` タブ。定期休みは `X/6일 (남음 M일)`、追加休みは理由プリセット、有給休暇は年次(1日)・半日(0.5)・慶弔/病欠(控除選択)・無給休暇と `잔여 연차 Z일` を表示。各記録に `[수정]`/`[삭제]`、カレンダー枠に `휴무`·`추가휴무`·`연차`·`반차`·`유급`·`무급` タグ、休日出勤は `특근`。給与タブに `휴무 · 유급휴가 현황` カード。
+- **予想給与明細書・実際入金額の比較（`Payslip`）**: `내 예상 급여명세서` カードに支給（基本給・固定手当・非課税食費・残業 1.5 倍・夜間 0.5 倍・特勤・週休・食費・有給・追加）と控除（税金・四大保険・欠勤・追加控除）、`예상 실수령액 (총지급 − 총공제)`、コピー/共有ボタン。`실제 입금된 금액 (원)` を入れると `일치 (0원)` / `덜 들어옴 (-XX,XXX원)` / `더 들어옴 (+XX,XXX원)` を即表示し、月別に保存（バックアップ含む）。
+- **保存・バックアップ**: `Workplace.regularStartMin`·`regularEndMin`·`nightAllowance`·`annualPaidLeaveDays` と `leaves`・`deposits` 配列を JSON バックアップ・内容指紋・復元検証に反映。旧バックアップは既定値で安全に読み込みます。
+- **検証**: JVM ユニットテスト全通過。リリースノート: [docs/releases/v0.2.6.md](docs/releases/v0.2.6.md)
+- **実機未検証**: 横向きポップアップの文字表示、スワイプの手触り、年・月ホイール、360dp のヘッダー/要約/タグ、基本時間ピッカー、日付詳細 4 タブ、給与明細カードの描画は本ビルド環境（KVM なし）で実行検証していません。
 
 ## v0.2.4 の新機能
 
@@ -297,8 +310,8 @@ PayCal は **Naver カレンダーのように見やすい月間カレンダー*
 
 ## ダウンロードとインストール
 
-- リリース：<https://github.com/WaraGe/PayCal/releases/latest> — `PayCal-0.2.4.apk` と `PayCal-0.2.4.apk.sha256`
-- リリースノート：[docs/releases/v0.2.4.md](docs/releases/v0.2.4.md)
+- リリース：<https://github.com/WaraGe/PayCal/releases/latest> — `PayCal-0.2.6.apk` と `PayCal-0.2.6.apk.sha256`
+- リリースノート：[docs/releases/v0.2.6.md](docs/releases/v0.2.6.md)
 - インストール前に SHA-256 を確認してください。署名：APK Signature Scheme v3 のみ（minSdk 28）。
 - アプリ内 `[근무지 · 설정] → 앱 업데이트` が GitHub `WaraGe/PayCal` を確認し、SHA-256 検証後にのみインストーラーを開きます。
 
@@ -325,7 +338,7 @@ set -a; . /workspace/paycal-keystore/keystore.env; set +a
 apksigner sign --ks "$PAYCAL_KEYSTORE" --ks-type JKS --ks-key-alias "$PAYCAL_KEY_ALIAS" \
   --ks-pass env:PAYCAL_STORE_PASS --key-pass env:PAYCAL_KEY_PASS \
   --v1-signing-enabled false --v2-signing-enabled false --v3-signing-enabled true \
-  --min-sdk-version 28 --out PayCal-0.2.4.apk paycal-unsigned.apk
+  --min-sdk-version 28 --out PayCal-0.2.6.apk paycal-unsigned.apk
 ```
 
 リリース用キーストアはリポジトリ外 `/workspace/paycal-keystore/` にあります（`*.jks`・`keystore.env` はコミット禁止）。

@@ -25,6 +25,17 @@ public final class Workplace {
   /** v0.2.4: 월 고정 과세 수당(원/월 — 직책·자격·포괄고정 수당, 통상임금 포함). 월급제에서만 쓴다. */
   public long fixedAllowance;
   /**
+   * v0.2.6: 정직원(월급제) 기본 출근 시각(0..1439, 자정 기준 분). -1이면 미설정 — 기존 월급제 계산 그대로.
+   * 예: 16:00 → 960.
+   */
+  public int regularStartMin = -1;
+  /** v0.2.6: 정직원(월급제) 기본 퇴근 시각(0..1439). -1이면 미설정. 종료가 시작보다 작으면 자정 넘김(22:00~06:00). */
+  public int regularEndMin = -1;
+  /** v0.2.6: 기본 시간 밖 연장 중 야간(22:00~06:00)에 겹치면 야간 가산 0.5배를 더한다(기본 켜짐). */
+  public boolean nightAllowance = true;
+  /** v0.2.6: 연간 유급휴가 일수(0.5일 단위, 기본 15일). 유급 휴가 잔여 계산에 쓴다. */
+  public double annualPaidLeaveDays = LeaveBalance.DEFAULT_ANNUAL_PAID_DAYS;
+  /**
    * v0.2.4: 월 고정 식대(원/월). 월 200,000원까지 비과세, 초과분은 과세로 돌린다
    * ({@link PayRules#mealNonTaxFree}/{@link PayRules#mealTaxableExcess}). 월급제에서만 쓴다.
    */
@@ -59,6 +70,10 @@ public final class Workplace {
     this.payType = "";
     this.fixedAllowance = 0;
     this.fixedMealNonTax = 0;
+    this.regularStartMin = RegularHours.UNSET;
+    this.regularEndMin = RegularHours.UNSET;
+    this.nightAllowance = true;
+    this.annualPaidLeaveDays = LeaveBalance.DEFAULT_ANNUAL_PAID_DAYS;
     this.breakMinutes = 0;
     this.fivePlus = false;
     this.weeklyAllowance = true;
@@ -90,6 +105,15 @@ public final class Workplace {
     w.payType = PayRules.resolvePayType(payType, w.baseSalary);
     w.fixedAllowance = Math.max(0, fixedAllowance);
     w.fixedMealNonTax = Math.max(0, fixedMealNonTax);
+    // v0.2.6: 기본 출퇴근 시간(둘 다 유효할 때만 유지) · 야간 가산 · 연간 유급휴가.
+    w.regularStartMin = RegularHours.normalizeClock(regularStartMin);
+    w.regularEndMin = RegularHours.normalizeClock(regularEndMin);
+    if (!RegularHours.isSet(w.regularStartMin, w.regularEndMin)) {
+      w.regularStartMin = RegularHours.UNSET;
+      w.regularEndMin = RegularHours.UNSET;
+    }
+    w.nightAllowance = nightAllowance;
+    w.annualPaidLeaveDays = LeaveBalance.normalizeAnnualDays(annualPaidLeaveDays);
     w.breakMinutes = breakMinutes;
     w.fivePlus = fivePlus;
     w.weeklyAllowance = weeklyAllowance;
@@ -125,6 +149,18 @@ public final class Workplace {
   /** v0.2.3: 근무지 한 줄 배지 — 월급제면 "월급제 · 기본급 2,500,000원 · 월 고정 휴무 4일"(+ 고정수당·식대), 시급제면 "". */
   public String salaryBadge() {
     return isSalaried() ? PayRules.salaryLabel(baseSalary, monthlyOffDays, fixedAllowance, fixedMealNonTax) : "";
+  }
+
+  /** v0.2.6: 정직원 기준 한 줄 — "기본 16:00~22:00 · 월 4회 · 연 15일" (미설정 시간은 생략). */
+  public String regularBasisLabel() {
+    if (!isSalaried()) return "";
+    StringBuilder sb = new StringBuilder();
+    String win = RegularHours.windowLabel(regularStartMin, regularEndMin);
+    if (!win.isEmpty()) sb.append("기본 ").append(win);
+    if (sb.length() > 0) sb.append(" · ");
+    sb.append("월 ").append(PayRules.normalizeOffDays(monthlyOffDays)).append("회");
+    sb.append(" · 연 ").append(LeaveBalance.dayLabel(LeaveBalance.normalizeAnnualDays(annualPaidLeaveDays))).append("일");
+    return sb.toString();
   }
 
   /** 근무지 색 칩 팔레트(달력 칸·범례·근무지별 집계에 쓰는 8색). */

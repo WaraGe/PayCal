@@ -9,7 +9,7 @@
 PayCal은 **네이버 캘린더처럼 한눈에 들어오는 월간 달력**에 근무를 기록하고, 2026·2027 대한민국 최저임금과
 법정공휴일, 근로기준법의 주휴수당·연장·야간·휴일 가산, 3.3%·4대보험 공제를 계산해 예상 실수령액까지 보여 주는 앱입니다.
 
-현재 버전: **v0.2.4** (`versionCode 24`) · 패키지 `dev.warage.paycal` · 라이선스 GPL-3.0-only
+현재 버전: **v0.2.6** (`versionCode 26`) · 패키지 `dev.warage.paycal` · 라이선스 GPL-3.0-only
 
 ## 탭과 섹션
 
@@ -19,6 +19,19 @@ PayCal은 **네이버 캘린더처럼 한눈에 들어오는 월간 달력**에 
 | **급여·통계** | `SUMMARY` · `SEARCH` · `BREAKDOWN` · `BY WORKPLACE` · `WEEKLY ALLOWANCE` | 정산 월·근무지 필터 기준 정산 요약(세전·예상 실수령액·공제액·급여일 D-day·월 목표 진행률 막대·통계 요약), 최근 6개월 비교·연간 누적, 근무 기록 검색(`[수정]` 바로 수정), 항목별 상세, 근무지별 집계, 주차별 주휴수당 표와 주휴 누수 점검. |
 | **스캔** | `SCAN` | 급여명세서·근로계약서 사진 촬영·선택, **EXIF 회전 보정** 뒤 기기 안 OCR(Tesseract 한글+영문)·선택형 Gemini API로 글자 읽기, OCR 확인 창에서 근무 시간을 시간 피커로 고쳐 템플릿 저장, 기기 글자 추출·공유 글자 자동 기입. |
 | **설정** | `WORKPLACES` · `TEMPLATES` · `QUICK CLOCK` · `EXPORT · BACKUP` · `OCR` · `THEME` · `LIQUID GLASS` · `ICON` · `UPDATE` · `ABOUT` | 근무지 관리(색상·시급·휴게·5인 이상·주휴수당·공제·정산 시작일·급여일·식대·월 목표), 근무 템플릿, 출퇴근 타이머, CSV·텍스트·JSON 내보내기와 백업·복원, 본인 Gemini API 키(OCR 카드), 테마, 리퀴드 글래스, 앱 아이콘 5종, 업데이트, 앱 정보. |
+
+## v0.2.6 새 기능
+
+- **태블릿 가로 팝업 글자 사라짐 수정 (`CappedScrollView`·`FormDialogBox`)**: 업데이트 팝업을 포함한 모든 다이얼로그가 `FormDialogBox`(화면 85%·창 높이 상한) 안의 `CappedScrollView`(항상 MATCH_PARENT·WRAP_CONTENT·weight 0, 측정 중 LayoutParams 불변)로 스크롤됩니다. 스크롤 최대 높이는 `max(72dp, 예산 − 제목·버튼·패딩 높이)`이라 짧은 가로 창에서도 본문이 0px로 찌그러지지 않습니다.
+- **달력 좌우 스와이프 (`CalendarSwipe`)**: 달력 격자를 왼쪽으로 밀면 다음 달, 오른쪽으로 밀면 이전 달. |dx| > |dy|×1.3이고 48dp 이상 끌거나 빠른 가로 플링(120dp/s)일 때만 반영하며, 탭·길게 누르기·세로 스크롤은 그대로 동작합니다.
+- **연도·월 선택 (`MonthPicker`)**: 「2026년 12월 ▾」 단추를 누르면 연도(±10년)·월(1~12) `NumberPicker` 2개와 `오늘`/`취소`/`이동`이 있는 창이 열립니다.
+- **헤더 가운데 정렬·요약 줄 (`CalendarSummary`)**: `FrameLayout`+`Gravity.CENTER`로 「2026년 12월 ▾」이 정확히 화면 50%에 옵니다. 요약 줄은 빈 달 `1월 · 등록된 근무 없음`, 근무 달 `12월 예상 1,240,000원 · 근무 12일` 한 줄 말줄임입니다.
+- **정직원(월급제) 기본 출퇴근 시간·자동 연장 1.5배 (`RegularHours`)**: 근무지 편집 맨 위 전체 폭 `시급제 (알바)` / `월급제 (정직원)` 토글 아래에 `월 기본급 (원)` → `기본 출퇴근 시간 (예: 16:00~22:00)` → `한 달 고정 휴무일 (회)` → `연간 유급휴가` 순서. 기본 시간 안은 월 기본급 포함(추가 0원), 범위 밖은 통상시급 × 1.5 자동 연장, 22:00~06:00 겹침은 +0.5배 야간 가산(켜고 끔). 190만 원·16:00~22:00이면 통상시급 9,091원, `14:00~22:00` 연장 2h=27,273원, `16:00~24:00` 연장 2h+야간 2h=36,364원. 달력에 알바·정직원이 둘 다 있으면 `전체 / 알바 / 정직원` 칩.
+- **정기 휴무·추가 휴무·유급/무급 휴가 (`LeaveEntry`·`LeaveBalance`)**: 달력 날짜를 누르면 날짜 상세 위쪽에 `근무` | `정기 휴무` | `추가 휴무` | `유급 휴가` 탭. 정기 휴무 `X/6일 (남음 M일)`, 추가 휴무 사유 프리셋(대체휴무·회사휴무·개인사정), 유급 휴가(연차 1일·반차 0.5일·경조사·병가·무급)와 `잔여 연차 Z일`. 기록마다 `[수정]`·`[삭제]`, 달력 칸 태그 `휴무`·`추가휴무`·`연차`·`반차`·`유급`·`무급`, 휴무일 출근은 `특근`. 급여·통계 탭 `휴무 · 유급휴가 현황` 카드.
+- **내 예상 급여명세서·실제 입금액 비교 (`Payslip`)**: 지급 내역(기본급·고정수당·비과세 식대·연장수당 1.5배·야간수당 0.5배·특근수당·주휴·식대·유급 휴가·추가 지급)과 공제 내역, `예상 실수령액 (총지급 − 총공제)`, `명세서 텍스트 복사`·`공유`. `실제 입금된 금액 (원)`을 넣으면 `일치 (0원)` / `덜 들어옴 (-XX,XXX원)` / `더 들어옴 (+XX,XXX원)`을 바로 보여 주고 월별로 저장합니다(백업 포함).
+- **저장·백업**: `Workplace.regularStartMin`·`regularEndMin`·`nightAllowance`·`annualPaidLeaveDays`, `leaves`·`deposits` 배열이 JSON 백업·내용 지문·복원 검증에 포함됩니다. 예전 백업은 기본값으로 안전하게 읽습니다.
+- **검증**: JVM 단위 테스트 전체 통과. 릴리스 노트: [docs/releases/v0.2.6.md](docs/releases/v0.2.6.md)
+- **실기기 미검증**: 태블릿 가로 팝업 글자 표시, 스와이프 손맛, 연·월 피커, 360dp 헤더·요약·태그, 정직원 시간 피커, 날짜 상세 4탭, 급여명세서 카드 렌더링은 이 빌드 환경(KVM 없음)에서 실행 검증하지 못했습니다.
 
 ## v0.2.4 새 기능
 
@@ -299,8 +312,8 @@ PayCal은 **네이버 캘린더처럼 한눈에 들어오는 월간 달력**에 
 
 ## 다운로드 · 설치
 
-- 릴리스: <https://github.com/WaraGe/PayCal/releases/latest> — `PayCal-0.2.4.apk` 와 `PayCal-0.2.4.apk.sha256`
-- 릴리스 노트: [docs/releases/v0.2.4.md](docs/releases/v0.2.4.md)
+- 릴리스: <https://github.com/WaraGe/PayCal/releases/latest> — `PayCal-0.2.6.apk` 와 `PayCal-0.2.6.apk.sha256`
+- 릴리스 노트: [docs/releases/v0.2.6.md](docs/releases/v0.2.6.md)
 - SHA-256 확인 후 설치하세요. 서명: APK Signature Scheme v3 전용(minSdk 28).
 - 앱 안 `[근무지 · 설정] → 앱 업데이트`에서 새 버전을 확인할 수 있습니다(GitHub `WaraGe/PayCal`, SHA-256 검증 후 설치 화면).
 
@@ -328,7 +341,7 @@ set -a; . /workspace/paycal-keystore/keystore.env; set +a
 apksigner sign --ks "$PAYCAL_KEYSTORE" --ks-type JKS --ks-key-alias "$PAYCAL_KEY_ALIAS" \
   --ks-pass env:PAYCAL_STORE_PASS --key-pass env:PAYCAL_KEY_PASS \
   --v1-signing-enabled false --v2-signing-enabled false --v3-signing-enabled true \
-  --min-sdk-version 28 --out PayCal-0.2.4.apk paycal-unsigned.apk
+  --min-sdk-version 28 --out PayCal-0.2.6.apk paycal-unsigned.apk
 ```
 
 릴리스 키스토어는 저장소 밖 `/workspace/paycal-keystore/`에 있습니다(`*.jks`, `keystore.env` 커밋 금지).

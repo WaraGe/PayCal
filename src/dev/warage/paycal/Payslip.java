@@ -1,0 +1,89 @@
+// SPDX-License-Identifier: GPL-3.0-only
+// PayCal v0.2.6 — "내 예상 급여명세서" 텍스트와 실제 입금액 비교(순수 Java).
+package dev.warage.paycal;
+
+/**
+ * 급여명세서를 받기 전에 미리 보는 예상 급여명세서 문구와, 실제 입금액과의 차이.
+ * 월급날 전에 점장이 명세서를 아직 주지 않아도 어느 정도 받는지 가늠할 수 있게 한다.
+ */
+public final class Payslip {
+  private Payslip() {}
+
+  /** 카드 아래 한 줄 안내. */
+  public static final String CAPTION = "급여명세서 받기 전 예상 금액을 미리 확인하고 입금액과 비교할 수 있어요.";
+
+  /** 월별 실제 입금액 기록(예상 실수령액과 비교). */
+  public static final class ActualDeposit {
+    /** 귀속 월 키 yyyy-MM. */
+    public String month = "";
+    public long amount = 0L;
+
+    public ActualDeposit() {}
+
+    public ActualDeposit(String month, long amount) {
+      this.month = PayAdjustment.normalizeMonth(month);
+      this.amount = Math.max(0L, amount);
+    }
+
+    public ActualDeposit copy() {
+      return new ActualDeposit(month, amount);
+    }
+  }
+
+  /** 실제 입금액 − 예상 실수령액. 음수면 덜 들어옴, 양수면 더 들어옴. */
+  public static long diff(long expectedNet, long actualDeposit) {
+    return actualDeposit - expectedNet;
+  }
+
+  /** 차이 한 줄 — "일치 (0원)" / "덜 들어옴 (-XX,XXX원)" / "더 들어옴 (+XX,XXX원)". 입금액 0이면 안내. */
+  public static String deltaLabel(long expectedNet, long actualDeposit) {
+    if (actualDeposit <= 0L) return "실제 입금액을 입력하면 차이를 보여 줍니다";
+    long d = diff(expectedNet, actualDeposit);
+    if (d == 0L) return "일치 (0원)";
+    if (d < 0L) return "덜 들어옴 (-" + PayRules.won(-d) + "원)";
+    return "더 들어옴 (+" + PayRules.won(d) + "원)";
+  }
+
+  /** 상태 색 구분용: 0=입력 전, 1=일치, 2=덜 들어옴(경고), 3=더 들어옴. */
+  public static int deltaTone(long expectedNet, long actualDeposit) {
+    if (actualDeposit <= 0L) return 0;
+    long d = diff(expectedNet, actualDeposit);
+    if (d == 0L) return 1;
+    return d < 0L ? 2 : 3;
+  }
+
+  /**
+   * 명세서 텍스트 복사용 본문 — 예상 금액이라도 항목별 합계를 한눈에 보여 준다.
+   * 예: "2026년 12월 예상 급여명세서\n[지급] 기본급 …\n[공제] …\n[실수령] …".
+   */
+  public static String text(int year, int month, PayCalculator.Result r) {
+    StringBuilder sb = new StringBuilder();
+    sb.append(year).append("년 ").append(month).append("월 예상 급여명세서\n");
+    if (r == null) return sb.toString();
+    sb.append("[지급]\n");
+    line(sb, "기본급", r.basePay);
+    line(sb, "월 고정 수당", r.fixedAllowance);
+    line(sb, "월 비과세 식대", r.fixedMealNonTax);
+    line(sb, "연장수당 (1.5배)", r.overtimeExtra);
+    line(sb, "야간수당 (0.5배)", r.nightExtra);
+    line(sb, "특근·휴일수당", r.holidayExtra);
+    line(sb, "주휴수당", r.weeklyAllowance);
+    line(sb, "식대·수당", r.mealAllowance);
+    line(sb, "유급 휴가", r.paidLeavePay);
+    line(sb, "추가 지급", r.adjustAddTaxable + r.adjustAddNonTax);
+    line(sb, "세전 합계", r.gross);
+    sb.append("[공제]\n");
+    line(sb, "세금 (3.3% 등)", r.deductions.incomeTax + r.deductions.localTax);
+    line(sb, "4대보험", r.deductions.pension + r.deductions.health + r.deductions.longTermCare + r.deductions.employment);
+    line(sb, "결근 차감", r.absenceDeduct);
+    line(sb, "추가 차감 (가불 등)", r.adjustDeduct);
+    line(sb, "공제 합계", r.deduction + r.adjustDeduct);
+    sb.append("[예상 실수령액] ").append(PayRules.won(r.net)).append("원\n");
+    return sb.toString();
+  }
+
+  private static void line(StringBuilder sb, String label, long amount) {
+    if (amount == 0L) return;
+    sb.append("- ").append(label).append(" ").append(PayRules.won(amount)).append("원\n");
+  }
+}

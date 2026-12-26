@@ -546,3 +546,28 @@ WorkersNote https://workersnote.com/alba_note · 하우머치 Google Play https:
   조사 날짜·링크·반영/보류 항목은 [`docs/BENCHMARK.md`](BENCHMARK.md)에 정리했습니다.
 - **계산식 한 줄 (`PayFormula`)**: 위스토어의 "항목마다 계산방법이 적힌 급여명세서" 벤치마크. `연장 2.0h × 11,962원 × 0.5`처럼
   이미 계산된 금액을 사람이 검산할 수 있게 수식 문자열만 새로 만들었습니다. 새 외부 라이브러리·새 권한 없음.
+
+
+## 23. 다이얼로그 높이 예산·달력 스와이프·정직원 자동 연장·휴무·휴가·예상 급여명세서 (v0.2.6)
+
+- **달력 좌우 스와이프 (`CalendarSwipe`)**: Android `ViewConfiguration.getScaledTouchSlop()`으로 탭과 드래그를 가르고,
+  가로 이동이 세로의 1.3배를 넘을 때만 좌우 밀기로 봅니다. 48dp 이상 끌거나 120dp/s 이상의 가로 플링이면 달을 바꿉니다
+  (`https://developer.android.com/reference/android/view/ViewConfiguration#getScaledTouchSlop()`,
+  `https://developer.android.com/reference/android/view/MotionEvent`). 밀기가 확정되면 자식에 `ACTION_CANCEL`을 보내
+  날짜 칸 클릭·길게 누르기와 겹치지 않게 합니다.
+- **연도·월 선택 (`MonthPicker`)**: 플랫폼 `DatePickerDialog` 대신 기존 커스텀 `NumberPicker`(`https://developer.android.com/reference/android/widget/NumberPicker`)를
+  두 개(연도 ±10년·월 1~12) 두고 `setFormatter(v -> v + suffix)`로 `2026년`·`12월`을 표시합니다. 범위 밖 선택은 범위 안으로 맞춥니다.
+- **다이얼로그 높이 예산 (`DialogLayout`·`CappedScrollView`)**: `ScrollView`의 `LayoutParams`를 측정 중 바꾸지 않고
+  `MeasureSpec`(`AT_MOST`)으로 최대 높이를 정합니다(`https://developer.android.com/reference/android/view/View#MeasureSpec`).
+  예산은 화면 높이의 85%(기존 `NarrowLayout.dialogMaxHeightPx`)와 창 높이 중 작은 값이며, 스크롤 밖(제목·버튼·패딩)을 뺀 나머지에
+  최소 72dp를 보장합니다.
+- **정직원 기본 출퇴근 시간과 자동 연장 1.5배 (`RegularHours`)**: 근로기준법 제50조(근로시간)·제53조(연장근로 한도)와
+  통상임금의 월 소정근로시간 209시간 환산(기존 18·21·22절과 같은 고용노동부 기준)을 PayCal의 단순화 모델로 적용했습니다.
+  기본 시간 창 밖 근무는 통상시급 × 1.5, 그중 22:00~06:00(근로기준법 제56조 제3항 야간근로) 겹침은 +0.5배를 더합니다
+  (`https://www.law.go.kr/lsSc.do?section=&menuId=1&subMenuId=15&tabMenuId=81&eventGubun=060101&query=근로기준법#undefined`).
+  월 기본급은 근무 건수와 무관하게 고정이며, 실제 급여명세서·단체협약·취업규칙에 따라 달라질 수 있는 참고 계산입니다.
+- **정기 휴무·유급 휴가 (`LeaveEntry`·`LeaveBalance`)**: 근로기준법 제55조(휴일)·제60조(연차 유급휴가)의 개념을 단순화해,
+  근무지마다 연간 유급휴가 일수(기본 15일, 0.5일 단위)와 한 달 고정 휴무일 수를 두고 연차 1일·반차 0.5일·경조사·병가(차감 선택)를
+  기록합니다. 유급휴가 사용은 급여 차감이 없고 무급 휴가는 급여가 없습니다. 정기 휴무 사용/남음은 사용자가 정한 월 고정 휴무일 기준입니다.
+- **내 예상 급여명세서·실제 입금액 비교 (`Payslip`)**: 근로기준법 제48조(임금 명세서)에서 요구하는 지급 항목·공제 항목 구분을 참고해,
+  실제 명세서를 받기 전 예상 금액을 같은 항목으로 미리 보여 주고 실제 입금액과의 차이를 비교합니다(참고용 예상치).

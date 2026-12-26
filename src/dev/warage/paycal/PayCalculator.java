@@ -104,6 +104,10 @@ public final class PayCalculator {
     public int holidayMinutes;       // 휴일 8시간 이내
     public int holidayOverMinutes;   // 휴일 8시간 초과
     public long basePay;
+    /** v0.2.6: 정직원 기본 시간 창(regularStartMin/regularEndMin)을 적용한 근무지인지. */
+    public boolean regularHoursApplied;
+    /** v0.2.6: 기본 시간 안 근무(분) — 월 기본급에 포함, 추가 0원. */
+    public int regularMinutes;
     public long overtimeExtra;
     public long nightExtra;
     public long holidayExtra;
@@ -188,6 +192,10 @@ public final class PayCalculator {
     public int absentCount;
     public long pay; // 그날의 기본급+가산(주휴수당 제외) — 달력 칸·하루 상세용
     public boolean holiday;
+    /** v0.2.6: 정직원 기본 시간 안 근무(분) — 월 기본급 포함. */
+    public int regularMinutes;
+    /** v0.2.6: 정직원 기본 시간 밖 자동 연장(분) — 1.5배. */
+    public int overtimeMinutes;
   }
 
   public static final class Result {
@@ -209,6 +217,8 @@ public final class PayCalculator {
     public int shiftCount;
     public int workedDays;
     public int absentCount;
+    /** v0.2.6: 정직원 기본 시간 안 근무(분) 합계 — 월 기본급 포함. */
+    public int regularMinutes;
     public int overtimeMinutes;
     public int nightMinutes;
     public int holidayMinutes;
@@ -489,12 +499,18 @@ public final class PayCalculator {
       List<LocalDate> dates = new ArrayList<>(byDay.keySet());
       Collections.sort(dates);
 
+      // v0.2.6: 정직원 기본 시간 창(예: 16:00~22:00)이 설정된 월급제 근무지는 기본 시간 밖 근무만 자동 연장(1.5배)으로 센다.
+      final boolean salaried = w.isSalaried();
+      final long wage = effectiveHourlyWage(w);
+      final boolean regMode = salaried && RegularHours.isSet(w.regularStartMin, w.regularEndMin);
+
       for (LocalDate d : dates) {
         List<Shift> dayShifts = byDay.get(d);
         int worked = 0;
         int absent = 0;
         int nightRaw = 0;
         int paidLeaveMin = 0;
+        int regInToday = 0, regOutToday = 0, regNightToday = 0;
         boolean hasLeave = false;
         boolean hasSpecial = false;
         for (Shift s : dayShifts) {
@@ -513,6 +529,13 @@ public final class PayCalculator {
           if (s.specialWork && wm > 0) hasSpecial = true;
           int rn = s.rawNightMinutes();
           nightRaw += Math.min(rn, wm);
+          if (regMode && wm > 0) {
+            RegularHours.Split sp = RegularHours.split(s.startMin, s.endMin, s.breakMinutes,
+                w.regularStartMin, w.regularEndMin);
+            regInToday += sp.regularMinutes;
+            regOutToday += sp.overtimeMinutes;
+            regNightToday += sp.nightOvertimeMinutes;
+          }
         }
         t.absentCount += absent;
         if (absent > 0) t.absentDays++;
@@ -524,7 +547,7 @@ public final class PayCalculator {
 
         boolean holiday = Holiday.isHoliday(d);
         int dayOT = 0, holBase = 0, holOver = 0;
-        if (w.fivePlus) {
+        if (!regMode && w.fivePlus) {
           if (holiday) {
             holBase = Math.min(worked, PayRules.DAILY_FULL_MINUTES);
             holOver = Math.max(0, worked - PayRules.DAILY_FULL_MINUTES);
@@ -536,18 +559,28 @@ public final class PayCalculator {
           t.nightMinutes += nightRaw;
         }
         t.overtimeMinutes += dayOT; // 날짜별 1일 8시간 초과(이 정산 기간 안의 날짜)
+        if (regMode) {
+          // v0.2.6: 기본 시간 안 = 기본급 포함(추가 0원), 기본 시간 밖 = 자동 연장 1.5배(+야간 0.5배).
+          t.regularHoursApplied = true;
+          t.regularMinutes += regInToday;
+          t.overtimeMinutes += regOutToday;
+          if (w.nightAllowance) t.nightMinutes += regNightToday;
+        }
 
         // 그날의 예상 급여(기본+가산, 주휴 제외)
         // v0.2.3: 월급제는 월 기본급을 날짜별로 나누지 않고, 그날의 가산수당만 보여 준다.
         long pay = 0;
         if (worked > 0 || paidLeaveMin > 0) {
-          long wage = effectiveHourlyWage(w);
-          if (!w.isSalaried()) {
+          if (!salaried) {
             pay += Math.round(worked * (double) wage / 60.0);
             // v0.2.4: 시급제 유급 휴가(연차·반차)는 소정근로시간(8h·4h) × 시급(가산 없음).
             pay += Math.round(paidLeaveMin * (double) wage / 60.0);
           }
-          if (w.fivePlus && worked > 0) {
+          if (regMode && worked > 0) {
+            pay += RegularHours.overtimePay(regOutToday, wage);
+            if (w.nightAllowance) pay += RegularHours.nightExtraPay(regNightToday, wage);
+          }
+          if (!regMode && w.fivePlus && worked > 0) {
             pay += Math.round(dayOT * (double) wage * PayRules.PREMIUM_HALF / 60.0);
             pay += Math.round(nightRaw * (double) wage * PayRules.PREMIUM_HALF / 60.0);
             pay += Math.round(holBase * (double) wage * PayRules.PREMIUM_HALIDAY / 60.0);
@@ -566,6 +599,8 @@ public final class PayCalculator {
         ds.absentCount += absent;
         ds.pay += pay;
         ds.holiday = holiday || ds.holiday;
+        ds.regularMinutes += regInToday;
+        ds.overtimeMinutes += regOutToday;
       }
 
       // 주휴 판정용 주차 누적 + 주 40시간 초과 연장(온전한 월~일 주 전체 기준;
@@ -605,19 +640,17 @@ public final class PayCalculator {
           }
           if (!Holiday.isHoliday(d)) {
             nonHolidayMinutes += realWorkedOnDay;
-            if (w.fivePlus) dailyOTInWeek += Math.max(0, realWorkedOnDay - PayRules.DAILY_FULL_MINUTES);
+            if (!regMode && w.fivePlus) dailyOTInWeek += Math.max(0, realWorkedOnDay - PayRules.DAILY_FULL_MINUTES);
           }
         }
         if (hasAnyShift) weekHas[idx][wk] = true;
-        if (w.fivePlus && weekMin[idx][wk] > 0) {
+        if (!regMode && w.fivePlus && weekMin[idx][wk] > 0) {
           int weeklyOT = Math.max(0, nonHolidayMinutes - PayRules.WEEK_FULL_MINUTES - dailyOTInWeek);
           t.overtimeMinutes += weeklyOT;
         }
       }
 
       // v0.2.3: 정규직(월급제) — payType이 월급제(또는 예전 데이터처럼 payType이 없고 baseSalary > 0)면 시급제 계산식은 그대로 두고 월급제로 계산한다.
-      final boolean salaried = w.isSalaried();
-      long wage = effectiveHourlyWage(w);
       t.salaryMode = salaried;
       t.payType = w.effectivePayType();
       t.baseSalary = salaried ? w.baseSalary : 0;
@@ -631,8 +664,12 @@ public final class PayCalculator {
       t.basePay = salaried ? w.baseSalary : Math.round(t.minutes * (double) wage / 60.0);
       // v0.2.4: 시급제 유급 휴가(연차 8h·반차 4h)는 유급 시간 × 시급. 월급제는 기본급에 포함.
       t.paidLeavePay = salaried ? 0L : Math.round(t.paidLeaveMinutes * (double) wage / 60.0);
-      t.overtimeExtra = Math.round(t.overtimeMinutes * (double) wage * PayRules.PREMIUM_HALF / 60.0);
-      t.nightExtra = Math.round(t.nightMinutes * (double) wage * PayRules.PREMIUM_HALF / 60.0);
+      t.overtimeExtra = regMode
+          ? RegularHours.overtimePay(t.overtimeMinutes, wage)
+          : Math.round(t.overtimeMinutes * (double) wage * PayRules.PREMIUM_HALF / 60.0);
+      t.nightExtra = regMode
+          ? RegularHours.nightExtraPay(t.nightMinutes, wage)
+          : Math.round(t.nightMinutes * (double) wage * PayRules.PREMIUM_HALF / 60.0);
       t.holidayExtra = Math.round(t.holidayMinutes * (double) wage * PayRules.PREMIUM_HALIDAY / 60.0)
           + Math.round(t.holidayOverMinutes * (double) wage * PayRules.PREMIUM_FULL / 60.0);
 
@@ -666,8 +703,8 @@ public final class PayCalculator {
       for (int wk = 0; wk < weekCount; wk++) if (weekRows[idx][wk] != null && weekRows[idx][wk].eligible) eligWeeks++;
       t.baseFormula = salaried ? PayFormula.salaryBase(t.baseSalary) : PayFormula.hourlyBase(t.minutes, wage);
       t.weeklyFormula = PayFormula.weekly(eligWeeks, wage);
-      t.overtimeFormula = PayFormula.overtime(t.overtimeMinutes, wage);
-      t.nightFormula = PayFormula.night(t.nightMinutes, wage);
+      t.overtimeFormula = regMode ? PayFormula.regularOvertime(t.overtimeMinutes, wage) : PayFormula.overtime(t.overtimeMinutes, wage);
+      t.nightFormula = regMode ? PayFormula.regularNight(t.nightMinutes, wage) : PayFormula.night(t.nightMinutes, wage);
       t.holidayFormula = PayFormula.holiday(t.holidayMinutes, t.holidayOverMinutes, wage);
       t.mealFormula = PayFormula.meal(Math.max(0, w.mealAllowance), mealDays);
       t.absenceFormula = PayFormula.absence(t.absentDays, Math.max(0, w.absenceDeduct));
@@ -738,6 +775,7 @@ public final class PayCalculator {
       r.nightMinutes += t.nightMinutes;
       r.holidayMinutes += t.holidayMinutes;
       r.holidayOverMinutes += t.holidayOverMinutes;
+      r.regularMinutes += t.regularMinutes;
       r.basePay += t.basePay;
       r.salaryBasePay += salaried ? t.baseSalary : 0;
       r.fixedAllowance += t.fixedAllowance;

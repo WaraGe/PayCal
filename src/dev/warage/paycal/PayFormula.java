@@ -43,6 +43,18 @@ public final class PayFormula {
     return "야간 " + h(minutes) + " × " + PayRules.won(wage) + "원 × 0.5";
   }
 
+  /** v0.2.6: 정직원 기본 시간 밖 자동 연장: "연장 2.0h × 9,091원 × 1.5". */
+  public static String regularOvertime(int minutes, long wage) {
+    if (minutes <= 0 || wage <= 0) return "";
+    return "연장 " + h(minutes) + " × " + PayRules.won(wage) + "원 × 1.5";
+  }
+
+  /** v0.2.6: 기본 시간 밖 연장의 야간 겹침 가산: "야간 2.0h × 9,091원 × 0.5". */
+  public static String regularNight(int minutes, long wage) {
+    if (minutes <= 0 || wage <= 0) return "";
+    return "야간 " + h(minutes) + " × " + PayRules.won(wage) + "원 × 0.5";
+  }
+
   /** 휴일 가산: "휴일 8.0h × 11,962원 × 0.5 + 초과 1.0h × 11,962원 × 1.0". */
   public static String holiday(int in8Minutes, int over8Minutes, long wage) {
     if ((in8Minutes <= 0 && over8Minutes <= 0) || wage <= 0) return "";
