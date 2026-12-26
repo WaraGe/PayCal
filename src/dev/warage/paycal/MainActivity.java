@@ -287,6 +287,9 @@ public final class MainActivity extends Activity {
     // v0.1.4: 테마 전환·프로세스 재생성으로 액티비티가 새로 만들어지면 첨부해 둔 스캔 사진을 캐시에서 되살린다.
     // (회전은 configChanges로 재생성되지 않으므로 그대로 scanBitmap이 남는다.)
     restoreScanBitmapFromCache(state != null);
+    // v0.1.5: 새로 시작했을 때(상태 없음)만 지난 촬영 사본을 치운다. 상태를 되살렸는데 사진이 아직 없으면
+    // 카메라가 돌려줄 결과(capture.jpg)가 대기 중일 수 있으므로 지우면 안 된다.
+    if (state == null) ScanProvider.clearCapture(this);
     render();
     restoreOpenDialogs();
     maybeAutoUpdateCheck();
@@ -408,6 +411,8 @@ public final class MainActivity extends Activity {
     lastNightMode = night;
     if (nightChanged) rethemeOpenDialog();
     render();
+    // v0.1.5: 회전·멀티윈도우로 화면 폭이 바뀌면 열려 있는 다이얼로그 창 폭도 새 화면에 맞춘다.
+    updateActiveDialogWidth();
   }
 
   /**
@@ -462,6 +467,8 @@ public final class MainActivity extends Activity {
     if (isFinishing()) clearPendingExport();
     // v0.1.4: 첨부해 둔 스캔 사진 임시 사본(cacheDir)도 앱이 완전히 끝날 때 지운다.
     if (isFinishing()) clearScanCache();
+    // v0.1.5: 촬영 사본(cache/scans/capture.jpg)도 끝낼 때 남기지 않는다.
+    if (isFinishing()) ScanProvider.clearCapture(this);
     // v0.0.7: 다이얼로그 닫힘·삭제 확인 등으로 main에 대기 중인 다른 콜백(익명 Runnable이 Activity를 붙잡음)도
     // 모두 비운다. 예전에는 timerTick만 지워, 종료 직후 대기 중인 flushDeferredUpdateDialog·삭제 확인 등이
     // Activity 참조를 남겼다.
@@ -763,8 +770,8 @@ public final class MainActivity extends Activity {
         ColorStateList.valueOf(0x33000000),
         Views.rounded(this, ink(primary ? R.color.op_primary : R.color.op_primary_container), 14),
         null));
-    b.setMinHeight(dp(44));
-    b.setMinimumHeight(dp(44));
+    b.setMinHeight(dp(48));
+    b.setMinimumHeight(dp(48));
     b.setMinWidth(dp(56));
     b.setPadding(dp(12), dp(6), dp(12), dp(6));
     b.setOnClickListener(v -> action.run());
@@ -2134,6 +2141,8 @@ public final class MainActivity extends Activity {
           dialog.dismiss();
           confirmDeleteShift(s);
         });
+        // v0.1.5: [복제]·[수정]처럼 [삭제]에도 근무지·시간이 들어간 접근성 설명을 붙인다.
+        del.setContentDescription((w == null ? "알 수 없는 근무지" : w.name) + " " + s.timeLabel() + " 근무 삭제");
         acts.addView(del);
       }
       TextView total = textLabel("합계 " + PayRules.hoursLabel(dayMinutes) + " · 기본급 기준 약 " + PayRules.won(dayTotal) + "원 (가산·주휴 제외)", Views.CAPTION, R.color.op_text_secondary, true);
@@ -2191,8 +2200,7 @@ public final class MainActivity extends Activity {
     Window wdw = dialog.getWindow();
     if (wdw != null) {
       wdw.setBackgroundDrawable(new ColorDrawable(0x00000000));
-      int width = Math.min(dp(520), getResources().getDisplayMetrics().widthPixels - dp(32));
-      wdw.setLayout(Math.max(1, width), WindowManager.LayoutParams.WRAP_CONTENT);
+      applyDialogWindowWidth(wdw);
     }
     // v0.0.5: 빠른 두 번 누르기·자동 팝업과 사용자 다이얼로그가 겹쳐 쌓이지 않게 한 번에 하나만 띄운다.
     // 재생성 때 같은 날짜 상세를 다시 열기 위해 열어 둔 날짜를 기억한다(닫을 때 지움).
@@ -2300,8 +2308,7 @@ public final class MainActivity extends Activity {
     Window w = dialog.getWindow();
     if (w != null) {
       w.setBackgroundDrawable(new ColorDrawable(0x00000000));
-      int width = Math.min(dp(520), getResources().getDisplayMetrics().widthPixels - dp(32));
-      w.setLayout(Math.max(1, width), WindowManager.LayoutParams.WRAP_CONTENT);
+      applyDialogWindowWidth(w);
     }
     // v0.0.8: 야간/주간 모드가 바뀌면 같은 문구·같은 동작으로 새 팔레트에 다시 띄운다.
     activateDialog(dialog, () -> showGlassDialog(title, message, positiveLabel, negativeLabel, onPositive, onNegative, alwaysColumn));
@@ -2357,11 +2364,31 @@ public final class MainActivity extends Activity {
     Window w = dialog.getWindow();
     if (w != null) {
       w.setBackgroundDrawable(new ColorDrawable(0x00000000));
-      int width = Math.min(dp(520), getResources().getDisplayMetrics().widthPixels - dp(32));
-      w.setLayout(Math.max(1, width), WindowManager.LayoutParams.WRAP_CONTENT);
+      applyDialogWindowWidth(w);
     }
     activateDialog(dialog);
     return dialog;
+  }
+
+  /**
+   * v0.1.5: 모든 다이얼로그 창 폭을 NarrowLayout.dialogWindowWidthDp(min(520, 화면-32)) 하나로 통일한다.
+   * 화면 폭은 지금 configuration에서 읽으므로 회전 뒤 다시 적용하면 가로에서 열린 520dp 창이
+   * 세로(360dp)에서 화면을 넘지 않는다.
+   */
+  private int dialogWindowWidthPx() {
+    int widthDp = getResources().getConfiguration().screenWidthDp;
+    return Math.max(1, dp(Math.round(NarrowLayout.dialogWindowWidthDp(widthDp))));
+  }
+
+  private void applyDialogWindowWidth(Window w) {
+    if (w == null) return;
+    w.setLayout(dialogWindowWidthPx(), WindowManager.LayoutParams.WRAP_CONTENT);
+  }
+
+  /** v0.1.5: 회전·멀티윈도우 크기 변경(configChanges로 재생성 없음) 때 열려 있는 다이얼로그 창 폭을 새 화면에 맞춘다. */
+  private void updateActiveDialogWidth() {
+    if (activeDialog == null || !activeDialog.isShowing()) return;
+    applyDialogWindowWidth(activeDialog.getWindow());
   }
 
   private TextView formLabel(String text) {
@@ -3348,9 +3375,12 @@ public final class MainActivity extends Activity {
       return;
     }
     if (requestCode == REQ_SCAN_CAMERA) {
+      // v0.1.5: 카메라가 쓴 cache/scans/capture.jpg는 읽은 뒤(성공·취소 무관) 바로 지워 사진 사본을 남기지 않는다.
+      // 사진 바이트는 loadScanBitmapFromUri가 메모리·scan_photo.bin 사본으로 옮긴다.
       if (resultCode == RESULT_OK) {
         loadScanBitmapFromUri(ScanProvider.captureUri(this), "카메라로 촬영한 사진");
       }
+      ScanProvider.clearCapture(this);
       return;
     }
     if (requestCode == REQ_SCAN_GALLERY) {
@@ -3388,7 +3418,15 @@ public final class MainActivity extends Activity {
       java.io.ByteArrayOutputStream bos = new java.io.ByteArrayOutputStream();
       byte[] buf = new byte[8192];
       int n;
-      while ((n = in.read(buf)) > 0) bos.write(buf, 0, n);
+      int zeroReads = 0;
+      while ((n = in.read(buf)) != -1) {
+        if (n == 0) {
+          if (++zeroReads > 64) return null;
+          continue;
+        }
+        zeroReads = 0;
+        bos.write(buf, 0, n);
+      }
       return new String(bos.toByteArray(), StandardCharsets.UTF_8);
     } catch (Exception e) {
       return null;
@@ -3490,14 +3528,10 @@ public final class MainActivity extends Activity {
   private void restoreFromUri(Uri uri) {
     try (InputStream is = getContentResolver().openInputStream(uri)) {
       if (is == null) throw new java.io.IOException("입력 스트림을 열 수 없습니다");
-      java.io.ByteArrayOutputStream bos = new java.io.ByteArrayOutputStream();
-      byte[] buf = new byte[8192];
-      int n;
-      while ((n = is.read(buf)) > 0) {
-        bos.write(buf, 0, n);
-        if (bos.size() > BackupValidator.MAX_BYTES) throw new java.io.IOException("파일이 너무 큽니다(최대 4MB)");
-      }
-      String text = new String(bos.toByteArray(), java.nio.charset.StandardCharsets.UTF_8);
+      // v0.1.5: 0바이트 read()에 EOF로 오인해 잘리거나 무한히 맴돌지 않도록 BackupValidator.readAll에 맡긴다
+      // (일시적 0은 이어 읽고, 0바이트만 64번 넘게 주는 문서 제공자 스트림은 IOException으로 끝낸다).
+      byte[] bytes = BackupValidator.readAll(is, BackupValidator.MAX_BYTES);
+      String text = new String(bytes, java.nio.charset.StandardCharsets.UTF_8);
       // v0.0.4: 덮어쓰기 전에 사전 검증 — BOM·스키마·손상 줄·큰 파일을 상세 사유로 안내한다.
       BackupValidator.Result res = BackupValidator.validate(text);
       if (!res.ok) {
@@ -3541,14 +3575,8 @@ public final class MainActivity extends Activity {
   }
 
   private static byte[] readAllLimited(InputStream is, int maxBytes) throws java.io.IOException {
-    java.io.ByteArrayOutputStream bos = new java.io.ByteArrayOutputStream();
-    byte[] buf = new byte[16384];
-    int n;
-    while ((n = is.read(buf)) > 0) {
-      bos.write(buf, 0, n);
-      if (bos.size() > maxBytes) throw new java.io.IOException("사진 파일이 너무 큽니다");
-    }
-    return bos.toByteArray();
+    // v0.1.5: 사진 스트림의 0바이트 read() 방어(일시적 0은 이어 읽고, 0만 반복하는 문서 제공자는 IOException).
+    return ScanIntake.readLimited(is, maxBytes);
   }
 
   private void loadScanBitmapFromUri(Uri uri, String note) {
@@ -3614,16 +3642,17 @@ public final class MainActivity extends Activity {
     if (scanBitmap != null) return;
     File f = scanCacheFile();
     if (!restoredState || scanNote == null || scanNote.isEmpty()) {
-      // 새로 시작했거나 되살릴 사진 안내가 없으면 이전 사진 사본은 남기지 않는다.
-      if (f.isFile()) f.delete();
+      // 새로 시작했거나 되살릴 사진 안내가 없으면 이전 사진 사본은 남기지 않는다(심볼릭 링크·끊어진 링크도 포함).
+      if (f.exists() || AppUpdater.isSymlink(f)) f.delete();
       return;
     }
     try {
-      if (!f.isFile() || f.length() <= 0L || f.length() > 16L * 1024 * 1024) throw new java.io.IOException("no scan cache");
+      if (AppUpdater.isSymlink(f) || !f.isFile() || f.length() <= 0L || f.length() > 16L * 1024 * 1024) throw new java.io.IOException("no scan cache");
       byte[] bytes;
       try (FileInputStream in = new FileInputStream(f)) {
         bytes = readAllLimited(in, 16 * 1024 * 1024);
       }
+      if (bytes.length == 0) throw new java.io.IOException("no scan cache");
       Bitmap bm = decodeScanBitmap(bytes);
       scanBitmap = bm;
       scanPhotoSeq++;

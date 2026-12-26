@@ -40,6 +40,7 @@ public final class ScanProvider extends ContentProvider {
   static Uri prepareCapture(Context c) {
     try {
       File dir = scansDir(c);
+      if (AppUpdater.isSymlink(dir)) return null;
       if (!dir.exists() && !dir.mkdirs()) return null;
       File f = new File(dir, CAPTURE_NAME);
       if (f.exists()) f.delete();
@@ -50,6 +51,18 @@ public final class ScanProvider extends ContentProvider {
     }
   }
 
+  /** v0.1.5: 지난 촬영 사진 사본(cache/scans/capture.jpg)을 지운다 — 촬영 결과를 읽은 뒤·취소·종료 때 남기지 않는다. */
+  static void clearCapture(Context c) {
+    if (c == null) return;
+    try {
+      File dir = scansDir(c);
+      if (AppUpdater.isSymlink(dir)) return;
+      File f = new File(dir, CAPTURE_NAME);
+      if (f.exists() || AppUpdater.isSymlink(f)) f.delete();
+    } catch (Exception ignored) {
+    }
+  }
+
   static File resolve(Context c, Uri uri) {
     if (c == null || uri == null) return null;
     String path = uri.getPath();
@@ -57,9 +70,14 @@ public final class ScanProvider extends ContentProvider {
     while (path.startsWith("/")) path = path.substring(1);
     if (!CAPTURE_NAME.equals(path)) return null;
     try {
-      File dir = scansDir(c).getCanonicalFile();
-      File f = new File(dir, CAPTURE_NAME).getCanonicalFile();
-      if (!dir.equals(f.getParentFile())) return null;
+      File dir = scansDir(c);
+      // v0.1.5: 심볼릭 링크(디렉터리·캡처 파일 자리)는 따라가지 않는다.
+      if (AppUpdater.isSymlink(dir)) return null;
+      File entry = new File(dir, CAPTURE_NAME);
+      if (AppUpdater.isSymlink(entry)) return null;
+      File cdir = dir.getCanonicalFile();
+      File f = entry.getCanonicalFile();
+      if (!cdir.equals(f.getParentFile())) return null;
       return f;
     } catch (Exception e) {
       return null;

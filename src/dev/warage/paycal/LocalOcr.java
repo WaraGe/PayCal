@@ -63,8 +63,15 @@ public final class LocalOcr {
           os = new FileOutputStream(tmp);
           byte[] buf = new byte[16384];
           int n;
+          int zeroReads = 0;
           long total = 0;
-          while ((n = in.read(buf)) > 0) {
+          while ((n = in.read(buf)) != -1) {
+            if (n == 0) {
+              // v0.1.5: 0바이트 read()를 EOF로 오인해 잘린 tessdata를 저장하거나 무한히 맴돌지 않는다.
+              if (++zeroReads > 64) throw new IOException("OCR 언어 데이터를 읽지 못했습니다: " + name);
+              continue;
+            }
+            zeroReads = 0;
             total += n;
             if (total > expected) throw new IOException("OCR 언어 데이터 크기가 예상과 다릅니다: " + name);
             os.write(buf, 0, n);
@@ -108,7 +115,15 @@ public final class LocalOcr {
       in = new FileInputStream(f);
       byte[] buf = new byte[65536];
       int n;
-      while ((n = in.read(buf)) > 0) md.update(buf, 0, n);
+      int zeroReads = 0;
+      while ((n = in.read(buf)) != -1) {
+        if (n == 0) {
+          if (++zeroReads > 64) return "";
+          continue;
+        }
+        zeroReads = 0;
+        md.update(buf, 0, n);
+      }
       byte[] d = md.digest();
       StringBuilder sb = new StringBuilder(d.length * 2);
       for (byte b : d) {

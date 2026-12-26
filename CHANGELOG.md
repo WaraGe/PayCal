@@ -1,5 +1,61 @@
 # PayCal — Changelog
 
+## v0.1.5 — 2026-12-26
+
+`versionCode 15`. v0.1.4의 업데이트·백업·스캔·4탭을 **심층 감사**해 **심볼릭 링크 방어**, **0바이트 스트림 방어
+(DocumentsProvider)**, **문서 중간 U+FEFF(BOM)·날것 제어문자 처리**, **회전·멀티윈도우 다이얼로그 창 폭**,
+**스캔 사진 사본 잔류 정리**를 고치고, **날짜 상세 `[복제]`·`[수정]`·`[삭제]` 접근성·터치 크기**를 보강했습니다. 권한은 2개 그대로입니다.
+
+### 심층 감사 수정
+- **심볼릭 링크 방어 (`AppUpdater`·`UpdateProvider`·`ScanProvider`)**: `isSymlink(File)`와 `apkFileIntact(File)`을 추가했습니다.
+  `apkFileIntact`는 링크가 아니고 크기 22바이트~20MB이며 ZIP 로컬 헤더와 EOCD가 맞는지 전체를 읽지 않고 확인해
+  0바이트·잘린 대기 APK를 설치 전에 걸러 냅니다. `fileMatchesSha256`는 링크면 false, `storeVerifiedApk`는 `.part`·dest
+  자리의 링크를 따라 쓰지 않고 링크를 먼저 지우며 업데이트 폴더 자체가 링크면 `unsafe cache dir`로 거부합니다.
+  `cleanupStaleApks`는 우리 이름(`PayCal-*`)의 링크를 링크 자체만 판정해 지우고(끊어진 링크·keep 자리 링크 포함,
+  대상 파일 보존) `.part`·`.apk`·`.apk.sha256`의 `PayCal-` 접두 보호는 유지합니다. `UpdateCenter.pendingApk`는
+  `apkFileIntact`로 대기 APK를 확인하고, `UpdateProvider.resolveApk`·`ScanProvider.resolve`는 디렉터리·파일 링크를 거부합니다.
+  `ScanProvider.clearCapture`를 추가했습니다.
+- **0바이트 스트림 방어 (`BackupValidator.readAll`·`ScanIntake.readLimited`)**: 일시적 0바이트 반환을 EOF로 오인해
+  백업·사진을 자르던 `while (read(buf) > 0)` 루프를 없앴습니다. `BackupValidator.readAll`(4MB 상한)·`ScanIntake.readLimited`(16MB 상한)는
+  일시적 0은 이어 읽고 64번 넘게 0만 주는 깨진 문서 제공자 스트림은 `IOException`으로 끝내며 상한 초과는 즉시 거절합니다.
+  `AppUpdater.readHtmlTag`의 `n == 0 continue` 무한루프도 `zeroReads > 64`로 막았고, 같은 규칙을 `downloadBytes`·`readText`·
+  `fileMatchesSha256`·`GeminiOcr.readLimited`·`LocalOcr`(tessdata 복사·SHA-256)·`MainActivity.readPendingExport`에도 적용했습니다.
+- **문서 중간 U+FEFF(BOM)·날것 제어문자 (`DocumentParser`·`AppUpdater`·`Json`)**: `DocumentParser.normalizeInput`/`stripInvisible`이
+  라벨과 값 사이의 BOM과 제로폭 문자(U+200B~200D·U+2060)를 지워 `시급: \uFEFF10,320원` 같은 줄의 금액이 빠지지 않게 했습니다.
+  `AppUpdater.parseSha256Text`는 둘째 줄 첫 글자·해시와 파일명 사이의 BOM도 지웁니다. `Json.num`/`Json.bool`은 문자열 값의
+  U+FEFF를 지우고 읽고(`"\uFEFF12000"` → 12,000원), `Json.Parser.readString`은 문자열 안의 날것 제어문자(U+0000~U+001F)를
+  손상된 JSON으로 줄·칸과 함께 거절합니다(이스케이프된 `\n`·`\u0000`은 그대로 읽어 `cleanText`가 정리·경고).
+- **4탭 회전·다이얼로그 창 폭 (`NarrowLayout.dialogWindowWidthDp`, `applyDialogWindowWidth`, `updateActiveDialogWidth`)**:
+  세 다이얼로그(날짜 상세·확인/안내·입력 폼)의 창 폭 계산을 min(520, 화면−32)dp 하나로 모으고, 회전·멀티윈도우
+  (`onConfigurationChanged`, `configChanges`라 재생성 없음) 때 열려 있는 다이얼로그 창 폭을 새 화면에 맞춥니다.
+- **스캔 사진 사본 잔류 정리**: `cacheDir/scan_photo.bin`은 되살릴 상태가 없으면 끊어진 링크까지 포함해 지우고 복원 시
+  심볼릭 링크·0바이트를 거부합니다. 카메라 촬영 사본 `cache/scans/capture.jpg`는 결과를 읽은 뒤·종료 시(`isFinishing`)·
+  새로 시작(`state == null`)할 때 `ScanProvider.clearCapture`로 지웁니다(상태 복원 중 카메라 결과 대기는 보존).
+
+### 실용 개선
+- **날짜 상세 `[복제]`·`[수정]`·`[삭제]` 접근성·터치 보강**: `[삭제]`에도 근무지·시간이 들어간 접근성 설명(`"<근무지> <시간> 근무 삭제"`)을
+  붙이고, 작은 버튼(`smallButton`) 최소 터치 높이를 44dp → 48dp로 올렸습니다.
+
+### 변경
+- 매니페스트 `versionCode 15` / `versionName 0.1.5`, `AppUpdater.USER_AGENT` `PayCal/0.1.5`.
+- `docs/releases/v0.1.5.md`·`docs/SOURCES.md`(13절)·6개 언어 README(v0.1.5 절)·CHANGELOG 갱신.
+
+### 검증
+- JVM 단위 테스트 **1,755/1,755 통과** (`sh tests/run-tests.sh`, v0.1.4 1,710 + v0.1.5 신규 45개 검사):
+  `isSymlink`·`apkFileIntact`(ZIP 구조·링크)·`fileMatchesSha256` 링크 거부·`cleanupStaleApks` 링크 3종 삭제·
+  `storeVerifiedApk` `.part`/dest 링크 치환·디렉터리 링크 거부·`UpdateProvider`/`ScanProvider`/`UpdateCenter` 계약 ·
+  `readAll`/`readLimited`/`readHtmlTag` 일시·영구 0바이트·상한 경계·`read() > 0` 루프 0건 · 문서 중간 BOM·제로폭·
+  `parseSha256Text` 중간 BOM·`Json.num/bool` BOM·날것 제어문자 거절 · `dialogWindowWidthDp`·`updateActiveDialogWidth`·
+  스캔 캐시·촬영 사본 정리·`[삭제]` 접근성·48dp · 버전·권한 2개 · 문서.
+- 서명: 기존 PayCal 릴리스 키스토어 재사용, APK Signature Scheme v3 전용(v1/v2 비활성), signer cert SHA-256
+  `AC:E3:65:E5:D0:D6:14:DA:51:16:E4:D5:36:9A:2E:E5:63:21:D5:F6:1A:27:5A:6A:19:F7:B7:9D:67:A0:64:70` (v0.1.4와 동일).
+- `zipalign -c 4` OK · `apksigner verify` OK(v1 false / v2 false / v3 true) · `aapt dump badging` versionCode 15 / versionName 0.1.5 /
+  minSdk 28 / targetSdk 35 / native-code `arm64-v8a` `armeabi-v7a` · 권한 `INTERNET`, `REQUEST_INSTALL_PACKAGES` 2개만.
+- 릴리스 자산 `PayCal-0.1.5.apk` (**9,749,273 bytes**) SHA-256 `6cd85242cc25815133a672d3bc9a870488cfe596ed2cf22aad98485a6363cfaa`,
+  `PayCal-0.1.5.apk.sha256` (GitHub Releases `Latest`).
+- 실기기 미검증: 회전·멀티윈도우 다이얼로그 창 폭 재적용, 날짜 상세 `[삭제]` 내용 설명·48dp 터치, 카메라 촬영 뒤 capture.jpg 정리,
+  실제 SAF 문서 제공자의 0바이트 반환, Android 앱 전용 `cache/updates` 링크 재현, 실기기 OCR의 BOM 유입.
+
 ## v0.1.4 — 2026-12-26
 
 `versionCode 14`. v0.1.3의 4탭·한 화면 달력을 **추가 심층 감사**해 **HTML5 빈 주석(`<!-->`·`<!--->`)·

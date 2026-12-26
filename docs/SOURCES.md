@@ -282,3 +282,33 @@ WorkersNote https://workersnote.com/alba_note · 하우머치 Google Play https:
   48dp는 보수적 여유입니다. 참고: `https://developer.android.com/reference/android/content/res/Configuration`.
 - **근무 복제**: `ShiftPlanner.copyShift`는 v0.0.5 `copyDay`와 같은 중복 규칙(`hasShift`: 날짜·근무지·시작·종료·결근)을
   한 건에 대해 적용합니다. 새 외부 라이브러리·권한은 없습니다.
+
+## 13. 심링크·0바이트 스트림·문서 중간 U+FEFF·다이얼로그 창 폭 (v0.1.5)
+
+- **ZIP 구조 검사 (`apkFileIntact`)**: ZIP APK의 로컬 파일 헤더 서명(`PK\x03\x04` / 빈 아카이브 `PK\x05\x06`)과
+  End of Central Directory record(`PK\x05\x06`, 22바이트 + 주석 최대 65,535바이트)를 확인합니다. 코드는 자매 앱
+  PadRemote v0.1.1·PadGuard v0.1.2의 `apkFileIntact`와 같은 규칙입니다(PKWARE APPNOTE 4.3.6·4.3.16 형식).
+- **심볼릭 링크 방어**: Android Developers — `java.nio.file.Files.isSymbolicLink(Path)` (API 26+, minSdk 28)로 링크
+  자체를 확인하며 `File.delete()`는 링크 대상을 따라가지 않고 링크 항목만 지웁니다. `java.io.File`의
+  `getCanonicalFile()`으로 업데이트 디렉터리 밖을 거부하는 기존 검사(`UpdateProvider.resolveApk`)는 유지하고 링크를
+  먼저 거부합니다. 참고: `https://developer.android.com/reference/java/nio/file/Files#isSymbolicLink(java.nio.file.Path)`,
+  `https://developer.android.com/reference/java/io/File#getCanonicalFile()`.
+- **0바이트 스트림 방어**: Java `InputStream.read(byte[])` 계약은 입력이 아직 없을 때 0을 돌려줄 수 있고, EOF는 -1입니다.
+  Android 문서 제공자(SAF `DocumentsProvider`)가 0을 계속 돌려주는 경우 `while ((n = read(buf)) > 0)`는 EOF로 오인하고
+  `if (n == 0) continue`는 무한히 맴돕니다. `BackupValidator.readAll`·`ScanIntake.readLimited`는 일시적 0은 이어 읽고
+  64번 연속 0이면 IOException으로 끝내며 NextStop v0.1.2 `BackupFiles.read`와 같은 규칙입니다. 참고:
+  `https://developer.android.com/reference/java/io/InputStream#read(byte[])`.
+- **문서 중간 U+FEFF(BOM)**: Unicode Standard U+FEFF ZERO WIDTH NO-BREAK SPACE(BOM)은 문서 맨 앞에만 의미가 있고
+  본문 중간에는 보이지 않는 서식 문자(Cf)입니다. `DocumentParser.stripInvisible`은 U+FEFF와 제로폭 문자
+  U+200B~200D·U+2060을 지웁니다(키 정리 `GeminiOcr.stripKeyNoise`와 같은 글자 집합).
+- **JSON 문자열 제어문자**: RFC 8259 7절 “Strings” — U+0000~U+001F는 문자열 안에서 이스케이프해야 합니다.
+  `Json.Parser.readString`은 날것 제어문자를 줄·칸과 함께 거부합니다. 참고: `https://www.rfc-editor.org/rfc/rfc8259#section-7`.
+- **다이얼로그 창 폭**: 모든 다이얼로그 창 = `min(520, screenWidthDp − 32)` dp(`NarrowLayout.dialogWindowWidthDp`).
+  화면 회전은 `android:configChanges`에 `orientation|screenSize|screenLayout|smallestScreenSize`가 있어 액티비티가
+  재생성되지 않으므로 `onConfigurationChanged`에서 열린 창 폭을 다시 적용합니다. 참고:
+  `https://developer.android.com/reference/android/app/Activity#onConfigurationChanged(android.content.res.Configuration)`.
+- **터치 목표 48dp**: Material Design Accessibility — 최소 터치 목표 48×48dp. 작은 버튼(`smallButton`) 최소 높이를
+  44dp에서 48dp로 올렸습니다. 참고: `https://support.google.com/accessibility/android/answer/7101858`.
+- **스캔 사본 정리**: `cache/scans/capture.jpg`(`ScanProvider`)와 `cacheDir/scan_photo.bin`은 앱 전용 임시 파일이며
+  결과 수신·종료·새 시작 시 지웁니다. 새 외부 라이브러리·권한은 없습니다.
+

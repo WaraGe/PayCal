@@ -10,7 +10,7 @@ PayCal บันทึกกะการทำงานบน **ปฏิทิ�
 วันหยุดราชการตามกฎหมาย เงินชดเชยวันหยุดรายสัปดาห์ (주휴수당) และค่าล่วงเวลา/กลางคืน/วันหยุดตามกฎหมายแรงงาน
 รวมทั้งหัก 3.3% หรือประกันสังคม 4 ประเภท จนถึงเงินสุทธิโดยประมาณ
 
-เวอร์ชันปัจจุบัน: **v0.1.4** (`versionCode 14`) · แพ็กเกจ `dev.warage.paycal` · สัญญาอนุญาต GPL-3.0-only
+เวอร์ชันปัจจุบัน: **v0.1.5** (`versionCode 15`) · แพ็กเกจ `dev.warage.paycal` · สัญญาอนุญาต GPL-3.0-only
 
 ## แท็บและส่วนต่างๆ
 
@@ -20,6 +20,17 @@ PayCal บันทึกกะการทำงานบน **ปฏิทิ�
 | **급여·통계 (ค่าจ้าง·สถิติ)** | `SUMMARY` · `SEARCH` · `BREAKDOWN` · `BY WORKPLACE` · `WEEKLY ALLOWANCE` | สรุปรอบบัญชีตามเดือน/ตัวกรองสถานที่ทำงาน (ยอดก่อนหัก·เงินสุทธิ·ยอดหัก·วันจ่ายเงิน D-day·แถบเป้าหมาย·สรุปสถิติ), เปรียบเทียบ 6 เดือนล่าสุด·สะสมรายปี, ค้นหากะ (`[수정]` แก้ทันที), รายละเอียดรายการ, สรุปตามสถานที่ทำงาน, ตารางเงินชดเชยวันหยุดรายสัปดาห์·ตรวจการรั่วไหล. |
 | **สแกน (스캔)** | `SCAN` | ถ่าย/เลือกภาพสลิปเงินเดือน·สัญญาจ้าง, **แก้การหมุน EXIF**, OCR ในอุปกรณ์ (Tesseract เกาหลี+อังกฤษ)·Gemini API แบบเลือกได้, แก้เวลางานในหน้าต่างผลลัพธ์ด้วยตัวเลือกเวลาและบันทึกเป็นเทมเพลต, กรอกอัตโนมัติจากคลิปบอร์ด·ข้อความที่แชร์. |
 | **ตั้งค่า (설정)** | `WORKPLACES` · `TEMPLATES` · `QUICK CLOCK` · `EXPORT · BACKUP` · `OCR` · `THEME` · `LIQUID GLASS` · `ICON` · `UPDATE` · `ABOUT` | จัดการสถานที่ทำงาน·เทมเพลต·จับเวลาเข้า/ออกงาน·ส่งออก/สำรอง CSV·ข้อความ·JSON·คีย์ Gemini API ของตัวเอง (การ์ด OCR)·ธีม·Liquid Glass·ไอคอนแอป 5 แบบ·อัปเดต·ข้อมูลแอป. |
+
+## ฟีเจอร์ใหม่ใน v0.1.5
+
+- **การป้องกันซิมลิงก์ (`AppUpdater` · `UpdateProvider` · `ScanProvider`)**: เพิ่ม `isSymlink` · `apkFileIntact` (ปฏิเสธลิงก์ ตรวจโครงสร้าง ZIP local header/EOCD) กรอง APK รอติดตั้งที่ 0 ไบต์/ขาด และลิงก์ที่ฝังในแคชก่อนเปิดหน้าติดตั้ง `fileMatchesSha256` คืน false ถ้าเป็นลิงก์ `storeVerifiedApk` ไม่เขียนผ่านลิงก์ที่ `.part`/ปลายทาง (ลบลิงก์ก่อน) และปฏิเสธโฟลเดอร์อัปเดตที่เป็นลิงก์ `cleanupStaleApks` ลบเฉพาะตัวลิงก์ชื่อ `PayCal-` (รวมลิงก์เสียและลิงก์ที่ตำแหน่ง keep โดยไฟล์เป้าหมายยังอยู่) ไม่แตะไฟล์แอปอื่นและโฟลเดอร์จริง `UpdateProvider.resolveApk` · `ScanProvider.resolve` ก็ปฏิเสธลิงก์เช่นกัน
+- **การป้องกันสตรีม 0 ไบต์ (`BackupValidator.readAll` · `ScanIntake.readLimited`)**: เมื่อ DocumentsProvider คืน 0 ไบต์จาก `read()` ซ้ำ ๆ จะไม่วนไม่จบและไม่ตัดไฟล์ขาด (0 ชั่วคราวอ่านต่อ 0 ติดกัน 64 ครั้งจบด้วย `IOException`) กฎเดียวกันใช้กับทุก loop การอ่าน: คืนค่าสำรอง สำเนาการอ่านรูป `AppUpdater.readHtmlTag`/`downloadBytes`/`readText` · `GeminiOcr` · `LocalOcr`
+- **U+FEFF(BOM) กลางเอกสาร · อักขระควบคุมดิบ (`DocumentParser` · `AppUpdater` · `Json`)**: ลบ BOM · อักขระความกว้างศูนย์ระหว่างป้ายกับค่า ทำให้อ่าน `시급: \uFEFF10,320원` ได้ อ่าน BOM กลางไฟล์ `.sha256` และ BOM ในค่าสตริง (`Json.num`/`Json.bool`) ได้ด้วย และปฏิเสธอักขระควบคุมที่ไม่ได้ escape ในสตริงเป็น JSON เสียหาย
+- **การหมุน 4 แท็บ · ความกว้างหน้าต่างไดอะล็อก (`NarrowLayout.dialogWindowWidthDp`, `updateActiveDialogWidth`)**: รวมความกว้างหน้าต่างไดอะล็อกเป็น min(520, หน้าจอ−32)dp เดียว และปรับความกว้างของหน้าต่างที่เปิดอยู่ให้เข้ากับหน้าจอใหม่เมื่อหมุน/มัลติวินโดว์
+- **ล้างสำเนาสแกนที่ค้าง**: เมื่อไม่มีสถานะจะคืนค่าจะลบ `cacheDir/scan_photo.bin` และตอนคืนค่าจะปฏิเสธลิงก์ · 0 ไบต์ สำเนาถ่ายกล้อง `cache/scans/capture.jpg` จะถูกลบหลังอ่านผล · ตอนปิด · ตอนเริ่มใหม่ด้วย `ScanProvider.clearCapture`
+- **การเข้าถึง · ขนาดสัมผัสของ `[คัดลอก]` · `[แก้ไข]` · `[ลบ]` ในรายละเอียดวันที่**: เพิ่มคำอธิบายการเข้าถึงชื่อที่ทำงาน · เวลาให้ `[ลบ]` และยกความสูงสัมผัสขั้นต่ำของปุ่มเล็กจาก 44dp → 48dp
+- **การตรวจสอบ**: การทดสอบ JVM **ผ่าน 1,755/1,755 รายการ** — ล้างลิงก์ 3 แบบ · `apkFileIntact` · สตรีม 0 ไบต์ · BOM/อักขระควบคุมกลางเอกสาร · ความกว้างไดอะล็อก · ล้างสำเนาสแกน · การเข้าถึง เวอร์ชันและสิทธิ์ 2 รายการ README 6 ภาษา·CHANGELOG·บันทึกเวอร์ชัน
+- **ยังไม่ตรวจบนอุปกรณ์จริง**: การปรับความกว้างไดอะล็อกเมื่อหมุน/มัลติวินโดว์ คำอธิบาย `[ลบ]` · สัมผัส 48dp การลบ `capture.jpg` หลังถ่ายกล้อง และ DocumentsProvider จริงที่คืน 0 ไบต์ ยังไม่ได้ทดสอบในสภาพแวดล้อมบิลด์นี้ (ไม่มี KVM)
 
 ## ฟีเจอร์ใหม่ใน v0.1.4
 
@@ -188,8 +199,8 @@ PayCal บันทึกกะการทำงานบน **ปฏิทิ�
 
 ## ดาวน์โหลดและติดตั้ง
 
-- Releases: <https://github.com/WaraGe/PayCal/releases/latest> — `PayCal-0.1.4.apk` และ `PayCal-0.1.4.apk.sha256`
-- บันทึกการเปลี่ยนแปลง: [docs/releases/v0.1.4.md](docs/releases/v0.1.4.md)
+- Releases: <https://github.com/WaraGe/PayCal/releases/latest> — `PayCal-0.1.5.apk` และ `PayCal-0.1.5.apk.sha256`
+- บันทึกการเปลี่ยนแปลง: [docs/releases/v0.1.5.md](docs/releases/v0.1.5.md)
 - ตรวจสอบ SHA-256 ก่อนติดตั้ง. ลายเซ็น: APK Signature Scheme v3 เท่านั้น (minSdk 28)
 - ในแอป `[근무지 · 설정] → 앱 업데이트` ตรวจสอบ GitHub `WaraGe/PayCal` และเปิดหน้าติดตั้งหลังตรวจ SHA-256 ผ่านแล้วเท่านั้น
 
@@ -206,7 +217,7 @@ PayCal บันทึกกะการทำงานบน **ปฏิทิ�
 
 ```bash
 ./build.sh                 # → paycal-unsigned.apk (ใช้ ANDROID_HOME หรือ /workspace/.cache/toolchain/sdk)
-sh tests/run-tests.sh      # การทดสอบหน่วย JVM บนเดสก์ท็อป (1,710 การตรวจ)
+sh tests/run-tests.sh      # การทดสอบหน่วย JVM บนเดสก์ท็อป (1,755 การตรวจ)
 ```
 
 ลงลายเซ็น (v3 เท่านั้น):
@@ -216,7 +227,7 @@ set -a; . /workspace/paycal-keystore/keystore.env; set +a
 apksigner sign --ks "$PAYCAL_KEYSTORE" --ks-type JKS --ks-key-alias "$PAYCAL_KEY_ALIAS" \
   --ks-pass env:PAYCAL_STORE_PASS --key-pass env:PAYCAL_KEY_PASS \
   --v1-signing-enabled false --v2-signing-enabled false --v3-signing-enabled true \
-  --min-sdk-version 28 --out PayCal-0.1.4.apk paycal-unsigned.apk
+  --min-sdk-version 28 --out PayCal-0.1.5.apk paycal-unsigned.apk
 ```
 
 คีย์สโตร์สำหรับรีลีสอยู่นอกรีโปที่ `/workspace/paycal-keystore/` (ห้ามคอมมิต `*.jks` หรือ `keystore.env`)
@@ -267,7 +278,7 @@ src/dev/warage/paycal/
 res/                       values(-night) colors/styles, ไอคอนเวกเตอร์, ชุดไอคอน mipmap 5 ชุด
 assets/tessdata/           번들 OCR 언어 데이터 kor·eng (tessdata_fast, Apache-2.0)
 libs/tesseract4android/   Tesseract4Android 4.9.0 classes.jar + arm64-v8a·armeabi-v7a JNI .so
-tests/                     PayCalTest.java + run-tests.sh (1,710 การตรวจ)
+tests/                     PayCalTest.java + run-tests.sh (1,755 การตรวจ)
 tools/make_icons.py        สคริปต์สร้างไอคอน 5 แบบ (PIL)
 docs/SOURCES.md            แหล่งที่มาทางการ ตารางวันหยุด บันทึกการเทียบคู่แข่ง
 docs/OCR_DECISION.md       การตัดสินใจ OCR: เหตุผลที่ v0.1.1 ใช้ Tesseract ในอุปกรณ์ · แฮชไฟล์ · โหมดคีย์ Gemini API แบบเลือกเอง
@@ -277,7 +288,7 @@ docs/releases/v0.1.2.md    บันทึกการเปลี่ยนแ�
 docs/releases/v0.1.1.md    บันทึกการเปลี่ยนแปลง v0.1.1 (OCR เกาหลีในอุปกรณ์ · OCR คีย์ Gemini API ของผู้ใช้)
 docs/releases/v0.0.7.md    บันทึกการเปลี่ยนแปลง v0.0.7 (v0.0.6 → v0.0.6.md, v0.0.5 → v0.0.5.md, v0.0.4 → v0.0.4.md)
 docs/releases/v0.0.5.md    บันทึกการเปลี่ยนแปลง v0.0.5 (v0.0.4 → v0.0.4.md)
-CHANGELOG.md               บันทึกการเปลี่ยนแปลง v0.1.4
+CHANGELOG.md               บันทึกการเปลี่ยนแปลง v0.1.5
 ```
 
 ## สิ่งที่ยังไม่ได้ตรวจสอบใน v0.0.7

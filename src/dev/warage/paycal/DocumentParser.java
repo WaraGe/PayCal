@@ -211,6 +211,10 @@ public final class DocumentParser {
   /** 탭·NBSP·OCR 숫자 오인(O→0, l/I→1, `10, 320` 콤마 주변 공백)을 정리한다. */
   static String normalizeInput(String rawText) {
     String text = rawText.replace('\u00a0', ' ').replace("\r\n", "\n").replace('\r', '\n').replace('\t', ' ');
+    // v0.1.5: 붙여넣은 문서 중간에 섞인 UTF-8 BOM(U+FEFF)과 보이지 않는 제로폭 문자는 지운다.
+    // 예전에는 라벨과 금액 사이("시급: \uFEFF10,320원")의 BOM이 정규식의 \\s*에 걸리지 않아 금액을
+    // 읽지 못했다(문서 맨 앞의 BOM만 지나가는 경우와 달리 값이 통째로 빠짐).
+    text = stripInvisible(text);
     Matcher m = OCR_NUM_TOKEN.matcher(text);
     StringBuffer sb = new StringBuffer();
     while (m.find()) {
@@ -227,6 +231,29 @@ public final class DocumentParser {
     }
     m.appendTail(sb);
     return sb.toString().replaceAll("[ \\u3000]+", " ");
+  }
+
+  /**
+   * v0.1.5: 문서 글자에서 보이지 않는 서식 문자(중간 BOM U+FEFF, 제로폭 공백·조이너 U+200B~200D, 단어 결합자 U+2060)를 지운다.
+   * 기기 글자 추출·OCR·PDF 복사에서 라벨과 값 사이에 끼어들어 정규식 매칭을 끊던 글자들이다.
+   * 바뀌는 글자가 없으면 원본을 그대로 돌려준다.
+   */
+  static String stripInvisible(String s) {
+    if (s == null || s.isEmpty()) return s == null ? "" : s;
+    StringBuilder sb = null;
+    for (int i = 0; i < s.length(); i++) {
+      char c = s.charAt(i);
+      boolean invisible = c == '\uFEFF' || c == '\u200B' || c == '\u200C' || c == '\u200D' || c == '\u2060';
+      if (!invisible) {
+        if (sb != null) sb.append(c);
+        continue;
+      }
+      if (sb == null) {
+        sb = new StringBuilder(s.length());
+        sb.append(s, 0, i);
+      }
+    }
+    return sb == null ? s : sb.toString();
   }
 
   public static Parsed parse(String rawText) {

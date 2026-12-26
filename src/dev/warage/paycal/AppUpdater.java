@@ -47,7 +47,7 @@ public final class AppUpdater {
   public static final String RELEASES_DOWNLOAD_BASE =
       "https://github.com/" + REPO + "/releases/download/";
   /** User-Agent sent with every update request. */
-  public static final String USER_AGENT = "PayCal/0.1.4";
+  public static final String USER_AGENT = "PayCal/0.1.5";
   /** Connect/read timeout for the release check. */
   public static final int TIMEOUT_MS = 8000;
   /** Download timeout for the APK (bytes can be slower than the JSON check). */
@@ -693,7 +693,9 @@ public final class AppUpdater {
     // v0.0.8: 앞쪽 공백 뒤에 붙은 BOM("\n\uFEFF<hex>")도 제거한다.
     String body = Json.stripLeadingBom(text);
     for (String raw : body.split("\r?\n")) {
-      String line = raw.trim();
+      // v0.1.5: 줄 앞이 아니라 문서 중간(둘째 줄 첫 글자·해시와 공백 사이)에 섞인 U+FEFF BOM도 지운다.
+      // 예전에는 앞쪽 공백 구간의 BOM만 지워 "# comment\n\uFEFF<hex>"가 깨진 줄(bad)로 거부됐다.
+      String line = raw.replace("\uFEFF", "").trim();
       if (line.isEmpty()) continue;
       boolean startsHex64 = line.length() >= 64 && isSha256Hex(line.substring(0, 64));
       boolean validLine = startsHex64
@@ -1066,6 +1068,7 @@ public final class AppUpdater {
     boolean collecting = false;
     boolean candOverflow = false;
     long markerStart = -1;
+    int zeroReads = 0;
     StringBuilder cand = new StringBuilder(16);
     boolean eof = false;
     String canonical;
@@ -1075,7 +1078,12 @@ public final class AppUpdater {
         eof = true;
         break;
       }
-      if (n == 0) continue; // 0바이트 read()는 일부 스트림에서 일시적일 수 있다
+      if (n == 0) {
+        // v0.1.5: 0바이트를 계속 돌려주는 깨진 스트림에서 무한히 맴돌지 않는다(일시적 0은 허용).
+        if (++zeroReads > 64) throw new IOException("HTML 응답을 읽지 못했습니다");
+        continue;
+      }
+      zeroReads = 0;
       for (int i = 0; i < n; i++) {
         byte b = buf[i];
         long pos = total;
@@ -1480,7 +1488,7 @@ public final class AppUpdater {
    * match is reported false so {@code UpdateCenter.pendingApk} can delete the corrupt file.
    */
   public static boolean fileMatchesSha256(File file, String expectedHex) {
-    if (file == null || !file.isFile() || !isSha256Hex(expectedHex)) return false;
+    if (file == null || isSymlink(file) || !file.isFile() || !isSha256Hex(expectedHex)) return false;
     long len = file.length();
     if (len <= 0L || len > MAX_APK_BYTES) return false;
     InputStream in = null;
@@ -1489,7 +1497,14 @@ public final class AppUpdater {
       ByteArrayOutputStream out = new ByteArrayOutputStream((int) Math.min(len, 1_048_576L));
       byte[] buf = new byte[16 * 1024];
       int n;
-      while ((n = in.read(buf)) > 0) {
+      int zeroReads = 0;
+      while ((n = in.read(buf)) != -1) {
+        if (n == 0) {
+          // v0.1.5: 0바이트 read()를 EOF로 오인해 잘린 해시를 계산하거나 무한히 맴돌지 않는다.
+          if (++zeroReads > 64) return false;
+          continue;
+        }
+        zeroReads = 0;
         out.write(buf, 0, n);
         if (out.size() > MAX_APK_BYTES) return false;
       }
@@ -1511,6 +1526,86 @@ public final class AppUpdater {
   /** True for a plain "PayCal-<version>.apk" file name with no path parts (same rule as UpdateProvider). */
   public static boolean isSafeApkName(String name) {
     return name != null && name.length() <= 96 && SAFE_APK_NAME.matcher(name).matches();
+  }
+
+  /**
+   * v0.1.5: true when {@code f} itself is a symbolic link (checked without following it).
+   * {@link java.nio.file.Files#isSymbolicLink} is available from Android API 26 (minSdk 28).
+   * File.isFile()/length()/FileInputStream/FileOutputStream all follow a link, so a link planted
+   * at cache/updates/PayCal-&lt;v&gt;.apk (or its .part) could otherwise make PayCal read, hash,
+   * overwrite or hand to the installer whatever file it points at.
+   */
+  static boolean isSymlink(File f) {
+    if (f == null) return false;
+    try {
+      return java.nio.file.Files.isSymbolicLink(f.toPath());
+    } catch (RuntimeException | Error e) {
+      return false;
+    }
+  }
+
+  /**
+   * v0.1.5: cheap structural check of a cached APK file on disk (no full read): it must not be a
+   * symbolic link, and its size, ZIP local-header signature and end-of-central-directory record
+   * (in the last 22 + 65,535 bytes) must be consistent. Returns false for missing files,
+   * directories, links, empty files and truncated/corrupt archives, so a 0-byte or half-written
+   * file left under a pending name is never offered to the system installer.
+   */
+  public static boolean apkFileIntact(File file) {
+    if (file == null || isSymlink(file) || !file.isFile()) return false;
+    long length = file.length();
+    if (length < 22L || length > MAX_APK_BYTES) return false;
+    try (java.io.RandomAccessFile raf = new java.io.RandomAccessFile(file, "r")) {
+      byte[] head = new byte[4];
+      raf.readFully(head);
+      boolean startZip =
+          head[0] == 'P'
+              && head[1] == 'K'
+              && ((head[2] == 3 && head[3] == 4) || (head[2] == 5 && head[3] == 6));
+      if (!startZip) return false;
+      int tailLen = (int) Math.min(length, 22L + 0xFFFFL);
+      byte[] tail = new byte[tailLen];
+      raf.seek(length - tailLen);
+      raf.readFully(tail);
+      long base = length - tailLen;
+      for (int i = tailLen - 22; i >= 0; i--) {
+        if (tail[i] == 'P' && tail[i + 1] == 'K' && tail[i + 2] == 5 && tail[i + 3] == 6) {
+          if (validEocdAt(tail, i, base, length)) return true;
+        }
+      }
+      return false;
+    } catch (IOException | RuntimeException e) {
+      return false;
+    }
+  }
+
+  /** EOCD check for a window starting at absolute offset {@code base} of a {@code total}-byte file. */
+  private static boolean validEocdAt(byte[] b, int pos, long base, long total) {
+    if (pos < 0 || pos + 22 > b.length) return false;
+    int disk = le16(b, pos + 4);
+    int cdDisk = le16(b, pos + 6);
+    int entriesDisk = le16(b, pos + 8);
+    int entries = le16(b, pos + 10);
+    long cdSize = le32(b, pos + 12);
+    long cdOffset = le32(b, pos + 16);
+    int commentLen = le16(b, pos + 20);
+    if (disk != 0 || cdDisk != 0) return false;
+    if (entriesDisk != entries) return false;
+    long absPos = base + pos;
+    if (absPos + 22L + commentLen != total) return false;
+    if (cdOffset + cdSize > absPos) return false;
+    return true;
+  }
+
+  private static int le16(byte[] b, int pos) {
+    return (b[pos] & 0xff) | ((b[pos + 1] & 0xff) << 8);
+  }
+
+  private static long le32(byte[] b, int pos) {
+    return (b[pos] & 0xffL)
+        | ((b[pos + 1] & 0xffL) << 8)
+        | ((b[pos + 2] & 0xffL) << 16)
+        | ((b[pos + 3] & 0xffL) << 24);
   }
 
   /**
@@ -1546,9 +1641,18 @@ public final class AppUpdater {
       throws IOException {
     if (dir == null || !isSafeApkName(fileName)) throw new IOException("unsafe update file name");
     if (bytes == null || bytes.length == 0) throw new IOException("empty update");
+    if (isSymlink(dir)) throw new IOException("unsafe cache dir");
     if (!dir.isDirectory() && !dir.mkdirs()) throw new IOException("cache dir");
     File tmp = new File(dir, fileName + ".part");
     File dest = new File(dir, fileName);
+    // v0.1.5: never open/write through a symbolic link planted at the .part path (it would
+    // truncate the link's target outside the update directory). Remove the link itself first.
+    if (isSymlink(tmp) && !tmp.delete()) throw new IOException("unsafe part file");
+    if (isSymlink(dest)) {
+      // The rename below replaces the link itself, never its target, but make sure a dangling
+      // link cannot linger when the fallback path runs.
+      if (!dest.delete() && isSymlink(dest)) throw new IOException("unsafe dest file");
+    }
     try {
       try (FileOutputStream out = opener.open(tmp)) {
         out.write(bytes);
@@ -1578,10 +1682,7 @@ public final class AppUpdater {
         throw new IOException("rename failed");
       }
     }
-    File[] old = dir.listFiles();
-    if (old != null) {
-      cleanupStaleApks(dir, fileName);
-    }
+    cleanupStaleApks(dir, fileName);
     return dest;
   }
 
@@ -1592,7 +1693,9 @@ public final class AppUpdater {
    *   <li>{@code keepName}(지금 대기 중인 검증된 APK)이 아니면 지우는 대상: 다른 {@code PayCal-*.apk},
    *       중단된 쓰기 조각 {@code *.part}, 남은 {@code *.apk.sha256}.</li>
    *   <li>{@code keepName}이 null이거나 안전한 이름이 아니면 {@code PayCal-*.apk}를 모두 지운다.</li>
-   *   <li>일반 파일만 지우고 디렉터리·심볼릭 링크는 건드리지 않는다. 다운로드 중일 때는 호출부가 쉬게 지킨다.</li>
+   *   <li>진짜 디렉터리·특수 파일은 건드리지 않는다. v0.1.5: 심볼릭 링크는 링크 자체만(대상은 따라가지 않고)
+   *       이름으로 판정해 우리 이름이면 지운다 — 끊어진 링크도 정리되며, keepName 자리의 링크는 남기지
+   *       않는다. 다운로드 중일 때는 호출부가 쉬게 지킨다.</li>
    * </ul>
    *
    * @return 지운 파일 수
@@ -1616,7 +1719,6 @@ public final class AppUpdater {
     for (File f : files) {
       if (f == null) continue;
       String n = f.getName();
-      if (keep != null && n.equals(keep)) continue;
       // v0.1.0: 우리 파일(PayCal- 접두)만 지운다. 예전에는 *.part·*.apk.sha256이면 다른 앱 파일까지
       // 지워 cache/updates를 함께 쓰는 다른 앱의 받다 만 파일을 없앨 수 있었다.
       boolean stalePart = n.startsWith(APK_PREFIX) && n.endsWith(".part");
@@ -1624,9 +1726,13 @@ public final class AppUpdater {
       boolean staleSha = n.startsWith(APK_PREFIX) && n.endsWith(SHA_SUFFIX);
       if (!stalePart && !staleApk && !staleSha) continue;
       try {
-        // v0.0.9: 심볼릭 링크는 지우지 않는다(문서대로 디렉터리·링크는 건드리지 않음).
-        if (java.nio.file.Files.isSymbolicLink(f.toPath())) continue;
-        if (f.isFile() && !f.isDirectory() && f.delete()) removed++;
+        // v0.1.5: 심볼릭 링크는 링크 자체만 이름으로 판정해 지운다(File.delete는 대상을 따라가지 않음).
+        // 예전에는 링크를 건너뛰어 PayCal-*.apk.part 링크가 남았고, 뒤이은 storeVerifiedApk가 그 링크를
+        // 따라가 대상 파일을 덮어쓸 수 있었다. 끊어진 링크도 정리된다. 진짜 디렉터리·특수 파일은 남긴다.
+        boolean link = java.nio.file.Files.isSymbolicLink(f.toPath());
+        if (!link && !f.isFile()) continue;
+        if (keep != null && n.equals(keep) && !link) continue; // 대기 APK는 남기되, 같은 이름의 링크는 남기지 않는다
+        if (f.delete()) removed++;
       } catch (SecurityException | java.nio.file.InvalidPathException ignored) {
       }
     }
@@ -1819,7 +1925,13 @@ public final class AppUpdater {
           ByteArrayOutputStream out = new ByteArrayOutputStream();
           byte[] buf = new byte[16 * 1024];
           int n;
-          while ((n = in.read(buf)) > 0) {
+          int zeroReads = 0;
+          while ((n = in.read(buf)) != -1) {
+            if (n == 0) {
+              if (++zeroReads > 64) return null;
+              continue;
+            }
+            zeroReads = 0;
             out.write(buf, 0, n);
             if (out.size() > MAX_APK_BYTES) return null;
           }
@@ -1841,7 +1953,13 @@ public final class AppUpdater {
       ByteArrayOutputStream out = new ByteArrayOutputStream();
       byte[] buf = new byte[8 * 1024];
       int n;
-      while ((n = in.read(buf)) > 0) {
+      int zeroReads = 0;
+      while ((n = in.read(buf)) != -1) {
+        if (n == 0) {
+          if (++zeroReads > 64) throw new IOException("응답을 읽지 못했습니다");
+          continue;
+        }
+        zeroReads = 0;
         out.write(buf, 0, n);
         if (out.size() >= MAX_HTML_BYTES) break;
       }

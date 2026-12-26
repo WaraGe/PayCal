@@ -259,7 +259,10 @@ final class UpdateCenter {
   static String pendingApk(Context c) {
     String name = str(c, KEY_PENDING_APK, "");
     boolean safe = UpdateProvider.isSafeName(name);
-    boolean exists = safe && new File(UpdateProvider.updatesDir(c), name).isFile();
+    File pendingFile = safe ? new File(UpdateProvider.updatesDir(c), name) : null;
+    // v0.1.5: 이름만 있고 0바이트·잘린(손상) APK이거나 심볼릭 링크는 설치 화면을 열기 전에 걸러 낸다.
+    // (File.isFile()은 링크를 따라가므로 apkFileIntact가 링크를 먼저 거부한다.)
+    boolean exists = pendingFile != null && AppUpdater.apkFileIntact(pendingFile);
     // v1.1.6: a recorded name whose file is gone (cache cleared, file deleted) or that is not a
     // safe name is forgotten together with its SHA key — not only the stale installed version.
     int state = AppUpdater.pendingState(name, safe, exists, currentVersion(c));

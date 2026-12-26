@@ -48,6 +48,9 @@ public final class UpdateProvider extends ContentProvider {
   /**
    * Resolves the requested Uri to a real file inside {@code cache/updates/}, or null. The
    * canonical path check guarantees nothing outside that single directory can ever be served.
+   * v0.1.5: a symbolic link at cache/updates/ or at the requested name is refused outright (even
+   * a link that happens to point at another file inside the same directory), so the install
+   * screen can only ever receive the regular APK file PayCal downloaded and verified.
    */
   static File resolveApk(Context c, Uri uri) {
     if (c == null || uri == null) return null;
@@ -57,9 +60,13 @@ public final class UpdateProvider extends ContentProvider {
     if (path.isEmpty() || path.indexOf('/') >= 0) return null;
     if (!isSafeName(path)) return null;
     try {
-      File dir = updatesDir(c).getCanonicalFile();
-      File f = new File(dir, path).getCanonicalFile();
-      if (!dir.equals(f.getParentFile())) return null;
+      File dir = updatesDir(c);
+      if (AppUpdater.isSymlink(dir)) return null;
+      File entry = new File(dir, path);
+      if (AppUpdater.isSymlink(entry)) return null;
+      File cdir = dir.getCanonicalFile();
+      File f = entry.getCanonicalFile();
+      if (!cdir.equals(f.getParentFile())) return null;
       if (!f.isFile()) return null;
       return f;
     } catch (Exception e) {

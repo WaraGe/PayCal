@@ -168,12 +168,19 @@ public final class NarrowLayout {
   }
 
   /**
+   * v0.1.5: 모든 다이얼로그 창의 폭(dp) — 창 폭 = min(520, 화면 − 32). 세 다이얼로그(날짜 상세 24dp 패딩,
+   * 확인·안내 28dp 패딩, 입력 폼 22dp 패딩)가 모두 이 규칙을 쓴다.
+   */
+  public static float dialogWindowWidthDp(int screenWidthDp) {
+    return Math.max(0f, Math.min(520f, screenWidthDp - 32f));
+  }
+
+  /**
    * Width inside the Liquid Glass dialog (showGlassDialog): window = min(520, screen − 32),
    * content = window − 2 × 28 dp padding.
    */
   public static float dialogInnerWidthDp(int screenWidthDp) {
-    float window = Math.min(520f, screenWidthDp - 32f);
-    return Math.max(0f, window - 56f);
+    return Math.max(0f, dialogWindowWidthDp(screenWidthDp) - 56f);
   }
 
   /** Text width left for one button in a horizontal k-up dialog button row (18 dp side padding). */
@@ -211,8 +218,7 @@ public final class NarrowLayout {
 
   /** Inner width of the date-detail dialog (window min(520, screen−32) − 2×24 dp padding). */
   public static float dayDialogInnerWidthDp(int screenWidthDp) {
-    float window = Math.min(520f, screenWidthDp - 32f);
-    return Math.max(0f, window - 2f * 24f);
+    return Math.max(0f, dialogWindowWidthDp(screenWidthDp) - 2f * 24f);
   }
 
   /** Text width for a template chip in the date-detail card (dialog inner width − chip padding 14×2). */

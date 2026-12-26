@@ -2,6 +2,9 @@
 // PayCal v0.0.4 — JSON 백업 복원 사전 검증(상세 거부 사유·경고) (순수 Java, Android 의존 없음).
 package dev.warage.paycal;
 
+import java.io.ByteArrayOutputStream;
+import java.io.IOException;
+import java.io.InputStream;
 import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
 import java.util.HashSet;
@@ -370,6 +373,41 @@ public final class BackupValidator {
 
   private static String MB(int bytes) {
     return (bytes / (1024 * 1024)) + "MB";
+  }
+
+  /**
+   * v0.1.5: 백업 스트림을 최대 {@code maxBytes}까지 읽어 바이트로 돌려준다(스트림은 닫지 않는다 —
+   * 호출자의 try-with-resources가 닫는다).
+   *
+   * <p>문서 제공자(DocumentsProvider)가 {@code read()}에서 0바이트를 돌려주는 경우를 방어한다:
+   * <ul>
+   *   <li>일시적인 0바이트 반환은 EOF로 오인하지 않고 이어 읽는다(예전 {@code while (read > 0)}
+   *       루프는 일시적 0에서 백업을 잘라 JSON이 손상된 것처럼 보였습니다).</li>
+   *   <li>0바이트만 64번 넘게 계속 돌려주는 깨진 스트림은 무한히 맴돌지 않고 IOException으로 끝낸다.</li>
+   *   <li>상한을 넘는 바이트는 더 읽지 않고 즉시 IOException("파일이 너무 큽니다")으로 거절한다.</li>
+   * </ul>
+   */
+  public static byte[] readAll(InputStream in, int maxBytes) throws IOException {
+    if (in == null) throw new IOException("입력 스트림을 열 수 없습니다");
+    if (maxBytes <= 0) throw new IOException("파일이 너무 큽니다");
+    ByteArrayOutputStream out = new ByteArrayOutputStream(Math.min(64 * 1024, maxBytes));
+    byte[] buf = new byte[8 * 1024];
+    int zeroReads = 0;
+    int n;
+    while ((n = in.read(buf)) != -1) {
+      if (n == 0) {
+        if (++zeroReads > 64) {
+          throw new IOException("백업 파일을 읽지 못했습니다. 파일이 손상되었거나 접근이 끊겼습니다");
+        }
+        continue;
+      }
+      zeroReads = 0;
+      if ((long) out.size() + (long) n > (long) maxBytes) {
+        throw new IOException("파일이 너무 큽니다(최대 " + MB(maxBytes) + ")");
+      }
+      out.write(buf, 0, n);
+    }
+    return out.toByteArray();
   }
 
   private static String oneDecimal(double v) {

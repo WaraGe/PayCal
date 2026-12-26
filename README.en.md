@@ -10,7 +10,7 @@ PayCal records your shifts on a **monthly calendar as clear as Naver Calendar** 
 minimum wage, statutory public holidays, the Labor Standards Act's weekly holiday allowance (주휴수당) and
 overtime / night / holiday premiums, plus 3.3% or four major insurances, down to your estimated take-home pay.
 
-Current version: **v0.1.4** (`versionCode 14`) · package `dev.warage.paycal` · license GPL-3.0-only
+Current version: **v0.1.5** (`versionCode 15`) · package `dev.warage.paycal` · license GPL-3.0-only
 
 ## Tabs & sections
 
@@ -20,6 +20,17 @@ Current version: **v0.1.4** (`versionCode 14`) · package `dev.warage.paycal` ·
 | **급여·통계 (Pay & stats)** | `SUMMARY` · `SEARCH` · `BREAKDOWN` · `BY WORKPLACE` · `WEEKLY ALLOWANCE` | Period summary by pay cycle & workplace filter (gross, net, deductions, payday D-day, goal progress bar, stats summary), recent 6-month comparison & yearly totals, shift search (fix straight from `[수정]`), itemised breakdown, per-workplace totals, weekly allowance table & weekly-allowance leak check. |
 | **스캔 (Scan)** | `SCAN` | Capture or pick a payslip/contract photo, **EXIF rotation correction**, on-device OCR (Tesseract Korean+English) / optional Gemini API, fix the work time in the result dialog with time pickers and save a template, clipboard / shared-text auto-fill. |
 | **설정 (Settings)** | `WORKPLACES` · `TEMPLATES` · `QUICK CLOCK` · `EXPORT · BACKUP` · `OCR` · `THEME` · `LIQUID GLASS` · `ICON` · `UPDATE` · `ABOUT` | Workplaces (colour · wage · break · 5+ employees · weekly allowance · tax · pay-cycle start · payday · meal · monthly goal), templates, clock-in timer, CSV/text/JSON export & backup/restore, own Gemini API key (OCR card), theme, Liquid Glass, 5 app icons, update, app info. |
+
+## What's new in v0.1.5
+
+- **Symbolic-link defenses (`AppUpdater` · `UpdateProvider` · `ScanProvider`)**: added `isSymlink` and `apkFileIntact` (rejects links, checks the ZIP local header and EOCD) so a 0-byte/truncated pending APK or a link planted in the update cache is never offered to the installer. `fileMatchesSha256` returns false for links; `storeVerifiedApk` never writes through a link at the `.part` or destination path (it unlinks it first) and refuses a linked update directory. `cleanupStaleApks` unlinks only `PayCal-` named links themselves (including dangling links and a link at the keep name, leaving the target intact) and leaves other apps' files and real folders alone. `UpdateProvider.resolveApk` and `ScanProvider.resolve` also refuse links.
+- **Zero-byte stream defense (`BackupValidator.readAll` · `ScanIntake.readLimited`)**: a DocumentsProvider that keeps returning 0 bytes from `read()` can no longer truncate a backup/photo or spin forever (transient zeros are retried; 64 consecutive zeros end in `IOException`). The same rule is applied to every read loop: backup restore, photo reading, `AppUpdater.readHtmlTag`/`downloadBytes`/`readText`, `GeminiOcr`, and `LocalOcr`.
+- **Mid-document U+FEFF (BOM) and raw control characters (`DocumentParser` · `AppUpdater` · `Json`)**: BOMs and zero-width characters between a label and its value are stripped so `시급: \uFEFF10,320원` is parsed. Mid-file BOMs in `.sha256` files and BOMs inside string values (`Json.num`/`Json.bool`) are read; unescaped control characters inside JSON strings are rejected as damaged JSON.
+- **4-tab rotation and dialog window width (`NarrowLayout.dialogWindowWidthDp`, `updateActiveDialogWidth`)**: every dialog window uses `min(520, screen−32)` dp and an open dialog is resized to the new screen after rotation or multi-window changes.
+- **Scan copy cleanup**: `cacheDir/scan_photo.bin` is deleted when there is no state to restore and symlinks/0-byte files are refused on restore. The camera capture copy `cache/scans/capture.jpg` is removed after the result is read, on finish, and on a fresh start via `ScanProvider.clearCapture`.
+- **Date-detail `[Duplicate]` · `[Edit]` · `[Delete]` accessibility and touch size**: `[Delete]` now has a workplace+time accessibility description, and small buttons have a 48 dp minimum touch height (was 44 dp).
+- **Verified**: **1,755/1,755 JVM checks pass** — three kinds of link cleanup, `apkFileIntact`, zero-byte streams, mid-document BOM/control characters, dialog width, scan copy cleanup, accessibility, version & 2 permissions, 6-language READMEs/CHANGELOG/release notes.
+- **Not device-tested**: dialog width re-apply on rotation/multi-window, `[Delete]` accessibility description and 48 dp touch, `capture.jpg` cleanup after camera capture, and a real SAF DocumentsProvider returning zero bytes were not executed in this build environment (no KVM).
 
 ## What's new in v0.1.4
 
@@ -189,8 +200,8 @@ Current version: **v0.1.4** (`versionCode 14`) · package `dev.warage.paycal` ·
 
 ## Download & install
 
-- Releases: <https://github.com/WaraGe/PayCal/releases/latest> — `PayCal-0.1.4.apk` and `PayCal-0.1.4.apk.sha256`
-- Release notes: [docs/releases/v0.1.4.md](docs/releases/v0.1.4.md)
+- Releases: <https://github.com/WaraGe/PayCal/releases/latest> — `PayCal-0.1.5.apk` and `PayCal-0.1.5.apk.sha256`
+- Release notes: [docs/releases/v0.1.5.md](docs/releases/v0.1.5.md)
 - Verify SHA-256 before installing. Signature: APK Signature Scheme v3 only (minSdk 28).
 - In-app: `[근무지 · 설정] → 앱 업데이트` checks GitHub `WaraGe/PayCal` and verifies SHA-256 before opening the installer.
 
@@ -207,7 +218,7 @@ Requirements: JDK 17, Android SDK platform 35 + build-tools 35.0.0 (`aapt2`, `d8
 
 ```bash
 ./build.sh                 # → paycal-unsigned.apk (uses ANDROID_HOME or /workspace/.cache/toolchain/sdk)
-sh tests/run-tests.sh      # desktop JVM unit tests (1,710 checks)
+sh tests/run-tests.sh      # desktop JVM unit tests (1,755 checks)
 ```
 
 Signing (v3 only):
@@ -217,7 +228,7 @@ set -a; . /workspace/paycal-keystore/keystore.env; set +a
 apksigner sign --ks "$PAYCAL_KEYSTORE" --ks-type JKS --ks-key-alias "$PAYCAL_KEY_ALIAS" \
   --ks-pass env:PAYCAL_STORE_PASS --key-pass env:PAYCAL_KEY_PASS \
   --v1-signing-enabled false --v2-signing-enabled false --v3-signing-enabled true \
-  --min-sdk-version 28 --out PayCal-0.1.4.apk paycal-unsigned.apk
+  --min-sdk-version 28 --out PayCal-0.1.5.apk paycal-unsigned.apk
 ```
 
 The release keystore stays outside the repo at `/workspace/paycal-keystore/` (never commit `*.jks` or `keystore.env`).
@@ -268,7 +279,7 @@ src/dev/warage/paycal/
 res/                       values(-night) colors/styles, vector icons, 5 mipmap icon sets
 assets/tessdata/           번들 OCR 언어 데이터 kor·eng (tessdata_fast, Apache-2.0)
 libs/tesseract4android/   Tesseract4Android 4.9.0 classes.jar + arm64-v8a·armeabi-v7a JNI .so
-tests/                     PayCalTest.java + run-tests.sh (1,710 checks)
+tests/                     PayCalTest.java + run-tests.sh (1,755 checks)
 tools/make_icons.py        generates the 5 icon variants (PIL)
 docs/SOURCES.md            official sources, holiday tables, benchmark notes
 docs/OCR_DECISION.md       OCR decision: why v0.1.1 adopts on-device Tesseract, file hashes, optional Gemini API key mode
@@ -278,7 +289,7 @@ docs/releases/v0.1.2.md    v0.1.2 release notes (button calendar · time spinner
 docs/releases/v0.1.1.md    v0.1.1 release notes (on-device Korean OCR, own Gemini API key OCR)
 docs/releases/v0.0.7.md    v0.0.7 release notes (v0.0.6 → v0.0.6.md, v0.0.5 → v0.0.5.md, v0.0.4 → v0.0.4.md, v0.0.3 → v0.0.3.md, v0.0.2 → v0.0.2.md)
 docs/releases/v0.0.5.md    v0.0.5 release notes (v0.0.4 → v0.0.4.md, v0.0.3 → v0.0.3.md, v0.0.2 → v0.0.2.md)
-CHANGELOG.md               v0.1.4 change log
+CHANGELOG.md               v0.1.5 change log
 ```
 
 ## Not verified at v0.0.7

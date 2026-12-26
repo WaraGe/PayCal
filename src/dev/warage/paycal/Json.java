@@ -192,7 +192,9 @@ public final class Json {
     if (v instanceof Number) return ((Number) v).longValue();
     if (v instanceof String) {
       try {
-        return Long.parseLong(((String) v).replace(",", "").trim());
+        // v0.1.5: 문자열로 적힌 숫자에 중간·앞에 섞인 U+FEFF BOM은 보고, 지워서 읽는다.
+        // 예전에는 "\uFEFF12000"이 Long.parseLong에서 실패해 기본값(시급 10,320원)으로 바뀌었다.
+        return Long.parseLong(((String) v).replace(",", "").replace("\uFEFF", "").trim());
       } catch (RuntimeException ignored) {
       }
     }
@@ -203,7 +205,10 @@ public final class Json {
     if (m == null) return fallback;
     Object v = m.get(key);
     if (v instanceof Boolean) return (Boolean) v;
-    if (v instanceof String) return "true".equalsIgnoreCase((String) v) || "1".equals(v);
+    if (v instanceof String) {
+      String s = ((String) v).replace("\uFEFF", "").trim();
+      return "true".equalsIgnoreCase(s) || "1".equals(s);
+    }
     if (v instanceof Number) return ((Number) v).longValue() != 0;
     return fallback;
   }
@@ -345,6 +350,7 @@ public final class Json {
       pos++; // opening quote
       StringBuilder sb = new StringBuilder();
       while (pos < s.length()) {
+        int at = pos;
         char c = s.charAt(pos++);
         if (c == '"') return sb.toString();
         if (c == '\\') {
@@ -369,6 +375,9 @@ public final class Json {
             default: sb.append(e);
           }
         } else {
+          // v0.1.5: JSON 문자열 안의 날것 제어문자(U+0000~U+001F)는 RFC 8259가 금지한다 — 손상된 JSON으로 거절한다.
+          // (\\n·\\u0000처럼 이스케이프된 제어문자는 그대로 읽어 PayStore.cleanText가 정리·경고한다.)
+          if (c < 0x20) throw err("문자열 안에 이스케이프되지 않은 제어문자가 있습니다", at);
           sb.append(c);
         }
       }

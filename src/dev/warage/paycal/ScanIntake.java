@@ -2,6 +2,10 @@
 // PayCal — 기기 기본 글자 추출/공유로 들어온 텍스트 감지 (순수 Java).
 package dev.warage.paycal;
 
+import java.io.ByteArrayOutputStream;
+import java.io.IOException;
+import java.io.InputStream;
+
 /**
  * 앱에 OCR 엔진을 넣지 않고, 기기 기본 글자 추출(갤럭시 텍스트 추출·Google 렌즈·아이폰 라이브
  * 텍스트·ColorOS 스마트 텍스트 등)로 복사하거나 공유한 문서 글자를 감지해 파서로 넘긴다.
@@ -43,5 +47,37 @@ public final class ScanIntake {
     String shortLine = DocumentParser.shortLine(p);
     if (!shortLine.isEmpty()) return snippet(shortLine, 90);
     return snippet(text, 90);
+  }
+
+  /**
+   * v0.1.5: 사진 스트림(갤러리·카메라 문서 제공자)을 최대 {@code maxBytes}까지 읽어 바이트로 돌려준다.
+   * 스트림은 닫지 않는다(호출자의 try-with-resources가 닫는다).
+   *
+   * <p>문서 제공자가 {@code read()}에서 0바이트를 돌려주는 경우를 방어한다: 일시적인 0바이트는
+   * EOF로 오인하지 않고 이어 읽고(예전 {@code while (read > 0)} 루프는 사진을 0바이트로 잘라
+   * "사진이 비어 있습니다"로 안내했습니다), 64번 넘게 0바이트만 돌려주는 깨진 스트림은 무한히
+   * 맴돌지 않고 IOException으로 끝낸다. 상한을 넘으면 "사진 파일이 너무 큽니다"로 거절한다.
+   */
+  public static byte[] readLimited(InputStream in, int maxBytes) throws IOException {
+    if (in == null) throw new IOException("사진을 열 수 없습니다");
+    if (maxBytes <= 0) throw new IOException("사진 파일이 너무 큽니다");
+    ByteArrayOutputStream out = new ByteArrayOutputStream(Math.min(64 * 1024, maxBytes));
+    byte[] buf = new byte[16 * 1024];
+    int zeroReads = 0;
+    int n;
+    while ((n = in.read(buf)) != -1) {
+      if (n == 0) {
+        if (++zeroReads > 64) {
+          throw new IOException("사진을 읽지 못했습니다. 파일이 손상되었거나 접근이 끊겼습니다");
+        }
+        continue;
+      }
+      zeroReads = 0;
+      if ((long) out.size() + (long) n > (long) maxBytes) {
+        throw new IOException("사진 파일이 너무 큽니다");
+      }
+      out.write(buf, 0, n);
+    }
+    return out.toByteArray();
   }
 }

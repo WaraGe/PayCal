@@ -293,7 +293,14 @@ public final class GeminiOcr {
       ByteArrayOutputStream bos = new ByteArrayOutputStream();
       byte[] buf = new byte[8192];
       int n;
-      while ((n = is.read(buf)) > 0) {
+      int zeroReads = 0;
+      while ((n = is.read(buf)) != -1) {
+        if (n == 0) {
+          // v0.1.5: 0바이트 read()를 EOF로 오인해 응답을 잘라 읽거나 무한히 맴돌지 않는다.
+          if (++zeroReads > 64) throw new IOException("Gemini 응답을 읽지 못했습니다");
+          continue;
+        }
+        zeroReads = 0;
         if (bos.size() + n > maxBytes) throw new IOException("Gemini 응답이 너무 큽니다");
         bos.write(buf, 0, n);
       }
