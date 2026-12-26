@@ -30,4 +30,17 @@
     <item name="android:fontFamily">sans-serif-medium</item>
     <item name="android:textSize">15sp</item>
   </style>
+  <!-- v0.1.2: 야간 모드 날짜·시간 피커 — 어두운 Material 다이얼로그 부모 + 야간 팔레트(불투명 배경). -->
+  <style name="AppTheme.Picker" parent="android:Theme.Material.Dialog.Alert">
+    <item name="android:colorPrimary">@color/op_primary</item>
+    <item name="android:colorAccent">@color/op_primary</item>
+    <item name="android:colorControlActivated">@color/op_primary</item>
+    <item name="android:colorControlNormal">@color/op_text_secondary</item>
+    <item name="android:colorBackground">@color/op_surface</item>
+    <item name="android:windowBackground">@drawable/op_dialog_background</item>
+    <item name="android:textColorPrimary">@color/op_text</item>
+    <item name="android:textColorSecondary">@color/op_text_secondary</item>
+    <item name="android:datePickerStyle">@style/AppTheme.DatePicker</item>
+    <item name="android:timePickerStyle">@style/AppTheme.TimePicker</item>
+  </style>
 </resources>

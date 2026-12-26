@@ -9,7 +9,7 @@
 PayCal은 **네이버 캘린더처럼 한눈에 들어오는 월간 달력**에 근무를 기록하고, 2026·2027 대한민국 최저임금과
 법정공휴일, 근로기준법의 주휴수당·연장·야간·휴일 가산, 3.3%·4대보험 공제를 계산해 예상 실수령액까지 보여 주는 앱입니다.
 
-현재 버전: **v0.1.1** (`versionCode 11`) · 패키지 `dev.warage.paycal` · 라이선스 GPL-3.0-only
+현재 버전: **v0.1.2** (`versionCode 12`) · 패키지 `dev.warage.paycal` · 라이선스 GPL-3.0-only
 
 ## 탭과 섹션
 
@@ -18,6 +18,15 @@ PayCal은 **네이버 캘린더처럼 한눈에 들어오는 월간 달력**에 
 | **캘린더** | `오늘` · 이달 요약 · 월간 달력 · `WEEKS` · `QUICK ADD` | 네이버 캘린더풍 격자(일~토). **일요일·공휴일은 빨간 날짜**, **토요일은 파란 날짜**, **오늘은 진한 원형 강조**. 날짜 칸 안에 공휴일 이름(`삼일절`, `대체·삼일절`, `추석`…)과 근무지 색 막대가 붙은 근무 칩(`6h`)·예상 급여(`6.5만`). 요약 카드에 이달 예상 실수령액·총 근무시간·주휴수당·근무일 + **지난달 대비 ±N원 배지** + **다음 급여일 `D-N`/`지급일!` 배지**. 주별 요약 칩(월~일 온전한 주, 주휴 지급·15시간까지 부족 시간·결근·제외 설정 사유). **날짜 길게 누르기 → 그날 근무를 내일·모레·다음 주 같은 요일 등 다른 날로 빠른 복사**. 날짜 상세에서 근무 수정/삭제, `+ 근무 추가`, **지난주 같은 요일 복사**, 오늘이면 `지금 출근/퇴근`. 템플릿 원탭 등록·**요일 반복 등록(월~금 등, 1·2·4·8주)**, 출퇴근 타이머. |
 | **급여·통계** | `SUMMARY` · `BREAKDOWN` · `BY WORKPLACE` · `WEEKLY ALLOWANCE` · `SEARCH` · `EXPORT · BACKUP` | 정산 월·근무지 필터 기준 정산 요약(세전·예상 실수령액·공제액·근무일/시간·지난달 대비), 항목별 상세(기본급·주휴수당·연장·야간·휴일 가산·식대·결근 차감·공제), 근무지별 집계, 주차별 주휴수당 표(온전한 주 기준 15시간·개근·금액, **주휴 누수 점검**: 15시간까지 부족 시간·더 일하면 받을 주휴·결근/제외로 놓친 주휴), 해 넘기는 정산 기간의 연도별 최저임금 안내, **근무지 필터별 통계 요약**(평균 시급·주휴수당 비중·최저임금 대비), **최근 6개월 비교·연간 누적 미니 카드**(`RecentMonths`), **근무지 적용 상태 배지**, CSV 급여명세서 복사/파일 저장, JSON 백업 복사/저장/**복원 전 상세 검증**. **근무 기록 검색**(`ShiftSearch`: 이 정산 기간의 근무를 근무지 이름·메모·날짜로 찾고 결과를 눌러 날짜 상세 열기). |
 | **근무지·설정** | `DOCUMENT SCAN` · `OCR` · `WORKPLACES` · `TEMPLATES` · `QUICK CLOCK` · `THEME` · `LIQUID GLASS` · `ICON` · `UPDATE` · `ABOUT` | 사진 첨부 + 기기 안 OCR(Tesseract 한글+영문)·선택형 Gemini API로 글자 읽기, 기기 글자 추출·공유 글자 자동 감지, 파서 자동 기입(아래 참고), 다중 근무지 CRUD(색상·시급·휴게·5인 이상·주휴수당·공제 방식·정산 시작일·**급여 지급일**·식대·결근 차감), 근무 템플릿, 출퇴근 타이머, 테마(다크/라이트/자동), 리퀴드 글래스 슬라이더 2개, 앱 아이콘 5종, 앱 업데이트. |
+
+## v0.1.2 새 기능
+
+- **모든 날짜·시간 입력을 버튼형 달력·시간 스피너 피커로 (`DateTimeInput`, `DatePickerDialog` · `TimePickerDialog`)**: 근무 추가·수정 창의 **날짜·시작·종료**, 근무 템플릿 추가·수정 창의 **시작·종료**, 달력 날짜 길게 누르기 **근무 복사** 창의 **복사할 날짜**, **요일 반복 등록** 창의 **기준 날짜**가 모두 직접 타이핑 대신 현재 값이 보이는 버튼형 필드입니다. 날짜 필드는 `2026-12-26 (토)`처럼 요일까지 보여 주고 누르면 달력(`DatePickerDialog`)이, 시간 필드는 `09:00`을 보여 주고 누르면 24시간제 시/분 휠 스피너(`TimePickerDialog`, `is24HourView=true`)가 열립니다. 날짜 필드에는 달력 아이콘, 시간 필드에는 시계 아이콘이 붙고 라이트·다크 테마의 불투명 팔레트를 따릅니다.
+- **저장 형식·기존 데이터 그대로**: 피커를 열 때 현재 값으로 초기화하고, 값이 비었거나 잘못됐으면 오늘 / `09:00`·`15:00` 기본값으로 엽니다. 선택 결과는 예전 저장·검증 형식(`YYYY-MM-DD`, `HH:MM`) 그대로 반영하고, `2026.12.26`·`9시`·`0900` 같은 직접 입력값과 요일이 붙은 표시 문자열도 그대로 읽습니다. 근무 수정 중 날짜를 바꿔도 근무지·시간·휴게·메모·결근 표시는 그대로 남습니다.
+- **어디서든 바로 [수정]**: 달력 날짜 상세의 근무 줄, **근무 기록 검색(`ShiftSearch`)** 결과 줄, **주별 주휴수당(`WeeklyAudit`)** 표의 각 주차(눈에 띄는 `이 주 근무 수정` 버튼과 주차 줄·달력 주별 칩 탭 → 그 주 근무 목록의 각 근무에 `[수정]`/`[삭제]`), 근무 템플릿 목록에 **눈에 띄는 `[수정]` 버튼**을 넣었습니다. 근무지 목록의 `[수정]`도 강조했습니다. 수정 창의 저장 버튼은 `수정 저장`으로 표시하고, 템플릿도 이름·근무지·시간을 바로 고칠 수 있습니다(휴무는 근무 수정 창의 `결근` 토글, 주휴 제외는 근무지 수정 창에서 고칩니다).
+- **피커 수명 관리**: 한 번에 피커 하나만 열고, 다른 다이얼로그 열기·테마 전환·화면 종료 때 열린 피커 창을 닫아 창 누수나 다이얼로그 겹침을 막습니다.
+- **검증**: JVM 단위 테스트 **1,610/1,610 통과** — `DateTimeInput` 날짜·시간 변환(요일 표시, 잘못된 값·윤년·`24:00`·자정 넘김·기본값), 피커 소스 계약(`DatePickerDialog`·`TimePickerDialog` 24시간·스피너 테마·남은 직접 입력 0건·수명 정리), 모든 화면의 `[수정]` 버튼과 `수정 저장` 라벨, 라이트·다크 스타일·대비, 6개 언어 README·CHANGELOG·릴리스 노트.
+- **실기기 미검증**: 실제 기기에서의 달력·시간 휠 렌더링·터치감, 다크 테마 피커 색, 360dp 좁은 화면의 피커 버튼 배치는 이 빌드 환경(KVM 없음)에서 실행 검증하지 못했습니다.
 
 ## v0.1.1 새 기능
 - **사진 안에서 바로 글자 읽기 — 온디바이스 OCR (`LocalOcr`, `OcrSpec`)**: `[근무지 · 설정] → DOCUMENT SCAN`에서 급여명세서·근로계약서 사진을 붙이고 `[사진 글자 읽기 (기기 안)]`을 누르면 **Tesseract4Android 4.9.0**(Tesseract 5.5.1 · Leptonica 1.85.0)과 공식 `tesseract-ocr/tessdata_fast`의 **한국어(`kor`)·영문(`eng`)** 모델로 사진 속 글자를 읽습니다. 언어 데이터(1,677,415 + 4,113,088 = 약 5.5 MB)와 JNI 라이브러리(`arm64-v8a`·`armeabi-v7a`)를 APK에 내장해 **처음부터 오프라인·무료**로 동작하고 사진은 기기 밖으로 나가지 않습니다. APK는 약 0.58 MB → 약 9.7 MB로 커졌습니다.
@@ -159,8 +168,8 @@ PayCal은 **네이버 캘린더처럼 한눈에 들어오는 월간 달력**에 
 
 ## 다운로드 · 설치
 
-- 릴리스: <https://github.com/WaraGe/PayCal/releases/latest> — `PayCal-0.1.1.apk` 와 `PayCal-0.1.1.apk.sha256`
-- 릴리스 노트: [docs/releases/v0.1.1.md](docs/releases/v0.1.1.md)
+- 릴리스: <https://github.com/WaraGe/PayCal/releases/latest> — `PayCal-0.1.2.apk` 와 `PayCal-0.1.2.apk.sha256`
+- 릴리스 노트: [docs/releases/v0.1.2.md](docs/releases/v0.1.2.md)
 - SHA-256 확인 후 설치하세요. 서명: APK Signature Scheme v3 전용(minSdk 28).
 - 앱 안 `[근무지 · 설정] → 앱 업데이트`에서 새 버전을 확인할 수 있습니다(GitHub `WaraGe/PayCal`, SHA-256 검증 후 설치 화면).
 
@@ -178,7 +187,7 @@ PayCal은 **네이버 캘린더처럼 한눈에 들어오는 월간 달력**에 
 
 ```bash
 ./build.sh                 # → paycal-unsigned.apk (ANDROID_HOME 또는 /workspace/.cache/toolchain/sdk 사용)
-sh tests/run-tests.sh      # 데스크톱 JVM 단위 테스트 (1,538개 검사)
+sh tests/run-tests.sh      # 데스크톱 JVM 단위 테스트 (1,610개 검사)
 ```
 
 서명(v3 전용):
@@ -188,7 +197,7 @@ set -a; . /workspace/paycal-keystore/keystore.env; set +a
 apksigner sign --ks "$PAYCAL_KEYSTORE" --ks-type JKS --ks-key-alias "$PAYCAL_KEY_ALIAS" \
   --ks-pass env:PAYCAL_STORE_PASS --key-pass env:PAYCAL_KEY_PASS \
   --v1-signing-enabled false --v2-signing-enabled false --v3-signing-enabled true \
-  --min-sdk-version 28 --out PayCal-0.1.1.apk paycal-unsigned.apk
+  --min-sdk-version 28 --out PayCal-0.1.2.apk paycal-unsigned.apk
 ```
 
 릴리스 키스토어는 저장소 밖 `/workspace/paycal-keystore/`에 있습니다(`*.jks`, `keystore.env` 커밋 금지).
@@ -231,6 +240,7 @@ src/dev/warage/paycal/
   LocalOcr.java            온디바이스 Tesseract OCR 래퍼 (assets/tessdata 복사·TessBaseAPI)
   OcrPrefs.java            본인 Gemini API 키 앱 전용 저장소 (paycal_secret, 비노출)
   GeminiOcr.java           선택형 Gemini API OCR 요청·응답·키 가림 (순수 Java, v0.1.1)
+  DateTimeInput.java       날짜·시각 피커 값 변환(요일 라벨·ISO·HH:MM·기본값·잘못된 값 방어) (순수 Java, v0.1.2)
   ScanProvider.java        카메라 촬영용 앱 전용 content provider
   GlassOpacity/LiquidGlassDrawable/GlassDock/GlassSliderTrack/Views/...   공용 Liquid Glass 프레임
   AppUpdater/UpdateCenter/UpdatePopup/UpdateProvider.java   앱 내 업데이터 (GitHub Releases + SHA-256)
@@ -238,14 +248,15 @@ src/dev/warage/paycal/
 res/                       values(-night) colors/styles, vector icons, 5종 mipmap 아이콘
 assets/tessdata/           번들 OCR 언어 데이터 kor·eng (tessdata_fast, Apache-2.0)
 libs/tesseract4android/   Tesseract4Android 4.9.0 classes.jar + arm64-v8a·armeabi-v7a JNI .so
-tests/                     PayCalTest.java + run-tests.sh (1,538개 검사)
+tests/                     PayCalTest.java + run-tests.sh (1,610개 검사)
 tools/make_icons.py        5종 아이콘 생성 스크립트(PIL)
 docs/SOURCES.md            공식 출처·공휴일 표·벤치마크 기록
 docs/OCR_DECISION.md       OCR 결정: v0.1.1 온디바이스 Tesseract 도입 근거·파일 해시·선택형 Gemini API 키 모드
+docs/releases/v0.1.2.md    v0.1.2 릴리스 노트 (버튼형 달력·시간 스피너 피커, 전 화면 [수정] 버튼)
 docs/releases/v0.1.1.md    v0.1.1 릴리스 노트 (온디바이스 한글 OCR·본인 Gemini API 키 OCR)
 docs/releases/v0.0.7.md    v0.0.7 릴리스 노트 (v0.0.6 → v0.0.6.md, v0.0.5 → v0.0.5.md, v0.0.4 → v0.0.4.md, v0.0.3 → v0.0.3.md, v0.0.2 → v0.0.2.md)
 docs/releases/v0.0.5.md    v0.0.5 릴리스 노트 (v0.0.4 → v0.0.4.md, v0.0.3 → v0.0.3.md, v0.0.2 → v0.0.2.md)
-CHANGELOG.md               v0.1.1 변경 내역
+CHANGELOG.md               v0.1.2 변경 내역
 ```
 
 ## 확인하지 못한 것 (v0.0.7)

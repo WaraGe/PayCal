@@ -1,5 +1,45 @@
 # PayCal — Changelog
 
+## v0.1.2 — 2026-12-26
+
+`versionCode 12`. **모든 날짜·시간 입력을 버튼형 달력(`DatePickerDialog`)·시간 스피너(`TimePickerDialog`) 피커**로
+바꾸고, 잘못 입력한 근무·템플릿·근무지를 어느 화면에서든 바로 고칠 수 있도록 **전 화면 `[수정]` 버튼**을 점검·보강했습니다.
+권한은 2개 그대로입니다.
+
+### 새 기능
+- **버튼형 날짜·시간 피커 (`DateTimeInput`, `DatePickerDialog`, `TimePickerDialog`)**: 날짜·시간 직접 입력(`TYPE_CLASS_DATETIME`) 7곳을
+  모두 버튼형 필드로 교체했습니다 — 근무 추가·수정 창의 **날짜·시작·종료**, 템플릿 추가·수정 창의 **시작·종료**,
+  근무 복사 창의 **복사할 날짜**, 요일 반복 등록 창의 **기준 날짜**. 날짜 필드는 `2026-12-26 (토)`처럼 요일까지 보여 주고 누르면
+  달력(`DatePickerDialog`, `android:datePickerMode=calendar`)이, 시간 필드는 `09:00`을 보여 주고 누르면 24시간제 시/분 휠 스피너
+  (`TimePickerDialog`, `is24HourView=true`, `android:timePickerMode=spinner`)가 열립니다. 현재 값으로 초기화하고, 비었거나
+  잘못된 값이면 오늘 / `09:00`·`15:00` 기본값으로 엽니다. 결과는 기존 포맷(`YYYY-MM-DD`, `HH:MM`) 그대로 저장하고
+  `2026.12.26`·`9시`·`0900`·요일 꼬리 문자열도 읽습니다. 근무 수정 중 날짜를 바꿔도 다른 입력값은 보존합니다.
+  피커는 한 번에 하나만 열고 다른 다이얼로그·테마 전환·종료 때 닫습니다.
+- **전 화면 `[수정]` 버튼**: 근무 기록 검색(`ShiftSearch`) 결과 줄에 바로 근무 수정 창을 여는 `[수정]` 버튼을 추가했습니다.
+  주별 주휴수당(`WeeklyAudit`) 표의 각 주차에 `이 주 근무 수정` 버튼을 넣고 주차 줄·달력 주별 칩을 눌러 그 주 근무 목록
+  (`[수정]`/`[삭제]`)을 열 수 있게 했습니다. 템플릿 목록에 `[수정]` 버튼과 기존 값이 채워진 템플릿 수정 창(버튼형 시간 피커)을
+  추가했고, 근무지 목록의 `[수정]`을 강조했습니다. 수정 창 저장 버튼은 근무·템플릿·근무지 모두 `수정 저장`으로 표시합니다.
+- **피커 스타일**: `res/values/styles.xml`·`res/values-night/styles.xml`에 `AppTheme.Picker`(라이트/야간 Material 다이얼로그 부모,
+  불투명 `op_dialog_background`, `op_primary`·`op_text`·`op_surface`, `AppTheme.DatePicker` calendar·`AppTheme.TimePicker` spinner)를
+  추가했습니다. 새 권한·새 외부 라이브러리는 없습니다.
+
+### 변경
+- 매니페스트 `versionCode 12` / `versionName 0.1.2`, `AppUpdater.USER_AGENT` `PayCal/0.1.2`.
+- 6개 언어 README(v0.1.2 절·versionCode 12·`PayCal-0.1.2.apk`·릴리스 노트 링크·DateTimeInput 구조)·`docs/releases/v0.1.2.md`·
+  `docs/SOURCES.md`(10절 피커 출처)·`tests/run-tests.sh`(DateTimeInput.java) 갱신.
+
+### 검증
+- JVM 단위 테스트 **1,610/1,610 통과** (`sh tests/run-tests.sh`, v0.1.1 1,538 + v0.1.2 72개 검사): `DateTimeInput` 날짜·시간 변환
+  (요일 라벨·잘못된 값·윤년·`24:00`·자정 넘김·기본값·왕복), 피커 소스 계약(`DatePickerDialog`·`TimePickerDialog` 24시간·스피너 테마·
+  남은 직접 입력 0건·값 보존·수명 정리), 전 화면 `[수정]` 버튼과 `수정 저장` 라벨, 라이트/야간 스타일·대비, 버전·권한 2개,
+  6개 언어 README·CHANGELOG·릴리스 노트·SOURCES.
+- 서명: 기존 PayCal 릴리스 키스토어, APK Signature Scheme v3 전용(v1/v2 비활성), signer cert SHA-256
+  `AC:E3:65:E5:D0:D6:14:DA:51:16:E4:D5:36:9A:2E:E5:63:21:D5:F6:1A:27:5A:6A:19:F7:B7:9D:67:A0:64:70`.
+- `zipalign -c 4`·`apksigner verify`·`aapt dump badging`(versionCode 12 / versionName 0.1.2 / minSdk 28 / targetSdk 35 /
+  native-code `arm64-v8a` `armeabi-v7a`), 권한 `INTERNET`, `REQUEST_INSTALL_PACKAGES` 2개만.
+- 릴리스 자산 `PayCal-0.1.2.apk` (**9,741,007 bytes**) SHA-256 `eadccb24b4380a60a4095244636edeb0bb54315d32253a1a32b0183d9440e9e9`, `PayCal-0.1.2.apk.sha256` (GitHub Releases `Latest`).
+- 실기기 미검증: 달력·시/분 휠 스피너 렌더링·터치감, 다크 테마 피커 색, 360dp 좁은 화면 피커 버튼 배치, 검색·주별 목록 `[수정]` 터치.
+
 ## v0.1.1 — 2026-12-26
 
 `versionCode 11`. **온디바이스 한글 OCR(Tesseract4Android 4.9.0 + tessdata_fast `kor`·`eng` 번들)** 과

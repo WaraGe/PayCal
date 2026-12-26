@@ -97,6 +97,8 @@ public final class PayCalTest {
     v010FeaturesAndAudit();
     System.out.println("== v0.1.1 — 온디바이스 한글 OCR·본인 Gemini API 키 모드 회귀");
     v011OcrAndGeminiKey();
+    System.out.println("== v0.1.2 — 날짜 달력·시간 스피너 피커·전 화면 [수정] 버튼 회귀");
+    v012DatePickersAndEditButtons();
     System.out.println("== IconChoice / manifest / AppUpdater");
     iconsManifestUpdater();
 
@@ -1591,7 +1593,7 @@ public final class PayCalTest {
     ok("실패 후 14분 → 안 함", !UpdatePopup.shouldCheckOnLaunch(true, t0, false, t0 + 14 * 60_000L));
     ok("실패 후 15분 → 재시도", UpdatePopup.shouldCheckOnLaunch(true, t0, false, t0 + AppUpdater.FAILED_RETRY_MS));
     ok("팝업 꺼짐 → 언제나 자동 확인 안 함", !UpdatePopup.shouldCheckOnLaunch(false, 0L, true, t0));
-    eq("User-Agent 0.1.1", "PayCal/0.1.1", AppUpdater.USER_AGENT);
+    eq("User-Agent 0.1.2", "PayCal/0.1.2", AppUpdater.USER_AGENT);
 
     // ---- WCAG 대비 (라이트·다크 핵심 글자/배경 쌍 ≥ 4.5:1)
     ok("contrastRatio(흰색, 검정) ≈ 21", Math.abs(Palette.contrastRatio(0xFFFFFFFF, 0xFF000000) - 21.0) < 0.01);
@@ -1704,8 +1706,8 @@ public final class PayCalTest {
         && manifest.contains(".LauncherLight") && manifest.contains(".LauncherCalendar") && manifest.contains(".LauncherLedger"));
     ok("manifest classic enabled, others disabled", manifest.contains("android:name=\".LauncherClassic\"\n        android:targetActivity=\".MainActivity\"\n        android:enabled=\"true\"")
         && manifest.contains("android:name=\".LauncherCalendar\"\n        android:targetActivity=\".MainActivity\"\n        android:enabled=\"false\""));
-    ok("package dev.warage.paycal / versionName 0.1.1 / versionCode 11", manifest.contains("package=\"dev.warage.paycal\"")
-        && manifest.contains("android:versionName=\"0.1.1\"") && manifest.contains("android:versionCode=\"11\""));
+    ok("package dev.warage.paycal / versionName 0.1.2 / versionCode 12", manifest.contains("package=\"dev.warage.paycal\"")
+        && manifest.contains("android:versionName=\"0.1.2\"") && manifest.contains("android:versionCode=\"12\""));
     ok("manifest text/plain SEND filter for shared document text", manifest.contains("<action android:name=\"android.intent.action.SEND\"/>")
         && manifest.contains("<data android:mimeType=\"text/plain\"/>"));
     ok("minSdk 28 / targetSdk 35", manifest.contains("android:minSdkVersion=\"28\"") && manifest.contains("android:targetSdkVersion=\"35\""));
@@ -2292,7 +2294,7 @@ public final class PayCalTest {
     }
     ok("6개 언어 README 모두 v0.0.4 + 상호 링크", allV4);
     ok("CHANGELOG v0.0.4·릴리스 노트 존재", read("CHANGELOG.md").contains("## v0.0.4") && read("docs/releases/v0.0.4.md").contains("versionCode 4"));
-    ok("AppUpdater.USER_AGENT 0.1.1", AppUpdater.USER_AGENT.equals("PayCal/0.1.1"));
+    ok("AppUpdater.USER_AGENT 0.1.2", AppUpdater.USER_AGENT.equals("PayCal/0.1.2"));
     ok("run-tests.sh: v0.0.4 새 클래스 포함", read("tests/run-tests.sh").contains("BackupValidator.java") && read("tests/run-tests.sh").contains("PayStats.java"));
   }
 
@@ -2782,16 +2784,16 @@ public final class PayCalTest {
     boolean allV5 = true, links5 = true;
     for (String r : readmes5) {
       String body = read(r);
-      if (!body.contains("v0.1.1") || !body.contains("versionCode 11") || !body.contains("PayCal-0.1.1.apk") || !body.contains("docs/releases/v0.1.1.md")) allV5 = false;
+      if (!body.contains("v0.1.2") || !body.contains("versionCode 12") || !body.contains("PayCal-0.1.2.apk") || !body.contains("docs/releases/v0.1.2.md")) allV5 = false;
       for (String other : readmes5) if (!r.equals(other) && !body.contains("](" + other + ")")) links5 = false;
     }
-    ok("6개 언어 README 모두 v0.1.1·versionCode 11·APK·릴리스 노트 링크", allV5);
+    ok("6개 언어 README 모두 v0.1.2·versionCode 12·APK·릴리스 노트 링크", allV5);
     ok("6개 언어 README 상호 링크 유지", links5);
     ok("CHANGELOG·v0.0.7 릴리스 노트", read("CHANGELOG.md").contains("## v0.0.7") && read("CHANGELOG.md").contains("## v0.0.6")
         && read("docs/releases/v0.0.7.md").contains("versionCode 7") && read("docs/releases/v0.0.6.md").contains("versionCode 6"));
     ok("run-tests.sh: WeeklyAudit 포함", read("tests/run-tests.sh").contains("WeeklyAudit.java"));
-    ok("manifest versionCode 11 / versionName 0.1.1", read("AndroidManifest.xml").contains("android:versionCode=\"11\"")
-        && read("AndroidManifest.xml").contains("android:versionName=\"0.1.1\""));
+    ok("manifest versionCode 12 / versionName 0.1.2", read("AndroidManifest.xml").contains("android:versionCode=\"12\"")
+        && read("AndroidManifest.xml").contains("android:versionName=\"0.1.2\""));
   }
 
   // ---------------------------------------------------------------- N. v0.0.6 features & audit
@@ -3739,22 +3741,22 @@ public final class PayCalTest {
     int headingCount0 = -1;
     for (int i = 0; i < readmes7.length; i++) {
       String body = read(readmes7[i]);
-      if (body.isEmpty() || !body.contains("v0.1.1") || !body.contains("versionCode 11") || !body.contains("PayCal-0.1.1.apk")
-          || !body.contains("docs/releases/v0.1.1.md") || !body.contains("https://github.com/WaraGe/PayCal/releases/latest")) all7 = false;
+      if (body.isEmpty() || !body.contains("v0.1.2") || !body.contains("versionCode 12") || !body.contains("PayCal-0.1.2.apk")
+          || !body.contains("docs/releases/v0.1.2.md") || !body.contains("https://github.com/WaraGe/PayCal/releases/latest")) all7 = false;
       int hc = countOccurrences(body, "\n## ");
       if (headingCount0 < 0) headingCount0 = hc;
       else if (hc != headingCount0) sameShape = false;
       for (String other : readmes7) if (!readmes7[i].equals(other) && !body.contains("](" + other + ")")) links7 = false;
     }
-    ok("6개 언어 README: v0.1.1·versionCode 11·APK·릴리스 노트·releases/latest 링크", all7);
+    ok("6개 언어 README: v0.1.2·versionCode 12·APK·릴리스 노트·releases/latest 링크", all7);
     ok("6개 언어 README: 상호 전환 링크(각 5개 다른 언어)", links7);
     ok("6개 언어 README: 같은 수의 ## 절 구조(" + headingCount0 + "개)", sameShape && headingCount0 >= 14);
     ok("README.md: 제목 아래 6개 언어 전환 링크 줄", read("README.md").contains("한국어 | [English](README.en.md) | [简体中文](README.zh-CN.md) | [繁體中文](README.zh-TW.md) | [日本語](README.ja.md) | [ไทย](README.th.md)"));
-    ok("CHANGELOG v0.0.8·docs/releases/v0.0.8.md·run-tests.sh RecentMonths·USER_AGENT 0.1.1", read("CHANGELOG.md").contains("## v0.0.8")
+    ok("CHANGELOG v0.0.8·docs/releases/v0.0.8.md·run-tests.sh RecentMonths·USER_AGENT 0.1.2", read("CHANGELOG.md").contains("## v0.0.8")
         && read("docs/releases/v0.0.8.md").contains("versionCode 8") && read("tests/run-tests.sh").contains("RecentMonths.java")
-        && AppUpdater.USER_AGENT.equals("PayCal/0.1.1") && validatorSrc.contains("class Result"));
-    ok("manifest: versionCode 11 / versionName 0.1.1 / 권한 정확히 2개", read("AndroidManifest.xml").contains("android:versionCode=\"11\"")
-        && read("AndroidManifest.xml").contains("android:versionName=\"0.1.1\"")
+        && AppUpdater.USER_AGENT.equals("PayCal/0.1.2") && validatorSrc.contains("class Result"));
+    ok("manifest: versionCode 12 / versionName 0.1.2 / 권한 정확히 2개", read("AndroidManifest.xml").contains("android:versionCode=\"12\"")
+        && read("AndroidManifest.xml").contains("android:versionName=\"0.1.2\"")
         && read("AndroidManifest.xml").contains("android.permission.INTERNET") && read("AndroidManifest.xml").contains("android.permission.REQUEST_INSTALL_PACKAGES")
         && countOccurrences(read("AndroidManifest.xml"), "<uses-permission ") == 2);
   }
@@ -4215,23 +4217,23 @@ public final class PayCalTest {
     int hc8 = -1;
     for (int i = 0; i < readmes8.length; i++) {
       String body = read(readmes8[i]);
-      if (body.isEmpty() || !body.contains("v0.1.1") || !body.contains("versionCode 11") || !body.contains("PayCal-0.1.1.apk")
-          || !body.contains("docs/releases/v0.1.1.md") || !body.contains("https://github.com/WaraGe/PayCal/releases/latest")) all8 = false;
+      if (body.isEmpty() || !body.contains("v0.1.2") || !body.contains("versionCode 12") || !body.contains("PayCal-0.1.2.apk")
+          || !body.contains("docs/releases/v0.1.2.md") || !body.contains("https://github.com/WaraGe/PayCal/releases/latest")) all8 = false;
       int hc = countOccurrences(body, "\n## ");
       if (hc8 < 0) hc8 = hc;
       else if (hc != hc8) shape8 = false;
       for (String other : readmes8) if (!readmes8[i].equals(other) && !body.contains("](" + other + ")")) links8 = false;
     }
-    ok("6개 언어 README: v0.1.1·versionCode 11·PayCal-0.1.1.apk·릴리스 노트·releases/latest", all8);
+    ok("6개 언어 README: v0.1.2·versionCode 12·PayCal-0.1.2.apk·릴리스 노트·releases/latest", all8);
     ok("6개 언어 README: 상호 전환 링크(각 5개 다른 언어)", links8);
     ok("6개 언어 README: 같은 수의 ## 절 구조(" + hc8 + "개)", shape8 && hc8 >= 14);
     ok("README.md: 제목 아래 6개 언어 전환 링크 줄 유지", read("README.md").contains("한국어 | [English](README.en.md) | [简体中文](README.zh-CN.md) | [繁體中文](README.zh-TW.md) | [日本語](README.ja.md) | [ไทย](README.th.md)"));
-    ok("CHANGELOG v0.0.9·docs/releases/v0.0.9.md·run-tests.sh ShiftSearch·USER_AGENT 0.1.1", read("CHANGELOG.md").contains("## v0.0.9")
+    ok("CHANGELOG v0.0.9·docs/releases/v0.0.9.md·run-tests.sh ShiftSearch·USER_AGENT 0.1.2", read("CHANGELOG.md").contains("## v0.0.9")
         && read("CHANGELOG.md").contains("## v0.0.8") && read("docs/releases/v0.0.9.md").contains("versionCode 9")
         && read("docs/releases/v0.0.8.md").contains("versionCode 8") && read("tests/run-tests.sh").contains("ShiftSearch.java")
-        && AppUpdater.USER_AGENT.equals("PayCal/0.1.1"));
-    ok("manifest: versionCode 11 / versionName 0.1.1 / 권한 정확히 2개", read("AndroidManifest.xml").contains("android:versionCode=\"11\"")
-        && read("AndroidManifest.xml").contains("android:versionName=\"0.1.1\"")
+        && AppUpdater.USER_AGENT.equals("PayCal/0.1.2"));
+    ok("manifest: versionCode 12 / versionName 0.1.2 / 권한 정확히 2개", read("AndroidManifest.xml").contains("android:versionCode=\"12\"")
+        && read("AndroidManifest.xml").contains("android:versionName=\"0.1.2\"")
         && read("AndroidManifest.xml").contains("android.permission.INTERNET") && read("AndroidManifest.xml").contains("android.permission.REQUEST_INSTALL_PACKAGES")
         && countOccurrences(read("AndroidManifest.xml"), "<uses-permission ") == 2);
   }
@@ -4673,21 +4675,21 @@ public final class PayCalTest {
     int hc9 = -1;
     for (int i = 0; i < readmes9.length; i++) {
       String body = read(readmes9[i]);
-      if (body.isEmpty() || !body.contains("v0.1.1") || !body.contains("versionCode 11") || !body.contains("PayCal-0.1.1.apk")
-          || !body.contains("docs/releases/v0.1.1.md") || !body.contains("https://github.com/WaraGe/PayCal/releases/latest")
-          || !Pattern.compile("(?m)^## .*v0\\.1\\.1").matcher(body).find()) all9 = false;
+      if (body.isEmpty() || !body.contains("v0.1.2") || !body.contains("versionCode 12") || !body.contains("PayCal-0.1.2.apk")
+          || !body.contains("docs/releases/v0.1.2.md") || !body.contains("https://github.com/WaraGe/PayCal/releases/latest")
+          || !Pattern.compile("(?m)^## .*v0\\.1\\.2").matcher(body).find()) all9 = false;
       int hc = countOccurrences(body, "\n## ");
       if (hc9 < 0) hc9 = hc;
       else if (hc != hc9) shape9 = false;
       for (String other : readmes9) if (!readmes9[i].equals(other) && !body.contains("](" + other + ")")) links9 = false;
     }
-    ok("6개 언어 README: v0.1.1 절·versionCode 11·PayCal-0.1.1.apk·릴리스 노트·releases/latest", all9);
+    ok("6개 언어 README: v0.1.2 절·versionCode 12·PayCal-0.1.2.apk·릴리스 노트·releases/latest", all9);
     ok("6개 언어 README: 상호 전환 링크(각 5개)·같은 ## 절 구조(" + hc9 + "개)", links9 && shape9 && hc9 >= 15);
     ok("README.md: 6개 언어 전환 링크 줄·검색 결과 합계·exportedAt·앱 정보 유지", read("README.md").contains("한국어 | [English](README.en.md) | [简体中文](README.zh-CN.md) | [繁體中文](README.zh-TW.md) | [日本語](README.ja.md) | [ไทย](README.th.md)")
         && read("README.md").contains("검색 결과 합계") && read("README.md").contains("exportedAt") && read("README.md").contains("앱 정보"));
-    ok("CHANGELOG·docs/releases/v0.0.9.md·run-tests.sh SingleFlight·USER_AGENT 0.1.1", read("CHANGELOG.md").contains("## v0.0.9")
+    ok("CHANGELOG·docs/releases/v0.0.9.md·run-tests.sh SingleFlight·USER_AGENT 0.1.2", read("CHANGELOG.md").contains("## v0.0.9")
         && read("docs/releases/v0.0.9.md").contains("versionCode 9") && read("tests/run-tests.sh").contains("SingleFlight.java")
-        && AppUpdater.USER_AGENT.equals("PayCal/0.1.1") && read("docs/releases/v0.0.9.md").contains("PayCal-0.0.9.apk"));
+        && AppUpdater.USER_AGENT.equals("PayCal/0.1.2") && read("docs/releases/v0.0.9.md").contains("PayCal-0.0.9.apk"));
   }
 
   // ---------------------------------------------------------------- R. v0.1.0 features & final audit
@@ -5004,24 +5006,24 @@ public final class PayCalTest {
     int hc10 = -1;
     for (int i = 0; i < readmes10.length; i++) {
       String body = read(readmes10[i]);
-      if (body.isEmpty() || !body.contains("v0.1.1") || !body.contains("versionCode 11") || !body.contains("PayCal-0.1.1.apk")
-          || !body.contains("docs/releases/v0.1.1.md") || !body.contains("https://github.com/WaraGe/PayCal/releases/latest")
-          || !Pattern.compile("(?m)^## .*v0\\.1\\.1").matcher(body).find()) all10 = false;
+      if (body.isEmpty() || !body.contains("v0.1.2") || !body.contains("versionCode 12") || !body.contains("PayCal-0.1.2.apk")
+          || !body.contains("docs/releases/v0.1.2.md") || !body.contains("https://github.com/WaraGe/PayCal/releases/latest")
+          || !Pattern.compile("(?m)^## .*v0\\.1\\.2").matcher(body).find()) all10 = false;
       int hc = countOccurrences(body, "\n## ");
       if (hc10 < 0) hc10 = hc;
       else if (hc != hc10) shape10 = false;
       for (String other : readmes10) if (!readmes10[i].equals(other) && !body.contains("](" + other + ")")) links10 = false;
     }
-    ok("6개 언어 README: v0.1.1 절·versionCode 11·PayCal-0.1.1.apk·릴리스 노트·releases/latest", all10);
+    ok("6개 언어 README: v0.1.2 절·versionCode 12·PayCal-0.1.2.apk·릴리스 노트·releases/latest", all10);
     ok("6개 언어 README: 상호 전환 링크(각 5개)·같은 ## 절 구조(" + hc10 + "개)", links10 && shape10 && hc10 >= 16);
-    ok("README.md: 6개 언어 전환 링크 줄·앱 정보·v0.1.1 표기", read("README.md").contains("한국어 | [English](README.en.md) | [简体中文](README.zh-CN.md) | [繁體中文](README.zh-TW.md) | [日本語](README.ja.md) | [ไทย](README.th.md)")
-        && read("README.md").contains("앱 정보") && read("README.md").contains("v0.1.1"));
-    ok("CHANGELOG v0.1.0·docs/releases/v0.1.0.md·run-tests.sh AppFacts·USER_AGENT 0.1.1",
+    ok("README.md: 6개 언어 전환 링크 줄·앱 정보·v0.1.2 표기", read("README.md").contains("한국어 | [English](README.en.md) | [简体中文](README.zh-CN.md) | [繁體中文](README.zh-TW.md) | [日本語](README.ja.md) | [ไทย](README.th.md)")
+        && read("README.md").contains("앱 정보") && read("README.md").contains("v0.1.2"));
+    ok("CHANGELOG v0.1.0·docs/releases/v0.1.0.md·run-tests.sh AppFacts·USER_AGENT 0.1.2",
         read("CHANGELOG.md").contains("## v0.1.0") && read("docs/releases/v0.1.0.md").contains("versionCode 10")
             && read("docs/releases/v0.1.0.md").contains("PayCal-0.1.0.apk") && read("tests/run-tests.sh").contains("AppFacts.java")
-            && AppUpdater.USER_AGENT.equals("PayCal/0.1.1") && storeSrc.contains("exportedAtLabel") && validatorSrc.contains("class Result"));
-    ok("manifest: versionCode 11 / versionName 0.1.1 / 권한 정확히 2개",
-        manifest.contains("android:versionCode=\"11\"") && manifest.contains("android:versionName=\"0.1.1\"")
+            && AppUpdater.USER_AGENT.equals("PayCal/0.1.2") && storeSrc.contains("exportedAtLabel") && validatorSrc.contains("class Result"));
+    ok("manifest: versionCode 12 / versionName 0.1.2 / 권한 정확히 2개",
+        manifest.contains("android:versionCode=\"12\"") && manifest.contains("android:versionName=\"0.1.2\"")
             && manifest.contains("android.permission.INTERNET") && manifest.contains("android.permission.REQUEST_INSTALL_PACKAGES")
             && countOccurrences(manifest, "<uses-permission ") == 2);
   }
@@ -5239,9 +5241,9 @@ public final class PayCalTest {
             && geminiSrc.contains("CONNECT_TIMEOUT_MS") && geminiSrc.contains("READ_TIMEOUT_MS") && !geminiSrc.contains("key="));
 
     // ---- [6] 버전·문서
-    ok("버전: versionCode 11 / versionName 0.1.1 · USER_AGENT PayCal/0.1.1 · 권한 2개(추가 없음)",
-        manifest.contains("android:versionCode=\"11\"") && manifest.contains("android:versionName=\"0.1.1\"")
-            && AppFacts.versionLabel("0.1.1").equals("v0.1.1") && AppUpdater.USER_AGENT.equals("PayCal/0.1.1")
+    ok("버전: versionCode 12 / versionName 0.1.2 · USER_AGENT PayCal/0.1.2 · 권한 2개(추가 없음)",
+        manifest.contains("android:versionCode=\"12\"") && manifest.contains("android:versionName=\"0.1.2\"")
+            && AppFacts.versionLabel("0.1.2").equals("v0.1.2") && AppUpdater.USER_AGENT.equals("PayCal/0.1.2")
             && countOccurrences(manifest, "<uses-permission ") == 2 && manifest.contains("android.permission.INTERNET")
             && manifest.contains("android.permission.REQUEST_INSTALL_PACKAGES"));
     ok("AppFacts: INTERNET 용도에 선택형 Gemini API OCR 추가(권한 수 2개 유지)",
@@ -5252,16 +5254,16 @@ public final class PayCalTest {
     int hc11 = -1;
     for (int i = 0; i < readmes11.length; i++) {
       String readmeBody = read(readmes11[i]);
-      if (readmeBody.isEmpty() || !readmeBody.contains("v0.1.1") || !readmeBody.contains("versionCode 11") || !readmeBody.contains("PayCal-0.1.1.apk")
-          || !readmeBody.contains("docs/releases/v0.1.1.md") || !readmeBody.contains("https://github.com/WaraGe/PayCal/releases/latest")
-          || !Pattern.compile("(?m)^## .*v0\\.1\\.1").matcher(readmeBody).find()
+      if (readmeBody.isEmpty() || !readmeBody.contains("v0.1.2") || !readmeBody.contains("versionCode 12") || !readmeBody.contains("PayCal-0.1.2.apk")
+          || !readmeBody.contains("docs/releases/v0.1.2.md") || !readmeBody.contains("https://github.com/WaraGe/PayCal/releases/latest")
+          || !Pattern.compile("(?m)^## .*v0\\.1\\.2").matcher(readmeBody).find()
           || !readmeBody.contains("Tesseract") || !readmeBody.contains("Gemini")) all11 = false;
       int hc = countOccurrences(readmeBody, "\n## ");
       if (hc11 < 0) hc11 = hc;
       else if (hc != hc11) shape11 = false;
       for (String other : readmes11) if (!readmes11[i].equals(other) && !readmeBody.contains("](" + other + ")")) links11 = false;
     }
-    ok("6개 언어 README: v0.1.1 절·versionCode 11·PayCal-0.1.1.apk·릴리스 노트·Tesseract·Gemini 안내", all11);
+    ok("6개 언어 README: v0.1.2 절·versionCode 12·PayCal-0.1.2.apk·릴리스 노트·Tesseract·Gemini 안내", all11);
     ok("6개 언어 README: 상호 전환 링크(각 5개)·같은 ## 절 구조(" + hc11 + "개)", links11 && shape11 && hc11 >= 16);
     ok("README.md: 6개 언어 전환 링크 줄 유지", read("README.md").contains("한국어 | [English](README.en.md) | [简体中文](README.zh-CN.md) | [繁體中文](README.zh-TW.md) | [日本語](README.ja.md) | [ไทย](README.th.md)"));
     ok("CHANGELOG v0.1.1 · docs/releases/v0.1.1.md · docs/OCR_DECISION.md 갱신 · THIRD_PARTY_NOTICES · run-tests.sh 신규 클래스",
@@ -5271,6 +5273,194 @@ public final class PayCalTest {
             && read("tests/run-tests.sh").contains("OcrSpec.java") && read("tests/run-tests.sh").contains("GeminiOcr.java")
             && read("THIRD_PARTY_NOTICES.md").contains("Tesseract4Android") && read("THIRD_PARTY_NOTICES.md").contains("tessdata_fast")
             && read("docs/SOURCES.md").contains("v0.1.1"));
+  }
+
+  // ---------------------------------------------------------------- T. v0.1.2 date/time pickers & edit buttons
+
+  private static void v012DatePickersAndEditButtons() {
+    String mainSrc = read("src/dev/warage/paycal/MainActivity.java");
+    String dtSrc = read("src/dev/warage/paycal/DateTimeInput.java");
+    String styles = read("res/values/styles.xml");
+    String nightStyles = read("res/values-night/styles.xml");
+    String manifest = read("AndroidManifest.xml");
+
+    // ---- [1] DateTimeInput — 순수 Java 날짜·시간 변환 규칙
+    ok("DateTimeInput: 순수 Java(android import 없음)", !dtSrc.isEmpty() && !dtSrc.contains("import android."));
+    eq("dateLabel 2026-12-26 → 요일 포함", "2026-12-26 (토)", DateTimeInput.dateLabel("2026-12-26"));
+    eq("dateLabel 2026-12-27 → 일요일", "2026-12-27 (일)", DateTimeInput.dateLabel("2026-12-27"));
+    eq("dateLabel LocalDate", "2026-12-25 (금)", DateTimeInput.dateLabel(LocalDate.of(2026, 12, 25)));
+    eq("weekdayKo null 안전", "", DateTimeInput.weekdayKo(null));
+    eq("parseDate ISO", LocalDate.of(2026, 12, 26), DateTimeInput.parseDate("2026-12-26"));
+    eq("parseDate 피커 표시(요일 꼬리) 허용", LocalDate.of(2026, 12, 26), DateTimeInput.parseDate("2026-12-26 (토)"));
+    eq("parseDate 점·슬래시·공백 허용", LocalDate.of(2026, 12, 26), DateTimeInput.parseDate(" 2026.12.26 "));
+    eq("parseDate 2026/12/26", LocalDate.of(2026, 12, 26), DateTimeInput.parseDate("2026/12/26"));
+    ok("parseDate 잘못된 값(null·빈 값·2월 30일·글자·닫히지 않은 괄호) → null",
+        DateTimeInput.parseDate(null) == null && DateTimeInput.parseDate("   ") == null
+            && DateTimeInput.parseDate("2026-02-30") == null && DateTimeInput.parseDate("abc") == null
+            && DateTimeInput.parseDate("2026-12-26 (토") == null);
+    ok("parseDate 잘못된 값 2: 월 13·일 32·뒤 공백 있는 정상 값", DateTimeInput.parseDate("2026-13-01") == null
+        && DateTimeInput.parseDate("2026-12-32") == null && DateTimeInput.parseDate("2026-12-26   ").equals(LocalDate.of(2026, 12, 26)));
+    eq("normalizeDate 피커 표시 → ISO", "2026-12-26", DateTimeInput.normalizeDate("2026-12-26 (토)"));
+    ok("normalizeDate 잘못된 값 → null", DateTimeInput.normalizeDate("nope") == null && DateTimeInput.normalizeDate(null) == null);
+    LocalDate fb = LocalDate.of(2026, 1, 15);
+    eq("dateOr: 잘못된 값이면 fallback", fb, DateTimeInput.dateOr("", fb));
+    eq("dateOr: 유효하면 그 날짜", LocalDate.of(2026, 12, 26), DateTimeInput.dateOr("2026-12-26 (토)", fb));
+    eq("dateOr: fallback null이면 오늘", LocalDate.now(), DateTimeInput.dateOr("bad", null));
+    eq("formatDate DatePicker 결과 → ISO", "2026-12-26", DateTimeInput.formatDate(2026, 12, 26));
+    eq("formatDate 윤년 2/29", "2028-02-29", DateTimeInput.formatDate(2028, 2, 29));
+    ok("formatDate 잘못된 날짜 → null", DateTimeInput.formatDate(2026, 2, 29) == null
+        && DateTimeInput.formatDate(2026, 0, 1) == null && DateTimeInput.formatDate(2026, 13, 1) == null);
+
+    eq("parseTime 09:00", 540, DateTimeInput.parseTime("09:00"));
+    eq("parseTime 18:00", 1080, DateTimeInput.parseTime("18:00"));
+    ok("parseTime 직접 입력 형식(9·0900·9시·9시 30분·24:00)",
+        DateTimeInput.parseTime("9") == 540 && DateTimeInput.parseTime("0900") == 540
+            && DateTimeInput.parseTime("9시") == 540 && DateTimeInput.parseTime("9시 30분") == 570
+            && DateTimeInput.parseTime("24:00") == 0 && DateTimeInput.parseTime("23:59") == 1439);
+    ok("parseTime 잘못된 값 → -1", DateTimeInput.parseTime(null) == -1 && DateTimeInput.parseTime("") == -1
+        && DateTimeInput.parseTime("25:00") == -1 && DateTimeInput.parseTime("09:60") == -1
+        && DateTimeInput.parseTime("abc") == -1 && DateTimeInput.parseTime("12345") == -1);
+    eq("timeLabel 540", "09:00", DateTimeInput.timeLabel(540));
+    eq("timeLabel 0", "00:00", DateTimeInput.timeLabel(0));
+    eq("timeLabel 1439", "23:59", DateTimeInput.timeLabel(1439));
+    eq("timeLabel 하루 정규화 1500 → 01:00", "01:00", DateTimeInput.timeLabel(1500));
+    eq("timeLabel 음수 정규화 -60 → 23:00", "23:00", DateTimeInput.timeLabel(-60));
+    eq("timeOr 잘못된 값 → 기본 시작 09:00", 540, DateTimeInput.timeOr("bad", DateTimeInput.DEFAULT_START_MIN));
+    eq("timeOr 잘못된 값 → 기본 종료 15:00", 900, DateTimeInput.timeOr("", DateTimeInput.DEFAULT_END_MIN));
+    eq("timeOr 유효한 값 우선", 1080, DateTimeInput.timeOr("18:00", DateTimeInput.DEFAULT_START_MIN));
+    eq("timeOrLabel 잘못된 값 → 09:00", "09:00", DateTimeInput.timeOrLabel("??", DateTimeInput.DEFAULT_START_MIN));
+    eq("formatTime 09:00", "09:00", DateTimeInput.formatTime(9, 0));
+    eq("formatTime 18:30", "18:30", DateTimeInput.formatTime(18, 30));
+    ok("formatTime 범위 밖 → null", DateTimeInput.formatTime(24, 0) == null && DateTimeInput.formatTime(0, 60) == null
+        && DateTimeInput.formatTime(-1, 0) == null);
+    eq("hourOf/minuteOf 18:30", "18/30", DateTimeInput.hourOf("18:30") + "/" + DateTimeInput.minuteOf("18:30"));
+    ok("hourOf/minuteOf 잘못된 값 → -1", DateTimeInput.hourOf("bad") == -1 && DateTimeInput.minuteOf("bad") == -1);
+    eq("minutesOf 18:30", 1110, DateTimeInput.minutesOf(18, 30));
+    eq("minutesOf 잘못된 값 → -1", -1, DateTimeInput.minutesOf(24, 0));
+    eq("피커 왕복: formatTime → parseTime", 1110, DateTimeInput.parseTime(DateTimeInput.formatTime(18, 30)));
+    eq("피커 왕복: dateLabel → parseDate", LocalDate.of(2026, 12, 26), DateTimeInput.parseDate(DateTimeInput.dateLabel("2026-12-26")));
+
+    // ---- [2] 버튼형 피커 필드 소스 계약 — 남은 직접 입력 0건
+    ok("MainActivity: DatePickerDialog·TimePickerDialog import·사용", mainSrc.contains("import android.app.DatePickerDialog;")
+        && mainSrc.contains("import android.app.TimePickerDialog;") && mainSrc.contains("new DatePickerDialog(this, R.style.AppTheme_Picker")
+        && mainSrc.contains("new TimePickerDialog(this, R.style.AppTheme_Picker"));
+    ok("TimePickerDialog: 24시간제(is24HourView=true) · 현재 값으로 시/분 초기화", mainSrc.contains("current / 60, current % 60, true);"));
+    ok("DateTimeInput 직접 입력(type DATETIME) 필드 0건 — 모든 날짜·시간 칸이 피커 버튼", !mainSrc.contains("TYPE_CLASS_DATETIME")
+        && !mainSrc.contains("TYPE_DATETIME_VARIATION_DATE") && !mainSrc.contains("TYPE_DATETIME_VARIATION_TIME"));
+    eq("datePickerField 호출 3곳(복사 날짜·요일 반복 기준 날짜·근무 편집 날짜)", 3, countOccurrences(mainSrc, "datePickerField(") - 1);
+    eq("timePickerField 호출 4곳(근무 시작·종료, 템플릿 시작·종료)", 4, countOccurrences(mainSrc, "timePickerField(") - 1);
+    ok("피커 필드: 버튼형·달력/시계 아이콘·앱 팔레트(op_choice_fill·op_choice_stroke·op_text)·리플",
+        mainSrc.contains("private Button pickerField(int iconRes)") && mainSrc.contains("R.drawable.op_ic_calendar")
+            && mainSrc.contains("R.drawable.op_ic_timer") && mainSrc.contains("Views.rounded(this, ink(R.color.op_choice_fill), 12)")
+            && mainSrc.contains("bg.setStroke(Math.max(1, dp(1)), ink(R.color.op_choice_stroke))")
+            && mainSrc.contains("new RippleDrawable") && mainSrc.contains("b.setTextColor(ink(R.color.op_text))"));
+    ok("날짜 필드 표시=요일 포함 라벨·저장값=ISO 태그, 시간 필드=HH:MM 태그",
+        mainSrc.contains("private void setDatePickerValue(TextView f, String iso)") && mainSrc.contains("f.setTag(norm);")
+            && mainSrc.contains("String label = DateTimeInput.dateLabel(norm);") && mainSrc.contains("f.setText(label);")
+            && mainSrc.contains("private void setTimePickerValue(TextView f, int minutes)") && mainSrc.contains("f.setTag(label);")
+            && mainSrc.contains("static String pickerDateValue(TextView f)") && mainSrc.contains("static String pickerTimeValue(TextView f)"));
+    ok("피커 초기값: 잘못되면 오늘(dateOr) · 시간은 timeOr(fallback) · 결과는 formatDate/minutesOf로 저장 형식 반영",
+        mainSrc.contains("DateTimeInput.dateOr(pickerDateValue(field), LocalDate.now())")
+            && mainSrc.contains("DateTimeInput.formatDate(y, m + 1, d)") && mainSrc.contains("setDatePickerValue(field, iso);")
+            && mainSrc.contains("DateTimeInput.minutesOf(hourOfDay, minute)") && mainSrc.contains("DateTimeInput.timeOr(rawTime, fallbackMinutes)"));
+    ok("근무 편집 날짜를 바꿔도 다른 입력값 보존 — 날짜 피커는 필드 값만 바꾸고 편집 창을 다시 열지 않음",
+        mainSrc.contains("if (iso != null) setDatePickerValue(field, iso);")
+            && !mainSrc.substring(mainSrc.indexOf("private void openDatePicker(final Button field)"), mainSrc.indexOf("private void openTimePicker(final Button field)")).contains("openShiftEditor("));
+    ok("근무 편집: 시작·종료·날짜 피커를 기존 값으로 초기화 · 휴게 도우미 연결 유지", mainSrc.contains("attachBreakHelper(content, startEdit, endEdit, breakEdit)")
+        && mainSrc.contains("draft != null ? draft.getString(\"start\", \"09:00\")") && mainSrc.contains("draft != null ? draft.getString(\"end\", \"15:00\")")
+        && mainSrc.contains("draft != null ? draft.getString(\"date\", defaultDate) : defaultDate"));
+    ok("복사 다이얼로그 빠른 칩도 날짜 버튼 값을 바꾼다", mainSrc.contains("setDatePickerValue(dateEdit, source.plusDays(off).toString())"));
+    ok("피커 수명: 한 번에 하나·다른 다이얼로그/테마 전환/종료 때 닫기",
+        mainSrc.contains("private Dialog pickerDialog;") && mainSrc.contains("private void dismissPicker()")
+        && mainSrc.contains("d.dismiss();") && mainSrc.contains("pickerDialog = dlg;")
+        && mainSrc.contains("if (pickerDialog == dlg) pickerDialog = null;")
+        && countOccurrences(mainSrc, "dismissPicker();") >= 4);
+
+    // ---- [3] 전 화면 [수정] 버튼 — 어디서든 잘못 입력한 날짜·시간 고치기
+    ok("날짜 상세: 근무 줄 [수정] 강조 버튼 → openShiftEditor", mainSrc.contains("Button edit = smallButton(\"수정\", true, () -> {\n          dialog.dismiss();\n          openShiftEditor(s, s.date);\n        });"));
+    ok("검색 결과(ShiftSearch): 결과 줄에 [수정] 버튼 → 바로 근무 편집(기존 줄 탭 상세는 유지)",
+        mainSrc.contains("Button editHit = smallButton(\"수정\", true, () -> openShiftEditor(hit.shift, hit.shift.date));")
+            && mainSrc.contains("row.setOnClickListener(v -> showDayDialog(hit.date));"));
+    ok("주별 주휴수당(WeeklyAudit): 주차별 눈에 띄는 [이 주 근무 수정] 버튼 + 주차 줄·달력 주별 칩 탭",
+        mainSrc.contains("smallButton(\"이 주 근무 수정\", false, () -> showWeekShiftsDialog(w.index, w.start, w.end))")
+            && mainSrc.contains("box.setOnClickListener(v -> showWeekShiftsDialog(w.index, w.start, w.end));")
+            && mainSrc.contains("private void showWeekShiftsDialog(final int weekIndex, final LocalDate start, final LocalDate endInclusive)"));
+    ok("주별 상세 창: 그 주의 근무마다 [수정](openShiftEditor)·[삭제] 버튼",
+        mainSrc.contains("Button edit = smallButton(\"수정\", true, () -> openShiftEditor(s, s.date));")
+            && mainSrc.contains("row.addView(smallButton(\"삭제\", false, () -> confirmDeleteShift(s)));")
+            && mainSrc.contains("showFormDialog(weekIndex + \"주차 근무\", content, \"닫기\""));
+    ok("템플릿 목록: [수정] 버튼 → 기존 값으로 템플릿 수정 창 · 저장 시 실제 갱신",
+        mainSrc.contains("Button tplEdit = smallButton(\"수정\", true, () -> openTemplateEditor(t));")
+            && mainSrc.contains("private void openTemplateEditor(final ShiftTemplate existing)")
+            && mainSrc.contains("existing.name = name;") && mainSrc.contains("existing.workplaceId = wid[0];")
+            && mainSrc.contains("existing.startMin = st;") && mainSrc.contains("existing.endMin = en;")
+            && mainSrc.contains("existing.breakMinutes = br;"));
+    ok("근무지 목록 [수정] 강조 · 근무지 수정 저장 라벨", mainSrc.contains("Button edit = smallButton(\"수정\", true, () -> openWorkplaceEditor(w));"));
+    ok("수정 창 저장 버튼 라벨: 근무·템플릿·근무지 모두 '수정 저장'",
+        mainSrc.contains("existing == null ? \"추가\" : \"수정 저장\"") && mainSrc.contains("existing == null ? \"근무 추가\" : \"근무 수정\"")
+            && mainSrc.contains("existing == null ? \"템플릿 추가\" : \"템플릿 수정\"")
+            && mainSrc.contains("isNew ? \"근무지 추가\" : \"근무지 수정\", content, isNew ? \"추가\" : \"수정 저장\""));
+    ok("템플릿 수정 창 재그리기: 기존 템플릿 유지 · 추가 창 재그리기 메서드 참조 유지",
+        mainSrc.contains("activeDialogRebuilder = () -> openTemplateEditor(existing);") && mainSrc.contains("activeDialogRebuilder = this::openTemplateEditor;"));
+    ok("휴무(결근) 표시는 근무 수정 창의 결근 토글, 주휴 제외는 근무지 수정 창 — 별도 누락 화면 없음",
+        mainSrc.contains("Views.toggleRow(content, \"결근\"") && mainSrc.contains("Views.toggleRow(content, \"주휴수당 적용\""));
+
+    // ---- [4] 라이트/다크 피커 스타일·대비
+    ok("values/styles.xml: AppTheme.Picker(라이트) · 날짜 달력(calendar) · 시간 스피너(spinner) · 불투명 배경·앱 팔레트",
+        styles.contains("<style name=\"AppTheme.Picker\" parent=\"android:Theme.Material.Light.Dialog.Alert\">")
+            && styles.contains("android:timePickerStyle\">@style/AppTheme.TimePicker</item>")
+            && styles.contains("android:datePickerStyle\">@style/AppTheme.DatePicker</item>")
+            && styles.contains("android:timePickerMode\">spinner</item>") && styles.contains("android:datePickerMode\">calendar</item>")
+            && styles.contains("android:windowBackground\">@drawable/op_dialog_background</item>")
+            && styles.contains("android:textColorPrimary\">@color/op_text</item>"));
+    ok("values-night/styles.xml: AppTheme.Picker(다크 부모) · 스피너·불투명 배경·야간 팔레트",
+        nightStyles.contains("<style name=\"AppTheme.Picker\" parent=\"android:Theme.Material.Dialog.Alert\">")
+            && nightStyles.contains("android:timePickerStyle\">@style/AppTheme.TimePicker</item>")
+            && nightStyles.contains("android:datePickerStyle\">@style/AppTheme.DatePicker</item>")
+            && nightStyles.contains("android:windowBackground\">@drawable/op_dialog_background</item>")
+            && nightStyles.contains("android:colorAccent\">@color/op_primary</item>"));
+    Map<String, Integer> lc = colorMap(read("res/values/colors.xml"));
+    Map<String, Integer> dc = colorMap(read("res/values-night/colors.xml"));
+    ok("피커 버튼 대비: op_text/op_choice_fill ≥ 4.5, op_choice_stroke/op_choice_fill ≥ 3 (라이트·다크)",
+        Palette.contrastRatio(lc.get("op_text"), lc.get("op_choice_fill")) >= 4.5
+            && Palette.contrastRatio(dc.get("op_text"), dc.get("op_choice_fill")) >= 4.5
+            && Palette.contrastRatio(lc.get("op_choice_stroke"), lc.get("op_choice_fill")) >= 3.0
+            && Palette.contrastRatio(dc.get("op_choice_stroke"), dc.get("op_choice_fill")) >= 3.0);
+
+    // ---- [5] 버전·문서·테스트 실행기
+    ok("버전: versionCode 12 / versionName 0.1.2 · USER_AGENT PayCal/0.1.2 · 권한 2개 그대로",
+        manifest.contains("android:versionCode=\"12\"") && manifest.contains("android:versionName=\"0.1.2\"")
+            && AppFacts.versionLabel("0.1.2").equals("v0.1.2") && AppUpdater.USER_AGENT.equals("PayCal/0.1.2")
+            && countOccurrences(manifest, "<uses-permission ") == 2 && manifest.contains("android.permission.INTERNET")
+            && manifest.contains("android.permission.REQUEST_INSTALL_PACKAGES"));
+    ok("run-tests.sh: DateTimeInput.java 컴파일 포함", read("tests/run-tests.sh").contains("DateTimeInput.java"));
+    ok("CHANGELOG v0.1.2 · docs/releases/v0.1.2.md · 이전 v0.1.1 기록 유지",
+        read("CHANGELOG.md").contains("## v0.1.2") && read("CHANGELOG.md").contains("## v0.1.1")
+            && read("docs/releases/v0.1.2.md").contains("versionCode 12") && read("docs/releases/v0.1.2.md").contains("PayCal-0.1.2.apk")
+            && read("docs/releases/v0.1.2.md").contains("DateTimeInput") && read("docs/releases/v0.1.2.md").contains("DatePickerDialog")
+            && read("docs/releases/v0.1.2.md").contains("TimePickerDialog") && read("docs/releases/v0.1.2.md").contains("수정 저장"));
+    String[] readmes12 = {"README.md", "README.en.md", "README.zh-CN.md", "README.zh-TW.md", "README.ja.md", "README.th.md"};
+    boolean all12 = true, links12 = true, shape12 = true;
+    int hc12 = -1;
+    for (int i = 0; i < readmes12.length; i++) {
+      String body = read(readmes12[i]);
+      if (body.isEmpty() || !body.contains("v0.1.2") || !body.contains("versionCode 12") || !body.contains("PayCal-0.1.2.apk")
+          || !body.contains("docs/releases/v0.1.2.md") || !body.contains("https://github.com/WaraGe/PayCal/releases/latest")
+          || !Pattern.compile("(?m)^## .*v0\\.1\\.2").matcher(body).find()
+          || !body.contains("DateTimeInput") || !body.contains("DatePickerDialog") || !body.contains("TimePickerDialog")) all12 = false;
+      int hc = countOccurrences(body, "\n## ");
+      if (hc12 < 0) hc12 = hc;
+      else if (hc != hc12) shape12 = false;
+      for (String other : readmes12) if (!readmes12[i].equals(other) && !body.contains("](" + other + ")")) links12 = false;
+    }
+    ok("6개 언어 README: v0.1.2 절·versionCode 12·PayCal-0.1.2.apk·릴리스 노트·DateTimeInput·달력/스피너 안내", all12);
+    ok("6개 언어 README: 상호 전환 링크(각 5개)·같은 ## 절 구조(" + hc12 + "개)", links12 && shape12 && hc12 >= 17);
+    ok("README.md v0.1.2 절: 버튼형 달력·시간 스피너·[수정] 버튼·수정 저장·실기기 미검증 안내",
+        read("README.md").contains("v0.1.2 새 기능") && read("README.md").contains("DatePickerDialog") && read("README.md").contains("TimePickerDialog")
+            && read("README.md").contains("수정 저장") && read("README.md").contains("이 주 근무 수정") && read("README.md").contains("실기기 미검증"));
+    ok("README.md: 6개 언어 전환 링크 줄·Tesseract/Gemini(v0.1.1) 유지",
+        read("README.md").contains("한국어 | [English](README.en.md) | [简体中文](README.zh-CN.md) | [繁體中文](README.zh-TW.md) | [日本語](README.ja.md) | [ไทย](README.th.md)")
+            && read("README.md").contains("Tesseract") && read("README.md").contains("Gemini"));
   }
 
   private static final class MiniPostHttp implements java.io.Closeable {

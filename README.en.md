@@ -10,7 +10,7 @@ PayCal records your shifts on a **monthly calendar as clear as Naver Calendar** 
 minimum wage, statutory public holidays, the Labor Standards Act's weekly holiday allowance (주휴수당) and
 overtime / night / holiday premiums, plus 3.3% or four major insurances, down to your estimated take-home pay.
 
-Current version: **v0.1.1** (`versionCode 11`) · package `dev.warage.paycal` · license GPL-3.0-only
+Current version: **v0.1.2** (`versionCode 12`) · package `dev.warage.paycal` · license GPL-3.0-only
 
 ## Tabs & sections
 
@@ -19,6 +19,15 @@ Current version: **v0.1.1** (`versionCode 11`) · package `dev.warage.paycal` ·
 | **캘린더 (Calendar)** | today · monthly summary · month grid · `WEEKS` · `QUICK ADD` | Naver-Calendar-style Sun–Sat grid. **Sundays & public holidays in red**, **Saturdays in blue**, **today in a solid circle**. Holiday names (`삼일절`, `대체·삼일절`, `추석` …) and shift chips with a workplace colour bar (`6h`) + daily estimate (`6.5만`) sit inside each cell. Summary card: this month's estimated net pay, total hours, weekly allowance, work days, **month-over-month ±KRW pill** and **next payday `D-N` / `지급일!` badge**. Weekly summary chips (complete Mon–Sun weeks, with the weekly-allowance verdict: eligible · minutes short of 15 h · absence · allowance-off reason). **Long-press a date to copy that day's shifts to another date** (tomorrow, day after, same weekday next week, or any date). Tap a day for an opaque detail dialog (edit/delete shifts, `+ 근무 추가`, **copy same weekday last week**, and `지금 출근/퇴근` for today). One-tap templates, **weekday repeat fill (Mon–Fri etc., 1·2·4·8 weeks)** and a clock-in/out timer. |
 | **급여·통계 (Pay & stats)** | `SUMMARY` · `BREAKDOWN` · `BY WORKPLACE` · `WEEKLY ALLOWANCE` · `SEARCH` · `EXPORT · BACKUP` | Period summary by pay cycle and workplace filter (gross, estimated net, deductions, days/hours), itemised breakdown (base, weekly allowance, overtime, night, holiday, meal allowance, absence deduction, deductions), per-workplace totals, weekly allowance table (15-hour test, full attendance, amount, plus the **weekly-allowance leak check**: minutes short of 15 h, allowance you would earn by working more, allowance lost to absence or an allowance-off setting), **6-month comparison · annual totals mini card** (`RecentMonths`), **workplace status badges**, CSV payslip copy/save, JSON backup copy/save/restore. **shift record search** (`ShiftSearch`: find this pay period's shifts by workplace name, memo or date and tap a result to open that day). |
 | **근무지·설정 (Workplaces & settings)** | `DOCUMENT SCAN` · `OCR` · `WORKPLACES` · `TEMPLATES` · `QUICK CLOCK` · `THEME` · `LIQUID GLASS` · `ICON` · `UPDATE` · `ABOUT` | Photo attach + on-device OCR (Tesseract Korean+English) / optional Gemini API text reading, clipboard auto-detect / text share / parser auto-fill (see below), multi-workplace CRUD (colour · wage · break · 5+ employees · weekly allowance · tax mode · pay-cycle start day · **payday** · meal allowance · absence deduction), shift templates, clock timer, theme (dark/light/auto), two Liquid Glass sliders, 5 app icons, in-app update. |
+
+## What's new in v0.1.2
+
+- **Every date and time input is now a button-style calendar / time-spinner picker (`DateTimeInput`, `DatePickerDialog` · `TimePickerDialog`)**: the **date, start and end** in the add/edit-shift dialog, **start and end** in the add/edit-template dialog, the **copy-to date** in the long-press quick-copy dialog and the **base date** in the weekday-repeat dialog are no longer typed by hand — each is a button field showing the current value. A date field shows `2026-12-26 (토)` with the weekday and opens a calendar (`DatePickerDialog`) when tapped; a time field shows `09:00` and opens a 24-hour hour/minute wheel spinner (`TimePickerDialog`, `is24HourView=true`). Date fields carry a calendar icon and time fields a clock icon, with an opaque palette that follows the light/dark theme.
+- **Same stored formats and data**: pickers open at the current value; empty or invalid values fall back to today / `09:00`·`15:00`. Results are written back in the existing formats (`YYYY-MM-DD`, `HH:MM`), and legacy typed forms (`2026.12.26`, `9시`, `0900`) plus the weekday label are still parsed. Changing the date while editing a shift keeps workplace, times, break, memo and absence.
+- **A visible [수정] (edit) button everywhere**: shift rows in the day detail, **shift search (`ShiftSearch`)** result rows, each week in the **weekly holiday-allowance (`WeeklyAudit`)** table (a visible `이 주 근무 수정` button, plus tapping a week row or calendar week chip lists that week's shifts with `[수정]`/`[삭제]`), and the **shift template list** now have a prominent `[수정]` button. The workplace `[수정]` button is emphasised too. Edit dialogs label the save button `수정 저장`, and templates can be fixed right away (absence is the `결근` toggle inside the shift editor; weekly-allowance off is in the workplace editor).
+- **Picker lifecycle**: only one picker at a time; opening another dialog, switching theme or leaving the screen dismisses an open picker so no window leaks or dialogs stack.
+- **Verified**: **1,610/1,610 JVM checks pass** — `DateTimeInput` date/time conversion (weekday label, invalid values, leap years, `24:00`, past-midnight, defaults), picker source contract (`DatePickerDialog`, 24-hour `TimePickerDialog`, spinner theme, zero remaining direct date/time text inputs, lifecycle cleanup), the `[수정]` buttons and `수정 저장` labels on every screen, light/dark styles and contrast, and the 6-language READMEs, CHANGELOG and release notes.
+- **Not verified on a device**: real-device calendar/time-wheel rendering and touch feel, dark-theme picker colours, and the picker button layout on a narrow 360 dp screen were not run in this build environment (no KVM).
 
 ## What's new in v0.1.1
 - **Read text straight from a photo — on-device OCR (`LocalOcr`, `OcrSpec`)**: in `[근무지 · 설정] → DOCUMENT SCAN`, attach a payslip or contract photo and press `[사진 글자 읽기 (기기 안)]`. **Tesseract4Android 4.9.0** (Tesseract 5.5.1 · Leptonica 1.85.0) with the official `tesseract-ocr/tessdata_fast` **Korean (`kor`) + English (`eng`)** models reads the text. The language data (1,677,415 + 4,113,088 ≈ 5.5 MB) and JNI libraries (`arm64-v8a`, `armeabi-v7a`) are bundled in the APK, so it works **offline and free from the first run** and photos never leave the device. The APK grew from about 0.58 MB to about 9.7 MB.
@@ -159,8 +168,8 @@ Current version: **v0.1.1** (`versionCode 11`) · package `dev.warage.paycal` ·
 
 ## Download & install
 
-- Releases: <https://github.com/WaraGe/PayCal/releases/latest> — `PayCal-0.1.1.apk` and `PayCal-0.1.1.apk.sha256`
-- Release notes: [docs/releases/v0.1.1.md](docs/releases/v0.1.1.md)
+- Releases: <https://github.com/WaraGe/PayCal/releases/latest> — `PayCal-0.1.2.apk` and `PayCal-0.1.2.apk.sha256`
+- Release notes: [docs/releases/v0.1.2.md](docs/releases/v0.1.2.md)
 - Verify SHA-256 before installing. Signature: APK Signature Scheme v3 only (minSdk 28).
 - In-app: `[근무지 · 설정] → 앱 업데이트` checks GitHub `WaraGe/PayCal` and verifies SHA-256 before opening the installer.
 
@@ -177,7 +186,7 @@ Requirements: JDK 17, Android SDK platform 35 + build-tools 35.0.0 (`aapt2`, `d8
 
 ```bash
 ./build.sh                 # → paycal-unsigned.apk (uses ANDROID_HOME or /workspace/.cache/toolchain/sdk)
-sh tests/run-tests.sh      # desktop JVM unit tests (1,538 checks)
+sh tests/run-tests.sh      # desktop JVM unit tests (1,610 checks)
 ```
 
 Signing (v3 only):
@@ -187,7 +196,7 @@ set -a; . /workspace/paycal-keystore/keystore.env; set +a
 apksigner sign --ks "$PAYCAL_KEYSTORE" --ks-type JKS --ks-key-alias "$PAYCAL_KEY_ALIAS" \
   --ks-pass env:PAYCAL_STORE_PASS --key-pass env:PAYCAL_KEY_PASS \
   --v1-signing-enabled false --v2-signing-enabled false --v3-signing-enabled true \
-  --min-sdk-version 28 --out PayCal-0.1.1.apk paycal-unsigned.apk
+  --min-sdk-version 28 --out PayCal-0.1.2.apk paycal-unsigned.apk
 ```
 
 The release keystore stays outside the repo at `/workspace/paycal-keystore/` (never commit `*.jks` or `keystore.env`).
@@ -228,6 +237,7 @@ src/dev/warage/paycal/
   LocalOcr.java            on-device Tesseract OCR wrapper (assets/tessdata copy, TessBaseAPI)
   OcrPrefs.java            app-private store for the user's own Gemini API key (paycal_secret)
   GeminiOcr.java           optional Gemini API OCR request/response and key redaction (pure Java, v0.1.1)
+  DateTimeInput.java       date/time picker value rules (weekday label, ISO, HH:MM, defaults, invalid input) (pure Java, v0.1.2)
   ScanProvider.java        app-private content provider for camera capture
   GlassOpacity/LiquidGlassDrawable/GlassDock/GlassSliderTrack/Views/...   shared Liquid Glass frame
   AppUpdater/UpdateCenter/UpdatePopup/UpdateProvider.java   in-app updater (GitHub Releases + SHA-256)
@@ -235,14 +245,15 @@ src/dev/warage/paycal/
 res/                       values(-night) colors/styles, vector icons, 5 mipmap icon sets
 assets/tessdata/           번들 OCR 언어 데이터 kor·eng (tessdata_fast, Apache-2.0)
 libs/tesseract4android/   Tesseract4Android 4.9.0 classes.jar + arm64-v8a·armeabi-v7a JNI .so
-tests/                     PayCalTest.java + run-tests.sh (1,538 checks)
+tests/                     PayCalTest.java + run-tests.sh (1,610 checks)
 tools/make_icons.py        generates the 5 icon variants (PIL)
 docs/SOURCES.md            official sources, holiday tables, benchmark notes
 docs/OCR_DECISION.md       OCR decision: why v0.1.1 adopts on-device Tesseract, file hashes, optional Gemini API key mode
+docs/releases/v0.1.2.md    v0.1.2 release notes (button calendar · time spinner pickers, [수정] button everywhere)
 docs/releases/v0.1.1.md    v0.1.1 release notes (on-device Korean OCR, own Gemini API key OCR)
 docs/releases/v0.0.7.md    v0.0.7 release notes (v0.0.6 → v0.0.6.md, v0.0.5 → v0.0.5.md, v0.0.4 → v0.0.4.md, v0.0.3 → v0.0.3.md, v0.0.2 → v0.0.2.md)
 docs/releases/v0.0.5.md    v0.0.5 release notes (v0.0.4 → v0.0.4.md, v0.0.3 → v0.0.3.md, v0.0.2 → v0.0.2.md)
-CHANGELOG.md               v0.1.1 change log
+CHANGELOG.md               v0.1.2 change log
 ```
 
 ## Not verified at v0.0.7

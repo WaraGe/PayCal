@@ -235,3 +235,15 @@ WorkersNote https://workersnote.com/alba_note · 하우머치 Google Play https:
   (Google Gemini API, 인증은 요청 헤더 `x-goog-api-key`, 키는 사용자가 직접 입력·저장하며 앱/저장소/APK에
   하드코딩하지 않음). 사용자 키의 사용량·요금 정책은 Google 계정 기준을 따릅니다.
 
+## 10. 날짜·시간 입력 UI (v0.1.2)
+
+- 안드로이드 플랫폼 표준 `android.app.DatePickerDialog`(달력 모드, `android:datePickerMode=calendar`)와
+  `android.app.TimePickerDialog`(24시간제 `is24HourView=true`, 시/분 휠 `android:timePickerMode=spinner`)를
+  앱 테마 `AppTheme.Picker`(라이트 `Theme.Material.Light.Dialog.Alert` / 야간 `Theme.Material.Dialog.Alert`)로
+  연다. 외부 라이브러리는 추가하지 않았습니다(새 의존성·권한 없음).
+- 참고: Android Developers — `DatePickerDialog`
+  (`https://developer.android.com/reference/android/app/DatePickerDialog`), `TimePickerDialog`
+  (`https://developer.android.com/reference/android/app/TimePickerDialog`), `TimePicker` spinner mode
+  (`android:timePickerMode`). 조사일 2026-12-26 (Asia/Seoul).
+- 날짜·시각 문자열 변환 규칙은 순수 Java `DateTimeInput.java`에 두고, 저장 형식(`yyyy-MM-dd`, `HH:MM`)은
+  v0.1.1 이하와 같습니다.
