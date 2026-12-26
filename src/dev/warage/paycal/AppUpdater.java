@@ -47,7 +47,7 @@ public final class AppUpdater {
   public static final String RELEASES_DOWNLOAD_BASE =
       "https://github.com/" + REPO + "/releases/download/";
   /** User-Agent sent with every update request. */
-  public static final String USER_AGENT = "PayCal/0.1.7";
+  public static final String USER_AGENT = "PayCal/0.1.8";
   /** Connect/read timeout for the release check. */
   public static final int TIMEOUT_MS = 8000;
   /** Download timeout for the APK (bytes can be slower than the JSON check). */
@@ -1444,44 +1444,60 @@ public final class AppUpdater {
     return isCanonicalElement(sb.toString()) ? c.tag : null;
   }
 
-  /** 요소 문자열에 rel="canonical"(따옴표·공백·대소문자 변형 포함, data-rel 등은 제외)이 있는지. */
+  /**
+   * 요소 문자열에 rel 속성값이 canonical인지(따옴표·공백·대소문자 변형 포함, data-rel 등은 제외).
+   *
+   * <p>v0.1.8: 요소 글자를 HTML5처럼 태그 이름 → 속성 이름 → (선택) '=' → 속성 값 순서로 읽는다.
+   * 예전에는 글자 전체에서 ' rel='을 찾아, 다른 속성 값 안에 글자로 들어 있는
+   * {@code <link title=" rel='canonical'" href="...v9.9.9">} 같은 가짜 요소가 진짜 canonical 링크를
+   * 이겼습니다. 이제 따옴표 안의 값은 통째로 속성 값으로 읽어 속성 이름으로 보지 않습니다.
+   */
   private static boolean isCanonicalElement(String element) {
-    return findCanonicalRel(element.toLowerCase(Locale.ROOT), 0) >= 0;
+    if (element == null) return false;
+    String lower = element.toLowerCase(Locale.ROOT);
+    int n = lower.length();
+    int i = 0;
+    while (i < n && lower.charAt(i) != '<') i++;
+    if (i >= n) return false;
+    i++; // '<' 다음
+    // 태그 이름(속성이 아니다)
+    while (i < n && !isHtmlSpace(lower.charAt(i)) && lower.charAt(i) != '>' && lower.charAt(i) != '/') i++;
+    while (i < n) {
+      while (i < n && (isHtmlSpace(lower.charAt(i)) || lower.charAt(i) == '/')) i++;
+      if (i >= n || lower.charAt(i) == '>') return false; // 요소 끝
+      int nameStart = i;
+      while (i < n && !isHtmlSpace(lower.charAt(i)) && lower.charAt(i) != '=' && lower.charAt(i) != '>'
+          && lower.charAt(i) != '/') i++;
+      String name = lower.substring(nameStart, i);
+      while (i < n && isHtmlSpace(lower.charAt(i))) i++;
+      String value = "";
+      if (i < n && lower.charAt(i) == '=') {
+        i++;
+        while (i < n && isHtmlSpace(lower.charAt(i))) i++;
+        if (i < n && (lower.charAt(i) == '"' || lower.charAt(i) == '\'')) {
+          char q = lower.charAt(i++);
+          int end = lower.indexOf(q, i);
+          if (end < 0) {
+            value = lower.substring(i);
+            i = n;
+          } else {
+            value = lower.substring(i, end);
+            i = end + 1;
+          }
+        } else {
+          int vs = i;
+          while (i < n && !isHtmlSpace(lower.charAt(i)) && lower.charAt(i) != '>' && lower.charAt(i) != '/') i++;
+          value = lower.substring(vs, i);
+        }
+      }
+      if ("rel".equals(name) && "canonical".equals(value.trim())) return true;
+    }
+    return false;
   }
 
-  /**
-   * v0.0.8: (소문자) HTML 문자열에서 rel 속성값이 canonical인 위치(속성명 'rel'의 시작)를 from 이후에서 찾는다.
-   * 속성 경계(앞이 공백·'<'·'/')와 인용부호·공백·대소문자를 모두 처리하고, data-rel·canonicalize 같은
-   * 다른 이름은 거부한다.
-   */
-  private static int findCanonicalRel(String lower, int from) {
-    int p = from;
-    while (true) {
-      int at = lower.indexOf("rel", p);
-      if (at < 0) return -1;
-      p = at + 3;
-      if (at > 0) {
-        char before = lower.charAt(at - 1);
-        if (!(Character.isWhitespace(before) || before == '<' || before == '/')) continue;
-      }
-      if (at + 3 < lower.length() && !Character.isWhitespace(lower.charAt(at + 3)) && lower.charAt(at + 3) != '=') continue;
-      int i = at + 3;
-      while (i < lower.length() && Character.isWhitespace(lower.charAt(i))) i++;
-      if (i >= lower.length() || lower.charAt(i) != '=') continue;
-      i++;
-      while (i < lower.length() && Character.isWhitespace(lower.charAt(i))) i++;
-      if (i >= lower.length()) return -1;
-      char q = lower.charAt(i);
-      if (q == '"' || q == '\'') {
-        int end = lower.indexOf(q, i + 1);
-        if (end >= 0 && end == i + 1 + "canonical".length() && lower.startsWith("canonical", i + 1)) return at;
-      } else {
-        int end = i;
-        while (end < lower.length() && !Character.isWhitespace(lower.charAt(end))
-            && lower.charAt(end) != '>' && lower.charAt(end) != '/') end++;
-        if (end == i + "canonical".length() && lower.startsWith("canonical", i)) return at;
-      }
-    }
+  /** HTML 속성 구분 공백(HTML5 ASCII whitespace). */
+  private static boolean isHtmlSpace(char c) {
+    return c == ' ' || c == '\t' || c == '\n' || c == '\r' || c == '\f';
   }
 
   /**

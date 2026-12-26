@@ -10,7 +10,7 @@ PayCal บันทึกกะการทำงานบน **ปฏิทิ�
 วันหยุดราชการตามกฎหมาย เงินชดเชยวันหยุดรายสัปดาห์ (주휴수당) และค่าล่วงเวลา/กลางคืน/วันหยุดตามกฎหมายแรงงาน
 รวมทั้งหัก 3.3% หรือประกันสังคม 4 ประเภท จนถึงเงินสุทธิโดยประมาณ
 
-เวอร์ชันปัจจุบัน: **v0.1.7** (`versionCode 17`) · แพ็กเกจ `dev.warage.paycal` · สัญญาอนุญาต GPL-3.0-only
+เวอร์ชันปัจจุบัน: **v0.1.8** (`versionCode 18`) · แพ็กเกจ `dev.warage.paycal` · สัญญาอนุญาต GPL-3.0-only
 
 ## แท็บและส่วนต่างๆ
 
@@ -20,6 +20,19 @@ PayCal บันทึกกะการทำงานบน **ปฏิทิ�
 | **급여·통계 (ค่าจ้าง·สถิติ)** | `SUMMARY` · `SEARCH` · `BREAKDOWN` · `BY WORKPLACE` · `WEEKLY ALLOWANCE` | สรุปรอบบัญชีตามเดือน/ตัวกรองสถานที่ทำงาน (ยอดก่อนหัก·เงินสุทธิ·ยอดหัก·วันจ่ายเงิน D-day·แถบเป้าหมาย·สรุปสถิติ), เปรียบเทียบ 6 เดือนล่าสุด·สะสมรายปี, ค้นหากะ (`[수정]` แก้ทันที), รายละเอียดรายการ, สรุปตามสถานที่ทำงาน, ตารางเงินชดเชยวันหยุดรายสัปดาห์·ตรวจการรั่วไหล. |
 | **สแกน (스캔)** | `SCAN` | ถ่าย/เลือกภาพสลิปเงินเดือน·สัญญาจ้าง, **แก้การหมุน EXIF**, OCR ในอุปกรณ์ (Tesseract เกาหลี+อังกฤษ)·Gemini API แบบเลือกได้, แก้เวลางานในหน้าต่างผลลัพธ์ด้วยตัวเลือกเวลาและบันทึกเป็นเทมเพลต, กรอกอัตโนมัติจากคลิปบอร์ด·ข้อความที่แชร์. |
 | **ตั้งค่า (설정)** | `WORKPLACES` · `TEMPLATES` · `QUICK CLOCK` · `EXPORT · BACKUP` · `OCR` · `THEME` · `LIQUID GLASS` · `ICON` · `UPDATE` · `ABOUT` | จัดการสถานที่ทำงาน·เทมเพลต·จับเวลาเข้า/ออกงาน·ส่งออก/สำรอง CSV·ข้อความ·JSON·คีย์ Gemini API ของตัวเอง (การ์ด OCR)·ธีม·Liquid Glass·ไอคอนแอป 5 แบบ·อัปเดต·ข้อมูลแอป. |
+
+## ฟีเจอร์ใหม่ใน v0.1.8
+
+- **การรับรู้ `rel` ของ canonical แบบเทียบคำพูด (`AppUpdater.isCanonicalElement`)**: `rel='canonical'` ที่อยู่ในค่าของแอตทริบิวต์อื่น (เช่น `<link title=" rel='canonical'" href="…v9.9.9">`) ไม่ถือเป็น canonical อีกต่อไป ระบบอ่านตามแบบ HTML5 คือ ชื่อแท็ก → ชื่อแอตทริบิวต์ → `=` → ค่าแอตทริบิวต์ องค์ประกอบปลอมจึงไม่ชนะลิงก์ canonical จริง (`v0.1.8`) ทั้งยังปฏิเสธ `data-rel`·`canonicalize`·`href="…?rel=canonical"` และยังรับคำพูดคู่ คำพูดเดี่ยว ค่าไม่มีคำพูด ช่องว่างรอบ `=` `rel` หลัง `href` ตัวพิมพ์ใหญ่ `title="a>b"` และ `/>`
+- **ตรวจซ้ำโครงสร้าง HTML5 และแอตทริบิวต์ผสม**: DOCTYPE internal subset (จบที่ `>` แรก) คอมเมนต์ว่าง `<!-->`·`<!--->` `--!>`·`--!!>` CDATA `]]>` และเมทริกซ์แอตทริบิวต์ผสม `attrStep` รวม 13 หน้า ให้ผลเดียวกันทั้ง `tagFromHtml` และ `readHtmlTag` ทุกขอบเขตชังก์ 1~40 และ 64 ไบต์
+- **กฎวันที่และ id ของการตรวจสอบแบ็กอัปตรงกับการคืนค่า (`Shift.isIsoDate`, `BackupValidator`)**: นับเฉพาะ `yyyy-MM-dd` แบบ ASCII 10 ตัวอักษรพอดี (`-2026-12-10` ถูกข้ามตอนคืนค่าตามคำเตือน) วันที่และ id ที่มีอักขระควบคุมตัดสินหลัง `cleanText` คำเตือน id ซ้ำ ข้อมูลอ้างอิงสถานที่ทำงานไม่รู้จัก และ `cleanedChars` จึงตรงกับการคืนค่าจริง
+- **รวมข้อความสตรีม 0 ไบต์ที่ค้างเป็นข้อความเดียว (`BackupValidator.STALLED_MESSAGE`·`ScanIntake.STALLED_MESSAGE`)**: สตรีมที่คืน 0 ไบต์เกิน 64 ครั้งติดกัน ทั้งการคืนค่าแบ็กอัปและการโหลดรูปจะแนะนำ `파일을 끝까지 읽지 못했어요(저장소 응답 없음). 파일을 다시 골라 주세요.`
+- **ส่งผลการส่งออกครั้งเดียว·บันทึกใหม่ล้มเหลวแล้วล้างข้อความสำเร็จเก่า (`MainActivity`)**: การหมุนจอและการตั้งธีมใช้ `configChanges` การ `recreate()` ธีมส่งผ่าน state และข้อความรอเขียนอ่านจากไฟล์แคชครั้งเดียว หากบันทึกใหม่ล้มเหลวจะล้างข้อความสำเร็จเดิม (`exportNotice`)
+- **ขอบเขตคำค้น 80 ตัวอักษร (`ShiftSearch.normalizeQuery`)**: ถ้าจุดตัดที่ 80 ตัวอักษรอยู่ครึ่งหน้าของอีโมจิ (คู่ surrogate) จะตัดอีโมจินั้นทั้งตัว ไม่เหลือ surrogate เดี่ยว
+- **ปรับปรุงใช้งานจริง — ผลวิเคราะห์เอกสารล่าสุดหนึ่งบรรทัด (`ScanStamp`, การ์ดแท็บสแกน)**: แสดง `최근 문서 분석: 2026-12-26 15:40 · 성공 · 3개 항목 인식` / `… · 실패 · 문서 항목을 찾지 못했습니다` / `… · 실패 · 사진에서 글자를 읽지 못했습니다` (ถ้าไม่มีแสดง `아직 문서를 분석한 적이 없습니다.`)
+- **ตรวจซ้ำ**: คอนทราสต์โหมดสว่าง·มืดของป้ายสรุป 3 โทนและคำบรรยายแสตมป์ ≥ 4.5:1 การตัดบรรทัด `setSingleLine(false)` หลัง `tag()` ลำดับ `rethemeOpenDialog`→`render`→`updateActiveDialogWidth` และไม่เปลี่ยนความกว้างไดอะล็อกที่ปิดแล้ว
+- **การตรวจสอบ**: JVM unit tests **ผ่าน 1,896/1,896** — การรับรู้คำพูด canonical โครงสร้าง HTML5 13 แบบ × ชังก์ 1~40·64 ไบต์ กฎวันที่·id แบ็กอัป `STALLED_MESSAGE` ขอบเขต surrogate ของ `ShiftSearch` `ScanStamp` เวอร์ชัน·สิทธิ์ 2 รายการ README 6 ภาษา·CHANGELOG·บันทึกเวอร์ชัน
+- **ยังไม่ทดสอบบนอุปกรณ์จริง**: การตัดบรรทัดป้ายสรุปที่ 360dp และบรรทัด `ScanStamp` ข้อความสตรีม 0 ไบต์ค้างจาก SAF จริง และการส่งผลการส่งออกระหว่าง `recreate()` ธีม ยังไม่ได้รันในสภาพแวดล้อมบิลด์นี้ (ไม่มี KVM)
 
 ## ฟีเจอร์ใหม่ใน v0.1.7
 
@@ -223,8 +236,8 @@ PayCal บันทึกกะการทำงานบน **ปฏิทิ�
 
 ## ดาวน์โหลดและติดตั้ง
 
-- Releases: <https://github.com/WaraGe/PayCal/releases/latest> — `PayCal-0.1.7.apk` และ `PayCal-0.1.7.apk.sha256`
-- บันทึกการเปลี่ยนแปลง: [docs/releases/v0.1.7.md](docs/releases/v0.1.7.md)
+- Releases: <https://github.com/WaraGe/PayCal/releases/latest> — `PayCal-0.1.8.apk` และ `PayCal-0.1.7.apk.sha256`
+- บันทึกการเปลี่ยนแปลง: [docs/releases/v0.1.8.md](docs/releases/v0.1.8.md)
 - ตรวจสอบ SHA-256 ก่อนติดตั้ง. ลายเซ็น: APK Signature Scheme v3 เท่านั้น (minSdk 28)
 - ในแอป `[근무지 · 설정] → 앱 업데이트` ตรวจสอบ GitHub `WaraGe/PayCal` และเปิดหน้าติดตั้งหลังตรวจ SHA-256 ผ่านแล้วเท่านั้น
 
@@ -241,7 +254,7 @@ PayCal บันทึกกะการทำงานบน **ปฏิทิ�
 
 ```bash
 ./build.sh                 # → paycal-unsigned.apk (ใช้ ANDROID_HOME หรือ /workspace/.cache/toolchain/sdk)
-sh tests/run-tests.sh      # การทดสอบหน่วย JVM บนเดสก์ท็อป (1,866 การตรวจ)
+sh tests/run-tests.sh      # การทดสอบหน่วย JVM บนเดสก์ท็อป (1,896 การตรวจ)
 ```
 
 ลงลายเซ็น (v3 เท่านั้น):
@@ -251,7 +264,7 @@ set -a; . /workspace/paycal-keystore/keystore.env; set +a
 apksigner sign --ks "$PAYCAL_KEYSTORE" --ks-type JKS --ks-key-alias "$PAYCAL_KEY_ALIAS" \
   --ks-pass env:PAYCAL_STORE_PASS --key-pass env:PAYCAL_KEY_PASS \
   --v1-signing-enabled false --v2-signing-enabled false --v3-signing-enabled true \
-  --min-sdk-version 28 --out PayCal-0.1.7.apk paycal-unsigned.apk
+  --min-sdk-version 28 --out PayCal-0.1.8.apk paycal-unsigned.apk
 ```
 
 คีย์สโตร์สำหรับรีลีสอยู่นอกรีโปที่ `/workspace/paycal-keystore/` (ห้ามคอมมิต `*.jks` หรือ `keystore.env`)
@@ -302,18 +315,18 @@ src/dev/warage/paycal/
 res/                       values(-night) colors/styles, ไอคอนเวกเตอร์, ชุดไอคอน mipmap 5 ชุด
 assets/tessdata/           번들 OCR 언어 데이터 kor·eng (tessdata_fast, Apache-2.0)
 libs/tesseract4android/   Tesseract4Android 4.9.0 classes.jar + arm64-v8a·armeabi-v7a JNI .so
-tests/                     PayCalTest.java + run-tests.sh (1,866 การตรวจ)
+tests/                     PayCalTest.java + run-tests.sh (1,896 การตรวจ)
 tools/make_icons.py        สคริปต์สร้างไอคอน 5 แบบ (PIL)
 docs/SOURCES.md            แหล่งที่มาทางการ ตารางวันหยุด บันทึกการเทียบคู่แข่ง
 docs/OCR_DECISION.md       การตัดสินใจ OCR: เหตุผลที่ v0.1.1 ใช้ Tesseract ในอุปกรณ์ · แฮชไฟล์ · โหมดคีย์ Gemini API แบบเลือกเอง
-docs/releases/v0.1.7.md    บันทึกเวอร์ชัน v0.1.7 (prevSig คู่คำพูด·ปฏิเสธตัวเลขเต็มความกว้าง/อาหรับ·NOFOLLOW_LINKS·BackupStamp)
+docs/releases/v0.1.8.md    บันทึกเวอร์ชัน v0.1.8 (canonical คู่คำพูด·กฎวันที่/id แบ็กอัป·STALLED_MESSAGE·ScanStamp)
 docs/releases/v0.1.4.md    บันทึกการเปลี่ยนแปลง v0.1.4 (คอมเมนต์ว่าง HTML5·SafePrefs·งบช่องเดือน 6 สัปดาห์·คัดลอกกะงาน)
 docs/releases/v0.1.3.md    บันทึกการเปลี่ยนแปลง v0.1.3 (ปฏิทินหน้าเดียว·4 แท็บ, แก้การหมุน EXIF·ความทนทาน OCR)
 docs/releases/v0.1.2.md    บันทึกการเปลี่ยนแปลง v0.1.2 (ปุ่มปฏิทิน·ตัวเลือกเวลาวงล้อ, ปุ่ม [수정] ทุกหน้าจอ)
 docs/releases/v0.1.1.md    บันทึกการเปลี่ยนแปลง v0.1.1 (OCR เกาหลีในอุปกรณ์ · OCR คีย์ Gemini API ของผู้ใช้)
 docs/releases/v0.0.7.md    บันทึกการเปลี่ยนแปลง v0.0.7 (v0.0.6 → v0.0.6.md, v0.0.5 → v0.0.5.md, v0.0.4 → v0.0.4.md)
 docs/releases/v0.0.5.md    บันทึกการเปลี่ยนแปลง v0.0.5 (v0.0.4 → v0.0.4.md)
-CHANGELOG.md               บันทึกการเปลี่ยนแปลง v0.1.7
+CHANGELOG.md               บันทึกการเปลี่ยนแปลง v0.1.8
 ```
 
 ## สิ่งที่ยังไม่ได้ตรวจสอบใน v0.0.7

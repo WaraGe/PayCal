@@ -3568,7 +3568,11 @@ public final class MainActivity extends Activity {
       exportNotice = summary;
       toast(summary);
     } catch (Exception e) {
+      // v0.1.8: 새 저장이 실패하면 앞선 성공 안내(exportNotice)를 남기지 않는다 — 카드가 계속
+      // '파일로 저장했습니다'를 보여 주면 이번 저장이 성공한 것처럼 읽힌다.
+      exportNotice = null;
       toast("저장 실패: " + (e.getMessage() == null ? e.getClass().getSimpleName() : e.getMessage()));
+      if (alive()) render();
     }
   }
 
@@ -3902,6 +3906,8 @@ public final class MainActivity extends Activity {
     if (error != null || text == null || text.trim().isEmpty()) {
       ocrStatus = error == null ? OcrSpec.EMPTY_TEXT_MESSAGE : error;
       ocrStatusError = true;
+      // v0.1.8: 사진 글자 읽기 실패도 '최근 문서 분석' 한 줄에 시각과 함께 남긴다.
+      rememberScanStamp(ScanStamp.OUTCOME_OCR_FAILED, 0);
       render();
       toast(OcrSpec.DEFAULT_FAILURE_MESSAGE);
       return;
@@ -3910,7 +3916,6 @@ public final class MainActivity extends Activity {
         ? "Gemini API(" + GeminiOcr.MODEL + ")" : "기기 안 OCR(Tesseract " + OcrSpec.LANG + ")";
     ocrStatus = engine + "로 글자 " + text.length() + "자를 읽었습니다. 확인 창에서 고친 뒤 [반영]을 누르면 저장됩니다.";
     ocrStatusError = false;
-    render();
     dispatchOcrText(text);
   }
 
@@ -3918,11 +3923,22 @@ public final class MainActivity extends Activity {
   private void dispatchOcrText(String text) {
     DocumentParser.Parsed parsed = DocumentParser.parse(text);
     if (parsed.hasAny()) {
+      // v0.1.8: 분석 성공(항목 수)을 스캔 탭 '최근 문서 분석' 줄에 남기고 카드를 다시 그린다.
+      rememberScanStamp(ScanStamp.OUTCOME_OK, parsed.filledCount());
+      render();
       showScanConfirmDialog(parsed);
     } else {
+      rememberScanStamp(ScanStamp.OUTCOME_NO_FIELDS, 0);
       toast("문서 항목을 찾지 못했습니다. 읽은 글자를 확인·수정해 다시 분석해 주세요");
+      render();
       openPasteScanDialog(text, false);
     }
+  }
+
+  /** v0.1.8: 문서 분석(사진 OCR·붙여넣기 분석) 결과를 시각과 함께 저장해 스캔 탭 카드에 한 줄로 보여 준다. */
+  private void rememberScanStamp(int outcome, int fields) {
+    appPrefs().edit().putString(ScanStamp.PREFS_KEY, ScanStamp.encode(
+        System.currentTimeMillis(), outcome, fields)).apply();
   }
 
   private void openPasteScanDialog() {
@@ -3968,9 +3984,13 @@ public final class MainActivity extends Activity {
       }
       DocumentParser.Parsed parsed = DocumentParser.parse(text);
       if (!parsed.hasAny()) {
+        // v0.1.8: 붙여넣기 분석 실패도 '최근 문서 분석' 줄에 남긴다(창은 열어 둔 채 카드만 다시 그린다).
+        rememberScanStamp(ScanStamp.OUTCOME_NO_FIELDS, 0);
         toast("문서에서 값을 찾지 못했습니다. 라벨(시급, 근무시간 등)과 함께 다시 넣어 보세요");
+        render();
         return false;
       }
+      rememberScanStamp(ScanStamp.OUTCOME_OK, parsed.filledCount());
       showScanConfirmDialog(parsed);
       return true;
     }, null, false);
@@ -4279,6 +4299,8 @@ public final class MainActivity extends Activity {
     LinearLayout card = Views.card(page);
     Views.cardHeader(card, "SCAN", "사진 첨부 · 글자 자동 기입",
         "명세표·근로계약서 사진을 붙여 기기 안 OCR(Tesseract 한글+영문)이나 선택형 Gemini API로 글자를 읽어 근무지 설정에 자동으로 채웁니다.");
+    // v0.1.8: 마지막 문서 분석(사진 OCR·붙여넣기) 결과와 시각 — 분석한 적이 없거나 저장값이 깨졌으면 안내 문구.
+    Views.caption(card, ScanStamp.labelOrNone(SafePrefs.getString(appPrefs().getAll(), ScanStamp.PREFS_KEY, null)));
     LinearLayout row = Views.actions(card);
     Views.primaryButton(row, "사진 촬영", this::onScanCamera);
     Views.button(row, "사진 선택", this::onScanGallery);

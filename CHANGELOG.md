@@ -1,5 +1,53 @@
 # PayCal — Changelog
 
+## v0.1.8 — 2026-12-26
+
+`versionCode 18`. v0.1.7의 백업 스탬프·업데이트 HTML 스캐너·백업 검증·4탭 UI를 **추가 심층 감사**해
+**다른 속성 값 안의 가짜 `rel='canonical'` 거부**(따옴표 인식 속성 파서), **백업 검증·복원의 날짜·id 규칙 일치**(`Shift.isIsoDate`),
+**멈춘 0바이트 스트림 문구 통일**(`STALLED_MESSAGE`), **검색어 80자 경계 서로게이트 자르기**를 고쳤고,
+**마지막 문서 분석 결과 한 줄**(`ScanStamp`)을 새로 넣었습니다. 권한은 2개 그대로입니다.
+
+### 심층 감사 수정
+- **HTML canonical `rel` 따옴표 인식 (`AppUpdater.isCanonicalElement`, `isHtmlSpace`)**: 예전에는 요소 글자 전체에서 ` rel=`을 찾아,
+  다른 속성 값 안에 글자로 들어 있는 `rel='canonical'`도 canonical로 인정했습니다. `<link title=" rel='canonical'" href="/x/releases/tag/v9.9.9">`가
+  진짜 canonical(`v0.1.8`)을 이겼습니다. 이제 HTML5처럼 태그 이름 → 속성 이름 → (선택) `=` → 속성 값 순서로 읽어 따옴표 안의 값은 속성 이름으로 보지 않습니다.
+  `data-rel`·`canonicalize`·`href="…?rel=canonical"` 거부, 쌍따옴표·홑따옴표·따옴표 없는 값·`=` 공백·`href` 뒤 `rel`·대문자·`title="a>b"`·`/>`는 그대로 인정합니다.
+- **HTML5 구조·혼합 속성 매트릭스 재확인**: DOCTYPE 내부 서브셋(첫 `>`에서 끝남, 내부 선언 안 링크 무시), 빈 주석 `<!-->`·`<!--->`, `--!>`·`--!!>`·`--!->`,
+  CDATA `]]>`, `attrStep` 혼합 속성 13종 페이지를 `tagFromHtml`·`readHtmlTag` 1~40·64바이트 모든 청크 경계에서 같은 결과로 고정했습니다.
+- **백업 검증·복원 날짜·id 규칙 일치 (`Shift.isIsoDate`, `BackupValidator`)**: `Shift.day()`·`BackupValidator.parseDate`가 정확히 10자리 ASCII `yyyy-MM-dd`만
+  날짜로 봅니다(부호 붙은 해 `-2026-12-10`은 검증 경고와 같이 복원에서도 빠짐). 제어문자가 붙은 날짜(`2026-12-10\u0000`)와 id(`w\u0000`)는 `PayStore.decode`처럼
+  `cleanText` 뒤 값으로 판정해, 중복 id·없는 근무지 참조 경고와 `cleanedChars`가 실제 복원(`renamedIds`·`unknownWorkplaceRefs`)과 일치합니다.
+- **멈춘 0바이트 스트림 문구 통일 (`BackupValidator.STALLED_MESSAGE`·`ScanIntake.STALLED_MESSAGE`)**: 0바이트만 64번 넘게 돌려주며 멈춘 스트림은
+  `파일을 끝까지 읽지 못했어요(저장소 응답 없음). 파일을 다시 골라 주세요.`(PadGuard `backup_file_stalled`와 같은 말)로 백업·사진 두 경로가 같게 안내합니다.
+- **내보내기 결과 1회 전달·저장 실패 안내 (`MainActivity`)**: 회전·테마 설정은 `configChanges`, 테마 `recreate()`는 상태(`pendingExportKind`·`exportNotice`)로,
+  대기 글은 `cacheDir/pending_export.txt`에서 한 번만 읽는 계약을 재확인했습니다. 새 저장이 실패하면 지난 성공의 `exportNotice`를 지우고 다시 그립니다.
+- **검색어 80자 경계 (`ShiftSearch.normalizeQuery`)**: `MAX_QUERY_CHARS`에서 자를 위치가 서로게이트 쌍의 앞쪽 절반이면 이모지를 통째로 버립니다.
+- **대비·360dp·다이얼로그 조합 재확인**: 요약 배지 3색조(글자 on 컨테이너)·`BackupStamp`·`ScanStamp` 캡션의 라이트·다크 대비 ≥ 4.5:1,
+  `tag()` 뒤 `setSingleLine(false)`, `rethemeOpenDialog`→`render`→`updateActiveDialogWidth` 순서와 닫힌 다이얼로그 폭 미변경(`isShowing`).
+
+### 실용 개선
+- **마지막 문서 분석 결과 한 줄 (`ScanStamp`, 스캔 탭 카드)**: 사진 OCR·붙여넣기 자동 분석이 끝나면 시각과 결과를 저장해
+  `최근 문서 분석: 2026-12-26 15:40 · 성공 · 3개 항목 인식` / `… · 실패 · 문서 항목을 찾지 못했습니다` / `… · 실패 · 사진에서 글자를 읽지 못했습니다`
+  한 줄로 보여 줍니다. 없거나 깨졌으면 `아직 문서를 분석한 적이 없습니다.`. 순수 Java, ASCII 0-9만 받고 성공은 항목 1~99·실패는 0으로 고정합니다.
+
+### 변경
+- 매니페스트 `versionCode 18` / `versionName 0.1.8`, `AppUpdater.USER_AGENT` `PayCal/0.1.8`.
+- `docs/releases/v0.1.8.md`·`docs/SOURCES.md`(16절)·6개 언어 README(v0.1.8 절)·CHANGELOG 갱신.
+
+### 검증
+- JVM 단위 테스트 **1,896/1,896 통과** (`sh tests/run-tests.sh`, v0.1.7 1,866 + v0.1.8 신규 30개 검사):
+  canonical 따옴표 인식·HTML5 구조 13종 × 1~40·64바이트 청크, 백업 날짜·id 규칙 일치, `STALLED_MESSAGE`(65번째 실패·64번 일시 후 정상),
+  `ShiftSearch` 80자 서로게이트, 내보내기 1회 전달·저장 실패 안내 제거, 배지·스탬프 대비·줄바꿈, `rethemeOpenDialog`·`updateActiveDialogWidth` 조합,
+  `ScanStamp` 왕복·경계·연결, 버전·권한 2개·문서.
+- 서명: 기존 PayCal 릴리스 키스토어 재사용, APK Signature Scheme v3 전용(v1/v2 비활성), signer cert SHA-256
+  `AC:E3:65:E5:D0:D6:14:DA:51:16:E4:D5:36:9A:2E:E5:63:21:D5:F6:1A:27:5A:6A:19:F7:B7:9D:67:A0:64:70` (v0.1.7과 동일).
+- `zipalign -c 4` OK · `apksigner verify` OK(v1 false / v2 false / v3 true) · `aapt dump badging` versionCode 18 / versionName 0.1.8 /
+  minSdk 28 / targetSdk 35 / native-code `arm64-v8a` `armeabi-v7a` · 권한 `INTERNET`, `REQUEST_INSTALL_PACKAGES` 2개만.
+- 릴리스 자산 `PayCal-0.1.8.apk` (**9,757,465 bytes**) SHA-256 `749cfca0f884c1dba8a9ebc837a8012b08d448cd8e9348272c85c293bc60d610`,
+  `PayCal-0.1.8.apk.sha256` (GitHub Releases `Latest`).
+- 실기기 미검증: 360dp에서 요약 배지 줄바꿈과 `ScanStamp`·`BackupStamp` 한 줄 표시, SAF 문서 제공자의 0바이트 멈춘 스트림 안내 실제 표시,
+  테마 전환 `recreate()` 중 내보내기 결과 전달은 이 빌드 환경(KVM 없음)에서 실행 검증하지 못했습니다.
+
 ## v0.1.7 — 2026-12-26
 
 `versionCode 17`. v0.1.6의 업데이트 HTML 스캐너·문서 파서·백업 검증·4탭 UI를 **추가 심층 감사**해
@@ -42,7 +90,7 @@
 - `docs/releases/v0.1.7.md`·`docs/SOURCES.md`(15절)·6개 언어 README(v0.1.7 절)·CHANGELOG 갱신.
 
 ### 검증
-- JVM 단위 테스트 **1,866/1,866 통과** (`sh tests/run-tests.sh`, v0.1.6 1,820 + v0.1.7 신규 46개 검사):
+- JVM 단위 테스트 **1,866/1,866 통과** (`sh tests/run-tests.sh`, v0.1.6 1,820 + v0.1.7 신규 30개 검사):
   prevSig 따옴표 짝(청크 1~40바이트)·정상 따옴표 4종·0바이트 스트림·6시간 경계·`isSymlink`·전각/아랍어 숫자 거부(Json/DateTimeInput/GlassOpacity/
   AppUpdater/DocumentParser/BackupValidator)·`NOFOLLOW_LINKS` 심링크 거부·BOM-only empty·손상 백업 문구·배지 줄바꿈/접근성·`rethemeOpenDialog`·
   근무지 수정/삭제 갱신·`BackupStamp`·버전·권한 2개·문서.

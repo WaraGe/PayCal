@@ -163,7 +163,13 @@ public final class ShiftSearch {
   public static String normalizeQuery(String raw) {
     if (raw == null) return "";
     String s = Normalizer.normalize(raw, Normalizer.Form.NFC).trim();
-    if (s.length() > MAX_QUERY_CHARS) s = s.substring(0, MAX_QUERY_CHARS).trim();
+    if (s.length() > MAX_QUERY_CHARS) {
+      // v0.1.8: 자를 위치가 이모지(서로게이트 쌍)의 앞쪽 절반이면 그 이모지를 통째로 버려
+      // 반쪽 이모지(짝 없는 서로게이트)가 검색어·안내에 남지 않게 한다(DocumentParser.truncate와 같은 규칙).
+      int cut = MAX_QUERY_CHARS;
+      if (cut > 0 && Character.isHighSurrogate(s.charAt(cut - 1))) cut--;
+      s = s.substring(0, cut).trim();
+    }
     return normalizeText(s);
   }
 

@@ -14,6 +14,12 @@ public final class ScanIntake {
   private ScanIntake() {}
 
   /**
+   * v0.1.8: 사진 스트림이 0바이트만 64번 넘게 돌려주며 멈췄을 때의 안내. 백업 복원
+   * ({@link BackupValidator#STALLED_MESSAGE})과 같은 문장을 써서 두 경로의 안내가 어긋나지 않는다.
+   */
+  public static final String STALLED_MESSAGE = BackupValidator.STALLED_MESSAGE;
+
+  /**
    * 클립보드 글자가 급여명세서·근로계약서로 볼 만한지: 파서가 서로 다른 항목을 2개 이상 읽으면
    * 문서 후보로 본다. 인사말 한 줄이나 한 항목만 복사한 글에는 배너를 띄우지 않는다.
    */
@@ -68,7 +74,7 @@ public final class ScanIntake {
     while ((n = in.read(buf)) != -1) {
       if (n == 0) {
         if (++zeroReads > 64) {
-          throw new IOException("사진을 읽지 못했습니다. 파일이 손상되었거나 접근이 끊겼습니다");
+          throw new IOException(STALLED_MESSAGE);
         }
         continue;
       }

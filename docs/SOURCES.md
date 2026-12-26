@@ -371,3 +371,28 @@ WorkersNote https://workersnote.com/alba_note · 하우머치 Google Play https:
   `atMs|workplaces|shifts|templates` 한 문자열로 `SharedPreferences`에 두고 설정 `내보내기 · 백업` 카드에 한 줄로 표시합니다.
   `Label`은 `java.time.LocalDateTime` + 기기 시간대(`ZoneId.systemDefault()`). 저장값 숫자는 ASCII 0-9만 받고, 없거나 깨졌으면
   `아직 JSON 백업을 저장한 적이 없습니다.`를 보여 줍니다. 새 권한·새 외부 라이브러리 없음.
+
+## 16. canonical rel 따옴표 인식·백업 날짜/id 규칙·멈춘 스트림 문구·문서 분석 스탬프 (v0.1.8)
+
+- **HTML5 속성 토크나이저로 canonical rel 판정 (`AppUpdater.isCanonicalElement`·`isHtmlSpace`)**: HTML Standard §13.2.5.32~38 “Attribute name state /
+  After attribute name state / Before attribute value state / Attribute value (double-quoted) state” — 속성은 태그 이름 뒤에서 공백·`/`로 구분해 읽고,
+  따옴표로 시작하는 값은 다음 같은 따옴표까지가 속성 값입니다. 예전에는 요소 글자 전체에서 ` rel=`을 찾아 다른 속성 값 안의 글자
+  (`<link title=" rel='canonical'">`)를 canonical로 오인해 진짜 canonical 링크를 가짜 요소가 이겼습니다. 이제 `rel` 속성 이름과 값이 `canonical`일 때만 canonical로 봅니다.
+  참고: `https://html.spec.whatwg.org/multipage/parsing.html#tokenization`.
+- **HTML5 DOCTYPE 내부 서브셋·빈 주석·`--!>`·CDATA**: HTML Standard §13.2.5.42~54 — DOCTYPE은 첫 `>`에서 끝나며(내부 서브셋 `[ … ]` 안의 선언도 같은 bogus-DOCTYPE
+  구간에 들어갑니다) 그 안의 링크는 요소가 아닙니다. 빈 주석 `<!-->`·`<!--->`는 여는 즉시 닫히고, 주석은 `-->`·`--!>`로 끝나며(`--!-`·`--!!`는 끝이 아님),
+  `<![CDATA[…]]>`는 `]]>`까지 한 구역입니다. `tagFromHtml`(문자)과 `readHtmlTag`(바이트) 두 경로가 같은 결과를 냅니다.
+- **ISO-8601 날짜 `yyyy-MM-dd` (`Shift.isIsoDate`, `BackupValidator.parseDate`)**: `java.time.LocalDate.parse`는 `-2026-12-10` 같은 부호 붙은 해도 읽으므로,
+  백업 복원·검증은 정확히 10자리 ASCII(0-9와 4·7번째 `-`)만 날짜로 봅니다. 백업 항목 id·날짜는 `PayStore.cleanText` 뒤 값으로 판정해 `PayStore.decode`와 같은 규칙을 씁니다.
+  참고: `https://docs.oracle.com/en/java/javase/17/docs/api/java.base/java/time/LocalDate.html#parse(java.lang.CharSequence)`.
+- **멈춘 0바이트 스트림 안내 (`BackupValidator.STALLED_MESSAGE`, `ScanIntake.STALLED_MESSAGE`)**: 문서 제공자(`ContentProvider`/`DocumentsProvider`)의 `InputStream.read(byte[])`가
+  0을 돌려주는 것은 EOF가 아닙니다. 일시적 0은 이어 읽고, 64번 넘게 0만 돌려주면 `IOException`으로 끝내며, 백업 복원과 사진 읽기가 같은 문장
+  (`파일을 끝까지 읽지 못했어요(저장소 응답 없음). 파일을 다시 골라 주세요.`)으로 안내합니다. 참고:
+  `https://developer.android.com/reference/java/io/InputStream#read(byte%5B%5D)`.
+- **Activity 재생성·SAF 결과 전달 (`MainActivity`)**: `android:configChanges`(orientation·screenSize·uiMode 등)로 회전·테마 설정 변경은 액티비티를 재생성하지 않고,
+  테마 버튼 `recreate()`에는 `onSaveInstanceState`로 `pendingExportKind`·`exportNotice`를 넘깁니다. SAF 결과는 `onActivityResult`(재생성 뒤에도 `onResume`보다 먼저)에서
+  `cacheDir/pending_export.txt`를 한 번 읽고 지웁니다. 새 저장이 실패하면 지난 성공 안내를 지웁니다. 참고:
+  `https://developer.android.com/guide/components/activities/activity-lifecycle`.
+- **마지막 문서 분석 스탬프 (`ScanStamp`)**: 사진 OCR·붙여넣기 자동 분석의 시각(ms)·결과(성공·항목 없음·글자 읽기 실패)·항목 수를 `atMs|outcome|fields` 한 문자열로
+  `SharedPreferences`에 두고 스캔 탭 카드에 한 줄로 표시합니다. 숫자는 ASCII 0-9만 받고, 없거나 깨졌으면 `아직 문서를 분석한 적이 없습니다.`를 보여 줍니다.
+  `ShiftSearch.normalizeQuery`는 80자 경계가 서로게이트 쌍의 앞쪽 절반이면 이모지를 통째로 버립니다. 새 권한·새 외부 라이브러리 없음.

@@ -53,6 +53,11 @@ public final class BackupValidator {
   public static final String EMPTY_MESSAGE = "백업 내용이 비어 있습니다. JSON 백업 파일이나 복사한 글자를 넣어 주세요.";
   /** v0.1.7: 문법이 깨진 백업에 붙는 공통 접두(뒤에 Json.ParseException의 줄·칸 안내가 붙는다). */
   public static final String CORRUPT_PREFIX = "JSON이 손상되었거나 형식이 올바르지 않습니다: ";
+  /**
+   * v0.1.8: 문서 제공자가 read()에서 0바이트만 64번 넘게 돌려주며 멈춘 스트림에 보여 줄 공통 문구.
+   * PadGuard의 backup_file_stalled 안내와 같은 말로, 백업 복원과 사진 읽기가 같은 문장을 씁니다.
+   */
+  public static final String STALLED_MESSAGE = "파일을 끝까지 읽지 못했어요(저장소 응답 없음). 파일을 다시 골라 주세요.";
 
   private BackupValidator() {}
 
@@ -248,10 +253,15 @@ public final class BackupValidator {
         continue;
       }
       Map<?, ?> m = (Map<?, ?>) o;
-      String id = str(m.get("id"));
+      // v0.1.8: id 중복·참조 판정을 PayStore.decode와 같이 cleanText 뒤 값으로 한다 — 제어문자가 섞인
+      // id가 복원 뒤에는 정리되어 같아지는 경우, 예전 검증은 중복·없는 근무지로 잘못 경고했다.
+      String rawId = str(m.get("id"));
+      String rawName = str(m.get("name"));
+      String rawMemo = str(m.get("memo"));
+      String id = PayStore.cleanText(rawId);
       if (!id.isEmpty()) workplaceIds.add(id);
-      unsafeChars += PayStore.unsafeCharCount(id) + PayStore.unsafeCharCount(str(m.get("name")))
-          + PayStore.unsafeCharCount(str(m.get("memo")));
+      unsafeChars += PayStore.unsafeCharCount(rawId) + PayStore.unsafeCharCount(rawName)
+          + PayStore.unsafeCharCount(rawMemo);
       if (outOfRange(Json.num(asMap(m), "hourlyWage", PayRules.MIN_WAGE_2026), 0, PayStore.MAX_HOURLY_WAGE)) wageOut++;
       if (outOfRange(Json.num(asMap(m), "breakMinutes", 0), 0, 600)) breakOut++;
       if (outOfRange(Json.num(asMap(m), "payStartDay", 1), 1, 28)) startDayOut++;
@@ -263,7 +273,7 @@ public final class BackupValidator {
     Set<String> seenW = new HashSet<>();
     for (Object o : wl) {
       if (!(o instanceof Map)) continue;
-      String id = str(((Map<?, ?>) o).get("id"));
+      String id = PayStore.cleanText(str(((Map<?, ?>) o).get("id")));
       if (!id.isEmpty() && !seenW.add(id)) dupW++;
     }
 
@@ -274,17 +284,23 @@ public final class BackupValidator {
         continue;
       }
       Map<?, ?> m = (Map<?, ?>) o;
-      String id = str(m.get("id"));
+      String rawId = str(m.get("id"));
+      String rawWid = str(m.get("workplaceId"));
+      String rawMemo = str(m.get("memo"));
+      String rawDate = str(m.get("date"));
+      String id = PayStore.cleanText(rawId);
       if (!id.isEmpty() && !seenS.add(id)) dupS++;
-      unsafeChars += PayStore.unsafeCharCount(id) + PayStore.unsafeCharCount(str(m.get("workplaceId")))
-          + PayStore.unsafeCharCount(str(m.get("memo")));
+      unsafeChars += PayStore.unsafeCharCount(rawId) + PayStore.unsafeCharCount(rawWid)
+          + PayStore.unsafeCharCount(rawMemo) + PayStore.unsafeCharCount(rawDate);
       if (timeOutOfRange(asMap(m))) shiftTimeOut++;
-      String d = str(m.get("date"));
+      // v0.1.8: PayStore.decode는 날짜도 cleanText 뒤 LocalDate로 읽는다(제어문자가 붙은 날짜는 정리되어
+      // 유효해진다). 검증에서도 같은 값으로 판정해 경고와 실제 복원 결과가 어긋나지 않게 한다.
+      String d = PayStore.cleanText(rawDate);
       if (parseDate(d) == null) {
         badDates++;
         continue;
       }
-      String wid = str(m.get("workplaceId"));
+      String wid = PayStore.cleanText(rawWid);
       if (wid.isEmpty() || !workplaceIds.contains(wid)) unknownWorkplace++;
     }
 
@@ -295,10 +311,13 @@ public final class BackupValidator {
         continue;
       }
       Map<?, ?> m = (Map<?, ?>) o;
-      String id = str(((Map<?, ?>) o).get("id"));
+      String rawId = str(m.get("id"));
+      String rawName = str(m.get("name"));
+      String rawWid = str(m.get("workplaceId"));
+      String id = PayStore.cleanText(rawId);
       if (!id.isEmpty() && !seenT.add(id)) dupT++;
-      unsafeChars += PayStore.unsafeCharCount(id) + PayStore.unsafeCharCount(str(m.get("name")))
-          + PayStore.unsafeCharCount(str(m.get("workplaceId")));
+      unsafeChars += PayStore.unsafeCharCount(rawId) + PayStore.unsafeCharCount(rawName)
+          + PayStore.unsafeCharCount(rawWid);
       if (timeOutOfRange(asMap(m))) templateTimeOut++;
     }
 
@@ -408,7 +427,7 @@ public final class BackupValidator {
     while ((n = in.read(buf)) != -1) {
       if (n == 0) {
         if (++zeroReads > 64) {
-          throw new IOException("백업 파일을 읽지 못했습니다. 파일이 손상되었거나 접근이 끊겼습니다");
+          throw new IOException(STALLED_MESSAGE);
         }
         continue;
       }
@@ -426,7 +445,8 @@ public final class BackupValidator {
   }
 
   private static java.time.LocalDate parseDate(String s) {
-    if (s == null || s.length() != 10) return null;
+    // v0.1.8: Shift.day()와 같은 규칙 — 정확히 10자리 ASCII yyyy-MM-dd만 날짜로 본다.
+    if (!Shift.isIsoDate(s)) return null;
     try {
       return java.time.LocalDate.parse(s);
     } catch (RuntimeException e) {

@@ -45,7 +45,26 @@ public final class Shift {
     this.breakMinutes = breakMinutes;
   }
 
+  /**
+   * v0.1.8: 날짜는 정확히 10자리 ASCII {@code yyyy-MM-dd}만 인정한다. 예전에는 {@code LocalDate.parse}가
+   * 부호 붙은 해({@code -2026-12-10})도 읽어, 백업 검증(10자리만 날짜로 봄)은 '빠진다'고 경고하는데
+   * 복원은 기원전 연도 근무로 남기는 불일치가 있었다.
+   */
+  public static boolean isIsoDate(String s) {
+    if (s == null || s.length() != 10) return false;
+    for (int i = 0; i < 10; i++) {
+      char c = s.charAt(i);
+      if (i == 4 || i == 7) {
+        if (c != '-') return false;
+      } else if (c < '0' || c > '9') {
+        return false;
+      }
+    }
+    return true;
+  }
+
   public LocalDate day() {
+    if (!isIsoDate(date)) return null;
     try {
       return LocalDate.parse(date);
     } catch (RuntimeException e) {

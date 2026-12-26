@@ -9,7 +9,7 @@
 PayCal은 **네이버 캘린더처럼 한눈에 들어오는 월간 달력**에 근무를 기록하고, 2026·2027 대한민국 최저임금과
 법정공휴일, 근로기준법의 주휴수당·연장·야간·휴일 가산, 3.3%·4대보험 공제를 계산해 예상 실수령액까지 보여 주는 앱입니다.
 
-현재 버전: **v0.1.7** (`versionCode 17`) · 패키지 `dev.warage.paycal` · 라이선스 GPL-3.0-only
+현재 버전: **v0.1.8** (`versionCode 18`) · 패키지 `dev.warage.paycal` · 라이선스 GPL-3.0-only
 
 ## 탭과 섹션
 
@@ -19,6 +19,19 @@ PayCal은 **네이버 캘린더처럼 한눈에 들어오는 월간 달력**에 
 | **급여·통계** | `SUMMARY` · `SEARCH` · `BREAKDOWN` · `BY WORKPLACE` · `WEEKLY ALLOWANCE` | 정산 월·근무지 필터 기준 정산 요약(세전·예상 실수령액·공제액·급여일 D-day·월 목표 진행률 막대·통계 요약), 최근 6개월 비교·연간 누적, 근무 기록 검색(`[수정]` 바로 수정), 항목별 상세, 근무지별 집계, 주차별 주휴수당 표와 주휴 누수 점검. |
 | **스캔** | `SCAN` | 급여명세서·근로계약서 사진 촬영·선택, **EXIF 회전 보정** 뒤 기기 안 OCR(Tesseract 한글+영문)·선택형 Gemini API로 글자 읽기, OCR 확인 창에서 근무 시간을 시간 피커로 고쳐 템플릿 저장, 기기 글자 추출·공유 글자 자동 기입. |
 | **설정** | `WORKPLACES` · `TEMPLATES` · `QUICK CLOCK` · `EXPORT · BACKUP` · `OCR` · `THEME` · `LIQUID GLASS` · `ICON` · `UPDATE` · `ABOUT` | 근무지 관리(색상·시급·휴게·5인 이상·주휴수당·공제·정산 시작일·급여일·식대·월 목표), 근무 템플릿, 출퇴근 타이머, CSV·텍스트·JSON 내보내기와 백업·복원, 본인 Gemini API 키(OCR 카드), 테마, 리퀴드 글래스, 앱 아이콘 5종, 업데이트, 앱 정보. |
+
+## v0.1.8 새 기능
+
+- **HTML canonical `rel` 따옴표 인식 (`AppUpdater.isCanonicalElement`)**: 다른 속성 값 안에 글자로 들어 있는 `rel='canonical'`(예: `<link title=" rel='canonical'" href="…v9.9.9">`)은 이제 canonical이 아닙니다. HTML5처럼 태그 이름 → 속성 이름 → `=` → 속성 값 순서로 읽어, 진짜 canonical 링크(`v0.1.8`)가 가짜 요소에 이기지 않습니다. `data-rel`·`canonicalize`·`href="…?rel=canonical"` 거부, 쌍따옴표·홑따옴표·따옴표 없는 값·`=` 공백·`href` 뒤 `rel`·대문자·`title="a>b"`·`/>`는 그대로 인정합니다.
+- **HTML5 구조·혼합 속성 재확인**: DOCTYPE 내부 서브셋(첫 `>`에서 끝남), 빈 주석 `<!-->`·`<!--->`, `--!>`·`--!!>`, CDATA `]]>`, `attrStep` 혼합 속성 13종 페이지를 `tagFromHtml`·`readHtmlTag` 1~40·64바이트 모든 청크 경계에서 같은 결과로 고정했습니다.
+- **백업 검증·복원 날짜·id 규칙 일치 (`Shift.isIsoDate`, `BackupValidator`)**: 정확히 10자리 ASCII `yyyy-MM-dd`만 날짜로 봅니다(`-2026-12-10`은 검증 경고와 같이 복원에서도 빠짐). 제어문자가 붙은 날짜·id는 `cleanText` 뒤 값으로 판정해 중복 id·없는 근무지 참조 경고와 `cleanedChars`가 실제 복원과 일치합니다.
+- **멈춘 0바이트 스트림 문구 통일 (`BackupValidator.STALLED_MESSAGE`·`ScanIntake.STALLED_MESSAGE`)**: 0바이트만 64번 넘게 돌려주며 멈춘 저장소 스트림은 백업 복원·사진 읽기 모두 `파일을 끝까지 읽지 못했어요(저장소 응답 없음). 파일을 다시 골라 주세요.`로 안내합니다.
+- **내보내기 결과 1회 전달·저장 실패 안내 (`MainActivity`)**: 회전·테마 설정은 `configChanges`, 테마 `recreate()`는 상태로 넘기고, 대기 글은 캐시 파일에서 한 번만 읽습니다. 새 저장이 실패하면 지난 성공 안내(`exportNotice`)를 지웁니다.
+- **검색어 80자 경계 (`ShiftSearch.normalizeQuery`)**: 80자에서 자를 위치가 이모지(서로게이트 쌍)의 앞쪽 절반이면 이모지를 통째로 버립니다.
+- **실용 개선 — 마지막 문서 분석 결과 한 줄 (`ScanStamp`, 스캔 탭 카드)**: `최근 문서 분석: 2026-12-26 15:40 · 성공 · 3개 항목 인식` / `… · 실패 · 문서 항목을 찾지 못했습니다` / `… · 실패 · 사진에서 글자를 읽지 못했습니다`를 보여 줍니다(없으면 `아직 문서를 분석한 적이 없습니다.`).
+- **재확인**: 요약 배지 3색조·스탬프 캡션의 라이트·다크 대비 ≥ 4.5:1, `tag()` 뒤 `setSingleLine(false)` 줄바꿈, `rethemeOpenDialog`→`render`→`updateActiveDialogWidth` 순서와 닫힌 다이얼로그 폭 미변경.
+- **검증**: JVM 단위 테스트 **1,896/1,896 통과** — canonical 따옴표 인식, HTML5 구조 13종 × 1~40·64바이트 청크, 백업 날짜·id 규칙, `STALLED_MESSAGE`, `ShiftSearch` 서로게이트 경계, `ScanStamp`, 버전·권한 2개, 6개 언어 README·CHANGELOG·릴리스 노트.
+- **실기기 미검증**: 360dp 요약 배지·`ScanStamp` 한 줄 표시, SAF 제공자의 0바이트 멈춘 스트림 안내 실제 표시, 테마 `recreate()` 중 내보내기 결과 전달은 이 빌드 환경(KVM 없음)에서 실행 검증하지 못했습니다.
 
 ## v0.1.7 새 기능
 
@@ -224,8 +237,8 @@ PayCal은 **네이버 캘린더처럼 한눈에 들어오는 월간 달력**에 
 
 ## 다운로드 · 설치
 
-- 릴리스: <https://github.com/WaraGe/PayCal/releases/latest> — `PayCal-0.1.7.apk` 와 `PayCal-0.1.7.apk.sha256`
-- 릴리스 노트: [docs/releases/v0.1.7.md](docs/releases/v0.1.7.md)
+- 릴리스: <https://github.com/WaraGe/PayCal/releases/latest> — `PayCal-0.1.8.apk` 와 `PayCal-0.1.7.apk.sha256`
+- 릴리스 노트: [docs/releases/v0.1.8.md](docs/releases/v0.1.8.md)
 - SHA-256 확인 후 설치하세요. 서명: APK Signature Scheme v3 전용(minSdk 28).
 - 앱 안 `[근무지 · 설정] → 앱 업데이트`에서 새 버전을 확인할 수 있습니다(GitHub `WaraGe/PayCal`, SHA-256 검증 후 설치 화면).
 
@@ -243,7 +256,7 @@ PayCal은 **네이버 캘린더처럼 한눈에 들어오는 월간 달력**에 
 
 ```bash
 ./build.sh                 # → paycal-unsigned.apk (ANDROID_HOME 또는 /workspace/.cache/toolchain/sdk 사용)
-sh tests/run-tests.sh      # 데스크톱 JVM 단위 테스트 (1,866개 검사)
+sh tests/run-tests.sh      # 데스크톱 JVM 단위 테스트 (1,896개 검사)
 ```
 
 서명(v3 전용):
@@ -253,7 +266,7 @@ set -a; . /workspace/paycal-keystore/keystore.env; set +a
 apksigner sign --ks "$PAYCAL_KEYSTORE" --ks-type JKS --ks-key-alias "$PAYCAL_KEY_ALIAS" \
   --ks-pass env:PAYCAL_STORE_PASS --key-pass env:PAYCAL_KEY_PASS \
   --v1-signing-enabled false --v2-signing-enabled false --v3-signing-enabled true \
-  --min-sdk-version 28 --out PayCal-0.1.7.apk paycal-unsigned.apk
+  --min-sdk-version 28 --out PayCal-0.1.8.apk paycal-unsigned.apk
 ```
 
 릴리스 키스토어는 저장소 밖 `/workspace/paycal-keystore/`에 있습니다(`*.jks`, `keystore.env` 커밋 금지).
@@ -306,18 +319,18 @@ src/dev/warage/paycal/
 res/                       values(-night) colors/styles, vector icons, 5종 mipmap 아이콘
 assets/tessdata/           번들 OCR 언어 데이터 kor·eng (tessdata_fast, Apache-2.0)
 libs/tesseract4android/   Tesseract4Android 4.9.0 classes.jar + arm64-v8a·armeabi-v7a JNI .so
-tests/                     PayCalTest.java + run-tests.sh (1,866개 검사)
+tests/                     PayCalTest.java + run-tests.sh (1,896개 검사)
 tools/make_icons.py        5종 아이콘 생성 스크립트(PIL)
 docs/SOURCES.md            공식 출처·공휴일 표·벤치마크 기록
 docs/OCR_DECISION.md       OCR 결정: v0.1.1 온디바이스 Tesseract 도입 근거·파일 해시·선택형 Gemini API 키 모드
-docs/releases/v0.1.7.md    v0.1.7 릴리스 노트 (prevSig 따옴표 짝·전각/아랍어 숫자 거부·NOFOLLOW_LINKS·BackupStamp)
+docs/releases/v0.1.8.md    v0.1.8 릴리스 노트 (canonical 따옴표 인식·백업 날짜/id 규칙·STALLED_MESSAGE·ScanStamp)
 docs/releases/v0.1.4.md    v0.1.4 릴리스 노트 (HTML5 빈 주석·SafePrefs 타입 안전·6주 달 칸 예산·근무 복제)
 docs/releases/v0.1.3.md    v0.1.3 릴리스 노트 (달력 한 화면 개편·4탭, EXIF 회전 보정·OCR 견고성)
 docs/releases/v0.1.2.md    v0.1.2 릴리스 노트 (버튼형 달력·시간 스피너 피커, 전 화면 [수정] 버튼)
 docs/releases/v0.1.1.md    v0.1.1 릴리스 노트 (온디바이스 한글 OCR·본인 Gemini API 키 OCR)
 docs/releases/v0.0.7.md    v0.0.7 릴리스 노트 (v0.0.6 → v0.0.6.md, v0.0.5 → v0.0.5.md, v0.0.4 → v0.0.4.md, v0.0.3 → v0.0.3.md, v0.0.2 → v0.0.2.md)
 docs/releases/v0.0.5.md    v0.0.5 릴리스 노트 (v0.0.4 → v0.0.4.md, v0.0.3 → v0.0.3.md, v0.0.2 → v0.0.2.md)
-CHANGELOG.md               v0.1.7 변경 내역
+CHANGELOG.md               v0.1.8 변경 내역
 ```
 
 ## 확인하지 못한 것 (v0.0.7)

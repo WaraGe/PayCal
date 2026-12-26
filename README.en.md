@@ -10,7 +10,7 @@ PayCal records your shifts on a **monthly calendar as clear as Naver Calendar** 
 minimum wage, statutory public holidays, the Labor Standards Act's weekly holiday allowance (주휴수당) and
 overtime / night / holiday premiums, plus 3.3% or four major insurances, down to your estimated take-home pay.
 
-Current version: **v0.1.7** (`versionCode 17`) · package `dev.warage.paycal` · license GPL-3.0-only
+Current version: **v0.1.8** (`versionCode 18`) · package `dev.warage.paycal` · license GPL-3.0-only
 
 ## Tabs & sections
 
@@ -20,6 +20,19 @@ Current version: **v0.1.7** (`versionCode 17`) · package `dev.warage.paycal` ·
 | **급여·통계 (Pay & stats)** | `SUMMARY` · `SEARCH` · `BREAKDOWN` · `BY WORKPLACE` · `WEEKLY ALLOWANCE` | Period summary by pay cycle & workplace filter (gross, net, deductions, payday D-day, goal progress bar, stats summary), recent 6-month comparison & yearly totals, shift search (fix straight from `[수정]`), itemised breakdown, per-workplace totals, weekly allowance table & weekly-allowance leak check. |
 | **스캔 (Scan)** | `SCAN` | Capture or pick a payslip/contract photo, **EXIF rotation correction**, on-device OCR (Tesseract Korean+English) / optional Gemini API, fix the work time in the result dialog with time pickers and save a template, clipboard / shared-text auto-fill. |
 | **설정 (Settings)** | `WORKPLACES` · `TEMPLATES` · `QUICK CLOCK` · `EXPORT · BACKUP` · `OCR` · `THEME` · `LIQUID GLASS` · `ICON` · `UPDATE` · `ABOUT` | Workplaces (colour · wage · break · 5+ employees · weekly allowance · tax · pay-cycle start · payday · meal · monthly goal), templates, clock-in timer, CSV/text/JSON export & backup/restore, own Gemini API key (OCR card), theme, Liquid Glass, 5 app icons, update, app info. |
+
+## What's new in v0.1.8
+
+- **Quote-aware HTML canonical `rel` (`AppUpdater.isCanonicalElement`)**: `rel='canonical'` written inside another attribute's value (e.g. `<link title=" rel='canonical'" href="…v9.9.9">`) is no longer canonical. The element is read like HTML5 — tag name → attribute name → `=` → attribute value — so a decoy no longer beats the real canonical link (`v0.1.8`). `data-rel`, `canonicalize` and `href="…?rel=canonical"` are refused; double quotes, single quotes, unquoted values, spaces around `=`, `rel` after `href`, upper case, `title="a>b"` and `/>` still work.
+- **HTML5 structures and mixed attributes re-verified**: DOCTYPE internal subset (ends at the first `>`), empty comments `<!-->`·`<!--->`, `--!>`·`--!!>`, CDATA `]]>` and the `attrStep` mixed-attribute matrix (13 pages) give the same result from `tagFromHtml` and `readHtmlTag` across every 1–40 and 64-byte chunk boundary.
+- **Backup validation matches restore for dates and ids (`Shift.isIsoDate`, `BackupValidator`)**: only exact 10-character ASCII `yyyy-MM-dd` is a date (`-2026-12-10` is dropped on restore as the warning says). Dates and ids with control characters are judged after `cleanText`, so duplicate-id, unknown-workplace and `cleanedChars` warnings match the actual restore.
+- **Stalled 0-byte stream wording unified (`BackupValidator.STALLED_MESSAGE`·`ScanIntake.STALLED_MESSAGE`)**: a storage stream that keeps returning 0 bytes more than 64 times now reads `파일을 끝까지 읽지 못했어요(저장소 응답 없음). 파일을 다시 골라 주세요.` for both backup restore and photo loading.
+- **Export result delivered once · failed save clears the old notice (`MainActivity`)**: rotation and theme settings use `configChanges`; the theme `recreate()` passes state; the pending text is read from the cache file once. A failed new save clears the earlier success notice (`exportNotice`).
+- **Search query 80-char boundary (`ShiftSearch.normalizeQuery`)**: if the cut at 80 falls inside an emoji (surrogate pair), the whole emoji is dropped instead of leaving a lone surrogate.
+- **Practical improvement — last document analysis in one line (`ScanStamp`, Scan tab card)**: `최근 문서 분석: 2026-12-26 15:40 · 성공 · 3개 항목 인식` / `… · 실패 · 문서 항목을 찾지 못했습니다` / `… · 실패 · 사진에서 글자를 읽지 못했습니다` (or `아직 문서를 분석한 적이 없습니다.` when none exists).
+- **Re-verified**: light/dark contrast ≥ 4.5:1 for the three badge tones and stamp captions, `setSingleLine(false)` wrapping after `tag()`, `rethemeOpenDialog` → `render` → `updateActiveDialogWidth` order and no width change for a closed dialog.
+- **Verification**: JVM unit tests **1,896/1,896 passed** — canonical quote awareness, HTML5 structures × 1–40/64-byte chunks, backup date/id rules, `STALLED_MESSAGE`, `ShiftSearch` surrogate boundary, `ScanStamp`, version/2 permissions, six-language READMEs·CHANGELOG·release notes.
+- **Not verified on a device**: 360dp badge wrapping and the `ScanStamp` line, the stalled-stream message from a real SAF provider, and the export result across a theme `recreate()` were not executed on a device in this build environment (no KVM).
 
 ## What's new in v0.1.7
 
@@ -224,8 +237,8 @@ Current version: **v0.1.7** (`versionCode 17`) · package `dev.warage.paycal` ·
 
 ## Download & install
 
-- Releases: <https://github.com/WaraGe/PayCal/releases/latest> — `PayCal-0.1.7.apk` and `PayCal-0.1.7.apk.sha256`
-- Release notes: [docs/releases/v0.1.7.md](docs/releases/v0.1.7.md)
+- Releases: <https://github.com/WaraGe/PayCal/releases/latest> — `PayCal-0.1.8.apk` and `PayCal-0.1.7.apk.sha256`
+- Release notes: [docs/releases/v0.1.8.md](docs/releases/v0.1.8.md)
 - Verify SHA-256 before installing. Signature: APK Signature Scheme v3 only (minSdk 28).
 - In-app: `[근무지 · 설정] → 앱 업데이트` checks GitHub `WaraGe/PayCal` and verifies SHA-256 before opening the installer.
 
@@ -242,7 +255,7 @@ Requirements: JDK 17, Android SDK platform 35 + build-tools 35.0.0 (`aapt2`, `d8
 
 ```bash
 ./build.sh                 # → paycal-unsigned.apk (uses ANDROID_HOME or /workspace/.cache/toolchain/sdk)
-sh tests/run-tests.sh      # desktop JVM unit tests (1,866 checks)
+sh tests/run-tests.sh      # desktop JVM unit tests (1,896 checks)
 ```
 
 Signing (v3 only):
@@ -252,7 +265,7 @@ set -a; . /workspace/paycal-keystore/keystore.env; set +a
 apksigner sign --ks "$PAYCAL_KEYSTORE" --ks-type JKS --ks-key-alias "$PAYCAL_KEY_ALIAS" \
   --ks-pass env:PAYCAL_STORE_PASS --key-pass env:PAYCAL_KEY_PASS \
   --v1-signing-enabled false --v2-signing-enabled false --v3-signing-enabled true \
-  --min-sdk-version 28 --out PayCal-0.1.7.apk paycal-unsigned.apk
+  --min-sdk-version 28 --out PayCal-0.1.8.apk paycal-unsigned.apk
 ```
 
 The release keystore stays outside the repo at `/workspace/paycal-keystore/` (never commit `*.jks` or `keystore.env`).
@@ -303,18 +316,18 @@ src/dev/warage/paycal/
 res/                       values(-night) colors/styles, vector icons, 5 mipmap icon sets
 assets/tessdata/           번들 OCR 언어 데이터 kor·eng (tessdata_fast, Apache-2.0)
 libs/tesseract4android/   Tesseract4Android 4.9.0 classes.jar + arm64-v8a·armeabi-v7a JNI .so
-tests/                     PayCalTest.java + run-tests.sh (1,866 checks)
+tests/                     PayCalTest.java + run-tests.sh (1,896 checks)
 tools/make_icons.py        generates the 5 icon variants (PIL)
 docs/SOURCES.md            official sources, holiday tables, benchmark notes
 docs/OCR_DECISION.md       OCR decision: why v0.1.1 adopts on-device Tesseract, file hashes, optional Gemini API key mode
-docs/releases/v0.1.7.md    v0.1.7 release notes (prevSig quote pairing · full-width/Arabic digit rejection · NOFOLLOW_LINKS · BackupStamp)
+docs/releases/v0.1.8.md    v0.1.8 release notes (canonical quote awareness · backup date/id rules · STALLED_MESSAGE · ScanStamp)
 docs/releases/v0.1.4.md    v0.1.4 release notes (HTML5 empty comments · SafePrefs · 6-week cell budget · shift duplicate)
 docs/releases/v0.1.3.md    v0.1.3 release notes (one-screen calendar · 4 tabs, EXIF rotation · OCR robustness)
 docs/releases/v0.1.2.md    v0.1.2 release notes (button calendar · time spinner pickers, [수정] button everywhere)
 docs/releases/v0.1.1.md    v0.1.1 release notes (on-device Korean OCR, own Gemini API key OCR)
 docs/releases/v0.0.7.md    v0.0.7 release notes (v0.0.6 → v0.0.6.md, v0.0.5 → v0.0.5.md, v0.0.4 → v0.0.4.md, v0.0.3 → v0.0.3.md, v0.0.2 → v0.0.2.md)
 docs/releases/v0.0.5.md    v0.0.5 release notes (v0.0.4 → v0.0.4.md, v0.0.3 → v0.0.3.md, v0.0.2 → v0.0.2.md)
-CHANGELOG.md               v0.1.7 change log
+CHANGELOG.md               v0.1.8 change log
 ```
 
 ## Not verified at v0.0.7

@@ -37,6 +37,7 @@ mkdir -p build/test-classes
   src/dev/warage/paycal/GoalProgress.java \
   src/dev/warage/paycal/PaySummaryBadges.java \
   src/dev/warage/paycal/BackupStamp.java \
+  src/dev/warage/paycal/ScanStamp.java \
   src/dev/warage/paycal/BreakRule.java \
   src/dev/warage/paycal/ShiftPlanner.java \
   src/dev/warage/paycal/ScanIntake.java \
