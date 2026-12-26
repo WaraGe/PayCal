@@ -300,7 +300,7 @@ public final class BackupValidator {
     if (dupW > 0) res.warnings.add("같은 id의 근무지가 " + dupW + "개 있습니다. 첫 항목만 id를 유지하고 나머지는 새 id로 바꿉니다.");
     if (dupS > 0) res.warnings.add("같은 id의 근무가 " + dupS + "건 있습니다. 첫 기록만 id를 유지하고 나머지는 새 id로 바꿉니다.");
     if (dupT > 0) res.warnings.add("같은 id의 템플릿이 " + dupT + "개 있습니다. 첫 항목만 id를 유지하고 나머지는 새 id로 바꿉니다.");
-    if (unsafeChars > 0) res.warnings.add("제어문자·깨진 글자(반쪽 이모지) " + unsafeChars + "개를 정리했습니다(데이터 손실을 막기 위해 탭·줄바꿈만 남깁니다).");
+    if (unsafeChars > 0) res.warnings.add("제어문자·깨진 글자·유니코드 줄바꿈(U+2028·U+2029) " + unsafeChars + "개를 정리했습니다(데이터 손실을 막기 위해 탭·줄바꿈만 남깁니다).");
     if (shiftTimeOut > 0) res.warnings.add("범위를 벗어난 근무 시각 " + shiftTimeOut + "건을 보정했습니다(시작 0~1439분, 종료 1~2879분).");
     if (templateTimeOut > 0) res.warnings.add("범위를 벗어난 템플릿 시각 " + templateTimeOut + "건을 보정했습니다(시작 0~1439분, 종료 1~2879분).");
 

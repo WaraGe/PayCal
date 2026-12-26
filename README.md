@@ -9,7 +9,7 @@
 PayCal은 **네이버 캘린더처럼 한눈에 들어오는 월간 달력**에 근무를 기록하고, 2026·2027 대한민국 최저임금과
 법정공휴일, 근로기준법의 주휴수당·연장·야간·휴일 가산, 3.3%·4대보험 공제를 계산해 예상 실수령액까지 보여 주는 앱입니다.
 
-현재 버전: **v0.1.5** (`versionCode 15`) · 패키지 `dev.warage.paycal` · 라이선스 GPL-3.0-only
+현재 버전: **v0.1.6** (`versionCode 16`) · 패키지 `dev.warage.paycal` · 라이선스 GPL-3.0-only
 
 ## 탭과 섹션
 
@@ -19,6 +19,19 @@ PayCal은 **네이버 캘린더처럼 한눈에 들어오는 월간 달력**에 
 | **급여·통계** | `SUMMARY` · `SEARCH` · `BREAKDOWN` · `BY WORKPLACE` · `WEEKLY ALLOWANCE` | 정산 월·근무지 필터 기준 정산 요약(세전·예상 실수령액·공제액·급여일 D-day·월 목표 진행률 막대·통계 요약), 최근 6개월 비교·연간 누적, 근무 기록 검색(`[수정]` 바로 수정), 항목별 상세, 근무지별 집계, 주차별 주휴수당 표와 주휴 누수 점검. |
 | **스캔** | `SCAN` | 급여명세서·근로계약서 사진 촬영·선택, **EXIF 회전 보정** 뒤 기기 안 OCR(Tesseract 한글+영문)·선택형 Gemini API로 글자 읽기, OCR 확인 창에서 근무 시간을 시간 피커로 고쳐 템플릿 저장, 기기 글자 추출·공유 글자 자동 기입. |
 | **설정** | `WORKPLACES` · `TEMPLATES` · `QUICK CLOCK` · `EXPORT · BACKUP` · `OCR` · `THEME` · `LIQUID GLASS` · `ICON` · `UPDATE` · `ABOUT` | 근무지 관리(색상·시급·휴게·5인 이상·주휴수당·공제·정산 시작일·급여일·식대·월 목표), 근무 템플릿, 출퇴근 타이머, CSV·텍스트·JSON 내보내기와 백업·복원, 본인 Gemini API 키(OCR 카드), 테마, 리퀴드 글래스, 앱 아이콘 5종, 업데이트, 앱 정보. |
+
+## v0.1.6 새 기능
+
+- **고아 `.part` 정리 6시간 시간 경계 (`AppUpdater.cleanupStaleApks`)**: 업데이트 폴더의 `PayCal-*.apk.part`는 이제 마지막 수정 뒤 **6시간을 넘은 것만** 지웁니다(`PART_STALE_MS` = 21,600,000ms). 진행 중인 다운로드 조각일 수 있는 최근 `.part`(정확히 6시간 포함)와 시계가 뒤로 간 파일은 보존하고, 6시간+1ms를 넘긴 고아 `.part`·옛 `.apk`·`.apk.sha256`·심볼릭 링크는 예전처럼 정리합니다. 기준 시각을 받는 `cleanupStaleApks(dir, keepName, nowMs)`를 추가해 JVM 테스트로 경계를 고정했습니다.
+- **`Lang.format` 단일 패스 치환 (`Lang`)**: `{0}`·`{1}`·`{2}` 자리표시자를 왼쪽에서 오른쪽으로 한 번만 훑어 치환합니다. 인자 안에 들어 있는 `{2}` 같은 글자는 다시 치환되지 않습니다(`format("{0}|{1}|{2}", "a{2}", "b", "c")` → `a{2}|b|c`). 범위 밖·숫자 아님·null 인자·null 템플릿도 안전하게 처리하고, 기존 `Lang.f`·`Lang.t`는 그대로입니다.
+- **`.sha256` 줄바꿈 경계 (`AppUpdater.parseSha256Text`)**: CRLF·LF뿐 아니라 단독 CR과 유니코드 줄바꿈(U+2028·U+2029)까지 줄로 나눠 해시를 읽습니다. 전각 공백(U+3000)·NUL은 해시 구분자로 받지 않고, 63/65자 hex·구분자 없는 hex 줄·다른 해시 두 개는 계속 거부합니다.
+- **유니코드 줄바꿈 U+2028·U+2029 (`Json`·`PayStore`·`BackupValidator`)**: 백업 이름·메모의 U+2028·U+2029를 줄바꿈(`\n`)으로 정리하고 경고·`cleanedChars`에 셉니다. `Json.quote`는 `\u2028`·`\u2029`로 이스케이프하고, `PayStore.csv`는 따옴표로 감싸며, 수식 주입 판정도 U+2028·U+2029로 시작하는 셀을 위험으로 봅니다. `Json` 문법 오류의 줄·칸 계산도 U+2028·U+2029를 줄바꿈으로 셉니다.
+- **중첩 64·0바이트·중간 BOM 경계 재확인 (`Json`·`BackupValidator`·`ScanIntake`)**: JSON 중첩 64단계(배열·객체·혼합 32+32)는 통과, 65단계는 `StackOverflowError` 없이 `ParseException`으로 거부합니다. 0바이트 스트림, 토큰 사이 중간 BOM, `Json.num`/`Json.bool` 문자열 BOM, 날것 제어문자 거절과 DEL·U+FFFE·U+FFFF 정리도 회귀 테스트로 다시 고정했습니다.
+- **대량·윤년·해 넘김 정합성 (`ShiftSearch`·`RecentMonths`·`WeeklyAudit`)**: 1,742건 근무 데이터(2028-02, 윤년 2/29 포함)로 검색 정렬·기간 경계(3/1 제외)·필터·세전 추정, 최근 6/12개월 해 넘김·정산 시작일 28일, 윤년 주(2028-02-28~03-05) 주휴의 3월 귀속, 해 넘김 주(2026-12-28~2027-01-03) 주휴의 2027-01 귀속을 재검증했습니다.
+- **OCR 메모리·예외·안내 문구 일관성 (`OcrSpec`·`OcrMessages`·`LocalOcr`·`GeminiOcr`)**: 빈 결과(`EMPTY_TEXT_MESSAGE`)·메모리 부족(`OOM_MESSAGE`)·기본 실패(`DEFAULT_FAILURE_MESSAGE`) 문장을 `OcrSpec` 공통 상수로 모아 기기 안 OCR과 Gemini API가 같은 문장을 씁니다. 실패 문장 규칙은 순수 Java `OcrMessages`로 분리해 `LocalOcr.describeFailure`가 위임합니다. `LocalOcr.prepare`는 ARGB 사본·축소/확대 중 `OutOfMemoryError`가 나면 중간 비트맵을 정리하고 원본으로 계속하며, `api.recycle()` 실패가 원래 예외를 가리지 않게 했습니다. `GeminiOcr`의 `OutOfMemoryError`도 메모리 부족 안내로 돌려줍니다.
+- **실용 개선 — 급여·통계 요약 배지 (`PaySummaryBadges`, `MainActivity.addSummaryBadges`)**: `급여·통계` 탭 정산 요약 카드의 예상 실수령액·지난달 대비 배지 아래에 **월 목표까지 남은 금액 / 목표 초과 금액** 배지(`목표까지 123,456원 남음` · `목표 +12,345원 초과` · `목표 달성 · 100%`)와 **최저임금 충족 여부** 배지(`최저임금 충족 · 102%` / `최저임금 미달 · 97%`)를 한눈에 보여 줍니다. 문구는 `Lang.format`으로 만들고 배지마다 접근성 설명을 붙이며, 기존 `op_success`/`op_warning`/`op_primary_container` 팔레트 토큰만 써서 라이트·다크 단색 배경 규칙을 지킵니다.
+- **검증**: JVM 단위 테스트 **1,820/1,820 통과** — `.part` 6시간 경계(5h59m59.999s·정확히 6h·6h+1ms·미래 시각·심링크), `Lang.format` 단일 패스(`{2}` 재치환 방지), `.sha256` CR/U+2028/U+2029, U+2028·U+2029 정리·CSV·이스케이프, 중첩 64/65, 0바이트·BOM, 1,742건 검색·추이·주휴, OCR 문구·OOM, `PaySummaryBadges`·UI 소스 계약, 버전·권한 2개, 6개 언어 README·CHANGELOG·릴리스 노트.
+- **실기기 미검증**: 요약 배지의 360dp 좁은 화면 줄바꿈·다크 대비, OCR OOM 뒤 원본 비트맵 폴백, Android 앱 전용 `cache/updates`에서 6시간 경계 `.part` 정리, 실제 SAF 문서 제공자의 0바이트 반환은 이 빌드 환경(KVM 없음)에서 실행 검증하지 못했습니다.
 
 ## v0.1.5 새 기능
 
@@ -200,8 +213,8 @@ PayCal은 **네이버 캘린더처럼 한눈에 들어오는 월간 달력**에 
 
 ## 다운로드 · 설치
 
-- 릴리스: <https://github.com/WaraGe/PayCal/releases/latest> — `PayCal-0.1.5.apk` 와 `PayCal-0.1.5.apk.sha256`
-- 릴리스 노트: [docs/releases/v0.1.5.md](docs/releases/v0.1.5.md)
+- 릴리스: <https://github.com/WaraGe/PayCal/releases/latest> — `PayCal-0.1.6.apk` 와 `PayCal-0.1.6.apk.sha256`
+- 릴리스 노트: [docs/releases/v0.1.6.md](docs/releases/v0.1.6.md)
 - SHA-256 확인 후 설치하세요. 서명: APK Signature Scheme v3 전용(minSdk 28).
 - 앱 안 `[근무지 · 설정] → 앱 업데이트`에서 새 버전을 확인할 수 있습니다(GitHub `WaraGe/PayCal`, SHA-256 검증 후 설치 화면).
 
@@ -219,7 +232,7 @@ PayCal은 **네이버 캘린더처럼 한눈에 들어오는 월간 달력**에 
 
 ```bash
 ./build.sh                 # → paycal-unsigned.apk (ANDROID_HOME 또는 /workspace/.cache/toolchain/sdk 사용)
-sh tests/run-tests.sh      # 데스크톱 JVM 단위 테스트 (1,755개 검사)
+sh tests/run-tests.sh      # 데스크톱 JVM 단위 테스트 (1,820개 검사)
 ```
 
 서명(v3 전용):
@@ -229,7 +242,7 @@ set -a; . /workspace/paycal-keystore/keystore.env; set +a
 apksigner sign --ks "$PAYCAL_KEYSTORE" --ks-type JKS --ks-key-alias "$PAYCAL_KEY_ALIAS" \
   --ks-pass env:PAYCAL_STORE_PASS --key-pass env:PAYCAL_KEY_PASS \
   --v1-signing-enabled false --v2-signing-enabled false --v3-signing-enabled true \
-  --min-sdk-version 28 --out PayCal-0.1.5.apk paycal-unsigned.apk
+  --min-sdk-version 28 --out PayCal-0.1.6.apk paycal-unsigned.apk
 ```
 
 릴리스 키스토어는 저장소 밖 `/workspace/paycal-keystore/`에 있습니다(`*.jks`, `keystore.env` 커밋 금지).
@@ -292,7 +305,7 @@ docs/releases/v0.1.2.md    v0.1.2 릴리스 노트 (버튼형 달력·시간 스
 docs/releases/v0.1.1.md    v0.1.1 릴리스 노트 (온디바이스 한글 OCR·본인 Gemini API 키 OCR)
 docs/releases/v0.0.7.md    v0.0.7 릴리스 노트 (v0.0.6 → v0.0.6.md, v0.0.5 → v0.0.5.md, v0.0.4 → v0.0.4.md, v0.0.3 → v0.0.3.md, v0.0.2 → v0.0.2.md)
 docs/releases/v0.0.5.md    v0.0.5 릴리스 노트 (v0.0.4 → v0.0.4.md, v0.0.3 → v0.0.3.md, v0.0.2 → v0.0.2.md)
-CHANGELOG.md               v0.1.5 변경 내역
+CHANGELOG.md               v0.1.6 변경 내역
 ```
 
 ## 확인하지 못한 것 (v0.0.7)

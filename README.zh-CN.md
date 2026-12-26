@@ -9,7 +9,7 @@
 PayCal 像 **Naver 日历一样清晰**的月历上记录班次，并按韩国 2026·2027 年最低工资、法定公休日、《劳动基准法》
 的周休津贴（주휴수당）与加班/夜间/休息日加成、3.3% 或四大保险扣除，计算出预计实发工资。
 
-当前版本：**v0.1.5**（`versionCode 15`）· 包名 `dev.warage.paycal` · 许可证 GPL-3.0-only
+当前版本：**v0.1.6**（`versionCode 16`）· 包名 `dev.warage.paycal` · 许可证 GPL-3.0-only
 
 ## 标签页与分区
 
@@ -19,6 +19,19 @@ PayCal 像 **Naver 日历一样清晰**的月历上记录班次，并按韩国 2
 | **급여·통계（工资·统计）** | `SUMMARY` · `SEARCH` · `BREAKDOWN` · `BY WORKPLACE` · `WEEKLY ALLOWANCE` | 按结算月与工作单位筛选的结算摘要（税前·预计实发·扣除·发薪日 D-day·目标进度条·统计摘要）、最近6个月比较与年度累计、工时记录搜索（`[수정]` 直接修改）、逐项明细、按工作单位汇总、每周周休津贴表与周休漏损检查。 |
 | **스캔（扫描）** | `SCAN` | 拍摄或选择工资单·劳动合同照片，**EXIF 旋转校正**后端侧 OCR（Tesseract 韩文+英文）·可选 Gemini API，在结果窗口用时间选择器修正工时并保存模板，剪贴板·分享文字自动填写。 |
 | **설정（设置）** | `WORKPLACES` · `TEMPLATES` · `QUICK CLOCK` · `EXPORT · BACKUP` · `OCR` · `THEME` · `LIQUID GLASS` · `ICON` · `UPDATE` · `ABOUT` | 工作单位管理·模板·出退勤计时·CSV/文本/JSON 导出与备份/还原·本人 Gemini API 密钥（OCR 卡）·主题·Liquid Glass·5 种应用图标·更新·应用信息。 |
+
+## v0.1.6 新功能
+
+- **孤立 `.part` 的 6 小时边界清理（`AppUpdater.cleanupStaleApks`）**: 更新目录中的 `PayCal-*.apk.part` 现在只删除最后修改时间超过 **6 小时**（`PART_STALE_MS` = 21,600,000ms）的文件。最近的 `.part`（含恰好 6 小时）以及未来时间戳的文件会保留；超过 6 小时+1ms 的孤立 `.part`、旧 `.apk`、`.apk.sha256` 和符号链接照旧清理。新增接收基准时间的 `cleanupStaleApks(dir, keepName, nowMs)`，用 JVM 测试锁定边界。
+- **`Lang.format` 单遍替换（`Lang`）**: 从左到右只扫描一遍 `{0}`·`{1}`·`{2}` 占位符，参数中的 `{2}` 等不会被再次替换（`format("{0}|{1}|{2}", "a{2}", "b", "c")` → `a{2}|b|c`）。越界、非数字、null 参数与 null 模板均安全处理；现有 `Lang.f`/`Lang.t` 不变。
+- **`.sha256` 换行边界（`AppUpdater.parseSha256Text`）**: 除 CRLF、LF 外，还按单独 CR 和 Unicode 换行（U+2028/U+2029）分行。全角空格（U+3000）和 NUL 不作为分隔符；63/65 位 hex 与损坏行继续拒绝。
+- **Unicode 换行 U+2028/U+2029（`Json`·`PayStore`·`BackupValidator`）**: 备份名称/备注中的 U+2028/U+2029 规范为换行（`\n`）并计入警告与 `cleanedChars`。`Json.quote` 转义为 `\u2028`/`\u2029`，`PayStore.csv` 对其加引号，公式注入判定也把以它们开头的单元格视为危险。JSON 语法错误的行/列计算同样计入。
+- **嵌套 64、0 字节、中间 BOM 复查（`Json`·`BackupValidator`·`ScanIntake`）**: JSON 嵌套 64 层（数组、对象、混合 32+32）可通过，65 层不抛 `StackOverflowError` 而以 `ParseException` 拒绝。0 字节流、词元间中间 BOM、`Json.num`/`Json.bool` 字符串 BOM、原始控制字符拒绝以及 DEL·U+FFFE·U+FFFF 清理均由回归测试锁定。
+- **大量/闰年/跨年一致性（`ShiftSearch`·`RecentMonths`·`WeeklyAudit`）**: 用 1,742 条班次（2028-02，含闰日 2028-02-29）复验搜索排序、期间边界（排除 3/1）、筛选、税前估算、最近 6/12 个月跨年、起算日 28 日、闰年周（2028-02-28~03-05）的周休津贴归属 3 月、跨年周（2026-12-28~2027-01-03）归属 2027-01。
+- **OCR 内存、异常与提示文案统一（`OcrSpec`·`OcrMessages`·`LocalOcr`·`GeminiOcr`）**: 空结果（`EMPTY_TEXT_MESSAGE`）、内存不足（`OOM_MESSAGE`）、默认失败文案（`DEFAULT_FAILURE_MESSAGE`）收进 `OcrSpec` 共享常量，本地 OCR 与 Gemini API 使用同一句话。失败文案规则放在纯 Java `OcrMessages`，`LocalOcr.describeFailure` 委托给它。`LocalOcr.prepare` 在 ARGB 复制·缩放/放大中遇到 `OutOfMemoryError` 时回收中间位图并以原图继续，`api.recycle()` 失败不再掩盖原异常，Gemini 的 `OutOfMemoryError` 也返回同一内存不足提示。
+- **实用改进 — 工资·统计摘要徽章（`PaySummaryBadges`, `MainActivity.addSummaryBadges`）**: `工资·统计` 标签页结算摘要卡片展示距月目标的余额/超额（`목표까지 123,456원 남음`、`목표 +12,345원 초과`、`목표 달성 · 100%`）以及最低工资是否达标（`최저임금 충족 · 102%` / `최저임금 미달 · 97%`）。文案由 `Lang.format` 生成，每个徽章带无障碍说明，仅使用现有 `op_success`/`op_warning`/`op_primary_container` 调色板标记。
+- **验证**: JVM 单元测试 **1,820/1,820 通过** — `.part` 6 小时边界（5h59m59.999s·恰好 6h·6h+1ms·未来·符号链接）、`Lang.format` 单遍（`{2}` 不二次替换）、`.sha256` CR/U+2028/U+2029、U+2028/U+2029 清理/CSV/转义、嵌套 64/65、0 字节/BOM、1,742 条搜索/趋势/周审、OCR 文案/OOM、`PaySummaryBadges`/UI 源码契约、版本/2 项权限、6 语言 README·CHANGELOG·发行说明。
+- **真机未验证**: 摘要徽章在 360dp 窄屏的换行与深色对比度、OCR OOM 后回退原图、Android 应用专用 `cache/updates` 的 6 小时边界 `.part` 清理、真实 SAF DocumentsProvider 的 0 字节返回未在本构建环境（无 KVM）执行验证。
 
 ## v0.1.5 新功能
 
@@ -198,8 +211,8 @@ PayCal 像 **Naver 日历一样清晰**的月历上记录班次，并按韩国 2
 
 ## 下载与安装
 
-- Releases：<https://github.com/WaraGe/PayCal/releases/latest> — `PayCal-0.1.5.apk` 与 `PayCal-0.1.5.apk.sha256`
-- 发行说明：[docs/releases/v0.1.5.md](docs/releases/v0.1.5.md)
+- Releases：<https://github.com/WaraGe/PayCal/releases/latest> — `PayCal-0.1.6.apk` 与 `PayCal-0.1.6.apk.sha256`
+- 发行说明：[docs/releases/v0.1.6.md](docs/releases/v0.1.6.md)
 - 安装前请校验 SHA-256。签名：仅 APK Signature Scheme v3（minSdk 28）。
 - 应用内 `[근무지 · 설정] → 앱 업데이트` 检查 GitHub `WaraGe/PayCal`，校验 SHA-256 后才打开安装界面。
 
@@ -216,7 +229,7 @@ PayCal 像 **Naver 日历一样清晰**的月历上记录班次，并按韩国 2
 
 ```bash
 ./build.sh                 # → paycal-unsigned.apk（使用 ANDROID_HOME 或 /workspace/.cache/toolchain/sdk）
-sh tests/run-tests.sh      # 桌面 JVM 单元测试（1,755 项检查）
+sh tests/run-tests.sh      # 桌面 JVM 单元测试（1,820 项检查）
 ```
 
 签名（仅 v3）：
@@ -226,7 +239,7 @@ set -a; . /workspace/paycal-keystore/keystore.env; set +a
 apksigner sign --ks "$PAYCAL_KEYSTORE" --ks-type JKS --ks-key-alias "$PAYCAL_KEY_ALIAS" \
   --ks-pass env:PAYCAL_STORE_PASS --key-pass env:PAYCAL_KEY_PASS \
   --v1-signing-enabled false --v2-signing-enabled false --v3-signing-enabled true \
-  --min-sdk-version 28 --out PayCal-0.1.5.apk paycal-unsigned.apk
+  --min-sdk-version 28 --out PayCal-0.1.6.apk paycal-unsigned.apk
 ```
 
 发布用密钥库位于仓库外 `/workspace/paycal-keystore/`（切勿提交 `*.jks`、`keystore.env`）。
@@ -287,7 +300,7 @@ docs/releases/v0.1.2.md    v0.1.2 发行说明（按钮式日历·时间滚轮�
 docs/releases/v0.1.1.md    v0.1.1 发行说明（端侧韩语 OCR、本人 Gemini API 密钥 OCR）
 docs/releases/v0.0.7.md    v0.0.7 发行说明（v0.0.6 → v0.0.6.md, v0.0.5 → v0.0.5.md, v0.0.4 → v0.0.4.md）
 docs/releases/v0.0.5.md    v0.0.5 发行说明（v0.0.4 → v0.0.4.md）
-CHANGELOG.md               v0.1.5 变更记录
+CHANGELOG.md               v0.1.6 变更记录
 ```
 
 ## v0.0.7 未验证的内容

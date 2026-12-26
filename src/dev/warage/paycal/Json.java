@@ -46,7 +46,8 @@ public final class Json {
         default:
           // v0.0.9: DEL·U+FFFE·U+FFFF는 XML 1.0(SharedPreferences 저장)에서 쓸 수 없는 글자라
           // JSON 유니코드 이스케이프로만 내보낸다(JSON 값은 그대로 읽고, SharedPreferences XML은 안전).
-          if (c < 0x20 || c == 0x7F || c == 0xFFFE || c == 0xFFFF) {
+          // v0.1.6: 유니코드 줄바꿈(U+2028·U+2029)도 JSON 유니코드 이스케이프로 내보내 한 줄 JSON·안전한 임베드를 유지한다.
+          if (c < 0x20 || c == 0x7F || c == 0xFFFE || c == 0xFFFF || c == 0x2028 || c == 0x2029) {
             sb.append(String.format(java.util.Locale.ROOT, "\\u%04x", (int) c));
           } else {
             sb.append(c);
@@ -238,7 +239,8 @@ public final class Json {
       int line = 1;
       int col = 1;
       for (int i = 0; i < p; i++) {
-        if (s.charAt(i) == '\n') {
+        char ch = s.charAt(i);
+        if (ch == '\n' || ch == '\u2028' || ch == '\u2029') {
           line++;
           col = 1;
         } else {
@@ -377,6 +379,8 @@ public final class Json {
         } else {
           // v0.1.5: JSON 문자열 안의 날것 제어문자(U+0000~U+001F)는 RFC 8259가 금지한다 — 손상된 JSON으로 거절한다.
           // (\\n·\\u0000처럼 이스케이프된 제어문자는 그대로 읽어 PayStore.cleanText가 정리·경고한다.)
+          // v0.1.6: U+2028·U+2029는 RFC 8259 문자열에서 허용되므로 그대로 읽고, 복원 때 PayStore.cleanText가
+          // 줄바꿈(\n)으로 정리한다(내보낼 때는 quote가 \\u2028·\\u2029로 이스케이프).
           if (c < 0x20) throw err("문자열 안에 이스케이프되지 않은 제어문자가 있습니다", at);
           sb.append(c);
         }

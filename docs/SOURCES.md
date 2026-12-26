@@ -312,3 +312,35 @@ WorkersNote https://workersnote.com/alba_note · 하우머치 Google Play https:
 - **스캔 사본 정리**: `cache/scans/capture.jpg`(`ScanProvider`)와 `cacheDir/scan_photo.bin`은 앱 전용 임시 파일이며
   결과 수신·종료·새 시작 시 지웁니다. 새 외부 라이브러리·권한은 없습니다.
 
+## 14. 고아 .part 6시간 경계·Lang.format 단일 패스·U+2028/U+2029·요약 배지 (v0.1.6)
+
+- **고아 `.part` 보존 시간**: Android Developers — `java.io.File#lastModified()`(마지막 수정 시각, ms)와
+  `File#delete()`(디렉터리 항목만 삭제). 업데이트 폴더의 `PayCal-*.apk.part`는 중단된 쓰기 조각일 수 있으므로,
+  마지막 수정 뒤 6시간(`AppUpdater.PART_STALE_MS = 6L * 60L * 60L * 1000L`)이 지난 것만 정리합니다.
+  `nowMs - modified <= PART_STALE_MS`이면 보존(정확히 6시간 포함)하고, 기준 시각을 받는
+  `cleanupStaleApks(File, String, long)`으로 테스트에서 경계를 고정합니다. 심볼릭 링크(`Files.isSymbolicLink`)는
+  진행 중인 다운로드가 될 수 없으므로 시각과 무관하게 링크 자체만 지웁니다. 참고:
+  `https://developer.android.com/reference/java/io/File#lastModified()`,
+  `https://developer.android.com/reference/java/nio/file/Files#isSymbolicLink(java.nio.file.Path)`.
+- **`Lang.format` 단일 패스 치환**: 템플릿(`{0}`·`{1}`·`{2}` …)을 왼쪽에서 오른쪽으로 한 번만 훑고 치환값을 결과에 바로
+  붙여 다시 훑지 않으므로, 인자 안의 `{2}` 같은 글자가 재치환되지 않습니다(포맷 문자열 인젝션 방지). 새 외부 라이브러리 없음.
+- **유니코드 줄바꿈 U+2028·U+2029**: Unicode Standard — U+2028 LINE SEPARATOR, U+2029 PARAGRAPH SEPARATOR는
+  줄 구분자(Line_Break=ZL/ZP)입니다. RFC 8259 7절은 JSON 문자열 안에서 U+0000~U+001F만 금지하므로 U+2028·U+2029는
+  허용되지만, 한 줄 배지·CSV 셀·HMAC/임베드 안전을 위해 `Json.quote`가 `\u2028`·`\u2029`로 이스케이프하고
+  `PayStore.cleanText`가 복원 때 줄바꿈(`\n`)으로 정리합니다(`unsafeCharCount`·`BackupValidator` 경고에 포함).
+  `PayStore.csv`는 U+2028·U+2029가 든 셀을 따옴표로 감싸고, `startsLikeFormula`는 화면에 줄바꿈으로 보이는 이 문자로
+  시작하는 셀도 수식 위험으로 봅니다. `AppUpdater.parseSha256Text`는 CRLF·LF·단독 CR·U+2028·U+2029를 모두 줄로 나눕니다.
+  참고: `https://www.rfc-editor.org/rfc/rfc8259#section-7`,
+  `https://www.unicode.org/reports/tr14/`.
+- **JSON 중첩 상한 64단계**: `Json.Parser.MAX_DEPTH = 64` — 읽기 전용 백업 파서가 거대하게 중첩된 입력에서
+  `StackOverflowError`로 앱을 죽이지 않도록 65단계에서 `ParseException`으로 거부합니다. `BackupValidator`는 사전 검증에서
+  같은 오류를 줄·칸과 함께 안내합니다. 참고: `https://www.rfc-editor.org/rfc/rfc8259#section-9`(구현 한계 허용).
+- **OCR 실패 안내 공통 문구**: `OcrSpec.EMPTY_TEXT_MESSAGE`·`OOM_MESSAGE`·`DEFAULT_FAILURE_MESSAGE`와 순수 Java
+  `OcrMessages`가 기기 안 OCR(Tesseract4Android)과 Gemini API 두 경로의 문장을 하나로 모읍니다. `OutOfMemoryError`는
+  앱을 종료시키지 않고 메모리 부족 안내로 바꾸며, `LocalOcr.prepare`는 사본·축소/확대 중 메모리 부족 시 중간 비트맵을
+  정리하고 원본으로 계속합니다. 참고: `https://developer.android.com/reference/java/lang/OutOfMemoryError`.
+- **급여·통계 요약 배지 (`PaySummaryBadges`)**: 기존 `GoalProgress`·`PayStats`의 값을 짧은 문구로 요약해
+  `급여·통계` 탭 정산 요약 카드에 `tag` 배지로 표시합니다. 색은 기존 팔레트 토큰(`op_success`/`op_success_container`,
+  `op_warning`/`op_warning_container`, `op_primary_container`/`op_on_primary_container`)만 사용하며 단색 무채색 배경
+  규칙을 바꾸지 않습니다. 접근성 설명은 배지마다 `setContentDescription`으로 붙입니다. 새 권한·새 외부 라이브러리 없음.
+

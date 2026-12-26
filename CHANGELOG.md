@@ -1,5 +1,55 @@
 # PayCal — Changelog
 
+## v0.1.6 — 2026-12-26
+
+`versionCode 16`. v0.1.5의 업데이트 정리·JSON/백업·OCR 경로를 **추가 심층 감사**해 **고아 `.part` 정리 6시간 시간 경계**,
+**`Lang.format` 단일 패스 치환**, **유니코드 줄바꿈(U+2028·U+2029) 정리**, **OCR 메모리·예외·안내 문구 일관성**을 보강하고,
+**급여·통계 요약 배지**(월 목표 잔여/초과·최저임금 충족 여부)를 새로 넣었습니다. 권한은 2개 그대로입니다.
+
+### 심층 감사 수정
+- **고아 `.part` 정리 6시간 경계 (`AppUpdater.cleanupStaleApks`)**: `PayCal-*.apk.part`는 마지막 수정 뒤 **6시간(`PART_STALE_MS`)을
+  넘은 것만** 지웁니다. 최근 `.part`(정확히 6시간 포함)와 미래 수정 시각 파일은 보존하고, 6시간+1ms를 넘긴 고아 `.part`·옛 `.apk`·
+  `.apk.sha256`·심볼릭 링크는 예전처럼 정리합니다. 기준 시각을 받는 `cleanupStaleApks(dir, keepName, nowMs)`를 추가했습니다.
+- **`Lang.format` 단일 패스 치환 (`Lang`)**: `{0}`·`{1}`·`{2}` 자리표시자를 한 번만 훑어 치환해 인자 안의 `{2}` 같은 글자를
+  재치환하지 않습니다. 범위 밖·숫자 아님·null 인자·null 템플릿을 안전하게 처리하고, 기존 `Lang.f`/`Lang.t`는 유지합니다.
+- **`.sha256` 줄바꿈 경계 (`AppUpdater.parseSha256Text`)**: CRLF·LF·단독 CR·유니코드 줄바꿈(U+2028·U+2029)을 모두 줄로 나눕니다.
+  전각 공백·NUL을 구분자로 받지 않고 63/65자 hex·깨진 줄을 계속 거부합니다.
+- **유니코드 줄바꿈 U+2028·U+2029 (`Json`·`PayStore`·`BackupValidator`)**: `PayStore.cleanText`가 U+2028·U+2029를 줄바꿈(`\n`)으로
+  정리하고 `unsafeCharCount`·백업 경고·`cleanedChars`에 셉니다. `Json.quote`는 `\u2028`·`\u2029`로 이스케이프하고, `PayStore.csv`는
+  따옴표로 감싸며, `startsLikeFormula`는 U+2028·U+2029로 시작하는 셀을 수식 위험으로 봅니다. `Json` 문법 오류 줄·칸 계산에도 반영했습니다.
+- **중첩 64·0바이트·중간 BOM 재확인 (`Json`·`BackupValidator`·`ScanIntake`)**: 중첩 64단계(배열·객체·혼합)는 통과, 65단계는
+  `StackOverflowError` 없이 `ParseException`으로 거부합니다. 0바이트 스트림·토큰 사이 중간 BOM·`Json.num`/`Json.bool` 문자열 BOM·
+  날것 제어문자 거절을 회귀 테스트로 다시 고정했습니다.
+- **대량·윤년·해 넘김 정합성 (`ShiftSearch`·`RecentMonths`·`WeeklyAudit`)**: 1,742건 근무(2028-02, 윤년 2/29)로 검색 정렬·기간
+  경계·필터·세전 추정, 최근 6/12개월 해 넘김·정산 시작일 28일, 윤년 주 주휴의 3월 귀속, 해 넘김 주 주휴의 2027-01 귀속을 재검증했습니다.
+- **OCR 메모리·예외·문구 일관성 (`OcrSpec`·`OcrMessages`·`LocalOcr`·`GeminiOcr`)**: 빈 결과·메모리 부족·기본 실패 문장을 공통 상수로 모아
+  기기 안 OCR과 Gemini API가 같은 문장을 씁니다. 실패 문장 규칙은 순수 Java `OcrMessages`로 분리해 `LocalOcr.describeFailure`가 위임합니다.
+  `LocalOcr.prepare`는 ARGB 사본·축소/확대 중 `OutOfMemoryError`에 중간 비트맵을 정리하고 원본으로 계속하며, `api.recycle()` 실패가
+  원래 예외를 가리지 않습니다. `GeminiOcr`의 `OutOfMemoryError`도 메모리 부족 안내로 돌려줍니다.
+
+### 실용 개선
+- **급여·통계 요약 배지 (`PaySummaryBadges`, `MainActivity.addSummaryBadges`)**: `급여·통계` 탭 정산 요약 카드에 월 목표까지 남은 금액 /
+  목표 초과 금액(`목표까지 123,456원 남음` · `목표 +12,345원 초과` · `목표 달성 · 100%`)과 최저임금 충족 여부
+  (`최저임금 충족 · 102%` / `최저임금 미달 · 97%`)를 한눈에 보는 배지로 보여 줍니다. 기존 팔레트 토큰만 사용하고 배지마다 접근성 설명을 붙입니다.
+
+### 변경
+- 매니페스트 `versionCode 16` / `versionName 0.1.6`, `AppUpdater.USER_AGENT` `PayCal/0.1.6`.
+- `docs/releases/v0.1.6.md`·`docs/SOURCES.md`(14절)·6개 언어 README(v0.1.6 절)·CHANGELOG 갱신.
+
+### 검증
+- JVM 단위 테스트 **1,820/1,820 통과** (`sh tests/run-tests.sh`, v0.1.5 1,755 + v0.1.6 신규 65개 검사):
+  `.part` 6시간 경계(5h59m59.999s·6h·6h+1ms·미래·심링크)·`Lang.format` 단일 패스(`{2}` 재치환 방지)·`.sha256` CR/U+2028/U+2029·
+  U+2028·U+2029 `cleanText`/`quote`/CSV·중첩 64/65·0바이트·중간 BOM·1,742건 검색/추이/주휴·OCR 문구/OOM·`PaySummaryBadges`·UI 계약·
+  버전·권한 2개·문서.
+- 서명: 기존 PayCal 릴리스 키스토어 재사용, APK Signature Scheme v3 전용(v1/v2 비활성), signer cert SHA-256
+  `AC:E3:65:E5:D0:D6:14:DA:51:16:E4:D5:36:9A:2E:E5:63:21:D5:F6:1A:27:5A:6A:19:F7:B7:9D:67:A0:64:70` (v0.1.5와 동일).
+- `zipalign -c 4` OK · `apksigner verify` OK(v1 false / v2 false / v3 true) · `aapt dump badging` versionCode 16 / versionName 0.1.6 /
+  minSdk 28 / targetSdk 35 / native-code `arm64-v8a` `armeabi-v7a` · 권한 `INTERNET`, `REQUEST_INSTALL_PACKAGES` 2개만.
+- 릴리스 자산 `PayCal-0.1.6.apk` (**9,753,369 bytes**) SHA-256 `7005302e7c3471d1878e2a775da47a8845bbee3b23af40001739dfcdd4a8e229`,
+  `PayCal-0.1.6.apk.sha256` (GitHub Releases `Latest`).
+- 실기기 미검증: 요약 배지의 360dp 좁은 화면 줄바꿈·다크 대비, OCR OOM 뒤 원본 비트맵 폴백, Android 앱 전용 `cache/updates`의 6시간 경계
+  `.part` 정리, 실제 SAF 문서 제공자의 0바이트 반환.
+
 ## v0.1.5 — 2026-12-26
 
 `versionCode 15`. v0.1.4의 업데이트·백업·스캔·4탭을 **심층 감사**해 **심볼릭 링크 방어**, **0바이트 스트림 방어

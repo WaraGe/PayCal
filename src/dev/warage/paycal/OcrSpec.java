@@ -59,6 +59,19 @@ public final class OcrSpec {
   /** DocumentParser.MAX_TEXT_CHARS와 같은 상한(앞 100,000자). */
   public static final int MAX_OCR_TEXT_CHARS = 100000;
 
+  /**
+   * v0.1.6: OCR이 사진에서 글자를 찾지 못했을 때의 공통 안내. 기기 안 OCR·Gemini API 두 경로가
+   * 같은 문장을 보여 주도록 한곳에 둔다(예전에는 Gemini 쪽만 짧은 문장으로 달랐다).
+   */
+  public static final String EMPTY_TEXT_MESSAGE =
+      "사진에서 글자를 찾지 못했습니다. 글자가 선명하게 보이는 사진으로 다시 시도하거나 기기 기본 글자 추출을 이용해 주세요";
+
+  /** v0.1.6: OCR·사진 처리 중 메모리가 부족할 때(OutOfMemoryError)의 공통 안내. */
+  public static final String OOM_MESSAGE = "사진이 너무 커서 메모리가 부족합니다. 사진을 조금 작게 다시 찍어 보세요";
+
+  /** v0.1.6: OCR 실패 사유를 알 수 없을 때의 기본 안내. */
+  public static final String DEFAULT_FAILURE_MESSAGE = "사진에서 글자를 읽지 못했습니다";
+
   /** OCR 전처리 목표: 가장 긴 변 상한(px)·짧은 변이 이보다 작으면 2배 확대. */
   public static final int OCR_MAX_SIDE = 3000;
   public static final int OCR_MIN_SIDE = 700;

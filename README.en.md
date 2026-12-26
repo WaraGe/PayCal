@@ -10,7 +10,7 @@ PayCal records your shifts on a **monthly calendar as clear as Naver Calendar** 
 minimum wage, statutory public holidays, the Labor Standards Act's weekly holiday allowance (주휴수당) and
 overtime / night / holiday premiums, plus 3.3% or four major insurances, down to your estimated take-home pay.
 
-Current version: **v0.1.5** (`versionCode 15`) · package `dev.warage.paycal` · license GPL-3.0-only
+Current version: **v0.1.6** (`versionCode 16`) · package `dev.warage.paycal` · license GPL-3.0-only
 
 ## Tabs & sections
 
@@ -20,6 +20,19 @@ Current version: **v0.1.5** (`versionCode 15`) · package `dev.warage.paycal` ·
 | **급여·통계 (Pay & stats)** | `SUMMARY` · `SEARCH` · `BREAKDOWN` · `BY WORKPLACE` · `WEEKLY ALLOWANCE` | Period summary by pay cycle & workplace filter (gross, net, deductions, payday D-day, goal progress bar, stats summary), recent 6-month comparison & yearly totals, shift search (fix straight from `[수정]`), itemised breakdown, per-workplace totals, weekly allowance table & weekly-allowance leak check. |
 | **스캔 (Scan)** | `SCAN` | Capture or pick a payslip/contract photo, **EXIF rotation correction**, on-device OCR (Tesseract Korean+English) / optional Gemini API, fix the work time in the result dialog with time pickers and save a template, clipboard / shared-text auto-fill. |
 | **설정 (Settings)** | `WORKPLACES` · `TEMPLATES` · `QUICK CLOCK` · `EXPORT · BACKUP` · `OCR` · `THEME` · `LIQUID GLASS` · `ICON` · `UPDATE` · `ABOUT` | Workplaces (colour · wage · break · 5+ employees · weekly allowance · tax · pay-cycle start · payday · meal · monthly goal), templates, clock-in timer, CSV/text/JSON export & backup/restore, own Gemini API key (OCR card), theme, Liquid Glass, 5 app icons, update, app info. |
+
+## What's new in v0.1.6
+
+- **Orphan `.part` cleanup with a 6-hour boundary (`AppUpdater.cleanupStaleApks`)**: `PayCal-*.apk.part` files in the update cache are now removed only when they are **older than 6 hours** (`PART_STALE_MS` = 21,600,000ms). Recent `.part` files (including exactly 6 hours) and files with a future timestamp are kept as a possibly in-progress download; orphan `.part` files past 6h+1ms, old `.apk`/`.apk.sha256` files and symbolic links are cleaned as before. A `cleanupStaleApks(dir, keepName, nowMs)` overload pins the boundary in JVM tests.
+- **Single-pass `Lang.format` (`Lang`)**: `{0}`·`{1}`·`{2}` placeholders are replaced in one left-to-right pass, so a `{2}` inside an argument is never substituted again (`format("{0}|{1}|{2}", "a{2}", "b", "c")` → `a{2}|b|c`). Out-of-range/non-numeric placeholders, null arguments and null templates are handled safely; existing `Lang.f`/`Lang.t` stay unchanged.
+- **`.sha256` line-break boundaries (`AppUpdater.parseSha256Text`)**: hashes are read across CRLF, LF, lone CR and Unicode line separators (U+2028/U+2029). Full-width space (U+3000) and NUL are not delimiters; 63/65-char hex and malformed lines are still rejected.
+- **Unicode line separators U+2028/U+2029 (`Json`·`PayStore`·`BackupValidator`)**: backup names/memos normalize U+2028/U+2029 to `\n` and count them in warnings/`cleanedChars`. `Json.quote` escapes them as `\u2028`/`\u2029`, `PayStore.csv` quotes cells containing them, and formula-injection detection treats cells starting with them as risky. JSON error line/column counting also counts them.
+- **Nesting 64, 0-byte streams, mid-BOM recheck (`Json`·`BackupValidator`·`ScanIntake`)**: JSON nesting up to 64 levels (arrays, objects, mixed 32+32) parses; 65 levels throw `ParseException` without `StackOverflowError`. 0-byte streams, mid-token BOM, `Json.num`/`Json.bool` BOM, raw control-char rejection and DEL/U+FFFE/U+FFFF cleanup are locked in by regression tests.
+- **Bulk/leap/year-boundary consistency (`ShiftSearch`·`RecentMonths`·`WeeklyAudit`)**: re-verified with 1,742 shifts (Feb 2028, leap day 2028-02-29): search order, period boundary (3/1 excluded), filters, gross estimate, 6/12-month year rollover, start day 28, leap-week weekly allowance attributed to March, and year-end week allowance attributed to 2027-01.
+- **OCR memory, exceptions and consistent messages (`OcrSpec`·`OcrMessages`·`LocalOcr`·`GeminiOcr`)**: shared constants for empty-result (`EMPTY_TEXT_MESSAGE`), out-of-memory (`OOM_MESSAGE`) and default failure (`DEFAULT_FAILURE_MESSAGE`) are used by both on-device OCR and Gemini API. Failure wording rules live in pure-Java `OcrMessages` and `LocalOcr.describeFailure` delegates to them. `LocalOcr.prepare` recycles intermediate bitmaps on `OutOfMemoryError` and falls back to the original, `api.recycle()` failures no longer mask the original exception, and Gemini `OutOfMemoryError` returns the same memory message.
+- **Practical improvement — pay/statistics summary badges (`PaySummaryBadges`, `MainActivity.addSummaryBadges`)**: the `Pay` tab summary card now shows badges for the amount remaining to / exceeding the monthly goal (`목표까지 123,456원 남음`, `목표 +12,345원 초과`, `목표 달성 · 100%`) and whether the average wage meets minimum wage (`최저임금 충족 · 102%` / `최저임금 미달 · 97%`). Text is built with `Lang.format`, each badge has an accessibility description, and only existing `op_success`/`op_warning`/`op_primary_container` palette tokens are used so the solid light/dark background rule stays intact.
+- **Verification**: JVM unit tests **1,820/1,820 passed** — `.part` 6-hour boundary (5h59m59.999s, exactly 6h, 6h+1ms, future, symlink), single-pass `Lang.format` (`{2}` not re-substituted), `.sha256` CR/U+2028/U+2029, U+2028/U+2029 cleanup/CSV/escaping, nesting 64/65, 0-byte/BOM, 1,742-shift search/trend/weekly audit, OCR messages/OOM, `PaySummaryBadges`/UI source contract, version/2 permissions, six-language READMEs·CHANGELOG·release notes.
+- **Not verified on a device**: narrow-screen (360dp) wrapping/contrast of the summary badges, original-bitmap fallback after OCR OOM, 6-hour `.part` cleanup in the Android app-private `cache/updates`, and 0-byte returns from a real SAF DocumentsProvider were not executed on a device in this build environment (no KVM).
 
 ## What's new in v0.1.5
 
@@ -200,8 +213,8 @@ Current version: **v0.1.5** (`versionCode 15`) · package `dev.warage.paycal` ·
 
 ## Download & install
 
-- Releases: <https://github.com/WaraGe/PayCal/releases/latest> — `PayCal-0.1.5.apk` and `PayCal-0.1.5.apk.sha256`
-- Release notes: [docs/releases/v0.1.5.md](docs/releases/v0.1.5.md)
+- Releases: <https://github.com/WaraGe/PayCal/releases/latest> — `PayCal-0.1.6.apk` and `PayCal-0.1.6.apk.sha256`
+- Release notes: [docs/releases/v0.1.6.md](docs/releases/v0.1.6.md)
 - Verify SHA-256 before installing. Signature: APK Signature Scheme v3 only (minSdk 28).
 - In-app: `[근무지 · 설정] → 앱 업데이트` checks GitHub `WaraGe/PayCal` and verifies SHA-256 before opening the installer.
 
@@ -218,7 +231,7 @@ Requirements: JDK 17, Android SDK platform 35 + build-tools 35.0.0 (`aapt2`, `d8
 
 ```bash
 ./build.sh                 # → paycal-unsigned.apk (uses ANDROID_HOME or /workspace/.cache/toolchain/sdk)
-sh tests/run-tests.sh      # desktop JVM unit tests (1,755 checks)
+sh tests/run-tests.sh      # desktop JVM unit tests (1,820 checks)
 ```
 
 Signing (v3 only):
@@ -228,7 +241,7 @@ set -a; . /workspace/paycal-keystore/keystore.env; set +a
 apksigner sign --ks "$PAYCAL_KEYSTORE" --ks-type JKS --ks-key-alias "$PAYCAL_KEY_ALIAS" \
   --ks-pass env:PAYCAL_STORE_PASS --key-pass env:PAYCAL_KEY_PASS \
   --v1-signing-enabled false --v2-signing-enabled false --v3-signing-enabled true \
-  --min-sdk-version 28 --out PayCal-0.1.5.apk paycal-unsigned.apk
+  --min-sdk-version 28 --out PayCal-0.1.6.apk paycal-unsigned.apk
 ```
 
 The release keystore stays outside the repo at `/workspace/paycal-keystore/` (never commit `*.jks` or `keystore.env`).
@@ -289,7 +302,7 @@ docs/releases/v0.1.2.md    v0.1.2 release notes (button calendar · time spinner
 docs/releases/v0.1.1.md    v0.1.1 release notes (on-device Korean OCR, own Gemini API key OCR)
 docs/releases/v0.0.7.md    v0.0.7 release notes (v0.0.6 → v0.0.6.md, v0.0.5 → v0.0.5.md, v0.0.4 → v0.0.4.md, v0.0.3 → v0.0.3.md, v0.0.2 → v0.0.2.md)
 docs/releases/v0.0.5.md    v0.0.5 release notes (v0.0.4 → v0.0.4.md, v0.0.3 → v0.0.3.md, v0.0.2 → v0.0.2.md)
-CHANGELOG.md               v0.1.5 change log
+CHANGELOG.md               v0.1.6 change log
 ```
 
 ## Not verified at v0.0.7

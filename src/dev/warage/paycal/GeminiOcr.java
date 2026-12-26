@@ -222,7 +222,7 @@ public final class GeminiOcr {
       if (!finishReason.isEmpty() && !"STOP".equalsIgnoreCase(finishReason)) {
         return new Result(false, "", "Gemini가 응답을 멈췄습니다 (" + snippet(finishReason, 40) + ")", status);
       }
-      return new Result(false, "", "Gemini 응답에 글자가 없습니다", status);
+      return new Result(false, "", OcrSpec.EMPTY_TEXT_MESSAGE, status);
     }
     return new Result(true, out, "", status);
   }
@@ -280,6 +280,9 @@ public final class GeminiOcr {
         return new Result(false, "", "Gemini 응답이 너무 커서 읽을 수 없습니다", 0);
       }
       return new Result(false, "", "Gemini API에 연결하지 못했습니다: " + redact(msg, key), 0);
+    } catch (OutOfMemoryError e) {
+      // v0.1.6: 메모리 부족도 다른 OCR 경로와 같은 안내 문장으로 돌려준다.
+      return new Result(false, "", OcrSpec.OOM_MESSAGE, 0);
     } catch (RuntimeException e) {
       String msg = e.getMessage() == null ? e.getClass().getSimpleName() : e.getMessage();
       return new Result(false, "", "Gemini API 요청 오류: " + redact(msg, key), 0);
@@ -326,7 +329,8 @@ public final class GeminiOcr {
 
   private static String snippet(String s, int max) {
     if (s == null) return "";
-    String one = s.replaceAll("\\s+", " ").trim();
+    // v0.1.6: 유니코드 줄바꿈(U+2028·U+2029)도 공백으로 뭉개 한 줄 안내를 유지한다.
+    String one = s.replaceAll("[\\s\\u2028\\u2029]+", " ").trim();
     if (one.length() <= max) return one;
     return one.substring(0, Math.max(1, max - 1)).trim() + "…";
   }

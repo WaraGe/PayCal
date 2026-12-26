@@ -47,7 +47,7 @@ public final class AppUpdater {
   public static final String RELEASES_DOWNLOAD_BASE =
       "https://github.com/" + REPO + "/releases/download/";
   /** User-Agent sent with every update request. */
-  public static final String USER_AGENT = "PayCal/0.1.5";
+  public static final String USER_AGENT = "PayCal/0.1.6";
   /** Connect/read timeout for the release check. */
   public static final int TIMEOUT_MS = 8000;
   /** Download timeout for the APK (bytes can be slower than the JSON check). */
@@ -64,6 +64,11 @@ public final class AppUpdater {
   public static final String APK_PREFIX = "PayCal-";
   public static final String APK_SUFFIX = ".apk";
   public static final String SHA_SUFFIX = ".apk.sha256";
+  /**
+   * v0.1.6: 고아 {@code .part} 파일을 정리하기 전까지 기다리는 시간(6시간). 다운로드가 잠깐 멈췄거나
+   * 다른 작업이 같은 폴더를 정리해도 진행 중인 쓰기 조각을 지우지 않는다. 6시간을 넘긴 .part만 지운다.
+   */
+  public static final long PART_STALE_MS = 6L * 60L * 60L * 1000L;
   /** Authority of the app-private ContentProvider that serves only cache/updates/*.apk. */
   public static final String PROVIDER_AUTHORITY = "dev.warage.paycal.updates";
   public static final String APK_MIME = "application/vnd.android.package-archive";
@@ -684,6 +689,7 @@ public final class AppUpdater {
    * v0.0.5: .sha256 파일 본문을 엄격하게 해석한다. sha256sum 형식의 줄
    * ({@code <64자 hex>} + 끝/공백/\* + 파일 이름)만 받아들이고, 64자가 아닌 해시·설명 글 사이에
    * 박힌 해시·서로 다른 해시 여러 개·다른 글자가 섞인 줄은 거부(null)한다.
+   * v0.1.6: 줄 구분으로 CRLF·LF·단독 CR·U+2028·U+2029를 모두 인정한다.
    */
   public static String parseSha256Text(String text) {
     // v0.0.7: 빈 파일("")에서 charAt(0)이 StringIndexOutOfBoundsException을 던져 앱이 죽던 문제.
@@ -692,7 +698,11 @@ public final class AppUpdater {
     boolean bad = false;
     // v0.0.8: 앞쪽 공백 뒤에 붙은 BOM("\n\uFEFF<hex>")도 제거한다.
     String body = Json.stripLeadingBom(text);
-    for (String raw : body.split("\r?\n")) {
+    // v0.1.6: 줄 구분은 CRLF·LF뿐 아니라 단독 CR과 유니코드 줄바꿈(U+2028/U+2029)까지 모두 한 줄로 나눈다.
+    // (예전에는 단독 CR·U+2028 파일이 한 줄로 붙어 '깨진 줄'로 거부되거나 해시 두 개가 섞였다.)
+    String normalized = body.replace("\r\n", "\n").replace('\r', '\n')
+        .replace('\u2028', '\n').replace('\u2029', '\n');
+    for (String raw : normalized.split("\n")) {
       // v0.1.5: 줄 앞이 아니라 문서 중간(둘째 줄 첫 글자·해시와 공백 사이)에 섞인 U+FEFF BOM도 지운다.
       // 예전에는 앞쪽 공백 구간의 BOM만 지워 "# comment\n\uFEFF<hex>"가 깨진 줄(bad)로 거부됐다.
       String line = raw.replace("\uFEFF", "").trim();
@@ -1696,11 +1706,23 @@ public final class AppUpdater {
    *   <li>진짜 디렉터리·특수 파일은 건드리지 않는다. v0.1.5: 심볼릭 링크는 링크 자체만(대상은 따라가지 않고)
    *       이름으로 판정해 우리 이름이면 지운다 — 끊어진 링크도 정리되며, keepName 자리의 링크는 남기지
    *       않는다. 다운로드 중일 때는 호출부가 쉬게 지킨다.</li>
+   *   <li>v0.1.6: 고아 {@code .part}는 마지막 수정 뒤 {@link #PART_STALE_MS}(6시간)를 넘은 것만 지운다.
+   *       최근 .part는 진행 중인 다운로드 조각으로 보고 보존한다.</li>
    * </ul>
    *
    * @return 지운 파일 수
    */
   public static int cleanupStaleApks(File dir, String keepName) {
+    return cleanupStaleApks(dir, keepName, System.currentTimeMillis());
+  }
+
+  /**
+   * v0.1.6: {@link #cleanupStaleApks(File, String)}에 기준 시각을 넘기는 본체. 고아 {@code .part}는
+   * 마지막 수정 뒤 {@link #PART_STALE_MS}(6시간)를 <b>넘은</b> 것만 지우고 최근 .part는 진행 중인 다운로드
+   * 조각으로 보고 보존한다(정확히 6시간은 보존, 1ms라도 넘으면 정리). 심볼릭 링크는 시각과 무관하게
+   * 링크 자체만 지운다.
+   */
+  public static int cleanupStaleApks(File dir, String keepName, long nowMs) {
     if (dir == null) return 0;
     try {
       if (!dir.isDirectory()) return 0;
@@ -1732,6 +1754,17 @@ public final class AppUpdater {
         boolean link = java.nio.file.Files.isSymbolicLink(f.toPath());
         if (!link && !f.isFile()) continue;
         if (keep != null && n.equals(keep) && !link) continue; // 대기 APK는 남기되, 같은 이름의 링크는 남기지 않는다
+        // v0.1.6: .part는 최근 6시간 동안은 보존한다(진행 중인 다운로드 조각일 수 있음).
+        // 6시간을 넘긴 고아 .part와 .apk·.apk.sha256, 링크는 나이와 무관하게 정리한다.
+        if (stalePart && !link) {
+          long modified;
+          try {
+            modified = f.lastModified();
+          } catch (SecurityException e) {
+            continue;
+          }
+          if (nowMs - modified <= PART_STALE_MS) continue;
+        }
         if (f.delete()) removed++;
       } catch (SecurityException | java.nio.file.InvalidPathException ignored) {
       }

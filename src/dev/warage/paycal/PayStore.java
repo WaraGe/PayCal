@@ -57,6 +57,9 @@ public final class PayStore {
    *
    * <p>v0.0.9: XML 1.0이 허용하지 않는 U+FFFE·U+FFFF도 제어문자처럼 지운다(이 두 글자가 이름·메모에
    * 들어오면 SharedPreferences XML 쓰기가 실패해 전체 근무 기록을 잃을 수 있다).
+   *
+   * <p>v0.1.6: 유니코드 줄바꿈 U+2028·U+2029는 줄바꿈({@code \n})으로 바꾼다. 한 줄 배지·CSV 셀·TextView에서
+   * 보이지 않는 줄바꿈으로 남거나 내보낼 때 문제를 일으키지 않고, 줄 의미는 그대로 지킨다.
    */
   public static String cleanText(String s) {
     if (s == null) return "";
@@ -74,6 +77,10 @@ public final class PayStore {
       if (c == 0x7F || c == 0xFFFE || c == 0xFFFF || (c < 0x20 && c != '\n' && c != '\t')) {
         changed = true;
         out = 0;
+      } else if (c == '\u2028' || c == '\u2029') {
+        // v0.1.6: 유니코드 줄바꿈은 일반 줄바꿈으로 정리한다.
+        changed = true;
+        out = '\n';
       } else if (Character.isHighSurrogate(c) || Character.isLowSurrogate(c)) {
         changed = true;
         out = '\uFFFD';
@@ -93,7 +100,7 @@ public final class PayStore {
     return sb == null ? s : sb.toString();
   }
 
-  /** cleanText가 바꿀 글자 수(제어문자·DEL·U+FFFE·U+FFFF·짝 없는 서로게이트). BackupValidator 경고용. */
+  /** cleanText가 바꿀 글자 수(제어문자·DEL·U+FFFE·U+FFFF·U+2028/U+2029·짝 없는 서로게이트). BackupValidator 경고용. */
   public static int unsafeCharCount(String s) {
     if (s == null) return 0;
     int count = 0;
@@ -108,7 +115,8 @@ public final class PayStore {
         count++;
       } else if (Character.isLowSurrogate(c)) {
         count++;
-      } else if (c == 0x7F || c == 0xFFFE || c == 0xFFFF || (c < 0x20 && c != '\n' && c != '\t')) {
+      } else if (c == 0x7F || c == 0xFFFE || c == 0xFFFF || c == '\u2028' || c == '\u2029'
+          || (c < 0x20 && c != '\n' && c != '\t')) {
         count++;
       }
     }
@@ -369,10 +377,11 @@ public final class PayStore {
   public static boolean startsLikeFormula(String v) {
     if (v == null || v.isEmpty()) return false;
     char first = v.charAt(0);
-    if (first == '\t' || first == '\r' || first == '\n') return true;
+    // v0.1.6: 유니코드 줄바꿈(U+2028·U+2029)도 줄바꿈으로 본다.
+    if (first == '\t' || first == '\r' || first == '\n' || first == '\u2028' || first == '\u2029') return true;
     for (int i = 0; i < v.length(); i++) {
       char c = v.charAt(i);
-      if (c == ' ' || c == '\t' || c == '\r' || c == '\n') continue;
+      if (c == ' ' || c == '\t' || c == '\r' || c == '\n' || c == '\u2028' || c == '\u2029') continue;
       return c == '=' || c == '+' || c == '-' || c == '@';
     }
     return false;
@@ -384,7 +393,8 @@ public final class PayStore {
     String s = v;
     // v0.0.3: 스프레드시트 수식 주입 방지 — 위험한 글자로 시작하는 셀은 앞에 ' 를 붙여 일반 문자열로 만든다.
     if (startsLikeFormula(s)) s = "'" + s;
-    if (s.indexOf(',') >= 0 || s.indexOf('"') >= 0 || s.indexOf('\n') >= 0 || s.indexOf('\r') >= 0) {
+    if (s.indexOf(',') >= 0 || s.indexOf('"') >= 0 || s.indexOf('\n') >= 0 || s.indexOf('\r') >= 0
+        || s.indexOf('\u2028') >= 0 || s.indexOf('\u2029') >= 0) {
       return "\"" + s.replace("\"", "\"\"") + "\"";
     }
     return s;

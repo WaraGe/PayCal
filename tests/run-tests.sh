@@ -25,6 +25,7 @@ mkdir -p build/test-classes
   src/dev/warage/paycal/UpdatePopup.java \
   src/dev/warage/paycal/AppFacts.java \
   src/dev/warage/paycal/AppUpdater.java \
+  src/dev/warage/paycal/Lang.java \
   src/dev/warage/paycal/PayRules.java \
   src/dev/warage/paycal/Holiday.java \
   src/dev/warage/paycal/Workplace.java \
@@ -34,6 +35,7 @@ mkdir -p build/test-classes
   src/dev/warage/paycal/PaydayCountdown.java \
   src/dev/warage/paycal/MonthComparison.java \
   src/dev/warage/paycal/GoalProgress.java \
+  src/dev/warage/paycal/PaySummaryBadges.java \
   src/dev/warage/paycal/BreakRule.java \
   src/dev/warage/paycal/ShiftPlanner.java \
   src/dev/warage/paycal/ScanIntake.java \
@@ -50,6 +52,7 @@ mkdir -p build/test-classes
   src/dev/warage/paycal/WeeklyAudit.java \
   src/dev/warage/paycal/DocumentParser.java \
   src/dev/warage/paycal/OcrSpec.java \
+  src/dev/warage/paycal/OcrMessages.java \
   src/dev/warage/paycal/GeminiOcr.java \
   src/dev/warage/paycal/DateTimeInput.java \
   src/dev/warage/paycal/PhotoOrientation.java \

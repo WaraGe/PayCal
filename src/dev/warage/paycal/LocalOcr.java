@@ -140,15 +140,29 @@ public final class LocalOcr {
 
   /** 사진을 Tesseract에 넣을 크기·형식(ARGB_8888)으로 맞춘다. 원본을 바꾸지 않는다. */
   static Bitmap prepare(Bitmap source) {
+    if (source == null) return null;
     float scale = OcrSpec.ocrScale(source.getWidth(), source.getHeight());
-    Bitmap argb = source.getConfig() == Bitmap.Config.ARGB_8888
-        ? source : source.copy(Bitmap.Config.ARGB_8888, false);
+    Bitmap argb;
+    try {
+      argb = source.getConfig() == Bitmap.Config.ARGB_8888
+          ? source : source.copy(Bitmap.Config.ARGB_8888, false);
+    } catch (OutOfMemoryError oom) {
+      // v0.1.6: ARGB_8888 사본을 만들 메모리가 없으면 원본 그대로 진행한다(앱을 죽이지 않는다).
+      return source;
+    }
     if (argb == null) argb = source;
     if (scale != 1f) {
       int w = Math.max(1, Math.round(source.getWidth() * scale));
       int h = Math.max(1, Math.round(source.getHeight() * scale));
-      Bitmap scaled = Bitmap.createScaledBitmap(argb, w, h, true);
-      if (argb != source && argb != scaled) argb.recycle();
+      Bitmap scaled;
+      try {
+        scaled = Bitmap.createScaledBitmap(argb, w, h, true);
+      } catch (OutOfMemoryError oom) {
+        // v0.1.6: 확대·축소 비트맵을 만들지 못하면 중간 사본을 정리하고 원본으로 계속한다.
+        if (argb != source && !argb.isRecycled()) argb.recycle();
+        return source;
+      }
+      if (argb != source && argb != scaled && !argb.isRecycled()) argb.recycle();
       if (scaled != null) return scaled;
     }
     return argb;
@@ -189,10 +203,16 @@ public final class LocalOcr {
       if (api != null) {
         try {
           api.recycle();
+        } catch (Throwable ignored) {
+          // v0.1.6: recycle 실패(네이티브 미탑재 등)가 원래 예외(OcrUnavailableException 등)를 가리지 않게 한다.
+        }
+      }
+      if (prepared != null && prepared != source && !prepared.isRecycled()) {
+        try {
+          prepared.recycle();
         } catch (RuntimeException ignored) {
         }
       }
-      if (prepared != null && prepared != source && !prepared.isRecycled()) prepared.recycle();
     }
   }
 
@@ -200,24 +220,27 @@ public final class LocalOcr {
   public static byte[] encodeJpeg(Bitmap source, int quality) {
     if (source == null || source.isRecycled()) return null;
     Bitmap prepared = prepare(source);
+    if (prepared == null) return null;
     try {
       ByteArrayOutputStream bos = new ByteArrayOutputStream();
       int q = Math.max(40, Math.min(95, quality));
       if (!prepared.compress(Bitmap.CompressFormat.JPEG, q, bos)) return null;
       return bos.toByteArray();
     } finally {
-      if (prepared != null && prepared != source && !prepared.isRecycled()) prepared.recycle();
+      if (prepared != source && !prepared.isRecycled()) {
+        try {
+          prepared.recycle();
+        } catch (RuntimeException ignored) {
+        }
+      }
     }
   }
 
   /** 온디바이스 OCR 실패를 사용자에게 보여 줄 한국어 문장으로 바꾼다. */
   public static String describeFailure(Throwable t) {
-    if (t == null) return "사진에서 글자를 읽지 못했습니다";
-    if (t instanceof OcrUnavailableException) return t.getMessage();
-    if (t instanceof OutOfMemoryError) return "사진이 너무 커서 메모리가 부족합니다. 사진을 조금 작게 다시 찍어 보세요";
-    String msg = t.getMessage();
-    if (msg == null || msg.trim().isEmpty()) msg = t.getClass().getSimpleName();
-    return "사진에서 글자를 읽지 못했습니다: " + msg;
+    // v0.1.6: 공통 규칙은 OcrMessages(순수 Java)에 두어 Gemini 경로·JVM 테스트와 같은 문장을 쓴다.
+    if (t instanceof OcrUnavailableException) return OcrMessages.unavailable(t.getMessage());
+    return OcrMessages.describe(t);
   }
 
   private static String unsupportedAbiMessage() {

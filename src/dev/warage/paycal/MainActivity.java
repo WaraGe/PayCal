@@ -1387,6 +1387,49 @@ public final class MainActivity extends Activity {
   }
 
   /**
+   * v0.1.6: 정산 요약 카드에 월 목표 잔여/초과·최저임금 충족 여부를 요약 배지로 보여 준다.
+   * 배지는 각각 한 줄에 놓고 화면 폭이 좁아도 문구가 잘리지 않게 줄바꿈을 허용한다.
+   */
+  private void addSummaryBadges(LinearLayout card, long goal, long net, PayStats st) {
+    java.util.List<PaySummaryBadges.Badge> badges = PaySummaryBadges.of(goal, net, st);
+    if (badges.isEmpty()) return;
+    LinearLayout box = new LinearLayout(this);
+    box.setOrientation(LinearLayout.VERTICAL);
+    LinearLayout.LayoutParams bp = new LinearLayout.LayoutParams(-1, -2);
+    bp.setMargins(0, dp(8), 0, 0);
+    card.addView(box, bp);
+    for (int i = 0; i < badges.size(); i++) {
+      PaySummaryBadges.Badge b = badges.get(i);
+      int fg;
+      int bg;
+      switch (b.tone) {
+        case PaySummaryBadges.TONE_SUCCESS:
+          fg = R.color.op_success;
+          bg = R.color.op_success_container;
+          break;
+        case PaySummaryBadges.TONE_WARNING:
+          fg = R.color.op_warning;
+          bg = R.color.op_warning_container;
+          break;
+        case PaySummaryBadges.TONE_PRIMARY:
+          fg = R.color.op_on_primary_container;
+          bg = R.color.op_primary_container;
+          break;
+        default:
+          fg = R.color.op_text;
+          bg = R.color.op_choice_fill;
+      }
+      TextView badge = tag(b.text, fg, bg);
+      badge.setTextSize(12);
+      badge.setSingleLine(false);
+      badge.setContentDescription(b.a11y);
+      LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(-2, -2);
+      if (i > 0) lp.setMargins(0, dp(6), 0, 0);
+      box.addView(badge, lp);
+    }
+  }
+
+  /**
    * v0.0.4: 근무지 필터별 통계 요약 — 총 근무시간·평균 시급(시간 가중)·주휴수당 비중(세전 대비)·
    * 최저임금 대비(연도별 최저시급 가중). 선택한 정산 기간과 근무지 필터의 결과 r로 계산한다.
    */
@@ -2765,6 +2808,8 @@ public final class MainActivity extends Activity {
       phlp.setMargins(dp(8), 0, 0, 0);
       deltaRow.addView(payHint, phlp);
     }
+    // v0.1.6: 이 정산 기간의 목표 잔여/초과 금액과 최저임금 충족 여부를 한눈에 보는 요약 배지
+    addSummaryBadges(sum, GoalProgress.totalGoal(data.workplaces, payFilter), r.net, PayStats.of(r, data.shifts, payFilter));
     LinearLayout sums = horizontal();
     LinearLayout.LayoutParams sp = new LinearLayout.LayoutParams(-1, -2);
     sp.setMargins(0, dp(12), 0, 0);
@@ -3751,7 +3796,7 @@ public final class MainActivity extends Activity {
       try {
         text = LocalOcr.recognize(app, bm);
         if (text == null || text.trim().isEmpty()) {
-          error = "사진에서 글자를 찾지 못했습니다. 글자가 선명하게 보이는 사진으로 다시 시도하거나 기기 기본 글자 추출을 이용해 주세요";
+          error = OcrSpec.EMPTY_TEXT_MESSAGE;
         }
       } catch (Throwable t) {
         error = LocalOcr.describeFailure(t);
@@ -3809,13 +3854,18 @@ public final class MainActivity extends Activity {
         GeminiOcr.Result r = GeminiOcr.recognize(key, b64);
         if (r.ok) {
           text = OcrSpec.sanitizeOcrText(r.text);
-          if (text.trim().isEmpty()) error = "Gemini API가 사진에서 글자를 찾지 못했습니다";
+          if (text.trim().isEmpty()) error = OcrSpec.EMPTY_TEXT_MESSAGE;
         } else {
           error = r.error;
         }
       } catch (Throwable t) {
-        String msg = t.getMessage() == null ? t.getClass().getSimpleName() : t.getMessage();
-        error = "Gemini API 오류: " + GeminiOcr.redact(msg, key);
+        // v0.1.6: 메모리 부족은 다른 OCR 경로와 같은 안내로, 그 밖의 예외는 키를 지운 상세 문장으로 보여 준다.
+        if (t instanceof OutOfMemoryError) {
+          error = OcrSpec.OOM_MESSAGE;
+        } else {
+          String msg = t.getMessage() == null ? t.getClass().getSimpleName() : t.getMessage();
+          error = "Gemini API 오류: " + GeminiOcr.redact(msg, key);
+        }
       }
       final String fText = text;
       final String fError = error;
@@ -3836,10 +3886,10 @@ public final class MainActivity extends Activity {
       return;
     }
     if (error != null || text == null || text.trim().isEmpty()) {
-      ocrStatus = error == null ? "사진에서 글자를 찾지 못했습니다" : error;
+      ocrStatus = error == null ? OcrSpec.EMPTY_TEXT_MESSAGE : error;
       ocrStatusError = true;
       render();
-      toast("사진에서 글자를 읽지 못했습니다");
+      toast(OcrSpec.DEFAULT_FAILURE_MESSAGE);
       return;
     }
     String engine = "gemini".equals(mode)

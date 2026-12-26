@@ -9,7 +9,7 @@
 PayCal は **Naver カレンダーのように見やすい月間カレンダー**に勤務を記録し、韓国の 2026・2027 年最低賃金、法定休日、
 労働基準法の週休手当（주휴수당）・時間外・深夜・休日割増、3.3% または四大保険の控除を計算して、推定手取り額まで表示します。
 
-現在のバージョン：**v0.1.5**（`versionCode 15`）· パッケージ `dev.warage.paycal` · ライセンス GPL-3.0-only
+現在のバージョン：**v0.1.6**（`versionCode 16`）· パッケージ `dev.warage.paycal` · ライセンス GPL-3.0-only
 
 ## タブとセクション
 
@@ -19,6 +19,19 @@ PayCal は **Naver カレンダーのように見やすい月間カレンダー*
 | **급여·통계（給与・統計）** | `SUMMARY` · `SEARCH` · `BREAKDOWN` · `BY WORKPLACE` · `WEEKLY ALLOWANCE` | 정산 월·근무지 필터 기준 정산 요약(세전·실수령·공제·급여일 D-day·목표 진행률·통계 요약), 최근 6개월 비교·연간 누적, 근무 검색(`[수정]`), 항목별 상세, 근무지별 집계, 주차별 주휴수당 표·주휴 누수 점검. |
 | **스캔（スキャン）** | `SCAN` | 급여명세서·근로계약서 사진 촬영·선택, **EXIF 회전 보정**, 단말 내 OCR(Tesseract 한국어+영어)·선택형 Gemini API, 결과 창에서 시간 피커로 근무 시간을 고쳐 템플릿 저장, 클립보드·공유 글자 자동 입력. |
 | **설정（設定）** | `WORKPLACES` · `TEMPLATES` · `QUICK CLOCK` · `EXPORT · BACKUP` · `OCR` · `THEME` · `LIQUID GLASS` · `ICON` · `UPDATE` · `ABOUT` | 근무지 관리·템플릿·출퇴근 타이머·CSV/텍스트/JSON 내보내기와 백업/복원·본인 Gemini API 키(OCR 카드)·테마·리퀴드 글래스·앱 아이콘 5종·업데이트·앱 정보. |
+
+## v0.1.6 の新機能
+
+- **孤立 `.part` の 6 時間境界クリーンアップ（`AppUpdater.cleanupStaleApks`）**: 更新フォルダの `PayCal-*.apk.part` は、最終更新から **6 時間を超えたものだけ**を削除します（`PART_STALE_MS` = 21,600,000ms）。最近の `.part`（ちょうど 6 時間を含む）と未来時刻のファイルは進行中のダウンロードの可能性があるため保持し、6 時間+1ms を超えた孤立 `.part`・古い `.apk`・`.apk.sha256`・シンボリックリンクは従来どおり整理します。基準時刻を受け取る `cleanupStaleApks(dir, keepName, nowMs)` を追加して JVM テストで境界を固定しました。
+- **`Lang.format` の単一パス置換（`Lang`）**: `{0}`・`{1}`・`{2}` のプレースホルダーを左から右へ一度だけ走査して置換し、引数内の `{2}` などを再置換しません（`format("{0}|{1}|{2}", "a{2}", "b", "c")` → `a{2}|b|c`）。範囲外・非数値・null 引数・null テンプレートも安全に処理し、既存の `Lang.f`・`Lang.t` はそのままです。
+- **`.sha256` の改行境界（`AppUpdater.parseSha256Text`）**: CRLF・LF に加え、単独 CR と Unicode 改行（U+2028・U+2029）も行として分割します。全角空白（U+3000）・NUL は区切りと認めず、63/65 文字 hex・壊れた行は引き続き拒否します。
+- **Unicode 改行 U+2028・U+2029（`Json`・`PayStore`・`BackupValidator`）**: バックアップの名前・メモの U+2028・U+2029 を改行（`\n`）に正規化し、警告・`cleanedChars` に計上します。`Json.quote` は `\u2028`・`\u2029` にエスケープし、`PayStore.csv` は引用符で囲み、数式注入判定もこれらで始まるセルを危険とみなします。JSON 構文エラーの行・列計算にも反映します。
+- **入れ子 64・0 バイト・中間 BOM の再確認（`Json`・`BackupValidator`・`ScanIntake`）**: JSON の入れ子 64 段（配列・オブジェクト・混在 32+32）は通し、65 段は `StackOverflowError` なしで `ParseException` として拒否します。0 バイトストリーム、トークン間の中間 BOM、`Json.num`/`Json.bool` の文字列 BOM、生の制御文字拒否と DEL・U+FFFE・U+FFFF の整理も回帰テストで再固定しました。
+- **大量・閏年・年またぎの整合性（`ShiftSearch`・`RecentMonths`・`WeeklyAudit`）**: 1,742 件の勤務（2028-02、閏日 2028-02-29 を含む）で検索順・期間境界（3/1 除外）・フィルター・税込前推計、直近 6/12 か月の年またぎ、開始日 28 日、閏年の週（2028-02-28~03-05）の週休手当が 3 月に帰属すること、年またぎ週（2026-12-28~2027-01-03）が 2027-01 に帰属することを再検証しました。
+- **OCR のメモリ・例外・案内文の統一（`OcrSpec`・`OcrMessages`・`LocalOcr`・`GeminiOcr`）**: 空結果（`EMPTY_TEXT_MESSAGE`）・メモリ不足（`OOM_MESSAGE`）・既定の失敗文（`DEFAULT_FAILURE_MESSAGE`）を `OcrSpec` 共通定数にまとめ、端末内 OCR と Gemini API が同じ文を使います。失敗文の規則は純 Java の `OcrMessages` に置き `LocalOcr.describeFailure` が委譲します。`LocalOcr.prepare` は ARGB コピー・縮小/拡大中の `OutOfMemoryError` で中間ビットマップを解放して原本で継続し、`api.recycle()` の失敗が元の例外を隠さず、Gemini の `OutOfMemoryError` も同じメモリ不足案内を返します。
+- **実用改善 — 給与・統計の要約バッジ（`PaySummaryBadges`, `MainActivity.addSummaryBadges`）**: `給与・統計` タブの精算要約カードに、月目標までの残額／超過額（`목표까지 123,456원 남음`・`목표 +12,345원 초과`・`목표 달성 · 100%`）と最低賃金を満たすか（`최저임금 충족 · 102%` / `최저임금 미달 · 97%`）を既存パレットのバッジで表示します。文面は `Lang.format` で作り、バッジごとにアクセシビリティ説明を付け、既存の `op_success`/`op_warning`/`op_primary_container` トークンのみを使用します。
+- **検証**: JVM 単体テスト **1,820/1,820 合格** — `.part` 6 時間境界（5h59m59.999s・ちょうど 6h・6h+1ms・未来時刻・シンボリックリンク）、`Lang.format` 単一パス（`{2}` 再置換なし）、`.sha256` の CR/U+2028/U+2029、U+2028/U+2029 の整理・CSV・エスケープ、入れ子 64/65、0 バイト・BOM、1,742 件の検索・推移・週次監査、OCR 文言・OOM、`PaySummaryBadges`・UI ソース契約、バージョン・権限 2 個、6 言語 README・CHANGELOG・リリースノート。
+- **実機未検証**: 要約バッジの 360dp 狭幅での折り返し・ダークコントラスト、OCR OOM 後の原本ビットマップへのフォールバック、Android アプリ専用 `cache/updates` での 6 時間境界 `.part` 整理、実際の SAF DocumentsProvider の 0 バイト返却は、このビルド環境（KVM なし）で実行検証していません。
 
 ## v0.1.5 の新機能
 
@@ -198,8 +211,8 @@ PayCal は **Naver カレンダーのように見やすい月間カレンダー*
 
 ## ダウンロードとインストール
 
-- リリース：<https://github.com/WaraGe/PayCal/releases/latest> — `PayCal-0.1.5.apk` と `PayCal-0.1.5.apk.sha256`
-- リリースノート：[docs/releases/v0.1.5.md](docs/releases/v0.1.5.md)
+- リリース：<https://github.com/WaraGe/PayCal/releases/latest> — `PayCal-0.1.6.apk` と `PayCal-0.1.6.apk.sha256`
+- リリースノート：[docs/releases/v0.1.6.md](docs/releases/v0.1.6.md)
 - インストール前に SHA-256 を確認してください。署名：APK Signature Scheme v3 のみ（minSdk 28）。
 - アプリ内 `[근무지 · 설정] → 앱 업데이트` が GitHub `WaraGe/PayCal` を確認し、SHA-256 検証後にのみインストーラーを開きます。
 
@@ -216,7 +229,7 @@ PayCal は **Naver カレンダーのように見やすい月間カレンダー*
 
 ```bash
 ./build.sh                 # → paycal-unsigned.apk（ANDROID_HOME か /workspace/.cache/toolchain/sdk を使用）
-sh tests/run-tests.sh      # デスクトップ JVM 単体テスト（1,755 チェック）
+sh tests/run-tests.sh      # デスクトップ JVM 単体テスト（1,820 チェック）
 ```
 
 署名（v3 のみ）：
@@ -226,7 +239,7 @@ set -a; . /workspace/paycal-keystore/keystore.env; set +a
 apksigner sign --ks "$PAYCAL_KEYSTORE" --ks-type JKS --ks-key-alias "$PAYCAL_KEY_ALIAS" \
   --ks-pass env:PAYCAL_STORE_PASS --key-pass env:PAYCAL_KEY_PASS \
   --v1-signing-enabled false --v2-signing-enabled false --v3-signing-enabled true \
-  --min-sdk-version 28 --out PayCal-0.1.5.apk paycal-unsigned.apk
+  --min-sdk-version 28 --out PayCal-0.1.6.apk paycal-unsigned.apk
 ```
 
 リリース用キーストアはリポジトリ外 `/workspace/paycal-keystore/` にあります（`*.jks`・`keystore.env` はコミット禁止）。
@@ -287,7 +300,7 @@ docs/releases/v0.1.2.md    v0.1.2 リリースノート（ボタン式カレン�
 docs/releases/v0.1.1.md    v0.1.1 リリースノート（端末内韓国語 OCR・本人 Gemini API キー OCR）
 docs/releases/v0.0.7.md    v0.0.7 リリースノート（v0.0.6 → v0.0.6.md, v0.0.5 → v0.0.5.md, v0.0.4 → v0.0.4.md）
 docs/releases/v0.0.5.md    v0.0.5 リリースノート（v0.0.4 → v0.0.4.md）
-CHANGELOG.md               v0.1.5 変更履歴
+CHANGELOG.md               v0.1.6 変更履歴
 ```
 
 ## v0.0.7 で未検証の事項
