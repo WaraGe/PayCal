@@ -1,5 +1,47 @@
 # PayCal — Changelog
 
+## v0.1.1 — 2026-12-26
+
+`versionCode 11`. **온디바이스 한글 OCR(Tesseract4Android 4.9.0 + tessdata_fast `kor`·`eng` 번들)** 과
+**선택형 사용자 본인 Gemini API 키 OCR 모드**(기본 OFF, 키는 앱 전용 저장소에만)·OCR 결과의
+확인 후 반영 흐름을 추가했습니다. 권한은 2개 그대로입니다.
+
+### 새 기능
+- **온디바이스 OCR (`LocalOcr`, `OcrSpec`)**: `[근무지 · 설정] → DOCUMENT SCAN`에서 사진을 붙이고 `[사진 글자 읽기 (기기 안)]`을 누르면
+  Tesseract4Android 4.9.0(Tesseract 5.5.1 · Leptonica 1.85.0)과 공식 `tessdata_fast` `kor`(1,677,415 B)·`eng`(4,113,088 B) 모델이
+  사진 속 글자를 읽습니다. 언어 데이터와 JNI 라이브러리(`arm64-v8a`·`armeabi-v7a`, 2 ABI × 4 `.so`)를 APK에 내장해 처음부터
+  오프라인·무료이며 사진은 기기 밖으로 나가지 않습니다. 첫 사용 때 assets를 `filesDir/ocr/tessdata/`로 복사(크기 검증),
+  `OcrSpec.ocrScale`(최대 3000px·작은 사진 2배)로 전처리, `OEM_LSTM_ONLY`·`PSM_AUTO`·`kor+eng`로 읽고 `recycle()`합니다.
+  APK는 581,609 B → 9,736,911 B.
+- **선택형 본인 Gemini API 키 OCR (`GeminiOcr`, `OcrPrefs`, 설정 `OCR` 카드)**: 비밀번호 입력칸으로 본인 Gemini API 키를
+  입력·저장·삭제하고, 키가 저장된 경우에만 사진 인식 화면에 `[Gemini API로 읽기]`가 나타납니다. 누르면 사진을 Google
+  서버로 보낸다는 확인 창을 거쳐 `gemini-2.5-flash`(`generativelanguage.googleapis.com`)로 전송합니다(키는
+  `x-goog-api-key` 헤더로만, URL·본문·로그에 없음). 키는 앱 전용 `SharedPreferences`(`paycal_secret`)에만 저장하고
+  백업 JSON·복원 검증·앱 정보·업데이트·로그·공유에 넣지 않으며 화면에는 끝 4자리만 표시합니다(`maskKey`·`redact`,
+  입력칸은 저장 직후 비움·`setSaveEnabled(false)`). 앱 코드·저장소·APK에 하드코딩된 키 0건.
+- **OCR → DocumentParser → 미리보기·수정 → 반영**: `OcrSpec.sanitizeOcrText`로 정리한 글자를 바로 `DocumentParser.parse`로
+  넘겨 기존 불투명 미리보기·확인 다이얼로그에서 고친 뒤 `[반영]`을 눌러야 저장합니다. 파서가 못 찾으면 붙여넣기 편집
+  창에 읽은 글자를 채웁니다. OCR 안내(`ocrStatus`)는 회전에도 유지하고 종료 시 실행기를 정리합니다.
+
+### 변경
+- 매니페스트 `versionCode 11` / `versionName 0.1.1`, `android:extractNativeLibs="true"`, `AppUpdater.USER_AGENT` `PayCal/0.1.1`.
+- `AppFacts.PERMISSION_USES`의 `INTERNET` 설명을 "GitHub 최신 버전 확인 · 선택형 Gemini API OCR"로 갱신(권한 수 2개 그대로).
+- 6개 언어 README·`docs/OCR_DECISION.md`(v0.1.1 구현 기록)·`docs/SOURCES.md`(9절 OCR 출처)·`THIRD_PARTY_NOTICES.md`(Tesseract4Android·tessdata_fast) 갱신.
+
+### 검증
+- JVM 단위 테스트 **1,538/1,538 통과** (`sh tests/run-tests.sh`, v0.1.0 1,496 + v0.1.1 42개 검사): 번들 `tessdata`·`classes.jar`
+  크기/SHA-256 공식 일치, 2 ABI × 4 `.so`, `build.sh` 패키징, `ocrScale`·`sanitizeOcrText`, OCR 글자 → `DocumentParser`,
+  Gemini 키 규칙·가림·`redact`·요청/응답/오류 파싱, 로컬 HTTP 왕복(키 헤더만·URL/본문 없음·키 없으면 미호출·서버 에코 가림),
+  백업·앱 정보·업데이트·로그의 키 비참조, 저장소 하드코딩 키 0건, UI 소스 계약, 6개 언어 README·문서.
+- 서명: 기존 PayCal 릴리스 키스토어, APK Signature Scheme v3 전용(v1/v2 비활성), signer cert SHA-256
+  `AC:E3:65:E5:D0:D6:14:DA:51:16:E4:D5:36:9A:2E:E5:63:21:D5:F6:1A:27:5A:6A:19:F7:B7:9D:67:A0:64:70`.
+- `zipalign -c 4`·`apksigner verify`·`aapt dump badging`(versionCode 11 / versionName 0.1.1 / minSdk 28 / targetSdk 35 /
+  native-code `arm64-v8a` `armeabi-v7a`), 권한 `INTERNET`, `REQUEST_INSTALL_PACKAGES` 2개만. APK 안 `assets/tessdata` 해시 일치·
+  `lib/<abi>/*.so` 8개·`AIza…` 키 형태 0건.
+- 릴리스 자산 `PayCal-0.1.1.apk` (**9,736,911 bytes**) SHA-256 `48b1860a0e360bf0187f5682dc8fc78f8c1013738121d0377a84802d4bb8e32f`,
+  `PayCal-0.1.1.apk.sha256` (GitHub Releases `Latest`).
+- 실기기 미검증: Tesseract 한글 인식 정확도·속도·메모리·네이티브 크래시, Gemini API 실호출(본인 키 필요), OCR 카드·진행 표시 렌더링.
+
 ## v0.1.0 — 2026-12-26
 
 `versionCode 10`. 설정 탭 **앱 정보 카드**(`AppFacts`: 버전 `v0.1.0` · 권한 2개 · 저장된 근무지/근무/템플릿 수 한 줄 배지),

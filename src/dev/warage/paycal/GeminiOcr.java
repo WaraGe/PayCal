@@ -1,0 +1,296 @@
+// SPDX-License-Identifier: GPL-3.0-only
+// PayCal v0.1.1 — 선택형 사용자 본인 Gemini API 키 OCR (순수 Java, Android 의존 없음).
+package dev.warage.paycal;
+
+import java.io.ByteArrayOutputStream;
+import java.io.IOException;
+import java.io.InputStream;
+import java.io.OutputStream;
+import java.net.HttpURLConnection;
+import java.net.URL;
+import java.nio.charset.StandardCharsets;
+import java.util.List;
+import java.util.Map;
+import java.util.regex.Pattern;
+
+/**
+ * v0.1.1 선택형 OCR 모드: 사용자가 <b>본인 Gemini API 키</b>를 직접 저장했을 때만 호출하는
+ * Google Gemini 비전 모델 클라이언트다(기본 OFF, 키 미저장 시 호출 안 함).
+ *
+ * <p>보안 규칙:
+ * <ul>
+ *   <li>API 키는 요청 헤더 {@code x-goog-api-key}로만 보낸다(URL·본문·로그에 넣지 않는다).</li>
+ *   <li>오류 메시지·응답 글자는 {@link #redact(String, String)}로 키를 지운 뒤 돌려준다.</li>
+ *   <li>이 클래스는 키를 저장하지 않는다. 저장은 기기 앱 전용 저장소({@code OcrPrefs})가 맡고,
+ *       백업 JSON·앱 정보·업데이트 확인에는 포함되지 않는다.</li>
+ * </ul>
+ */
+public final class GeminiOcr {
+  private GeminiOcr() {}
+
+  /** 호출하는 Gemini 모델. */
+  public static final String MODEL = "gemini-2.5-flash";
+  public static final String ENDPOINT =
+      "https://generativelanguage.googleapis.com/v1beta/models/" + MODEL + ":generateContent";
+  public static final String HEADER_KEY = "x-goog-api-key";
+
+  public static final int CONNECT_TIMEOUT_MS = 15000;
+  public static final int READ_TIMEOUT_MS = 60000;
+  /** base64 사진 데이터 상한(약 3MB 원본). */
+  public static final int MAX_BASE64_CHARS = 4 * 1024 * 1024;
+  public static final int MAX_RESPONSE_BYTES = 512 * 1024;
+  public static final int MAX_KEY_LENGTH = 256;
+  public static final int MIN_KEY_LENGTH = 8;
+
+  /** 키를 지울 때 쓰는 가림 문자열. */
+  public static final String MASK = "••••";
+
+  /** 사진에 보이는 글자만 그대로 옮겨 적게 하는 지시문(급여명세서·근로계약서 파서 입력용). */
+  public static final String PROMPT =
+      "이 사진은 한국어 급여명세서·근로계약서·근무표입니다. 사진에 보이는 모든 글자를 위에서 아래로, "
+      + "왼쪽에서 오른쪽 순서로 그대로 옮겨 적으세요. 항목 이름과 금액, 시간, 날짜, 숫자, 쉼표(,), 원, "
+      + "콜론(:), 물결(~) 같은 기호를 빠뜨리지 말고 그대로 유지하세요. 보이지 않는 내용은 추측하지 마세요. "
+      + "설명, 인사말, 마크다운 코드 블록(```)을 덧붙이지 말고 옮긴 글자만 출력하세요.";
+
+  /** 응답·오류에서 우연히 드러난 Gemini 키 형태(AIza…)를 지우는 패턴(테스트는 문자열을 이어 붙여 만든다). */
+  private static final Pattern AIZA_PATTERN = Pattern.compile("AIza[0-9A-Za-z_\\-]{16,}");
+
+  /** Gemini 호출 결과. ok=false이면 error에 키를 지운 안내 문구가 들어 있다. */
+  public static final class Result {
+    public final boolean ok;
+    public final String text;
+    public final String error;
+    public final int status;
+
+    public Result(boolean ok, String text, String error, int status) {
+      this.ok = ok;
+      this.text = text == null ? "" : text;
+      this.error = error == null ? "" : error;
+      this.status = status;
+    }
+  }
+
+  // ---------------------------------------------------------------- key rules
+
+  /** 키 형식 문제를 한국어로 돌려준다. 문제가 없으면 null. */
+  public static String keyProblem(String raw) {
+    if (raw == null || raw.trim().isEmpty()) return "Gemini API 키를 입력해 주세요";
+    String k = raw.trim();
+    if (k.length() < MIN_KEY_LENGTH || k.length() > MAX_KEY_LENGTH) {
+      return "Gemini API 키 길이가 올바르지 않습니다 (영문·숫자·기호 " + MIN_KEY_LENGTH + "~" + MAX_KEY_LENGTH + "자)";
+    }
+    for (int i = 0; i < k.length(); i++) {
+      char c = k.charAt(i);
+      if (c < 0x21 || c > 0x7E) {
+        return "Gemini API 키에는 공백·줄바꿈·한글 없이 영문·숫자·기호만 넣어 주세요";
+      }
+    }
+    return null;
+  }
+
+  /** 앞뒤 공백을 지운 유효한 키. 형식이 틀리면 null. */
+  public static String normalizeKey(String raw) {
+    return keyProblem(raw) == null ? raw.trim() : null;
+  }
+
+  /** 화면에 보여 줄 가림 표시: 앞부분은 지우고 끝 4자리만 남긴다. 키가 없으면 "". */
+  public static String maskKey(String key) {
+    String k = normalizeKey(key);
+    if (k == null) return "";
+    if (k.length() <= 4) return MASK;
+    return MASK + k.substring(k.length() - 4);
+  }
+
+  /** 글자 안에 들어 있을 수 있는 키(정확한 키 문자열·AIza 형태)를 가림 문자열로 바꾼다. */
+  public static String redact(String text, String key) {
+    if (text == null) return "";
+    String out = text;
+    if (key != null) {
+      String k = key.trim();
+      if (!k.isEmpty()) out = out.replace(k, MASK);
+    }
+    return AIZA_PATTERN.matcher(out).replaceAll(MASK);
+  }
+
+  // ---------------------------------------------------------------- request / response
+
+  /**
+   * Gemini generateContent 요청 본문(JSON). 키는 절대 넣지 않는다(헤더로만 보냄).
+   *
+   * @param base64Jpeg 사진의 base64(줄바꿈 없음)
+   * @param mimeType   예: "image/jpeg"
+   */
+  public static String buildRequestBody(String base64Jpeg, String mimeType) {
+    if (base64Jpeg == null || base64Jpeg.isEmpty()) {
+      throw new IllegalArgumentException("사진 데이터가 비어 있습니다");
+    }
+    if (base64Jpeg.length() > MAX_BASE64_CHARS) {
+      throw new IllegalArgumentException("사진이 너무 커서 Gemini API로 보낼 수 없습니다");
+    }
+    String mime = mimeType == null || mimeType.trim().isEmpty() ? "image/jpeg" : mimeType.trim();
+    return "{"
+        + "\"contents\":[{\"role\":\"user\",\"parts\":["
+        + "{\"text\":" + Json.quote(PROMPT) + "},"
+        + "{\"inline_data\":{\"mime_type\":" + Json.quote(mime) + ",\"data\":" + Json.quote(base64Jpeg) + "}}"
+        + "]}],"
+        + "\"generationConfig\":{\"temperature\":0,\"maxOutputTokens\":4096,\"thinkingConfig\":{\"thinkingBudget\":0}}"
+        + "}";
+  }
+
+  /** HTTP 상태·본문을 Gemini 응답으로 해석한다. 2xx면 candidates[0].content.parts[].text를 이어 붙인다. */
+  public static Result parseResponse(int status, String body) {
+    String raw = body == null ? "" : body;
+    if (status < 200 || status >= 300) {
+      String detail = "";
+      try {
+        Map<String, Object> root = Json.parseObject(raw);
+        Object err = root.get("error");
+        if (err instanceof Map) {
+          Object msg = ((Map<?, ?>) err).get("message");
+          if (msg != null) detail = String.valueOf(msg);
+        }
+      } catch (RuntimeException ignored) {
+      }
+      String base;
+      if (status == 400) base = "Gemini 요청이 올바르지 않습니다";
+      else if (status == 401 || status == 403) base = "Gemini API 키가 올바르지 않거나 사용 권한이 없습니다";
+      else if (status == 404) base = "Gemini 모델(" + MODEL + ")을 찾을 수 없습니다";
+      else if (status == 429) base = "Gemini API 사용 한도를 초과했습니다. 잠시 뒤 다시 시도하세요";
+      else if (status >= 500) base = "Gemini 서버 오류입니다. 잠시 뒤 다시 시도하세요";
+      else base = "Gemini API 오류";
+      String error = base + " (HTTP " + status + ")";
+      if (status == 400 && !detail.trim().isEmpty()) error += " · " + snippet(detail.trim(), 160);
+      return new Result(false, "", error, status);
+    }
+    Map<String, Object> root;
+    try {
+      root = Json.parseObject(raw);
+    } catch (RuntimeException e) {
+      return new Result(false, "", "Gemini 응답을 읽을 수 없습니다 (JSON 형식이 아님)", status);
+    }
+    StringBuilder text = new StringBuilder();
+    String finishReason = "";
+    for (Object cObj : Json.list(root, "candidates")) {
+      if (!(cObj instanceof Map)) continue;
+      Map<?, ?> cand = (Map<?, ?>) cObj;
+      Object fr = cand.get("finishReason");
+      if (fr != null && finishReason.isEmpty()) finishReason = String.valueOf(fr);
+      Object content = cand.get("content");
+      if (!(content instanceof Map)) continue;
+      Object partsObj = ((Map<?, ?>) content).get("parts");
+      if (!(partsObj instanceof List)) continue;
+      for (Object pObj : (List<?>) partsObj) {
+        if (!(pObj instanceof Map)) continue;
+        Object t = ((Map<?, ?>) pObj).get("text");
+        if (t instanceof String && !((String) t).isEmpty()) text.append((String) t);
+      }
+      if (text.length() > 0) break;
+    }
+    String out = stripCodeFence(text.toString().trim());
+    if (out.isEmpty()) {
+      String blockReason = "";
+      Object pf = root.get("promptFeedback");
+      if (pf instanceof Map) {
+        Object br = ((Map<?, ?>) pf).get("blockReason");
+        if (br != null) blockReason = String.valueOf(br);
+      }
+      if (!blockReason.isEmpty()) {
+        return new Result(false, "", "Gemini가 이 사진의 응답을 차단했습니다 (" + snippet(blockReason, 40) + ")", status);
+      }
+      if (!finishReason.isEmpty() && !"STOP".equalsIgnoreCase(finishReason)) {
+        return new Result(false, "", "Gemini가 응답을 멈췄습니다 (" + snippet(finishReason, 40) + ")", status);
+      }
+      return new Result(false, "", "Gemini 응답에 글자가 없습니다", status);
+    }
+    return new Result(true, out, "", status);
+  }
+
+  /** 기본 엔드포인트로 사진을 보내 글자를 읽는다. 키가 없거나 형식이 틀리면 호출하지 않는다. */
+  public static Result recognize(String apiKey, String base64Jpeg) {
+    return recognizeAt(ENDPOINT, apiKey, base64Jpeg, "image/jpeg");
+  }
+
+  /** 테스트에서 로컬 HTTP 서버를 가리킬 수 있게 엔드포인트를 받는 본체. 키는 헤더로만 보낸다. */
+  static Result recognizeAt(String endpoint, String apiKey, String base64Jpeg, String mimeType) {
+    String problem = keyProblem(apiKey);
+    if (problem != null) return new Result(false, "", problem, 0);
+    String key = apiKey.trim();
+    byte[] payload;
+    try {
+      payload = buildRequestBody(base64Jpeg, mimeType).getBytes(StandardCharsets.UTF_8);
+    } catch (RuntimeException e) {
+      return new Result(false, "", redact(e.getMessage(), key), 0);
+    }
+    HttpURLConnection c = null;
+    try {
+      c = (HttpURLConnection) new URL(endpoint).openConnection();
+      c.setRequestMethod("POST");
+      c.setConnectTimeout(CONNECT_TIMEOUT_MS);
+      c.setReadTimeout(READ_TIMEOUT_MS);
+      c.setDoOutput(true);
+      c.setUseCaches(false);
+      c.setInstanceFollowRedirects(false);
+      c.setRequestProperty("Content-Type", "application/json; charset=utf-8");
+      c.setRequestProperty("Accept", "application/json");
+      c.setRequestProperty("User-Agent", AppUpdater.USER_AGENT);
+      c.setRequestProperty(HEADER_KEY, key);
+      c.setFixedLengthStreamingMode(payload.length);
+      OutputStream os = c.getOutputStream();
+      try {
+        os.write(payload);
+        os.flush();
+      } finally {
+        os.close();
+      }
+      int status = c.getResponseCode();
+      InputStream is = status >= 400 ? c.getErrorStream() : c.getInputStream();
+      String body = is == null ? "" : readLimited(is, MAX_RESPONSE_BYTES);
+      Result r = parseResponse(status, body);
+      return new Result(r.ok, redact(r.text, key), redact(r.error, key), r.status);
+    } catch (IOException e) {
+      String msg = e.getMessage() == null ? e.getClass().getSimpleName() : e.getMessage();
+      return new Result(false, "", "Gemini API에 연결하지 못했습니다: " + redact(msg, key), 0);
+    } catch (RuntimeException e) {
+      String msg = e.getMessage() == null ? e.getClass().getSimpleName() : e.getMessage();
+      return new Result(false, "", "Gemini API 요청 오류: " + redact(msg, key), 0);
+    } finally {
+      if (c != null) c.disconnect();
+    }
+  }
+
+  private static String readLimited(InputStream is, int maxBytes) throws IOException {
+    try {
+      ByteArrayOutputStream bos = new ByteArrayOutputStream();
+      byte[] buf = new byte[8192];
+      int n;
+      while ((n = is.read(buf)) > 0) {
+        if (bos.size() + n > maxBytes) throw new IOException("Gemini 응답이 너무 큽니다");
+        bos.write(buf, 0, n);
+      }
+      return new String(bos.toByteArray(), StandardCharsets.UTF_8);
+    } finally {
+      try {
+        is.close();
+      } catch (IOException ignored) {
+      }
+    }
+  }
+
+  private static String stripCodeFence(String s) {
+    if (s == null) return "";
+    String t = s.trim();
+    if (!t.startsWith("```")) return t;
+    int firstNl = t.indexOf('\n');
+    if (firstNl < 0) return t.replace("```", "").trim();
+    int end = t.lastIndexOf("```");
+    if (end <= firstNl) return t.substring(firstNl + 1).trim();
+    return t.substring(firstNl + 1, end).trim();
+  }
+
+  private static String snippet(String s, int max) {
+    if (s == null) return "";
+    String one = s.replaceAll("\\s+", " ").trim();
+    if (one.length() <= max) return one;
+    return one.substring(0, Math.max(1, max - 1)).trim() + "…";
+  }
+}

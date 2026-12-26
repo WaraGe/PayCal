@@ -9,7 +9,7 @@
 PayCal は **Naver カレンダーのように見やすい月間カレンダー**に勤務を記録し、韓国の 2026・2027 年最低賃金、法定休日、
 労働基準法の週休手当（주휴수당）・時間外・深夜・休日割増、3.3% または四大保険の控除を計算して、推定手取り額まで表示します。
 
-現在のバージョン：**v0.1.0**（`versionCode 10`）· パッケージ `dev.warage.paycal` · ライセンス GPL-3.0-only
+現在のバージョン：**v0.1.1**（`versionCode 11`）· パッケージ `dev.warage.paycal` · ライセンス GPL-3.0-only
 
 ## タブとセクション
 
@@ -17,7 +17,16 @@ PayCal は **Naver カレンダーのように見やすい月間カレンダー*
 | --- | --- | --- |
 | **캘린더（カレンダー）** | 今日 · 今月サマリー · 月間カレンダー · `WEEKS` · `QUICK ADD` | 日〜土の月間グリッド。**日曜・法定休日は赤い日付**、**土曜は青**、**今日は塗りつぶしの丸**。セル内に休日名（`삼일절`、`대체·삼일절`、`추석`…）と勤務先の色バー付きシフトチップ（`6h`）、その日の推定額（`6.5만`）。サマリーカードに今月の推定手取り・総勤務時間・週休手当・勤務日数・**前月比 ±ウォン バッジ**・**次の給料日 `D-N` / `지급일!` バッジ**。週ごとのサマリーチップ（月〜日の完全な週、週休手当の判定：支給 · 15 時間までの不足分 · 欠勤 · 週休オフの理由）。**日付を長押し → その日のシフトを明日・明後日・来週の同じ曜日など別の日へコピー**。日付を押すと不透明ダイアログ（シフト編集・削除、`+ 근무 추가`、**先週の同じ曜日をコピー**、今日なら `지금 출근/퇴근`）。テンプレートのワンタップ登録、**曜日まとめて繰り返し登録（月〜金など、1・2・4・8週）**、出退勤タイマー。 |
 | **급여·통계（給与・統計）** | `SUMMARY` · `BREAKDOWN` · `BY WORKPLACE` · `WEEKLY ALLOWANCE` · `SEARCH` · `EXPORT · BACKUP` | 精算月・勤務先フィルター別の精算サマリー（税込・推定手取り・控除額・日数/時間）、項目別明細（基本給・週休手当・時間外・深夜・休日割増・食事代・欠勤控除・控除）、勤務先別集計、週別週休手当表（15 時間充足・皆勤・金額、さらに**週休の取りこぼしチェック**：15 時間までの不足分・もっと働けば得られる週休・欠勤や週休オフ設定で逃した週休）、**直近6か月比較・年間累計ミニカード**（`RecentMonths`）、**勤務地の状態バッジ**、CSV 給与明細のコピー/保存、JSON バックアップのコピー/保存/復元。 **勤務記録検索**（`ShiftSearch`：この精算期間の勤務を勤務先名・メモ・日付で探し、結果をタップしてその日の詳細を開く）。 |
-| **근무지·설정（勤務先・設定）** | `DOCUMENT SCAN` · `WORKPLACES` · `TEMPLATES` · `QUICK CLOCK` · `THEME` · `LIQUID GLASS` · `ICON` · `UPDATE` · `ABOUT` | 書類写真の添付＋貼り付け文字の自動入力（下記）、写真添付＋端末標準の文字抽出でコピーした文書のクリップボード自動検知・共有インテント・パーサー自動入力（下記）、複数勤務先の管理（色・時給・休憩・5 人以上・週休手当・税控除方式・精算開始日・**給料日**・食事代・欠勤控除）、シフトテンプレート、出退勤タイマー、テーマ（ダーク/ライト/自動）、Liquid Glass スライダー 2 本、アプリアイコン 5 種、アプリ内更新。 |
+| **근무지·설정（勤務先・設定）** | `DOCUMENT SCAN` · `OCR` · `WORKPLACES` · `TEMPLATES` · `QUICK CLOCK` · `THEME` · `LIQUID GLASS` · `ICON` · `UPDATE` · `ABOUT` | 書類写真の添付＋貼り付け文字の自動入力（下記）、写真添付＋端末内 OCR（Tesseract 韓国語+英語）・任意の Gemini API 読み取り、クリップボード自動検知・共有インテント・パーサー自動入力（下記）、複数勤務先の管理（色・時給・休憩・5 人以上・週休手当・税控除方式・精算開始日・**給料日**・食事代・欠勤控除）、シフトテンプレート、出退勤タイマー、テーマ（ダーク/ライト/自動）、Liquid Glass スライダー 2 本、アプリアイコン 5 種、アプリ内更新。 |
+
+## v0.1.1 の新機能
+- **写真からその場で文字読み取り — 端末内 OCR（`LocalOcr`、`OcrSpec`）**: `[근무지 · 설정] → DOCUMENT SCAN` で給与明細・労働契約書の写真を添付し `[사진 글자 읽기 (기기 안)]` を押すと、**Tesseract4Android 4.9.0**（Tesseract 5.5.1 · Leptonica 1.85.0）と公式 `tesseract-ocr/tessdata_fast` の**韓国語（`kor`）・英語（`eng`）**モデルが写真の文字を読み取ります。言語データ（1,677,415 + 4,113,088 ≈ 5.5 MB）と JNI ライブラリ（`arm64-v8a`・`armeabi-v7a`）を APK に同梱し、**初回からオフライン・無料**で動作し、写真は端末の外に出ません。APK は約 0.58 MB → 約 9.7 MB になりました。
+- **任意の本人 Gemini API キー OCR（`GeminiOcr`、`OcrPrefs`、設定 `OCR` カード）**: 既定は OFF。`OCR` カードのパスワード入力欄で本人の **Gemini API キー**を入力・保存・削除でき、キーを保存したときだけ写真認識画面に `[Gemini API로 읽기]` が表示されます。押すと写真を Google サーバーへ送る確認画面のあと `gemini-2.5-flash`（`generativelanguage.googleapis.com`）へ送信します（キーは `x-goog-api-key` ヘッダーのみで送り、URL・本文には入れません）。ご本人のキーの使用量・料金が適用されます。
+- **キーを露出しない**: キーは端末のアプリ専用 `SharedPreferences`（`paycal_secret`）にのみ保存し、バックアップ JSON・復元検証・アプリ情報カード・更新確認・ログ・共有のどこにも入れません。画面には末尾 4 文字（`••••abcd`）だけを表示し、エラー文からもキーを伏せます（`redact`）。アプリのコード・リポジトリ・APK にハードコードされた API キーはありません。
+- **OCR → プレビュー → 反映**: 読み取った文字は改行・空白を整え（`OcrSpec.sanitizeOcrText`）てそのまま `DocumentParser` に渡し、既存の**不透明なプレビュー・確認ダイアログ**で修正して `[반영]` を押すまで保存しません。項目が見つからないときは読み取った文字を貼り付け編集欄にそのまま入れます。OCR 結果の案内（`ocrStatus`）は画面回転後も保持します。
+- **権限の変更なし**: `INTERNET`・`REQUEST_INSTALL_PACKAGES` の **2 つのまま**です（端末内 OCR は権限不要、Gemini API は既存の `INTERNET` を使用）。マニフェストには `android:extractNativeLibs="true"` のみ明記しました。
+- **検証**: JVM 単体テスト **1,538/1,538 通過** — 同梱 `tessdata`・`classes.jar` のサイズ/SHA-256 が公式ファイルと一致、2 ABI × 4 個の `.so` の存在、`build.sh` のパッケージング、`ocrScale`・`sanitizeOcrText`・OCR 文字 → `DocumentParser`、Gemini キーの規則・伏字・`redact`、リクエスト本文・応答/エラー解析、ローカル HTTP 往復（キーはヘッダーのみ・URL/本文に無し・サーバーがキーを返してもエラーに残らない・キーが無ければ呼ばない）、バックアップ/アプリ情報/更新/ログでのキー非参照、リポジトリ全体のハードコードキー 0 件、6 言語 README・CHANGELOG・リリースノート・`docs/OCR_DECISION.md` 更新。
+- **実機未検証**: 実機での Tesseract 韓国語認識の精度・速度・メモリ・ネイティブクラッシュの有無、Gemini API の実呼び出し（本人キーが必要）、設定 OCR カード・進捗表示の画面描画は、このビルド環境（KVM なし）で実行検証できませんでした。
 
 ## v0.1.0 の新機能
 
@@ -27,7 +36,7 @@ PayCal は **Naver カレンダーのように見やすい月間カレンダー*
   - `AppUpdater`: HTML コメント（`<!-- … -->`）・宣言（`<!DOCTYPE …>`）・処理命令（`<?…?>`）を飛ばし、要素の終わり `>` を引用符の外だけで探し、canonical 判定を増分で線形化（1.5MB タグ長連・2MB コメント・2MB マーカー・閉じない引用符内 `>` の繰り返しがすべて <2 秒）。予算がタグ途中で切れた断片は返しません。`\u` は 4 桁 hex のみ（符号拒否）。`cleanupStaleApks` は `PayCal-` 接頭辞のファイルだけを整理（他アプリの APK/`.part`/`.sha256` は保持）。
   - `BackupValidator`/`PayStore`: `exportedAt` の ISO-8601 オフセット・小数秒・最上位メンバーのみ・旧日付値互換、ネスト 64/65、孤立サロゲート・DEL・U+FFFE/U+FFFF・BOM。
   - 計算境界: 削除勤務先、月境界週（11/30~12/6）・年またぎ週（12/28~1/3）の週休、0 円月、目標飽和、閏年、5 人以上週 45h・平日 16:00~02:00 の重複加算。UI: `rethemeOpenDialog` 入力保持・SAF 残留整理・`onDestroy`・360~599dp・WCAG テキスト 4.5:1 30 ペア/非テキスト 3:1 7 ペア。
-- **JVM 検査 1,496 件**（v0.0.9 1,448 件 + v0.1.0 48 件）: AppFacts、アプリ情報カード、`exportNotice` ソース、コメント/DOCTYPE/PI/引用内 `>` の 8 種ページ ×1~24 バイト全チャンク、全予算カットで断片 0、敵対的ページ <2 秒、厳格 `\u`、`PayCal-` 接頭辞整理、exportedAt/サロゲート/BOM、計算境界、360~599dp、WCAG、6 言語 README（v0.1.0 節、versionCode 10、`PayCal-0.1.0.apk`）。
+- **JVM 検査 1,496 件**（v0.0.9 1,448 件 + v0.1.0 48 件）: AppFacts、アプリ情報カード、`exportNotice` ソース、コメント/DOCTYPE/PI/引用内 `>` の 8 種ページ ×1~24 バイト全チャンク、全予算カットで断片 0、敵対的ページ <2 秒、厳格 `\u`、`PayCal-` 接頭辞整理、exportedAt/サロゲート/BOM、計算境界、360~599dp、WCAG、6 言語 README（v0.1.0 節、versionCode 10、`PayCal-0.1.1.apk`）。
 - 実機未検証: アプリ情報カードのバッジと権限説明、回転後も残り復元で消える「파일로 저장했습니다」案内、実際の GitHub HTML 処理（コメント・引用内 `>`）は JVM 純粋 Java テストとソース接続確認のみ。
 
 ## v0.0.9 の新機能
@@ -111,13 +120,14 @@ PayCal は **Naver カレンダーのように見やすい月間カレンダー*
   - WCAG 非テキストコントラスト 3:1：ダークの選択チップ枠（2.90→3.40）、ライト/ダークのスライダー線（2.42/2.69→3.53/3.51）、ライトの日曜赤（`#C62828`、surface_high 4.88）。
 - **JVM 検査 1,009 件**（v0.0.3 の 823 件 + v0.0.4 の 186 件）。
 
-## 書類スキャン · 自動入力（v0.0.2 の範囲を正直に）
-
-- **v0.0.2 にも写真の文字をアプリ内ですぐ読む OCR エンジンはありません。** ML Kit 韓国語バンドル（推移依存 98 個・AndroidX/Play Services/Firebase、Play Services のない端末では制約）と Tesseract4Android（AAR 12.8 MB ＋ 韓国語モデル 1.7 MB fast / 12.5 MB best、実機精度は未検証）を検討し、pure `javac/d8` ビルド・最小権限・オフライン動作を守るため採用しませんでした（[docs/OCR_DECISION.md](docs/OCR_DECISION.md)）。
-- **写真の添付はそのまま**：`사진 촬영` / `사진 선택` で給与明細・労働契約書の写真をアプリ内だけに保存します（外部送信なし）。アプリ内の **[사진에서 글자 복사하는 방법]** が、端末標準の文字抽出（Galaxy テキスト抽出・OPPO/ColorOS スマートテキスト・Google レンズ・iPhone ライブテキスト）でコピーする 4 ステップを案内します。
-- **クリップボード自動検知**：端末標準の文字抽出でコピーして PayCal に戻ると、パーサーが 2 項目以上を読める文書文字をクリップボードから検知し、要約バナーと `[복사한 글자로 자동 기입]` を表示します。挨拶や 1 項目だけの文は無視します。他のアプリから文字を**共有**して PayCal を選ぶと（`ACTION_SEND text/plain`）貼り付け画面がすぐ開きます。権限追加なし。
-- **韓国語パーサー強化**（`DocumentParser.java`）：事業所名・時給・月給・基本給・週休手当・時間外/深夜/休日手当・食事代・国民年金/健康保険/長期療養/雇用保険・所得税/地方所得税/3.3%・控除合計・手取り・勤務時間（日またぎ含む）・曜日・休憩・支給日・精算開始日・5 人以上かどうか。v0.0.2 では OCR 誤認（`O/o→0`、`I/l/|→1`）、`10, 320` のカンマ前後空白、`원` 欠落、タブ・改行、2027 年契約書の表現、`2027년 최저시급 10,700원` の案内文を実時給と取り違えないこと、`정산 기간: 매월 25일~...`、1 行の `근무요일: 월~금 09:00~15:00` に対応しました。
-- 書類にない値は**推測しません**。月給だけなら `月給 ÷ 209 時間` で逆算し、その事実を表示します。**不透明なプレビュー・確認ダイアログ**で修正して `[반영]` を押すまで保存しません。明細の食事代が月合計の可能性がある旨の注意も表示します。
+## 書類スキャン · 写真 OCR · 自動入力（v0.1.1）
+- **端末内 OCR（Tesseract 韓国語+英語、既定）**: 写真を添付して `[사진 글자 읽기 (기기 안)]` を押すと、APK に同梱した Tesseract4Android 4.9.0（Tesseract 5.5.1 · Leptonica 1.85.0）と公式 `tessdata_fast` の `kor`・`eng` モデル（約 5.5 MB）がオフラインで文字を読み取ります。対応 ABI は `arm64-v8a`・`armeabi-v7a` で、写真は端末の外に出ません。初回使用時に assets の言語データをアプリ専用領域（`filesDir/ocr/tessdata/`）へコピーします。（[docs/OCR_DECISION.md](docs/OCR_DECISION.md)）
+- **任意の本人 Gemini API キー OCR（既定 OFF）**: `[근무지 · 설정] → OCR` カードで本人の Gemini API キーを入力・保存・削除できます。キーを保存したときだけ写真認識画面に `[Gemini API로 읽기]` が表示され、押すと写真を Google Gemini API（`gemini-2.5-flash`）へ送る確認画面を経ます。キーはアプリ専用 `SharedPreferences`（`paycal_secret`）にのみ保存し、バックアップ JSON・アプリ情報・更新・ログ・共有に入れず、画面にも末尾 4 文字だけを表示します。アプリのコード・リポジトリ・APK にハードコードされた API キーはありません。
+- **写真はこれまでどおり添付のみ**: `사진 촬영`（`ACTION_IMAGE_CAPTURE` + アプリ専用 `ScanProvider`）/ `사진 선택`（`ACTION_OPEN_DOCUMENT`）で明細書・契約書の写真をアプリ内だけに保管します。OCR を使わない経路では外部送信しません。
+- **端末標準の文字抽出・クリップボード・共有の補助経路を維持**: 端末標準の文字抽出（Galaxy テキスト抽出・OPPO/ColorOS スマートテキスト・Google レンズ・iPhone ライブテキスト）でコピーした文書文字をクリップボードから自動検知し、パーサーが 2 項目以上を読めたときだけ要約バナーと `[복사한 글자로 자동 기입]` を表示します。他のアプリから文字を共有して PayCal を選ぶと（`ACTION_SEND text/plain`）貼り付け画面が直接開きます（権限追加なし）。
+- **文書パーサー**（`DocumentParser.java`）: 事業所名・時給・月給・基本給・週休手当・時間外/深夜/休日手当・食事代・国民年金/健康保険/長期療養/雇用保険・所得税/地方所得税/3.3%・控除合計・手取り額・勤務時間（日跨ぎ含む）・勤務曜日・休憩時間・給料日・精算開始日・5 人以上かどうかを読み取ります。OCR の誤認（`O/o→0`、`I/l/|→1`）、`10, 320` のカンマ空白、`원` 欠落、タブ・改行、2027 年契約の文言、`2027년 최저시급 10,700원` の案内文と実際の時給の区別、`정산 기간: 매월 25일~...`、1 行の `근무요일: 월~금 09:00~15:00` を処理します。
+- **確認してから反映**: OCR 結果は整理してそのまま `DocumentParser` に渡し、**不透明なプレビュー・確認ダイアログ**で修正し `[반영]` を押すまで保存しません。値が見つからないときは読み取った文字を編集欄にそのまま入れます。文書にない値は推測せず、月給だけなら `月給 ÷ 209 時間` で逆算してその旨を表示します。明細書の食事代が月合計かもしれない旨の案内も出します。
+- **実機未検証**: 実機での Tesseract 韓国語認識の精度・速度・メモリ・ネイティブクラッシュ、Gemini API の実呼び出しはこのビルド環境（KVM なし）で実行検証できていません。JVM テストは同梱ファイルのハッシュ・前処理・リクエスト/レスポンス解析・キー非露出・ソース接続のみ確認しています。
 
 ## 検証済みの法定数値（公式出典）
 
@@ -147,16 +157,17 @@ PayCal は **Naver カレンダーのように見やすい月間カレンダー*
 
 ## ダウンロードとインストール
 
-- リリース：<https://github.com/WaraGe/PayCal/releases/latest> — `PayCal-0.1.0.apk` と `PayCal-0.1.0.apk.sha256`
-- リリースノート：[docs/releases/v0.1.0.md](docs/releases/v0.1.0.md)
+- リリース：<https://github.com/WaraGe/PayCal/releases/latest> — `PayCal-0.1.1.apk` と `PayCal-0.1.1.apk.sha256`
+- リリースノート：[docs/releases/v0.1.1.md](docs/releases/v0.1.1.md)
 - インストール前に SHA-256 を確認してください。署名：APK Signature Scheme v3 のみ（minSdk 28）。
 - アプリ内 `[근무지 · 설정] → 앱 업데이트` が GitHub `WaraGe/PayCal` を確認し、SHA-256 検証後にのみインストーラーを開きます。
 
 ## 権限とプライバシー
 
 - 権限は **2 つのみ**：`INTERNET`（更新確認）と `REQUEST_INSTALL_PACKAGES`（更新のインストール画面）。
-- ストレージ・位置情報・連絡先・カメラ権限は要求しません。写真はシステムピッカー（`ACTION_OPEN_DOCUMENT`）またはアプリ専用キャプチャファイル（`ScanProvider`、`cache/scans/capture.jpg`）のみで扱い、外部送信しません。
+- ストレージ・位置情報・連絡先・カメラ権限は要求しません。写真はシステムピッカー（`ACTION_OPEN_DOCUMENT`）またはアプリ専用キャプチャファイル（`ScanProvider`、`cache/scans/capture.jpg`）のみで扱い、外部送信しません（下記の任意 Gemini API モードを除く）。
 - 記録・設定は端末内（`SharedPreferences`）だけに保存。バックアップ JSON は自分で書き出したファイル/文字でのみ移動します。
+- **写真 OCR と Gemini API キー（任意）**: 端末内 OCR はオフラインで写真を外部送信しません。本人の Gemini API キーを保存して `[Gemini API로 읽기]` を押したとき（確認画面あり）だけ、写真が Google Gemini API へ送信され、ご本人のキーの使用量・料金が適用されます。キーはアプリ専用 `SharedPreferences`（`paycal_secret`）にのみ保存し、バックアップ JSON・アプリ情報・更新・ログ・共有には含めず、アプリのコード・リポジトリ・APK にハードコードされたキーはありません。
 
 ## ビルドとテスト
 
@@ -164,7 +175,7 @@ PayCal は **Naver カレンダーのように見やすい月間カレンダー*
 
 ```bash
 ./build.sh                 # → paycal-unsigned.apk（ANDROID_HOME か /workspace/.cache/toolchain/sdk を使用）
-sh tests/run-tests.sh      # デスクトップ JVM 単体テスト（1496 チェック）
+sh tests/run-tests.sh      # デスクトップ JVM 単体テスト（1,538 チェック）
 ```
 
 署名（v3 のみ）：
@@ -174,7 +185,7 @@ set -a; . /workspace/paycal-keystore/keystore.env; set +a
 apksigner sign --ks "$PAYCAL_KEYSTORE" --ks-type JKS --ks-key-alias "$PAYCAL_KEY_ALIAS" \
   --ks-pass env:PAYCAL_STORE_PASS --key-pass env:PAYCAL_KEY_PASS \
   --v1-signing-enabled false --v2-signing-enabled false --v3-signing-enabled true \
-  --min-sdk-version 28 --out PayCal-0.1.0.apk paycal-unsigned.apk
+  --min-sdk-version 28 --out PayCal-0.1.1.apk paycal-unsigned.apk
 ```
 
 リリース用キーストアはリポジトリ外 `/workspace/paycal-keystore/` にあります（`*.jks`・`keystore.env` はコミット禁止）。
@@ -211,19 +222,25 @@ src/dev/warage/paycal/
   CalendarGrid.java        月間グリッド（休日・今日・シフトチップ）
   Json.java / PayStore.java            JSON バックアップ/復元、保存、CSV 給与明細
   DocumentParser.java      韓国語の給与明細/契約書テキストパーサー（pure Java）
+  OcrSpec.java             OCR 仕様・同梱ファイルのハッシュ・拡縮・文字整理（pure Java, v0.1.1）
+  LocalOcr.java            端末内 Tesseract OCR ラッパー（assets/tessdata コピー・TessBaseAPI）
+  OcrPrefs.java            本人 Gemini API キーのアプリ専用ストア（paycal_secret、非露出）
+  GeminiOcr.java           任意 Gemini API OCR のリクエスト/レスポンスとキー伏字（pure Java, v0.1.1）
   ScanProvider.java        カメラ撮影用のアプリ専用 content provider
   GlassOpacity/LiquidGlassDrawable/GlassDock/GlassSliderTrack/Views/...   共通 Liquid Glass フレーム
   AppUpdater/UpdateCenter/UpdatePopup/UpdateProvider.java   アプリ内アップデーター（GitHub Releases + SHA-256）
   IconChoice/LauncherIcons.java  選択可能なランチャーアイコン 5 種
 res/                       values(-night) colors/styles、ベクターアイコン、5 種 mipmap アイコン
-tests/                     PayCalTest.java + run-tests.sh（1496 チェック）
+assets/tessdata/           번들 OCR 언어 데이터 kor·eng (tessdata_fast, Apache-2.0)
+libs/tesseract4android/   Tesseract4Android 4.9.0 classes.jar + arm64-v8a·armeabi-v7a JNI .so
+tests/                     PayCalTest.java + run-tests.sh（1,538 チェック）
 tools/make_icons.py        5 種アイコン生成スクリプト（PIL）
 docs/SOURCES.md            公式出典・休日表・ベンチマーク記録
-docs/OCR_DECISION.md       OCR 検討結果と端末標準文字抽出の連携
-docs/releases/v0.1.0.md    v0.1.0 リリースノート（v0.0.7 → v0.0.7.md, v0.0.6 → v0.0.6.md, v0.0.5 → v0.0.5.md, v0.0.4 → v0.0.4.md）
+docs/OCR_DECISION.md       OCR 決定：v0.1.1 端末内 Tesseract 採用の根拠・ファイルハッシュ・任意 Gemini API キーモード
+docs/releases/v0.1.1.md    v0.1.1 リリースノート（端末内韓国語 OCR・本人 Gemini API キー OCR）
 docs/releases/v0.0.7.md    v0.0.7 リリースノート（v0.0.6 → v0.0.6.md, v0.0.5 → v0.0.5.md, v0.0.4 → v0.0.4.md）
 docs/releases/v0.0.5.md    v0.0.5 リリースノート（v0.0.4 → v0.0.4.md）
-CHANGELOG.md               v0.1.0 変更履歴
+CHANGELOG.md               v0.1.1 変更履歴
 ```
 
 ## v0.0.7 で未検証の事項

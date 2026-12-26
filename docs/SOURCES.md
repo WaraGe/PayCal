@@ -164,8 +164,12 @@ WorkersNote https://workersnote.com/alba_note · 하우머치 Google Play https:
 | 매니지 | 사장님용 인력 관리(근무표→급여 자동 계산, QR 출퇴근, 명세서 카톡 전송, 전자계약, 구독) | 알바생 개인용으로 가볍게: 가입·서버 없이 기기 저장, 주휴·가산·공제·CSV/JSON 백업. 전자계약·QR·카톡 전송은 사업장 기능이라 채택하지 않음 |
 | 네이버 캘린더 | 월 뷰에서 이전·다음 달 일정을 한눈에, 날짜 길게 눌러 빠른 등록, 일정 상세의 **일정 복사**(반복 제외), 반복(매주 월~금) | 일~토 월간 격자·공휴일/토요일 색·오늘 원형 강조·상세 다이얼로그, **v0.0.2: 지난주 같은 요일 복사 + 요일 반복 등록** |
 
-## 7. 문서 사진 자동 기입 (v0.0.2 범위)
+## 7. 문서 사진 자동 기입 (v0.0.2 범위 → v0.1.1 온디바이스 OCR)
 
+> **v0.1.1 갱신(2026-12-26)**: 이제 앱 안에 실제 온디바이스 OCR(**Tesseract4Android 4.9.0** +
+> 공식 `tessdata_fast` `kor`·`eng` 번들)이 들어 있고, 선택형으로 사용자 본인 Gemini API 키로
+> `gemini-2.5-flash` 비전 OCR을 쓸 수 있습니다. 아래 v0.0.2 문단은 당시 결정의 기록이며 최신
+> 내용은 `docs/OCR_DECISION.md`와 [9절](#9-사진-ocr-출처-v011)을 보세요.
 - v0.0.2도 **사진 속 글자를 앱 안에서 읽는 OCR 엔진은 포함하지 않습니다.** ML Kit 한국어 번들(전이
   의존성 98개·AndroidX/Play Services/Firebase, Play Services 없는 기기 제약)과 Tesseract4Android
   (AAR 12.8 MB + 한국어 모델 1.7 MB fast/12.5 MB best, 실기기 정확도 미검증)를 검토한 결과
@@ -208,3 +212,26 @@ WorkersNote https://workersnote.com/alba_note · 하우머치 Google Play https:
   근무지 색 칩과 공휴일 빨강/토요일 파랑은 달력 칸·배지 안에만 들어갑니다.
 - 하단 독(`dock_glass_pct`)·카드(`card_glass_pct`) 투명도는 따로 조절하며, 100%는 완전 투명 유리,
   모든 다이얼로그는 슬라이더와 무관하게 불투명(`DIALOG_PERCENT = 0`)입니다.
+
+## 9. 사진 OCR 출처 (v0.1.1)
+
+조사·확인일: 2026-12-26 (Asia/Seoul).
+
+| 자료 | 출처 | 크기 | SHA-256 | 라이선스 |
+| --- | --- | --- | --- | --- |
+| Tesseract4Android 4.9.0 AAR | JitPack `cz.adaptech.tesseract4android:tesseract4android:4.9.0` (원본 저장소 `adaptech-cz/Tesseract4Android`) | 12,848,454 B | `bce5d6413a1a5ae3d7240033fbbc851ba3217d0a08d9769400e17a077f42cb2a` | Apache-2.0 |
+| AAR의 `classes.jar` → `libs/tesseract4android/classes.jar` | 위 AAR | 49,997 B | `5466930812c64924a3bbe02dcc7dbfa4c4ba19eed86dd2ae5ec2a666301ad1a1` | Apache-2.0 |
+| `kor.traineddata` → `assets/tessdata/` | `tesseract-ocr/tessdata_fast` `main` | 1,677,415 B | `6b85e11d9bbf07863b97b3523b1b112844c43e713df8b66418a081fd1060b3b2` | Apache-2.0 |
+| `eng.traineddata` → `assets/tessdata/` | `tesseract-ocr/tessdata_fast` `main` | 4,113,088 B | `7d4322bd2a7749724879683fc3912cb542f19906c83bcc1a52132556427170b2` | Apache-2.0 |
+| JNI `.so` 8개(2 ABI × 4) | 위 AAR의 `jni/<abi>/{libjpeg,libleptonica,libpngx,libtesseract}.so` | — | AAR 항목 그대로 | Tesseract Apache-2.0 · Leptonica BSD-2-Clause · libjpeg BSD · libpng |
+
+- Tesseract4Android 4.9.0 구성: Tesseract 5.5.1 · Leptonica 1.85.0 · libjpeg v9f · libpng 1.6.48
+  (`https://github.com/adaptech-cz/Tesseract4Android` README, 2026-12-26 확인). JitPack 모듈 메타데이터
+  (`repo.gradle.org/artifactory/jitpack/cz/adaptech/tesseract4android/tesseract4android/4.9.0/tesseract4android-4.9.0.module`)의
+  SHA-256과 내려받은 AAR 해시가 일치했습니다.
+- `tessdata_fast` README: LSTM 전용(fast 8-bit) 모델, `https://raw.githubusercontent.com/tesseract-ocr/tessdata_fast/main/README.md`.
+  `kor`·`eng` 두 파일 모두 위 `main` URL에서 내려받아 SHA-256이 일치했습니다.
+- 선택형 Gemini API OCR: `https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash:generateContent`
+  (Google Gemini API, 인증은 요청 헤더 `x-goog-api-key`, 키는 사용자가 직접 입력·저장하며 앱/저장소/APK에
+  하드코딩하지 않음). 사용자 키의 사용량·요금 정책은 Google 계정 기준을 따릅니다.
+

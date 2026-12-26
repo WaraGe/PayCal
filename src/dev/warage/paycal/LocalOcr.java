@@ -1,0 +1,183 @@
+// SPDX-License-Identifier: GPL-3.0-only
+// PayCal v0.1.1 — 온디바이스 Tesseract OCR (Tesseract4Android 4.9.0, 한글+영문).
+package dev.warage.paycal;
+
+import android.content.Context;
+import android.graphics.Bitmap;
+import android.os.Build;
+import com.googlecode.tesseract.android.TessBaseAPI;
+import java.io.ByteArrayOutputStream;
+import java.io.File;
+import java.io.FileOutputStream;
+import java.io.IOException;
+import java.io.InputStream;
+import java.io.OutputStream;
+
+/**
+ * v0.1.1 온디바이스 OCR: APK assets에 함께 넣은 Tesseract4Android 4.9.0(네이티브 libtesseract·
+ * libleptonica·libjpeg·libpngx)과 {@code tessdata_fast}의 {@code kor}·{@code eng} 모델로 사진 속
+ * 글자를 기기 안에서 읽는다. 네트워크를 쓰지 않으며 사진이 기기를 떠나지 않는다.
+ *
+ * <p>언어 데이터는 첫 사용 때 assets/tessdata/*.traineddata를 앱 전용 저장소(filesDir/ocr/tessdata/)로
+ * 복사한다(이미 같은 크기로 있으면 다시 복사하지 않음).
+ */
+public final class LocalOcr {
+  private LocalOcr() {}
+
+  /** 이 기기에서 온디바이스 OCR을 쓸 수 없을 때(네이티브 라이브러리 없음 등). */
+  public static final class OcrUnavailableException extends Exception {
+    public OcrUnavailableException(String message, Throwable cause) {
+      super(message, cause);
+    }
+  }
+
+  private static final Object DATA_LOCK = new Object();
+
+  /**
+   * assets/tessdata/{kor,eng}.traineddata를 filesDir/ocr/tessdata/로 준비하고 Tesseract에 넘길
+   * 데이터 경로(filesDir/ocr)를 돌려준다.
+   */
+  static File ensureTessdata(Context context) throws IOException {
+    Context app = context.getApplicationContext() == null ? context : context.getApplicationContext();
+    synchronized (DATA_LOCK) {
+      File dataDir = new File(app.getFilesDir(), OcrSpec.DATA_SUBDIR);
+      File td = new File(dataDir, OcrSpec.ASSET_DIR);
+      if (!td.isDirectory() && !td.mkdirs()) {
+        throw new IOException("OCR 언어 데이터 폴더를 만들지 못했습니다");
+      }
+      for (String name : OcrSpec.TRAINEDDATA) {
+        long expected = OcrSpec.traineddataBytes(name);
+        File out = new File(td, name);
+        if (out.isFile() && out.length() == expected) continue;
+        File tmp = new File(td, name + ".part");
+        if (tmp.exists()) tmp.delete();
+        InputStream in = null;
+        OutputStream os = null;
+        try {
+          in = app.getAssets().open(OcrSpec.ASSET_DIR + "/" + name);
+          os = new FileOutputStream(tmp);
+          byte[] buf = new byte[16384];
+          int n;
+          long total = 0;
+          while ((n = in.read(buf)) > 0) {
+            total += n;
+            if (total > expected) throw new IOException("OCR 언어 데이터 크기가 예상과 다릅니다: " + name);
+            os.write(buf, 0, n);
+          }
+          os.flush();
+        } catch (IOException e) {
+          if (tmp.exists()) tmp.delete();
+          throw new IOException("OCR 언어 데이터(" + name + ")를 준비하지 못했습니다: " + e.getMessage(), e);
+        } finally {
+          if (in != null) try { in.close(); } catch (IOException ignored) {}
+          if (os != null) try { os.close(); } catch (IOException ignored) {}
+        }
+        if (tmp.length() != expected) {
+          tmp.delete();
+          throw new IOException("OCR 언어 데이터(" + name + ")가 손상되었습니다");
+        }
+        if (out.exists() && !out.delete()) {
+          tmp.delete();
+          throw new IOException("예전 OCR 언어 데이터를 바꾸지 못했습니다: " + name);
+        }
+        if (!tmp.renameTo(out)) {
+          tmp.delete();
+          throw new IOException("OCR 언어 데이터를 저장하지 못했습니다: " + name);
+        }
+      }
+      return dataDir;
+    }
+  }
+
+  /** 사진을 Tesseract에 넣을 크기·형식(ARGB_8888)으로 맞춘다. 원본을 바꾸지 않는다. */
+  static Bitmap prepare(Bitmap source) {
+    float scale = OcrSpec.ocrScale(source.getWidth(), source.getHeight());
+    Bitmap argb = source.getConfig() == Bitmap.Config.ARGB_8888
+        ? source : source.copy(Bitmap.Config.ARGB_8888, false);
+    if (argb == null) argb = source;
+    if (scale != 1f) {
+      int w = Math.max(1, Math.round(source.getWidth() * scale));
+      int h = Math.max(1, Math.round(source.getHeight() * scale));
+      Bitmap scaled = Bitmap.createScaledBitmap(argb, w, h, true);
+      if (argb != source && argb != scaled) argb.recycle();
+      if (scaled != null) return scaled;
+    }
+    return argb;
+  }
+
+  /**
+   * 사진에서 글자를 읽는다. 반드시 백그라운드 스레드에서 호출한다.
+   *
+   * @return 정리된 글자(빈 문자열일 수 있음)
+   */
+  public static String recognize(Context context, Bitmap source) throws Exception {
+    if (source == null || source.isRecycled()) throw new IOException("사진이 없습니다");
+    Context app = context.getApplicationContext() == null ? context : context.getApplicationContext();
+    File dataDir = ensureTessdata(app);
+    Bitmap prepared = null;
+    TessBaseAPI api = null;
+    try {
+      prepared = prepare(source);
+      try {
+        api = new TessBaseAPI();
+      } catch (UnsatisfiedLinkError e) {
+        throw new OcrUnavailableException(unsupportedAbiMessage(), e);
+      }
+      boolean inited;
+      try {
+        inited = api.init(dataDir.getAbsolutePath(), OcrSpec.LANG, TessBaseAPI.OEM_LSTM_ONLY);
+      } catch (UnsatisfiedLinkError e) {
+        throw new OcrUnavailableException(unsupportedAbiMessage(), e);
+      }
+      if (!inited) {
+        throw new IOException("OCR 엔진을 초기화하지 못했습니다 (언어 " + OcrSpec.LANG + ")");
+      }
+      api.setPageSegMode(TessBaseAPI.PageSegMode.PSM_AUTO);
+      api.setImage(prepared);
+      String text = api.getUTF8Text();
+      return OcrSpec.sanitizeOcrText(text);
+    } finally {
+      if (api != null) {
+        try {
+          api.recycle();
+        } catch (RuntimeException ignored) {
+        }
+      }
+      if (prepared != null && prepared != source && !prepared.isRecycled()) prepared.recycle();
+    }
+  }
+
+  /** Gemini API 모드로 보낼 JPEG 바이트. */
+  public static byte[] encodeJpeg(Bitmap source, int quality) {
+    if (source == null || source.isRecycled()) return null;
+    Bitmap prepared = prepare(source);
+    try {
+      ByteArrayOutputStream bos = new ByteArrayOutputStream();
+      int q = Math.max(40, Math.min(95, quality));
+      if (!prepared.compress(Bitmap.CompressFormat.JPEG, q, bos)) return null;
+      return bos.toByteArray();
+    } finally {
+      if (prepared != null && prepared != source && !prepared.isRecycled()) prepared.recycle();
+    }
+  }
+
+  /** 온디바이스 OCR 실패를 사용자에게 보여 줄 한국어 문장으로 바꾼다. */
+  public static String describeFailure(Throwable t) {
+    if (t == null) return "사진에서 글자를 읽지 못했습니다";
+    if (t instanceof OcrUnavailableException) return t.getMessage();
+    if (t instanceof OutOfMemoryError) return "사진이 너무 커서 메모리가 부족합니다. 사진을 조금 작게 다시 찍어 보세요";
+    String msg = t.getMessage();
+    if (msg == null || msg.trim().isEmpty()) msg = t.getClass().getSimpleName();
+    return "사진에서 글자를 읽지 못했습니다: " + msg;
+  }
+
+  private static String unsupportedAbiMessage() {
+    String abi = "알 수 없음";
+    try {
+      if (Build.SUPPORTED_ABIS != null && Build.SUPPORTED_ABIS.length > 0) abi = Build.SUPPORTED_ABIS[0];
+    } catch (RuntimeException ignored) {
+    }
+    return "이 기기(" + abi + ")에는 온디바이스 OCR 라이브러리(" + OcrSpec.abiLabel()
+        + ")가 없습니다. Gemini API 모드나 기기 기본 글자 추출을 이용해 주세요";
+  }
+}

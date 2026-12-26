@@ -49,6 +49,8 @@ mkdir -p build/test-classes
   src/dev/warage/paycal/SingleFlight.java \
   src/dev/warage/paycal/WeeklyAudit.java \
   src/dev/warage/paycal/DocumentParser.java \
+  src/dev/warage/paycal/OcrSpec.java \
+  src/dev/warage/paycal/GeminiOcr.java \
   tests/dev/warage/paycal/PayCalTest.java
 
 echo "== Running JVM unit tests =="

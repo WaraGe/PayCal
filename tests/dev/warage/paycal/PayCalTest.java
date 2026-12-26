@@ -95,6 +95,8 @@ public final class PayCalTest {
     v009FeaturesAndAudit();
     System.out.println("== v0.1.0 — 앱 정보 카드·내보내기 안내·최종 감사 회귀");
     v010FeaturesAndAudit();
+    System.out.println("== v0.1.1 — 온디바이스 한글 OCR·본인 Gemini API 키 모드 회귀");
+    v011OcrAndGeminiKey();
     System.out.println("== IconChoice / manifest / AppUpdater");
     iconsManifestUpdater();
 
@@ -1589,7 +1591,7 @@ public final class PayCalTest {
     ok("실패 후 14분 → 안 함", !UpdatePopup.shouldCheckOnLaunch(true, t0, false, t0 + 14 * 60_000L));
     ok("실패 후 15분 → 재시도", UpdatePopup.shouldCheckOnLaunch(true, t0, false, t0 + AppUpdater.FAILED_RETRY_MS));
     ok("팝업 꺼짐 → 언제나 자동 확인 안 함", !UpdatePopup.shouldCheckOnLaunch(false, 0L, true, t0));
-    eq("User-Agent 0.1.0", "PayCal/0.1.0", AppUpdater.USER_AGENT);
+    eq("User-Agent 0.1.1", "PayCal/0.1.1", AppUpdater.USER_AGENT);
 
     // ---- WCAG 대비 (라이트·다크 핵심 글자/배경 쌍 ≥ 4.5:1)
     ok("contrastRatio(흰색, 검정) ≈ 21", Math.abs(Palette.contrastRatio(0xFFFFFFFF, 0xFF000000) - 21.0) < 0.01);
@@ -1702,8 +1704,8 @@ public final class PayCalTest {
         && manifest.contains(".LauncherLight") && manifest.contains(".LauncherCalendar") && manifest.contains(".LauncherLedger"));
     ok("manifest classic enabled, others disabled", manifest.contains("android:name=\".LauncherClassic\"\n        android:targetActivity=\".MainActivity\"\n        android:enabled=\"true\"")
         && manifest.contains("android:name=\".LauncherCalendar\"\n        android:targetActivity=\".MainActivity\"\n        android:enabled=\"false\""));
-    ok("package dev.warage.paycal / versionName 0.1.0 / versionCode 10", manifest.contains("package=\"dev.warage.paycal\"")
-        && manifest.contains("android:versionName=\"0.1.0\"") && manifest.contains("android:versionCode=\"10\""));
+    ok("package dev.warage.paycal / versionName 0.1.1 / versionCode 11", manifest.contains("package=\"dev.warage.paycal\"")
+        && manifest.contains("android:versionName=\"0.1.1\"") && manifest.contains("android:versionCode=\"11\""));
     ok("manifest text/plain SEND filter for shared document text", manifest.contains("<action android:name=\"android.intent.action.SEND\"/>")
         && manifest.contains("<data android:mimeType=\"text/plain\"/>"));
     ok("minSdk 28 / targetSdk 35", manifest.contains("android:minSdkVersion=\"28\"") && manifest.contains("android:targetSdkVersion=\"35\""));
@@ -1829,13 +1831,14 @@ public final class PayCalTest {
 
     // 소스 규칙: 문서 스캔은 OCR을 가장하지 않는다
     String mainSrc = read("src/dev/warage/paycal/MainActivity.java");
-    ok("MainActivity: OCR 미내장을 솔직히 안내(사진 인식 연결 예고 없음)", mainSrc.contains("앱에 OCR 엔진을 내장하지 않았습니다")
-        && !mainSrc.contains("v0.0.2에서 연결"));
+    ok("MainActivity: 실제 온디바이스 OCR 연결(가짜 OCR 아님) — LocalOcr.recognize·TessBaseAPI", mainSrc.contains("onLocalOcrClick")
+        && mainSrc.contains("LocalOcr.recognize(") && !mainSrc.contains("앱에 OCR 엔진을 내장하지 않았습니다")
+        && read("src/dev/warage/paycal/LocalOcr.java").contains("TessBaseAPI"));
     ok("MainActivity: 문서 파서 호출", mainSrc.contains("DocumentParser.parse("));
     ok("MainActivity: 카메라/갤러리 픽커 연결", mainSrc.contains("ACTION_IMAGE_CAPTURE") && mainSrc.contains("ACTION_OPEN_DOCUMENT"));
     ok("MainActivity: 클립보드 문서 감지 + 텍스트 공유 처리", mainSrc.contains("refreshClipboardDoc")
         && mainSrc.contains("ScanIntake.looksLikeDocument") && mainSrc.contains("Intent.ACTION_SEND"));
-    ok("MainActivity: 글자 복사 안내 다이얼로그", mainSrc.contains("openCopyGuideDialog") && mainSrc.contains("사진에서 글자 복사하는 방법"));
+    ok("MainActivity: 글자 복사 안내 다이얼로그", mainSrc.contains("openCopyGuideDialog") && mainSrc.contains("기기 글자 추출로 복사하는 방법"));
   }
 
   // ---------------------------------------------------------------- L. v0.0.4 audit & features
@@ -2289,7 +2292,7 @@ public final class PayCalTest {
     }
     ok("6개 언어 README 모두 v0.0.4 + 상호 링크", allV4);
     ok("CHANGELOG v0.0.4·릴리스 노트 존재", read("CHANGELOG.md").contains("## v0.0.4") && read("docs/releases/v0.0.4.md").contains("versionCode 4"));
-    ok("AppUpdater.USER_AGENT 0.1.0", AppUpdater.USER_AGENT.equals("PayCal/0.1.0"));
+    ok("AppUpdater.USER_AGENT 0.1.1", AppUpdater.USER_AGENT.equals("PayCal/0.1.1"));
     ok("run-tests.sh: v0.0.4 새 클래스 포함", read("tests/run-tests.sh").contains("BackupValidator.java") && read("tests/run-tests.sh").contains("PayStats.java"));
   }
 
@@ -2779,16 +2782,16 @@ public final class PayCalTest {
     boolean allV5 = true, links5 = true;
     for (String r : readmes5) {
       String body = read(r);
-      if (!body.contains("v0.1.0") || !body.contains("versionCode 10") || !body.contains("PayCal-0.1.0.apk") || !body.contains("docs/releases/v0.1.0.md")) allV5 = false;
+      if (!body.contains("v0.1.1") || !body.contains("versionCode 11") || !body.contains("PayCal-0.1.1.apk") || !body.contains("docs/releases/v0.1.1.md")) allV5 = false;
       for (String other : readmes5) if (!r.equals(other) && !body.contains("](" + other + ")")) links5 = false;
     }
-    ok("6개 언어 README 모두 v0.1.0·versionCode 10·APK·릴리스 노트 링크", allV5);
+    ok("6개 언어 README 모두 v0.1.1·versionCode 11·APK·릴리스 노트 링크", allV5);
     ok("6개 언어 README 상호 링크 유지", links5);
     ok("CHANGELOG·v0.0.7 릴리스 노트", read("CHANGELOG.md").contains("## v0.0.7") && read("CHANGELOG.md").contains("## v0.0.6")
         && read("docs/releases/v0.0.7.md").contains("versionCode 7") && read("docs/releases/v0.0.6.md").contains("versionCode 6"));
     ok("run-tests.sh: WeeklyAudit 포함", read("tests/run-tests.sh").contains("WeeklyAudit.java"));
-    ok("manifest versionCode 10 / versionName 0.1.0", read("AndroidManifest.xml").contains("android:versionCode=\"10\"")
-        && read("AndroidManifest.xml").contains("android:versionName=\"0.1.0\""));
+    ok("manifest versionCode 11 / versionName 0.1.1", read("AndroidManifest.xml").contains("android:versionCode=\"11\"")
+        && read("AndroidManifest.xml").contains("android:versionName=\"0.1.1\""));
   }
 
   // ---------------------------------------------------------------- N. v0.0.6 features & audit
@@ -3736,22 +3739,22 @@ public final class PayCalTest {
     int headingCount0 = -1;
     for (int i = 0; i < readmes7.length; i++) {
       String body = read(readmes7[i]);
-      if (body.isEmpty() || !body.contains("v0.1.0") || !body.contains("versionCode 10") || !body.contains("PayCal-0.1.0.apk")
-          || !body.contains("docs/releases/v0.1.0.md") || !body.contains("https://github.com/WaraGe/PayCal/releases/latest")) all7 = false;
+      if (body.isEmpty() || !body.contains("v0.1.1") || !body.contains("versionCode 11") || !body.contains("PayCal-0.1.1.apk")
+          || !body.contains("docs/releases/v0.1.1.md") || !body.contains("https://github.com/WaraGe/PayCal/releases/latest")) all7 = false;
       int hc = countOccurrences(body, "\n## ");
       if (headingCount0 < 0) headingCount0 = hc;
       else if (hc != headingCount0) sameShape = false;
       for (String other : readmes7) if (!readmes7[i].equals(other) && !body.contains("](" + other + ")")) links7 = false;
     }
-    ok("6개 언어 README: v0.1.0·versionCode 10·APK·릴리스 노트·releases/latest 링크", all7);
+    ok("6개 언어 README: v0.1.1·versionCode 11·APK·릴리스 노트·releases/latest 링크", all7);
     ok("6개 언어 README: 상호 전환 링크(각 5개 다른 언어)", links7);
     ok("6개 언어 README: 같은 수의 ## 절 구조(" + headingCount0 + "개)", sameShape && headingCount0 >= 14);
     ok("README.md: 제목 아래 6개 언어 전환 링크 줄", read("README.md").contains("한국어 | [English](README.en.md) | [简体中文](README.zh-CN.md) | [繁體中文](README.zh-TW.md) | [日本語](README.ja.md) | [ไทย](README.th.md)"));
-    ok("CHANGELOG v0.0.8·docs/releases/v0.0.8.md·run-tests.sh RecentMonths·USER_AGENT 0.1.0", read("CHANGELOG.md").contains("## v0.0.8")
+    ok("CHANGELOG v0.0.8·docs/releases/v0.0.8.md·run-tests.sh RecentMonths·USER_AGENT 0.1.1", read("CHANGELOG.md").contains("## v0.0.8")
         && read("docs/releases/v0.0.8.md").contains("versionCode 8") && read("tests/run-tests.sh").contains("RecentMonths.java")
-        && AppUpdater.USER_AGENT.equals("PayCal/0.1.0") && validatorSrc.contains("class Result"));
-    ok("manifest: versionCode 10 / versionName 0.1.0 / 권한 정확히 2개", read("AndroidManifest.xml").contains("android:versionCode=\"10\"")
-        && read("AndroidManifest.xml").contains("android:versionName=\"0.1.0\"")
+        && AppUpdater.USER_AGENT.equals("PayCal/0.1.1") && validatorSrc.contains("class Result"));
+    ok("manifest: versionCode 11 / versionName 0.1.1 / 권한 정확히 2개", read("AndroidManifest.xml").contains("android:versionCode=\"11\"")
+        && read("AndroidManifest.xml").contains("android:versionName=\"0.1.1\"")
         && read("AndroidManifest.xml").contains("android.permission.INTERNET") && read("AndroidManifest.xml").contains("android.permission.REQUEST_INSTALL_PACKAGES")
         && countOccurrences(read("AndroidManifest.xml"), "<uses-permission ") == 2);
   }
@@ -4212,23 +4215,23 @@ public final class PayCalTest {
     int hc8 = -1;
     for (int i = 0; i < readmes8.length; i++) {
       String body = read(readmes8[i]);
-      if (body.isEmpty() || !body.contains("v0.1.0") || !body.contains("versionCode 10") || !body.contains("PayCal-0.1.0.apk")
-          || !body.contains("docs/releases/v0.1.0.md") || !body.contains("https://github.com/WaraGe/PayCal/releases/latest")) all8 = false;
+      if (body.isEmpty() || !body.contains("v0.1.1") || !body.contains("versionCode 11") || !body.contains("PayCal-0.1.1.apk")
+          || !body.contains("docs/releases/v0.1.1.md") || !body.contains("https://github.com/WaraGe/PayCal/releases/latest")) all8 = false;
       int hc = countOccurrences(body, "\n## ");
       if (hc8 < 0) hc8 = hc;
       else if (hc != hc8) shape8 = false;
       for (String other : readmes8) if (!readmes8[i].equals(other) && !body.contains("](" + other + ")")) links8 = false;
     }
-    ok("6개 언어 README: v0.1.0·versionCode 10·PayCal-0.1.0.apk·릴리스 노트·releases/latest", all8);
+    ok("6개 언어 README: v0.1.1·versionCode 11·PayCal-0.1.1.apk·릴리스 노트·releases/latest", all8);
     ok("6개 언어 README: 상호 전환 링크(각 5개 다른 언어)", links8);
     ok("6개 언어 README: 같은 수의 ## 절 구조(" + hc8 + "개)", shape8 && hc8 >= 14);
     ok("README.md: 제목 아래 6개 언어 전환 링크 줄 유지", read("README.md").contains("한국어 | [English](README.en.md) | [简体中文](README.zh-CN.md) | [繁體中文](README.zh-TW.md) | [日本語](README.ja.md) | [ไทย](README.th.md)"));
-    ok("CHANGELOG v0.0.9·docs/releases/v0.0.9.md·run-tests.sh ShiftSearch·USER_AGENT 0.1.0", read("CHANGELOG.md").contains("## v0.0.9")
+    ok("CHANGELOG v0.0.9·docs/releases/v0.0.9.md·run-tests.sh ShiftSearch·USER_AGENT 0.1.1", read("CHANGELOG.md").contains("## v0.0.9")
         && read("CHANGELOG.md").contains("## v0.0.8") && read("docs/releases/v0.0.9.md").contains("versionCode 9")
         && read("docs/releases/v0.0.8.md").contains("versionCode 8") && read("tests/run-tests.sh").contains("ShiftSearch.java")
-        && AppUpdater.USER_AGENT.equals("PayCal/0.1.0"));
-    ok("manifest: versionCode 10 / versionName 0.1.0 / 권한 정확히 2개", read("AndroidManifest.xml").contains("android:versionCode=\"10\"")
-        && read("AndroidManifest.xml").contains("android:versionName=\"0.1.0\"")
+        && AppUpdater.USER_AGENT.equals("PayCal/0.1.1"));
+    ok("manifest: versionCode 11 / versionName 0.1.1 / 권한 정확히 2개", read("AndroidManifest.xml").contains("android:versionCode=\"11\"")
+        && read("AndroidManifest.xml").contains("android:versionName=\"0.1.1\"")
         && read("AndroidManifest.xml").contains("android.permission.INTERNET") && read("AndroidManifest.xml").contains("android.permission.REQUEST_INSTALL_PACKAGES")
         && countOccurrences(read("AndroidManifest.xml"), "<uses-permission ") == 2);
   }
@@ -4670,21 +4673,21 @@ public final class PayCalTest {
     int hc9 = -1;
     for (int i = 0; i < readmes9.length; i++) {
       String body = read(readmes9[i]);
-      if (body.isEmpty() || !body.contains("v0.1.0") || !body.contains("versionCode 10") || !body.contains("PayCal-0.1.0.apk")
-          || !body.contains("docs/releases/v0.1.0.md") || !body.contains("https://github.com/WaraGe/PayCal/releases/latest")
-          || !Pattern.compile("(?m)^## .*v0\\.1\\.0").matcher(body).find()) all9 = false;
+      if (body.isEmpty() || !body.contains("v0.1.1") || !body.contains("versionCode 11") || !body.contains("PayCal-0.1.1.apk")
+          || !body.contains("docs/releases/v0.1.1.md") || !body.contains("https://github.com/WaraGe/PayCal/releases/latest")
+          || !Pattern.compile("(?m)^## .*v0\\.1\\.1").matcher(body).find()) all9 = false;
       int hc = countOccurrences(body, "\n## ");
       if (hc9 < 0) hc9 = hc;
       else if (hc != hc9) shape9 = false;
       for (String other : readmes9) if (!readmes9[i].equals(other) && !body.contains("](" + other + ")")) links9 = false;
     }
-    ok("6개 언어 README: v0.1.0 절·versionCode 10·PayCal-0.1.0.apk·릴리스 노트·releases/latest", all9);
+    ok("6개 언어 README: v0.1.1 절·versionCode 11·PayCal-0.1.1.apk·릴리스 노트·releases/latest", all9);
     ok("6개 언어 README: 상호 전환 링크(각 5개)·같은 ## 절 구조(" + hc9 + "개)", links9 && shape9 && hc9 >= 15);
-    ok("README.md: 6개 언어 전환 링크 줄·현재 버전 v0.1.0 표기 유지", read("README.md").contains("한국어 | [English](README.en.md) | [简体中文](README.zh-CN.md) | [繁體中文](README.zh-TW.md) | [日本語](README.ja.md) | [ไทย](README.th.md)")
+    ok("README.md: 6개 언어 전환 링크 줄·검색 결과 합계·exportedAt·앱 정보 유지", read("README.md").contains("한국어 | [English](README.en.md) | [简体中文](README.zh-CN.md) | [繁體中文](README.zh-TW.md) | [日本語](README.ja.md) | [ไทย](README.th.md)")
         && read("README.md").contains("검색 결과 합계") && read("README.md").contains("exportedAt") && read("README.md").contains("앱 정보"));
-    ok("CHANGELOG·docs/releases/v0.0.9.md·run-tests.sh SingleFlight·USER_AGENT 0.1.0", read("CHANGELOG.md").contains("## v0.0.9")
+    ok("CHANGELOG·docs/releases/v0.0.9.md·run-tests.sh SingleFlight·USER_AGENT 0.1.1", read("CHANGELOG.md").contains("## v0.0.9")
         && read("docs/releases/v0.0.9.md").contains("versionCode 9") && read("tests/run-tests.sh").contains("SingleFlight.java")
-        && AppUpdater.USER_AGENT.equals("PayCal/0.1.0") && read("docs/releases/v0.0.9.md").contains("PayCal-0.0.9.apk"));
+        && AppUpdater.USER_AGENT.equals("PayCal/0.1.1") && read("docs/releases/v0.0.9.md").contains("PayCal-0.0.9.apk"));
   }
 
   // ---------------------------------------------------------------- R. v0.1.0 features & final audit
@@ -4711,7 +4714,7 @@ public final class PayCalTest {
         AppFacts.permissionsLine().equals("권한 2개 · INTERNET · REQUEST_INSTALL_PACKAGES")
             && AppFacts.shortPermission("android.permission.INTERNET").equals("INTERNET")
             && AppFacts.shortPermission("INTERNET").equals("INTERNET") && AppFacts.shortPermission(null).equals("")
-            && AppFacts.permissionsDetail().contains("INTERNET(GitHub 최신 버전 확인)")
+            && AppFacts.permissionsDetail().contains("INTERNET(GitHub 최신 버전 확인 · 선택형 Gemini API OCR)")
             && AppFacts.permissionsDetail().contains("REQUEST_INSTALL_PACKAGES(업데이트 설치 화면 열기)"));
     ok("AppFacts.dataLine·summaryBadge: 음수는 0·한 줄 배지 문구",
         AppFacts.dataLine(2, 30, 3).equals("근무지 2개 · 근무 30건 · 템플릿 3개")
@@ -5001,26 +5004,399 @@ public final class PayCalTest {
     int hc10 = -1;
     for (int i = 0; i < readmes10.length; i++) {
       String body = read(readmes10[i]);
-      if (body.isEmpty() || !body.contains("v0.1.0") || !body.contains("versionCode 10") || !body.contains("PayCal-0.1.0.apk")
-          || !body.contains("docs/releases/v0.1.0.md") || !body.contains("https://github.com/WaraGe/PayCal/releases/latest")
-          || !Pattern.compile("(?m)^## .*v0\\.1\\.0").matcher(body).find()) all10 = false;
+      if (body.isEmpty() || !body.contains("v0.1.1") || !body.contains("versionCode 11") || !body.contains("PayCal-0.1.1.apk")
+          || !body.contains("docs/releases/v0.1.1.md") || !body.contains("https://github.com/WaraGe/PayCal/releases/latest")
+          || !Pattern.compile("(?m)^## .*v0\\.1\\.1").matcher(body).find()) all10 = false;
       int hc = countOccurrences(body, "\n## ");
       if (hc10 < 0) hc10 = hc;
       else if (hc != hc10) shape10 = false;
       for (String other : readmes10) if (!readmes10[i].equals(other) && !body.contains("](" + other + ")")) links10 = false;
     }
-    ok("6개 언어 README: v0.1.0 절·versionCode 10·PayCal-0.1.0.apk·릴리스 노트·releases/latest", all10);
+    ok("6개 언어 README: v0.1.1 절·versionCode 11·PayCal-0.1.1.apk·릴리스 노트·releases/latest", all10);
     ok("6개 언어 README: 상호 전환 링크(각 5개)·같은 ## 절 구조(" + hc10 + "개)", links10 && shape10 && hc10 >= 16);
-    ok("README.md: 6개 언어 전환 링크 줄·앱 정보·v0.1.0 표기", read("README.md").contains("한국어 | [English](README.en.md) | [简体中文](README.zh-CN.md) | [繁體中文](README.zh-TW.md) | [日本語](README.ja.md) | [ไทย](README.th.md)")
-        && read("README.md").contains("앱 정보") && read("README.md").contains("v0.1.0"));
-    ok("CHANGELOG v0.1.0·docs/releases/v0.1.0.md·run-tests.sh AppFacts·USER_AGENT 0.1.0",
+    ok("README.md: 6개 언어 전환 링크 줄·앱 정보·v0.1.1 표기", read("README.md").contains("한국어 | [English](README.en.md) | [简体中文](README.zh-CN.md) | [繁體中文](README.zh-TW.md) | [日本語](README.ja.md) | [ไทย](README.th.md)")
+        && read("README.md").contains("앱 정보") && read("README.md").contains("v0.1.1"));
+    ok("CHANGELOG v0.1.0·docs/releases/v0.1.0.md·run-tests.sh AppFacts·USER_AGENT 0.1.1",
         read("CHANGELOG.md").contains("## v0.1.0") && read("docs/releases/v0.1.0.md").contains("versionCode 10")
             && read("docs/releases/v0.1.0.md").contains("PayCal-0.1.0.apk") && read("tests/run-tests.sh").contains("AppFacts.java")
-            && AppUpdater.USER_AGENT.equals("PayCal/0.1.0") && storeSrc.contains("exportedAtLabel") && validatorSrc.contains("class Result"));
-    ok("manifest: versionCode 10 / versionName 0.1.0 / 권한 정확히 2개",
-        manifest.contains("android:versionCode=\"10\"") && manifest.contains("android:versionName=\"0.1.0\"")
+            && AppUpdater.USER_AGENT.equals("PayCal/0.1.1") && storeSrc.contains("exportedAtLabel") && validatorSrc.contains("class Result"));
+    ok("manifest: versionCode 11 / versionName 0.1.1 / 권한 정확히 2개",
+        manifest.contains("android:versionCode=\"11\"") && manifest.contains("android:versionName=\"0.1.1\"")
             && manifest.contains("android.permission.INTERNET") && manifest.contains("android.permission.REQUEST_INSTALL_PACKAGES")
             && countOccurrences(manifest, "<uses-permission ") == 2);
+  }
+
+  // ---------------------------------------------------------------- S. v0.1.1 on-device OCR & own Gemini API key
+
+  private static void v011OcrAndGeminiKey() {
+    String mainSrc = read("src/dev/warage/paycal/MainActivity.java");
+    String geminiSrc = read("src/dev/warage/paycal/GeminiOcr.java");
+    String localSrc = read("src/dev/warage/paycal/LocalOcr.java");
+    String prefsSrc = read("src/dev/warage/paycal/OcrPrefs.java");
+    String manifest = read("AndroidManifest.xml");
+    String storeSrc = read("src/dev/warage/paycal/PayStore.java");
+    String validatorSrc = read("src/dev/warage/paycal/BackupValidator.java");
+    String factsSrc = read("src/dev/warage/paycal/AppFacts.java");
+    String updaterSrc = read("src/dev/warage/paycal/AppUpdater.java");
+    String updateCenterSrc = read("src/dev/warage/paycal/UpdateCenter.java");
+    String buildSrc = read("build.sh");
+
+    // ---- [1] 번들 OCR 자산: 공식 tessdata_fast·Tesseract4Android 파일과 해시 대조
+    boolean filesOk = true;
+    String filesBad = "";
+    for (int i = 0; i < OcrSpec.TRAINEDDATA.length; i++) {
+      File f = new File("assets/" + OcrSpec.ASSET_DIR + "/" + OcrSpec.TRAINEDDATA[i]);
+      if (!f.isFile() || f.length() != OcrSpec.TRAINEDDATA_BYTES[i]) {
+        filesOk = false;
+        filesBad += " size:" + OcrSpec.TRAINEDDATA[i];
+        continue;
+      }
+      if (!sha256File(f).equalsIgnoreCase(OcrSpec.TRAINEDDATA_SHA256[i])) {
+        filesOk = false;
+        filesBad += " sha:" + OcrSpec.TRAINEDDATA[i];
+      }
+    }
+    ok("assets/tessdata kor·eng: 공식 tessdata_fast 크기(1,677,415·4,113,088)·SHA-256 일치 — " + OcrSpec.formatSize(OcrSpec.traineddataTotalBytes())
+            + (filesBad.isEmpty() ? "" : " — " + filesBad),
+        filesOk && OcrSpec.traineddataTotalBytes() == 5790503L && OcrSpec.TRAINEDDATA_SHA256.length == 2);
+    File jar = new File(OcrSpec.CLASSES_JAR);
+    ok("libs/tesseract4android/classes.jar: AAR classes.jar(49,997B) SHA-256 일치 · AAR 원본 해시 상수 기록",
+        jar.isFile() && jar.length() == 49997L && sha256File(jar).equals(OcrSpec.CLASSES_JAR_SHA256)
+            && OcrSpec.T4A_AAR_SHA256.length() == 64 && OcrSpec.T4A_VERSION.equals("4.9.0") && OcrSpec.TESSERACT_VERSION.equals("5.5.1"));
+    boolean nativeOk = true;
+    int nativeCount = 0;
+    for (String abi : OcrSpec.ABIS) {
+      for (String lib : OcrSpec.NATIVE_LIBS) {
+        File f = new File("libs/tesseract4android/" + abi + "/" + lib);
+        if (!f.isFile() || f.length() == 0) nativeOk = false;
+        else nativeCount++;
+      }
+    }
+    ok("JNI 라이브러리 2 ABI(arm64-v8a·armeabi-v7a) × 4개(libjpeg·libleptonica·libpngx·libtesseract) 존재",
+        nativeOk && nativeCount == 8 && OcrSpec.ABIS.length == 2 && OcrSpec.abiLabel().equals("arm64-v8a · armeabi-v7a"));
+    ok("build.sh: -A assets · classes.jar 컴파일/d8 · lib/<abi>/*.so 패키징 · extractNativeLibs",
+        buildSrc.contains("-A assets") && buildSrc.contains("libs/tesseract4android/classes.jar")
+            && buildSrc.contains("'lib/%s/%s' % (abi, name)") && buildSrc.contains("arm64-v8a") && buildSrc.contains("armeabi-v7a")
+            && manifest.contains("android:extractNativeLibs=\"true\""));
+
+    // ---- [2] 순수 OCR 전처리: 배율·글자 정리
+    eq("ocrScale: 4000x3000 → 0.75", 0.75f, OcrSpec.ocrScale(4000, 3000));
+    eq("ocrScale: 1600x1200 → 1.0(원본)", 1f, OcrSpec.ocrScale(1600, 1200));
+    ok("ocrScale: 작은 사진(600x800)은 2배 확대, 아주 좁고 긴 사진은 3000px 상한, 0 크기 안전",
+        Math.abs(OcrSpec.ocrScale(600, 800) - 2f) < 0.001f && OcrSpec.ocrScale(600, 4000) == 0.75f
+            && OcrSpec.ocrScale(0, 100) == 1f && OcrSpec.ocrScale(700, 800) == 1f);
+    eq("sanitizeOcrText: CRLF/CR/폼피드·앞뒤 공백·빈 줄 3개 이상 정리", "사업장명: 카페\n\n시급: 10,320원\n기본급: 206,400원",
+        OcrSpec.sanitizeOcrText("  사업장명: 카페  \r\n\r\n\r\n\t\r\n시급: 10,320원\t\r기본급: 206,400원\f  "));
+    String capText = OcrSpec.sanitizeOcrText(repeat("가", 150000));
+    String capEmoji = OcrSpec.sanitizeOcrText(repeat("😀", 60000));
+    ok("sanitizeOcrText: null/공백 → \"\", 100,000자 상한·서로게이트 쌍은 자르지 않음",
+        OcrSpec.sanitizeOcrText(null).isEmpty() && OcrSpec.sanitizeOcrText("   \n\n").isEmpty()
+            && capText.length() == OcrSpec.MAX_OCR_TEXT_CHARS && capEmoji.length() <= OcrSpec.MAX_OCR_TEXT_CHARS
+            && !hasLoneSurrogate(capEmoji) && capEmoji.length() > 0);
+    DocumentParser.Parsed ocrParsed = DocumentParser.parse(OcrSpec.sanitizeOcrText(
+        "  사업장명: ○○카페\r\n시급: 10, 320원\r\n근무시간: 09:00~15:00\r\n근무요일: 월,화,수,목,금\r\n휴게시간: 30분\r\n"));
+    ok("OCR 글자 정리 → DocumentParser: 사업장명·시급 10,320·근무시간·요일·휴게 30분", ocrParsed.workplaceName != null
+        && ocrParsed.workplaceName.equals("○○카페") && ocrParsed.hourlyWage != null && ocrParsed.hourlyWage == 10320L
+        && ocrParsed.startMin != null && ocrParsed.endMin != null && ocrParsed.breakMinutes != null && ocrParsed.breakMinutes == 30);
+
+    // ---- [3] Gemini API 키 규칙·가림·요청/응답
+    String fakeKey = "test-gemini-key-0000abcd";
+    String sampleKey = "AI" + "zaSyExample_1234-5678";
+    ok("keyProblem: 빈 값·공백·짧음·긴 값·속 공백·한글·줄바꿈 거부, 정상 키 통과",
+        GeminiOcr.keyProblem(null) != null && GeminiOcr.keyProblem("   ") != null && GeminiOcr.keyProblem("abc") != null
+            && GeminiOcr.keyProblem(repeat("a", 300)) != null && GeminiOcr.keyProblem("key with space123") != null
+            && GeminiOcr.keyProblem("키-key-12345") != null && GeminiOcr.keyProblem("abc\ndef12345") != null
+            && GeminiOcr.keyProblem(sampleKey) == null && GeminiOcr.normalizeKey("  " + sampleKey + " \n").equals(sampleKey));
+    ok("maskKey: 끝 4자리만 남기고 전체 키는 드러나지 않음", GeminiOcr.maskKey(fakeKey).equals("••••abcd")
+        && !GeminiOcr.maskKey(fakeKey).contains(fakeKey) && GeminiOcr.maskKey(null).isEmpty() && GeminiOcr.maskKey("abcd1234").equals("••••1234")
+        && GeminiOcr.maskKey("short").isEmpty());
+    String leaked = "HTTP 403 for " + fakeKey + " / " + "AI" + "za" + repeat("x", 24);
+    String cleaned = GeminiOcr.redact(leaked, fakeKey);
+    ok("redact: 정확한 키·AIza… 형태 모두 가림", !cleaned.contains(fakeKey) && !cleaned.contains("AI" + "za" + repeat("x", 24))
+        && cleaned.contains(GeminiOcr.MASK) && GeminiOcr.redact(null, fakeKey).isEmpty());
+    String b64 = "QUJDREVGRw==";
+    String body = GeminiOcr.buildRequestBody(b64, "image/jpeg");
+    boolean bodyOk = true;
+    try {
+      bodyOk = Json.parseObject(body).containsKey("contents");
+    } catch (RuntimeException e) {
+      bodyOk = false;
+    }
+    ok("buildRequestBody: inline_data·image/jpeg·base64·지시문·thinkingBudget 0, 키 없음, 유효한 JSON",
+        bodyOk && body.contains("inline_data") && body.contains("image/jpeg") && body.contains(b64)
+            && body.contains("그대로 옮겨 적으세요") && body.contains("\"thinkingBudget\":0")
+            && !body.contains("x-goog-api-key") && !body.contains("key="));
+    boolean rejects = false;
+    boolean rejectsBig = false;
+    try {
+      GeminiOcr.buildRequestBody("", "image/jpeg");
+    } catch (IllegalArgumentException e) {
+      rejects = true;
+    }
+    try {
+      GeminiOcr.buildRequestBody(repeat("a", GeminiOcr.MAX_BASE64_CHARS + 1), "image/jpeg");
+    } catch (IllegalArgumentException e) {
+      rejectsBig = true;
+    }
+    ok("buildRequestBody: 빈 사진·상한 초과 사진 거부", rejects && rejectsBig);
+    ok("엔드포인트: generativelanguage.googleapis.com Gemini 모델, URL에 키·key= 없음",
+        GeminiOcr.ENDPOINT.startsWith("https://generativelanguage.googleapis.com/") && GeminiOcr.ENDPOINT.contains(GeminiOcr.MODEL)
+            && GeminiOcr.ENDPOINT.endsWith(":generateContent") && !GeminiOcr.ENDPOINT.contains("key="));
+    GeminiOcr.Result okRes = GeminiOcr.parseResponse(200,
+        "{\"candidates\":[{\"content\":{\"parts\":[{\"text\":\"사업장명: 카페\\n\"},{\"text\":\"시급: 10,320원\"}]}}]}");
+    ok("parseResponse 200: 여러 parts 텍스트 합침", okRes.ok && okRes.text.equals("사업장명: 카페\n시급: 10,320원") && okRes.status == 200);
+    eq("parseResponse 200: 코드 펜스 제거", "시급: 10,320원",
+        GeminiOcr.parseResponse(200, "{\"candidates\":[{\"content\":{\"parts\":[{\"text\":\"```\\n시급: 10,320원\\n```\"}]}}]}").text);
+    GeminiOcr.Result noText = GeminiOcr.parseResponse(200, "{\"candidates\":[{\"finishReason\":\"SAFETY\"}]}");
+    GeminiOcr.Result blocked = GeminiOcr.parseResponse(200, "{\"promptFeedback\":{\"blockReason\":\"OTHER\"}}");
+    GeminiOcr.Result empty = GeminiOcr.parseResponse(200, "{}");
+    ok("parseResponse 200: 글자 없음·차단·빈 응답은 ok=false 안내", !noText.ok && noText.error.contains("SAFETY")
+        && !blocked.ok && blocked.error.contains("OTHER") && !empty.ok && !empty.error.isEmpty());
+    GeminiOcr.Result e403 = GeminiOcr.parseResponse(403, "{\"error\":{\"message\":\"API key not valid\"}}");
+    GeminiOcr.Result e429 = GeminiOcr.parseResponse(429, "{}");
+    GeminiOcr.Result e500 = GeminiOcr.parseResponse(500, "oops");
+    GeminiOcr.Result e400 = GeminiOcr.parseResponse(400, "{\"error\":{\"message\":\"Invalid JSON payload\"}}");
+    ok("parseResponse 오류: 403/429/500/400 한국어 안내·상태 유지, 비JSON 200 안전", !e403.ok && e403.status == 403
+        && e403.error.contains("HTTP 403") && e429.error.contains("한도") && e500.error.contains("서버 오류")
+        && e400.error.contains("Invalid JSON payload") && !GeminiOcr.parseResponse(200, "not json").ok);
+
+    // 실제 HTTP 왕복(로컬 서버): 키는 헤더로만, URL·본문에 없음; 오류에 키가 남지 않음; 빈 키는 호출 안 함
+    try (MiniPostHttp http = new MiniPostHttp()) {
+      http.responseBody = "{\"candidates\":[{\"content\":{\"parts\":[{\"text\":\"시급: 10,320원\\n근무시간: 09:00~15:00\"}]}}]}";
+      String httpKey = "local-test-key-00007788";
+      GeminiOcr.Result r = GeminiOcr.recognizeAt(http.url("/v1beta/models/x:generateContent"), httpKey, b64, "image/jpeg");
+      ok("HTTP 왕복: POST · x-goog-api-key 헤더로만(URL·본문에 키 없음) · 사진·지시문 전송 · 응답 파싱",
+          r.ok && r.text.startsWith("시급: 10,320원") && http.hits == 1 && "POST".equals(http.method)
+              && "/v1beta/models/x:generateContent".equals(http.path) && httpKey.equals(http.keyHeader)
+              && !http.path.contains(httpKey) && !http.body.contains(httpKey) && http.body.contains(b64)
+              && http.body.contains("inline_data") && http.body.contains("그대로 옮겨 적으세요"));
+      DocumentParser.Parsed gp = DocumentParser.parse(r.text);
+      ok("Gemini OCR 글자 → DocumentParser: 시급 10,320원·근무시간 인식", gp.hourlyWage != null && gp.hourlyWage == 10320L
+          && gp.startMin != null && gp.endMin != null);
+      int before = http.hits;
+      GeminiOcr.Result noKey = GeminiOcr.recognizeAt(http.url("/x"), "   ", b64, "image/jpeg");
+      GeminiOcr.Result nullKey = GeminiOcr.recognize(null, b64);
+      ok("키 미저장·빈 키: 네트워크를 호출하지 않음(기본 OFF)", !noKey.ok && !nullKey.ok && http.hits == before && noKey.status == 0 && nullKey.status == 0);
+      http.status = 400;
+      http.responseBody = "{\"error\":{\"message\":\"API key " + httpKey + " invalid\"}}";
+      GeminiOcr.Result bad = GeminiOcr.recognizeAt(http.url("/x"), httpKey, b64, "image/jpeg");
+      ok("HTTP 400(서버가 키를 되돌려 보내도): 오류 문구에 키가 남지 않는다", !bad.ok && bad.status == 400
+          && !bad.error.contains(httpKey) && bad.error.contains(GeminiOcr.MASK) && bad.error.contains("HTTP 400"));
+    } catch (IOException e) {
+      ok("로컬 HTTP 왕복 테스트 서버 준비: " + e.getMessage(), false);
+    }
+
+    // ---- [4] 키 비노출: 저장소 분리, 백업·앱 정보·업데이트·로그·하드코딩 제외
+    String[] noKeyFiles = {storeSrc, validatorSrc, factsSrc, updaterSrc, updateCenterSrc,
+        read("src/dev/warage/paycal/PayData.java"), read("src/dev/warage/paycal/DocumentParser.java")};
+    boolean noKeyInCore = true;
+    for (String src : noKeyFiles) {
+      if (src.contains("GeminiOcr") || src.contains("OcrPrefs") || src.contains(OcrSpec.SECRET_PREFS)
+          || src.contains(OcrSpec.KEY_GEMINI) || src.contains(GeminiOcr.HEADER_KEY)) noKeyInCore = false;
+    }
+    ok("백업(PayStore·BackupValidator)·앱 정보(AppFacts)·업데이트(AppUpdater·UpdateCenter)·파서는 Gemini 키 저장소를 참조하지 않음", noKeyInCore);
+    ok("OcrPrefs: 별도 앱 전용 SharedPreferences(paycal_secret)에만 저장 · 본 저장소 미사용 · Log 없음 · 삭제·가림 지원",
+        prefsSrc.contains("getSharedPreferences(OcrSpec.SECRET_PREFS, Context.MODE_PRIVATE)") && !prefsSrc.contains("PREFS_APP")
+            && !prefsSrc.contains("Log.") && prefsSrc.contains("clearGeminiKey") && prefsSrc.contains("maskedGeminiKey")
+            && prefsSrc.contains("saveGeminiKey"));
+    ok("GeminiOcr·LocalOcr·OcrPrefs: android.util.Log 없음(키를 로그에 남기지 않는다)",
+        !geminiSrc.contains("android.util.Log") && !localSrc.contains("android.util.Log") && !prefsSrc.contains("android.util.Log") && !mainSrc.contains("android.util.Log"));
+    ok("매니페스트: allowBackup=false 유지(시스템 백업에도 키가 실리지 않는다)", manifest.contains("android:allowBackup=\"false\""));
+    ok("백업 JSON 직렬화(PayStore.encode)는 PayData만 쓰고 비밀 저장소를 읽지 않는다", storeSrc.contains("public static String encode(")
+        && !storeSrc.contains("getSharedPreferences") && !storeSrc.contains("gemini") && !storeSrc.contains("Gemini"));
+    List<String> keyHits = new ArrayList<>();
+    Pattern keyShape = Pattern.compile("AI" + "za[0-9A-Za-z_\\-]{16,}");
+    String[] scanRoots = {"src", "res", "docs", "tests", "AndroidManifest.xml", "build.sh", "CHANGELOG.md", "THIRD_PARTY_NOTICES.md",
+        "README.md", "README.en.md", "README.zh-CN.md", "README.zh-TW.md", "README.ja.md", "README.th.md"};
+    for (String root : scanRoots) scanKeyPattern(new File(root), keyShape, keyHits);
+    ok("저장소 텍스트 어디에도 하드코딩된 API 키 없음(AIza… 패턴 0건)" + (keyHits.isEmpty() ? "" : " — " + keyHits), keyHits.isEmpty());
+
+    // ---- [5] UI·동작 소스 계약
+    ok("설정 OCR 카드: 비밀번호 입력칸·저장/삭제·끝 4자리 상태·키 다시 표시 안 함·상태 저장 비활성",
+        mainSrc.contains("section(page, \"OCR\", \"사진 글자 읽기 · OCR\"") && mainSrc.contains("buildOcrCard(page);")
+            && mainSrc.contains("TYPE_TEXT_VARIATION_PASSWORD") && mainSrc.contains("Gemini API 키 저장") && mainSrc.contains("저장한 키 삭제")
+            && mainSrc.contains("OcrPrefs.keyStatusLine(this)") && mainSrc.contains("keyEdit.setSaveEnabled(false);")
+            && mainSrc.contains("keyEdit.setText(\"\");") && mainSrc.contains("OcrPrefs.clearGeminiKey(this)")
+            && mainSrc.contains("OcrPrefs.saveGeminiKey(this, input)"));
+    ok("사진 인식 화면: 기기 안 OCR 기본 버튼 · Gemini 버튼은 키 저장 시에만 · 읽는 중 잠금",
+        mainSrc.contains("사진 글자 읽기 (기기 안)") && mainSrc.contains("if (hasKey) {") && mainSrc.contains("Gemini API로 읽기")
+            && mainSrc.contains("localBtn.setEnabled(!ocrBusy);") && mainSrc.contains("geminiBtn.setEnabled(!ocrBusy);")
+            && mainSrc.contains("ocrBusy = true;") && mainSrc.contains("ocrExecutor.execute("));
+    ok("Gemini 호출 전 사진 외부 전송 확인 창 · 결과는 DocumentParser → 확인·수정 창([반영])으로만 저장",
+        mainSrc.contains("Gemini API로 사진 읽기") && mainSrc.contains("사진 보내기")
+            && mainSrc.contains("사진이 Google 서버로 전송되며") && mainSrc.contains("dispatchOcrText(text);")
+            && mainSrc.contains("DocumentParser.parse(text);") && mainSrc.contains("showScanConfirmDialog(parsed);")
+            && mainSrc.contains("openPasteScanDialog(text, false);") && mainSrc.contains("onLocalOcrClick") && mainSrc.contains("finishOcr(")
+            && mainSrc.contains("scanPhotoSeq++") && mainSrc.contains("seq != scanPhotoSeq"));
+    ok("OCR 결과 안내는 회전에도 유지(키 값 없는 짧은 문장)·종료 시 실행기 정리", mainSrc.contains("out.putString(\"ocrStatus\"")
+        && mainSrc.contains("ocrStatus = state.getString(\"ocrStatus\");") && mainSrc.contains("ocrExecutor.shutdownNow();"));
+    ok("LocalOcr: assets/tessdata 복사·크기 검증·OEM_LSTM_ONLY·OcrSpec.LANG·getUTF8Text·recycle·ABI 실패 안내",
+        localSrc.contains("ensureTessdata") && localSrc.contains("OEM_LSTM_ONLY") && localSrc.contains("OcrSpec.LANG")
+            && localSrc.contains("api.getUTF8Text()") && localSrc.contains("api.recycle()") && localSrc.contains("OcrUnavailableException")
+            && localSrc.contains("tmp.renameTo(out)") && localSrc.contains("assets"));
+    ok("GeminiOcr: 키는 헤더(x-goog-api-key)로만 · HTTPS 엔드포인트 · 시간 초과 상수",
+        geminiSrc.contains("setRequestProperty(HEADER_KEY, key)") && geminiSrc.contains("https://generativelanguage.googleapis.com/")
+            && geminiSrc.contains("CONNECT_TIMEOUT_MS") && geminiSrc.contains("READ_TIMEOUT_MS") && !geminiSrc.contains("key="));
+
+    // ---- [6] 버전·문서
+    ok("버전: versionCode 11 / versionName 0.1.1 · USER_AGENT PayCal/0.1.1 · 권한 2개(추가 없음)",
+        manifest.contains("android:versionCode=\"11\"") && manifest.contains("android:versionName=\"0.1.1\"")
+            && AppFacts.versionLabel("0.1.1").equals("v0.1.1") && AppUpdater.USER_AGENT.equals("PayCal/0.1.1")
+            && countOccurrences(manifest, "<uses-permission ") == 2 && manifest.contains("android.permission.INTERNET")
+            && manifest.contains("android.permission.REQUEST_INSTALL_PACKAGES"));
+    ok("AppFacts: INTERNET 용도에 선택형 Gemini API OCR 추가(권한 수 2개 유지)",
+        AppFacts.permissionsDetail().contains("INTERNET(GitHub 최신 버전 확인 · 선택형 Gemini API OCR)")
+            && AppFacts.permissionCount() == 2 && AppFacts.permissionsLine().equals("권한 2개 · INTERNET · REQUEST_INSTALL_PACKAGES"));
+    String[] readmes11 = {"README.md", "README.en.md", "README.zh-CN.md", "README.zh-TW.md", "README.ja.md", "README.th.md"};
+    boolean all11 = true, links11 = true, shape11 = true;
+    int hc11 = -1;
+    for (int i = 0; i < readmes11.length; i++) {
+      String readmeBody = read(readmes11[i]);
+      if (readmeBody.isEmpty() || !readmeBody.contains("v0.1.1") || !readmeBody.contains("versionCode 11") || !readmeBody.contains("PayCal-0.1.1.apk")
+          || !readmeBody.contains("docs/releases/v0.1.1.md") || !readmeBody.contains("https://github.com/WaraGe/PayCal/releases/latest")
+          || !Pattern.compile("(?m)^## .*v0\\.1\\.1").matcher(readmeBody).find()
+          || !readmeBody.contains("Tesseract") || !readmeBody.contains("Gemini")) all11 = false;
+      int hc = countOccurrences(readmeBody, "\n## ");
+      if (hc11 < 0) hc11 = hc;
+      else if (hc != hc11) shape11 = false;
+      for (String other : readmes11) if (!readmes11[i].equals(other) && !readmeBody.contains("](" + other + ")")) links11 = false;
+    }
+    ok("6개 언어 README: v0.1.1 절·versionCode 11·PayCal-0.1.1.apk·릴리스 노트·Tesseract·Gemini 안내", all11);
+    ok("6개 언어 README: 상호 전환 링크(각 5개)·같은 ## 절 구조(" + hc11 + "개)", links11 && shape11 && hc11 >= 16);
+    ok("README.md: 6개 언어 전환 링크 줄 유지", read("README.md").contains("한국어 | [English](README.en.md) | [简体中文](README.zh-CN.md) | [繁體中文](README.zh-TW.md) | [日本語](README.ja.md) | [ไทย](README.th.md)"));
+    ok("CHANGELOG v0.1.1 · docs/releases/v0.1.1.md · docs/OCR_DECISION.md 갱신 · THIRD_PARTY_NOTICES · run-tests.sh 신규 클래스",
+        read("CHANGELOG.md").contains("## v0.1.1") && read("docs/releases/v0.1.1.md").contains("versionCode 11")
+            && read("docs/releases/v0.1.1.md").contains("PayCal-0.1.1.apk") && read("docs/OCR_DECISION.md").contains("v0.1.1")
+            && read("docs/OCR_DECISION.md").contains("Tesseract4Android") && read("docs/OCR_DECISION.md").contains("tessdata_fast")
+            && read("tests/run-tests.sh").contains("OcrSpec.java") && read("tests/run-tests.sh").contains("GeminiOcr.java")
+            && read("THIRD_PARTY_NOTICES.md").contains("Tesseract4Android") && read("THIRD_PARTY_NOTICES.md").contains("tessdata_fast")
+            && read("docs/SOURCES.md").contains("v0.1.1"));
+  }
+
+  private static final class MiniPostHttp implements java.io.Closeable {
+    final java.net.ServerSocket server;
+    volatile String method = "";
+    volatile String path = "";
+    volatile String keyHeader = null;
+    volatile String body = "";
+    volatile int status = 200;
+    volatile String responseBody = "{}";
+    volatile int hits = 0;
+
+    MiniPostHttp() throws IOException {
+      server = new java.net.ServerSocket(0, 5, java.net.InetAddress.getByName("127.0.0.1"));
+      Thread t = new Thread(new Runnable() {
+        @Override public void run() {
+          while (!server.isClosed()) {
+            java.net.Socket s = null;
+            try {
+              s = server.accept();
+              java.io.InputStream in = s.getInputStream();
+              java.io.ByteArrayOutputStream headBuf = new java.io.ByteArrayOutputStream();
+              int b;
+              int matched = 0;
+              byte[] end = {'\r', '\n', '\r', '\n'};
+              while ((b = in.read()) >= 0) {
+                headBuf.write(b);
+                if (b == end[matched]) {
+                  matched++;
+                  if (matched == 4) break;
+                } else {
+                  matched = (b == '\r') ? 1 : 0;
+                }
+              }
+              String head = new String(headBuf.toByteArray(), StandardCharsets.UTF_8);
+              String[] lines = head.split("\r\n");
+              if (lines.length > 0) {
+                String[] rl = lines[0].split(" ");
+                if (rl.length >= 2) {
+                  method = rl[0];
+                  path = rl[1];
+                }
+              }
+              int cl = 0;
+              for (int i = 1; i < lines.length; i++) {
+                int c = lines[i].indexOf(':');
+                if (c <= 0) continue;
+                String name = lines[i].substring(0, c).trim();
+                String val = lines[i].substring(c + 1).trim();
+                if (name.equalsIgnoreCase("Content-Length")) {
+                  try {
+                    cl = Integer.parseInt(val);
+                  } catch (NumberFormatException ignored) {
+                  }
+                }
+                if (name.equalsIgnoreCase(GeminiOcr.HEADER_KEY)) keyHeader = val;
+              }
+              byte[] bb = new byte[cl];
+              int off = 0;
+              while (off < cl) {
+                int n = in.read(bb, off, cl - off);
+                if (n < 0) break;
+                off += n;
+              }
+              body = new String(bb, 0, off, StandardCharsets.UTF_8);
+              hits++;
+              byte[] rb = responseBody.getBytes(StandardCharsets.UTF_8);
+              String rh = "HTTP/1.1 " + status + " X\r\nContent-Type: application/json; charset=utf-8\r\nContent-Length: "
+                  + rb.length + "\r\nConnection: close\r\n\r\n";
+              java.io.OutputStream o = s.getOutputStream();
+              o.write(rh.getBytes(StandardCharsets.UTF_8));
+              o.write(rb);
+              o.flush();
+            } catch (IOException e) {
+              if (server.isClosed()) break;
+            } finally {
+              if (s != null) try { s.close(); } catch (IOException ignored) {}
+            }
+          }
+        }
+      });
+      t.setDaemon(true);
+      t.start();
+    }
+
+    String url(String p) {
+      return "http://127.0.0.1:" + server.getLocalPort() + p;
+    }
+
+    @Override public void close() {
+      try {
+        server.close();
+      } catch (IOException ignored) {
+      }
+    }
+  }
+
+  private static String sha256File(File f) {
+    try (java.io.InputStream in = new java.io.FileInputStream(f)) {
+      java.security.MessageDigest md = java.security.MessageDigest.getInstance("SHA-256");
+      byte[] buf = new byte[65536];
+      int n;
+      while ((n = in.read(buf)) > 0) md.update(buf, 0, n);
+      StringBuilder sb = new StringBuilder();
+      for (byte b : md.digest()) sb.append(String.format("%02x", b & 0xff));
+      return sb.toString();
+    } catch (Exception e) {
+      return "";
+    }
+  }
+
+  private static void scanKeyPattern(File f, Pattern p, List<String> hits) {
+    if (f == null || !f.exists()) return;
+    if (f.isDirectory()) {
+      File[] kids = f.listFiles();
+      if (kids != null) for (File k : kids) scanKeyPattern(k, p, hits);
+      return;
+    }
+    String name = f.getName().toLowerCase(java.util.Locale.ROOT);
+    if (name.endsWith(".png") || name.endsWith(".apk") || name.endsWith(".jar") || name.endsWith(".so")
+        || name.endsWith(".traineddata") || name.endsWith(".idsig")) return;
+    try {
+      String text = new String(Files.readAllBytes(f.toPath()), StandardCharsets.UTF_8);
+      if (p.matcher(text).find()) hits.add(f.getPath());
+    } catch (IOException ignored) {
+    }
   }
 
   /** 테스트용 최소 HTTP 서버(ServerSocket 직접 구현, 외부 의존 없음). */

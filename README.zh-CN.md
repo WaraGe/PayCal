@@ -9,7 +9,7 @@
 PayCal 像 **Naver 日历一样清晰**的月历上记录班次，并按韩国 2026·2027 年最低工资、法定公休日、《劳动基准法》
 的周休津贴（주휴수당）与加班/夜间/休息日加成、3.3% 或四大保险扣除，计算出预计实发工资。
 
-当前版本：**v0.1.0**（`versionCode 10`）· 包名 `dev.warage.paycal` · 许可证 GPL-3.0-only
+当前版本：**v0.1.1**（`versionCode 11`）· 包名 `dev.warage.paycal` · 许可证 GPL-3.0-only
 
 ## 标签页与分区
 
@@ -17,7 +17,16 @@ PayCal 像 **Naver 日历一样清晰**的月历上记录班次，并按韩国 2
 | --- | --- | --- |
 | **캘린더（日历）** | 今天 · 本月摘要 · 月历 · `WEEKS` · `QUICK ADD` | 周日至周六的月历格：**周日与公休日为红色日期**，**周六为蓝色**，**今天为实心圆**。格内有公休日名称（`삼일절`、`대체·삼일절`、`추석`…）和带工作单位色条的班次标签（`6h`）与当日预计（`6.5만`）。摘要卡显示本月预计实发、总工时、周休津贴、出勤日、**较上月 ±韩元 徽章**、**下个发薪日 `D-N` / `지급일!` 徽章**。每周摘要（完整周一至周日，显示周休津贴判定：已支付 · 距 15 小时差多久 · 缺勤 · 周休关闭原因）。**长按日期 → 把当天的班次快速复制到明天、后天、下周同星期等另一天**。点日期打开不透明详情对话框（修改/删除班次、`+ 근무 추가`、**复制上周同星期**，今天则为 `지금 출근/퇴근`）。模板一键登记、**按星期批量重复登记（周一至周五等，1·2·4·8 周）**、打卡计时器。 |
 | **급여·통계（工资·统计）** | `SUMMARY` · `BREAKDOWN` · `BY WORKPLACE` · `WEEKLY ALLOWANCE` · `SEARCH` · `EXPORT · BACKUP` | 按结算月与工作单位筛选的结算摘要（税前、预计实发、扣除、天数/工时）、逐项明细（基本工资、周休津贴、加班、夜间、休息日加成、餐补、缺勤扣款、扣除）、按工作单位汇总、每周周休津贴表（是否满 15 小时、是否全勤、金额，以及**周休漏损检查**：距 15 小时的不足时间、多干就能拿的周休、因缺勤/周休关闭而损失的周休）、**最近6个月对比·年度累计迷你卡**（`RecentMonths`）、**工作地点状态徽章**、CSV 工资单复制/保存、JSON 备份复制/保存/恢复。 **工时记录快速搜索**（`ShiftSearch`：按工作地点名称·备注·日期查找本结算期间的工时，点击结果打开当天详情）。 |
-| **근무지·설정（工作单位·设置）** | `DOCUMENT SCAN` · `WORKPLACES` · `TEMPLATES` · `QUICK CLOCK` · `THEME` · `LIQUID GLASS` · `ICON` · `UPDATE` · `ABOUT` | 照片附加 + 设备自带文字提取复制后的剪贴板自动检测·文字分享·解析自动填写（见下）、多工作单位管理（颜色·时薪·休息·5 人以上·周休津贴·税扣方式·结算起始日·**发薪日**·餐补·缺勤扣款）、班次模板、打卡计时器、主题（深色/浅色/自动）、两个 Liquid Glass 滑块、5 种应用图标、应用内更新。 |
+| **근무지·설정（工作单位·设置）** | `DOCUMENT SCAN` · `OCR` · `WORKPLACES` · `TEMPLATES` · `QUICK CLOCK` · `THEME` · `LIQUID GLASS` · `ICON` · `UPDATE` · `ABOUT` | 照片附加 + 端侧 OCR（Tesseract 韩文+英文）·可选 Gemini API 识读，剪贴板自动检测·文字分享·解析自动填写（见下）、多工作单位管理（颜色·时薪·休息·5 人以上·周休津贴·税扣方式·结算起始日·**发薪日**·餐补·缺勤扣款）、班次模板、打卡计时器、主题（深色/浅色/自动）、两个 Liquid Glass 滑块、5 种应用图标、应用内更新。 |
+
+## v0.1.1 新功能
+- **直接在照片里读字——端侧 OCR（`LocalOcr`、`OcrSpec`）**：在 `[근무지 · 설정] → DOCUMENT SCAN` 附加工资单或劳动合同照片并点击 `[사진 글자 읽기 (기기 안)]`，由 **Tesseract4Android 4.9.0**（Tesseract 5.5.1 · Leptonica 1.85.0）与官方 `tesseract-ocr/tessdata_fast` 的**韩语（`kor`）+ 英语（`eng`）**模型识别文字。语言数据（1,677,415 + 4,113,088 ≈ 5.5 MB）与 JNI 库（`arm64-v8a`、`armeabi-v7a`）内置于 APK，**首次即可离线、免费**使用，照片不会离开设备。APK 由约 0.58 MB 增至约 9.7 MB。
+- **可选的本人的 Gemini API 密钥 OCR（`GeminiOcr`、`OcrPrefs`、设置 `OCR` 卡片）**：默认关闭。在 `OCR` 卡片中可用密码输入框输入、保存、删除本人的 **Gemini API 密钥**；只有保存了密钥，照片识别画面才会出现 `[Gemini API로 읽기]`。点击后先弹出「照片将发送到 Google 服务器」的确认窗口，再发送至 `gemini-2.5-flash`（`generativelanguage.googleapis.com`）——密钥只通过 `x-goog-api-key` 请求头发送，不进入 URL 和请求体——使用量与费用计入你自己的密钥。
+- **密钥不暴露**：密钥只保存在应用私有的 `SharedPreferences`（`paycal_secret`），不写入备份 JSON、恢复校验、应用信息卡、更新检查、日志或分享；界面只显示末 4 位（`••••abcd`），错误信息也会擦除密钥（`redact`）。应用代码、仓库、APK 中没有任何硬编码的 API 密钥。
+- **OCR → 预览 → 应用**：识别文字经整理（`OcrSpec.sanitizeOcrText`）后直接交给 `DocumentParser`，在原有的**不透明预览·确认对话框**中修改并点击 `[반영]` 才会保存；解析不到项目时把识别文字填入粘贴编辑框。OCR 结果提示（`ocrStatus`）在旋转屏幕后仍保留。
+- **权限不变**：仍为 **2 个权限** `INTERNET`、`REQUEST_INSTALL_PACKAGES`（端侧 OCR 不需要权限，Gemini 模式复用 `INTERNET`）。清单仅新增 `android:extractNativeLibs="true"`。
+- **验证**：JVM 单元测试 **1,538/1,538 通过**——内置 `tessdata`/`classes.jar` 的大小与 SHA-256 与官方文件一致、2 个 ABI × 4 个 `.so`、`build.sh` 打包、`ocrScale`、`sanitizeOcrText`、OCR 文字 → `DocumentParser`、Gemini 密钥规则/遮蔽/`redact`、请求体与响应/错误解析、本地 HTTP 往返（密钥仅走请求头、不在 URL/请求体、服务器回显也会被遮蔽、无密钥不调用）、备份/应用信息/更新/日志不引用密钥、仓库硬编码密钥 0 处，以及 6 种语言 README、CHANGELOG、发行说明、`docs/OCR_DECISION.md`。
+- **真机未验证**：真机上的 Tesseract 韩语识别准确度、速度、内存、原生崩溃情况，Gemini API 实际调用（需要本人密钥），以及设置 OCR 卡片和进度提示的界面渲染，未在本构建环境（无 KVM）中运行验证。
 
 ## v0.1.0 新功能
 
@@ -27,7 +36,7 @@ PayCal 像 **Naver 日历一样清晰**的月历上记录班次，并按韩国 2
   - `AppUpdater`：跳过 HTML 注释（`<!-- … -->`）、声明（`<!DOCTYPE …>`）、处理指令（`<?…?>`）；只在引号外寻找元素结束 `>`；以增量方式线性判断 canonical（1.5MB 标签长串、2MB 注释、2MB 标记、未闭合引号 `>` 重复均 <2 秒）；扫描预算在标签中间截断时绝不返回碎片标签；`\u` 仅接受 4 位十六进制（拒绝正负号）；`cleanupStaleApks` 只清理 `PayCal-` 前缀文件（保留其他应用的 APK/`.part`/`.sha256`）。
   - `BackupValidator`/`PayStore`：`exportedAt` ISO-8601 偏移与小数秒、仅顶层成员、兼容旧日期值、嵌套 64/65、孤立代理、DEL、U+FFFE/U+FFFF 与 BOM。
   - 计算边界：已删除工作地点、月边界周（11/30~12/6）与跨年周（12/28~1/3）周休、0 元月、目标饱和、闰年、5 人以上周 45h 与平日 16:00~02:00 叠加加成。界面：`rethemeOpenDialog` 草稿保留、SAF 残留清理、`onDestroy`、360~599dp、WCAG 文本 4.5:1 30 对/非文本 3:1 7 对。
-- **JVM 检查 1,496 项**（v0.0.9 1,448 项 + v0.1.0 48 项）：AppFacts、应用信息卡、`exportNotice` 源码、注释/DOCTYPE/PI/引号内 `>` 8 种页面 ×1~24 字节分块、所有预算截断碎片为 0、对抗页面 <2 秒、严格 `\u`、`PayCal-` 前缀清理、exportedAt/代理/BOM、计算边界、360~599dp、WCAG、6 种语言 README（v0.1.0 节、versionCode 10、`PayCal-0.1.0.apk`）。
+- **JVM 检查 1,496 项**（v0.0.9 1,448 项 + v0.1.0 48 项）：AppFacts、应用信息卡、`exportNotice` 源码、注释/DOCTYPE/PI/引号内 `>` 8 种页面 ×1~24 字节分块、所有预算截断碎片为 0、对抗页面 <2 秒、严格 `\u`、`PayCal-` 前缀清理、exportedAt/代理/BOM、计算边界、360~599dp、WCAG、6 种语言 README（v0.1.0 节、versionCode 10、`PayCal-0.1.1.apk`）。
 - 未在真机验证：应用信息卡徽章与权限说明、旋转后保留且恢复时清除的「파일로 저장했습니다」提示、真实 GitHub HTML 处理（注释、引号内 `>`）仅通过 JVM 纯 Java 测试与源码连接验证。
 
 ## v0.0.9 新功能
@@ -111,13 +120,14 @@ PayCal 像 **Naver 日历一样清晰**的月历上记录班次，并按韩国 2
   - WCAG 非文本对比度 3:1：深色选择标签边框（2.90→3.40）、浅色/深色滑块轨道（2.42/2.69→3.53/3.51）、浅色周日红（`#C62828`，surface_high 4.88）。
 - **JVM 检查 1,009 项**（v0.0.3 823 项 + v0.0.4 186 项）。
 
-## 文档扫描 · 自动填写（如实说明 v0.0.2 范围）
-
-- **v0.0.2 仍没有在应用内直接读取照片文字的 OCR 引擎。** 我们评估了 ML Kit 韩语捆绑包（传递依赖 98 个、AndroidX/Play Services/Firebase，无 Play Services 的设备受限）和 Tesseract4Android（AAR 12.8 MB + 韩语模型 1.7 MB fast / 12.5 MB best，真机准确度未验证），为了保持纯 `javac/d8` 构建、最小权限和离线运行而未采用（[docs/OCR_DECISION.md](docs/OCR_DECISION.md)）。
-- **照片照常附加**：用 `사진 촬영` / `사진 선택` 把工资单或劳动合同照片仅保存在应用内（不外传）。应用内的 **[사진에서 글자 복사하는 방법]** 提供用设备自带文字提取（Galaxy 文本提取、OPPO/ColorOS 智能文本、Google 镜头、iPhone 实况文本）复制的 4 个步骤。
-- **剪贴板自动检测**：用设备文字提取复制后回到 PayCal，应用会读取剪贴板；若解析器能读出 2 个以上不同项目，就显示摘要横幅和 `[복사한 글자로 자동 기입]`。问候语或仅一个项目不会提示。从其他应用**分享**文字并选择 PayCal（`ACTION_SEND text/plain`）会直接打开发挥粘贴窗口——不增加权限。
-- **韩文解析器增强**（`DocumentParser.java`）：单位名称、时薪、月薪、基本工资、周休津贴、加班/夜间/休息日津贴、餐补、国民年金/健康保险/长期疗养/雇佣保险、所得税/地方所得税/3.3%、扣除合计、实发金额、工作时间（跨午夜）、工作日、休息时间、发薪日、结算起始日、是否 5 人以上。v0.0.2 支持 OCR 误认（`O/o→0`、`I/l/|→1`）、逗号空格（`10, 320`）、缺少 `원`、制表符和换行、2027 年合同措辞，避免把 `2027년 최저시급 10,700원` 说明当作实际时薪，并解析 `정산 기간: 매월 25일~...` 和一行的 `근무요일: 월~금 09:00~15:00`。
-- 文档中没有的数值**绝不猜测**。只有月薪时按 `月薪 ÷ 209 小时` 反推并标明事实。必须在**不透明的预览·确认对话框**中核对/修改后按 `[반영]` 才会保存；提示工资单餐补可能是月合计。
+## 文档扫描 · 照片 OCR · 自动填写（v0.1.1）
+- **端侧 OCR（Tesseract 韩语+英语，默认）**：附加照片后点击 `[사진 글자 읽기 (기기 안)]`，APK 内置的 Tesseract4Android 4.9.0（Tesseract 5.5.1 · Leptonica 1.85.0）和官方 `tessdata_fast` 的 `kor`·`eng` 模型（约 5.5 MB）离线识别文字。支持 ABI 为 `arm64-v8a`·`armeabi-v7a`，照片不会离开设备。首次使用时把 assets 中的语言数据复制到应用私有目录（`filesDir/ocr/tessdata/`）。（[docs/OCR_DECISION.md](docs/OCR_DECISION.md)）
+- **可选本人的 Gemini API 密钥 OCR（默认关闭）**：在 `[근무지 · 설정] → OCR` 卡片中输入·保存·删除本人的 Gemini API 密钥。只有保存密钥后照片识别画面才出现 `[Gemini API로 읽기]`，点击后先确认「照片将发送到 Google Gemini API（`gemini-2.5-flash`）」。密钥只保存在应用私有 `SharedPreferences`（`paycal_secret`），不进入备份 JSON、应用信息、更新、日志或分享，界面只显示末 4 位。应用代码、仓库、APK 中没有硬编码的 API 密钥。
+- **照片照旧只存在应用内**：`사진 촬영`（`ACTION_IMAGE_CAPTURE` + 应用私有 `ScanProvider`）/ `사진 선택`（`ACTION_OPEN_DOCUMENT`）只把照片保存在应用内；不使用 OCR 的路径不会外传。
+- **保留设备文字提取·剪贴板·分享辅助路径**：用设备自带文字提取（三星文字提取、OPPO/ColorOS 智能文字、Google Lens、iPhone 实况文本）复制的文档文字会被剪贴板自动检测，解析器读到 2 个以上不同项目时显示摘要横幅与 `[복사한 글자로 자동 기입]`。从其他应用分享文字并选择 PayCal（`ACTION_SEND text/plain`）会直接打开粘贴窗口，无需额外权限。
+- **韩文解析器**（`DocumentParser.java`）：读取单位名称、时薪、月薪、基本工资、周休津贴、加班/夜间/节假日津贴、餐补、国民年金/健康保险/长期疗养/雇用保险、所得税/地方所得税/3.3%、扣除合计、实领金额、工作时间（含跨午夜）、工作日、休息时间、发薪日、结算起始日、5 人以上与否。处理 OCR 误认（`O/o→0`、`I/l/|→1`）、`10, 320` 逗号空格、缺少 `원`、制表符·换行、2027 年合同措辞、区分 `2027년 최저시급 10,700원` 提示与实际时薪、`정산 기간: 매월 25일~...`、单行 `근무요일: 월~금 09:00~15:00`。
+- **确认后再应用**：OCR 结果整理后直接交给 `DocumentParser`，在**不透明预览·确认对话框**中修改并点击 `[반영]` 才保存。解析不到值时把识别文字填入粘贴编辑框。文档中没有的值不猜测；只有月薪时按 `月薪 ÷ 209 小时` 反算并说明。工资单餐补可能是月合计时会提示。
+- **真机未验证**：真机上的 Tesseract 韩语识别准确度、速度、内存、原生崩溃与 Gemini API 实际调用未在本构建环境（无 KVM）验证；JVM 测试只覆盖内置文件哈希、预处理、请求/响应解析、密钥不暴露与源码连接。
 
 ## 已核实的法定数值（官方来源）
 
@@ -147,16 +157,17 @@ PayCal 像 **Naver 日历一样清晰**的月历上记录班次，并按韩国 2
 
 ## 下载与安装
 
-- Releases：<https://github.com/WaraGe/PayCal/releases/latest> — `PayCal-0.1.0.apk` 与 `PayCal-0.1.0.apk.sha256`
-- 发行说明：[docs/releases/v0.1.0.md](docs/releases/v0.1.0.md)
+- Releases：<https://github.com/WaraGe/PayCal/releases/latest> — `PayCal-0.1.1.apk` 与 `PayCal-0.1.1.apk.sha256`
+- 发行说明：[docs/releases/v0.1.1.md](docs/releases/v0.1.1.md)
 - 安装前请校验 SHA-256。签名：仅 APK Signature Scheme v3（minSdk 28）。
 - 应用内 `[근무지 · 설정] → 앱 업데이트` 检查 GitHub `WaraGe/PayCal`，校验 SHA-256 后才打开安装界面。
 
 ## 权限与隐私
 
 - 仅声明 **2 个权限**：`INTERNET`（更新检查）与 `REQUEST_INSTALL_PACKAGES`（打开更新安装界面）。
-- 不申请存储、位置、联系人、相机权限。照片仅通过系统选择器（`ACTION_OPEN_DOCUMENT`）或应用私有临时文件（`ScanProvider`，`cache/scans/capture.jpg`）处理，不会外传。
+- 不申请存储、位置、联系人、相机权限。照片仅通过系统选择器（`ACTION_OPEN_DOCUMENT`）或应用私有临时文件（`ScanProvider`，`cache/scans/capture.jpg`）处理，不会外传（下方可选 Gemini API 模式除外）。
 - 所有记录与设置只保存在本机（`SharedPreferences`）；备份 JSON 仅在你自己导出的文件/文字中流转。
+- **照片 OCR 与 Gemini API 密钥（可选）**：端侧 OCR 完全离线，不外传照片。只有保存本人的 Gemini API 密钥并点击 `[Gemini API로 읽기]`（经确认窗口）时照片才会发送到 Google Gemini API，并使用本人密钥的用量和计费。密钥只保存在应用私有 `SharedPreferences`（`paycal_secret`），不进入备份 JSON、应用信息、更新、日志或分享，应用代码/仓库/APK 中没有硬编码密钥。
 
 ## 构建与测试
 
@@ -164,7 +175,7 @@ PayCal 像 **Naver 日历一样清晰**的月历上记录班次，并按韩国 2
 
 ```bash
 ./build.sh                 # → paycal-unsigned.apk（使用 ANDROID_HOME 或 /workspace/.cache/toolchain/sdk）
-sh tests/run-tests.sh      # 桌面 JVM 单元测试（1496 项检查）
+sh tests/run-tests.sh      # 桌面 JVM 单元测试（1,538 项检查）
 ```
 
 签名（仅 v3）：
@@ -174,7 +185,7 @@ set -a; . /workspace/paycal-keystore/keystore.env; set +a
 apksigner sign --ks "$PAYCAL_KEYSTORE" --ks-type JKS --ks-key-alias "$PAYCAL_KEY_ALIAS" \
   --ks-pass env:PAYCAL_STORE_PASS --key-pass env:PAYCAL_KEY_PASS \
   --v1-signing-enabled false --v2-signing-enabled false --v3-signing-enabled true \
-  --min-sdk-version 28 --out PayCal-0.1.0.apk paycal-unsigned.apk
+  --min-sdk-version 28 --out PayCal-0.1.1.apk paycal-unsigned.apk
 ```
 
 发布用密钥库位于仓库外 `/workspace/paycal-keystore/`（切勿提交 `*.jks`、`keystore.env`）。
@@ -211,19 +222,25 @@ src/dev/warage/paycal/
   CalendarGrid.java        月历格（公休日、今天、班次标签）
   Json.java / PayStore.java            JSON 备份/恢复、存储、CSV 工资单
   DocumentParser.java      韩文工资单/合同文本解析器（纯 Java）
+  OcrSpec.java             OCR 规格、内置文件哈希、缩放与文字整理（纯 Java, v0.1.1）
+  LocalOcr.java            端侧 Tesseract OCR 封装（复制 assets/tessdata、TessBaseAPI）
+  OcrPrefs.java            用户本人 Gemini API 密钥的仅应用私有存储（paycal_secret）
+  GeminiOcr.java           可选 Gemini API OCR 请求/响应与密钥遮蔽（纯 Java, v0.1.1）
   ScanProvider.java        相机拍摄用应用私有 content provider
   GlassOpacity/LiquidGlassDrawable/GlassDock/GlassSliderTrack/Views/...   公共 Liquid Glass 框架
   AppUpdater/UpdateCenter/UpdatePopup/UpdateProvider.java   应用内更新（GitHub Releases + SHA-256）
   IconChoice/LauncherIcons.java  5 种可选启动图标
 res/                       values(-night) colors/styles、矢量图标、5 套 mipmap 图标
-tests/                     PayCalTest.java + run-tests.sh（1496 项检查）
+assets/tessdata/           번들 OCR 언어 데이터 kor·eng (tessdata_fast, Apache-2.0)
+libs/tesseract4android/   Tesseract4Android 4.9.0 classes.jar + arm64-v8a·armeabi-v7a JNI .so
+tests/                     PayCalTest.java + run-tests.sh（1,538 项检查）
 tools/make_icons.py        生成 5 种图标（PIL）
 docs/SOURCES.md            官方来源、公休日表、竞品基准
-docs/OCR_DECISION.md       OCR 评估结果与设备文字提取联动
-docs/releases/v0.1.0.md    v0.1.0 发行说明（v0.0.7 → v0.0.7.md, v0.0.6 → v0.0.6.md, v0.0.5 → v0.0.5.md, v0.0.4 → v0.0.4.md）
+docs/OCR_DECISION.md       OCR 决定：v0.1.1 采用端侧 Tesseract 的依据、文件哈希、可选 Gemini API 密钥模式
+docs/releases/v0.1.1.md    v0.1.1 发行说明（端侧韩语 OCR、本人 Gemini API 密钥 OCR）
 docs/releases/v0.0.7.md    v0.0.7 发行说明（v0.0.6 → v0.0.6.md, v0.0.5 → v0.0.5.md, v0.0.4 → v0.0.4.md）
 docs/releases/v0.0.5.md    v0.0.5 发行说明（v0.0.4 → v0.0.4.md）
-CHANGELOG.md               v0.1.0 变更记录
+CHANGELOG.md               v0.1.1 变更记录
 ```
 
 ## v0.0.7 未验证的内容

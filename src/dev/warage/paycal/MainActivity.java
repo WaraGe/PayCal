@@ -122,6 +122,16 @@ public final class MainActivity extends Activity {
   private String scanNote;
   private String scanMessage;
   private boolean scanMessageError;
+  // v0.1.1: 사진 글자 읽기(OCR) — 기기 안 Tesseract 기본 + 선택형 본인 Gemini API 키 모드
+  private boolean ocrBusy;
+  /** 읽는 중인 모드: "local"(기기 안 Tesseract) / "gemini"(본인 Gemini API). */
+  private String ocrBusyMode;
+  /** 마지막 OCR 결과·오류 안내(키 값은 절대 담지 않는다). */
+  private String ocrStatus;
+  private boolean ocrStatusError;
+  /** v0.1.1: 사진이 바뀌면(새 사진 첨부·지우기) 그 전에 시작한 OCR 결과를 버리기 위한 번호. */
+  private int scanPhotoSeq;
+  private final java.util.concurrent.ExecutorService ocrExecutor = java.util.concurrent.Executors.newSingleThreadExecutor();
   private String pendingCsvText;
   private String pendingJsonText;
   /**
@@ -221,6 +231,8 @@ public final class MainActivity extends Activity {
       scanNote = state.getString("scanNote");
       scanMessage = state.getString("scanMessage");
       scanMessageError = state.getBoolean("scanMessageError", false);
+      ocrStatus = state.getString("ocrStatus");
+      ocrStatusError = state.getBoolean("ocrStatusError", false);
       // v0.0.3: 파일 저장 창(SAF)을 띄운 사이 화면이 재생성돼도 보낼 텍스트를 잃지 않는다.
       // v0.0.6: 작은 종류 표시만 상태에 담고 내용은 캐시 파일에서 다시 읽는다(대용량 Bundle 방지).
       pendingExportKind = state.getString("pendingExportKind");
@@ -323,6 +335,9 @@ public final class MainActivity extends Activity {
     out.putString("scanNote", scanNote);
     out.putString("scanMessage", scanMessage);
     out.putBoolean("scanMessageError", scanMessageError);
+    // v0.1.1: OCR 결과 안내(짧은 문장, 키 값 없음)만 상태에 담는다. 읽는 중 여부는 저장하지 않는다.
+    out.putString("ocrStatus", ocrStatus == null || ocrStatus.length() > 500 ? null : ocrStatus);
+    out.putBoolean("ocrStatusError", ocrStatusError);
     out.putString("pendingCsvText", pendingCsvText == null || pendingCsvText.length() > 64 * 1024 ? null : pendingCsvText);
     out.putString("pendingJsonText", pendingJsonText == null || pendingJsonText.length() > 64 * 1024 ? null : pendingJsonText);
     out.putString("pendingExportKind", pendingExportKind);
@@ -428,6 +443,10 @@ public final class MainActivity extends Activity {
     // 모두 비운다. 예전에는 timerTick만 지워, 종료 직후 대기 중인 flushDeferredUpdateDialog·삭제 확인 등이
     // Activity 참조를 남겼다.
     deferredUpdateDialog = null;
+    ocrBusy = false;
+    ocrBusyMode = null;
+    ocrStatus = null;
+    ocrExecutor.shutdownNow();
     main.removeCallbacksAndMessages(null);
     super.onDestroy();
   }
@@ -3218,15 +3237,147 @@ public final class MainActivity extends Activity {
       Bitmap bm = BitmapFactory.decodeByteArray(bytes, 0, bytes.length, opts);
       if (bm == null) throw new java.io.IOException("사진 형식을 읽을 수 없습니다");
       scanBitmap = bm;
+      scanPhotoSeq++;
       scanNote = note + " · " + Math.max(1, bytes.length / 1024) + " KB · " + bm.getWidth() + "×" + bm.getHeight();
-      scanMessage = "사진을 첨부했습니다. 앱에 OCR 엔진을 내장하지 않은 대신, 기기 기본 글자 추출(라이브 텍스트·텍스트 추출·Google 렌즈)로 사진 속 글자를 복사한 뒤 PayCal로 돌아오면 클립보드에서 자동 감지합니다. [글자 붙여넣기로 자동 기입]을 누르면 즉시 분석합니다.";
+      ocrStatus = null;
+      ocrStatusError = false;
+      scanMessage = "사진을 첨부했습니다. [사진 글자 읽기 (기기 안)]을 누르면 사진 속 글자를 읽어 확인 창에 채웁니다. 기기 기본 글자 추출로 복사한 글자는 [글자 붙여넣기로 자동 기입]으로 분석할 수 있습니다.";
     } catch (Exception e) {
       scanBitmap = null;
+      scanPhotoSeq++;
       scanNote = null;
       scanMessage = "사진을 불러오지 못했습니다: " + (e.getMessage() == null ? e.getClass().getSimpleName() : e.getMessage());
       scanMessageError = true;
     }
     render();
+  }
+
+  // ---- v0.1.1: 사진 글자 읽기 (온디바이스 Tesseract 기본 + 선택형 본인 Gemini API 키)
+
+  private void onLocalOcrClick() {
+    if (scanBitmap == null) {
+      toast("먼저 사진을 촬영하거나 선택해 주세요");
+      return;
+    }
+    if (ocrBusy) return;
+    final Bitmap bm = scanBitmap;
+    final int seq = scanPhotoSeq;
+    final Context app = getApplicationContext();
+    ocrBusy = true;
+    ocrBusyMode = "local";
+    ocrStatus = null;
+    ocrStatusError = false;
+    render();
+    ocrExecutor.execute(() -> {
+      String text = null;
+      String error = null;
+      try {
+        text = LocalOcr.recognize(app, bm);
+        if (text == null || text.trim().isEmpty()) {
+          error = "사진에서 글자를 찾지 못했습니다. 글자가 선명하게 보이는 사진으로 다시 시도하거나 기기 기본 글자 추출을 이용해 주세요";
+        }
+      } catch (Throwable t) {
+        error = LocalOcr.describeFailure(t);
+      }
+      final String fText = text;
+      final String fError = error;
+      main.post(() -> {
+        if (!alive()) return;
+        finishOcr(seq, "local", fText, fError);
+      });
+    });
+  }
+
+  private void onGeminiOcrClick() {
+    if (scanBitmap == null) {
+      toast("먼저 사진을 촬영하거나 선택해 주세요");
+      return;
+    }
+    if (ocrBusy) return;
+    final String key = OcrPrefs.loadGeminiKey(this);
+    if (key == null) {
+      toast("먼저 OCR 카드에서 본인 Gemini API 키를 저장해 주세요");
+      return;
+    }
+    LinearLayout content = new LinearLayout(this);
+    content.setOrientation(LinearLayout.VERTICAL);
+    Views.body(content, "이 사진을 Google Gemini API(" + GeminiOcr.MODEL + ")로 보내 글자를 읽습니다.");
+    Views.caption(content, "Gemini API 모드는 사진이 Google 서버로 전송되며, 저장한 본인 API 키의 사용량·요금이 적용됩니다. 급여명세서에는 이름·급여 같은 개인정보가 들어 있을 수 있으니 보내도 괜찮은 사진인지 확인하세요. 사진을 기기 밖으로 보내지 않으려면 [기기 안 OCR]을 쓰세요.");
+    showFormDialog("Gemini API로 사진 읽기", content, "사진 보내기", "취소", () -> {
+      startGeminiOcr(key);
+      return true;
+    }, null, false);
+  }
+
+  private void startGeminiOcr(final String key) {
+    if (scanBitmap == null || ocrBusy) return;
+    final Bitmap bm = scanBitmap;
+    final int seq = scanPhotoSeq;
+    ocrBusy = true;
+    ocrBusyMode = "gemini";
+    ocrStatus = null;
+    ocrStatusError = false;
+    render();
+    ocrExecutor.execute(() -> {
+      String text = null;
+      String error = null;
+      try {
+        byte[] jpeg = LocalOcr.encodeJpeg(bm, 85);
+        if (jpeg == null || jpeg.length == 0) throw new java.io.IOException("사진을 JPEG로 바꾸지 못했습니다");
+        String b64 = android.util.Base64.encodeToString(jpeg, android.util.Base64.NO_WRAP);
+        GeminiOcr.Result r = GeminiOcr.recognize(key, b64);
+        if (r.ok) {
+          text = OcrSpec.sanitizeOcrText(r.text);
+          if (text.trim().isEmpty()) error = "Gemini API가 사진에서 글자를 찾지 못했습니다";
+        } else {
+          error = r.error;
+        }
+      } catch (Throwable t) {
+        String msg = t.getMessage() == null ? t.getClass().getSimpleName() : t.getMessage();
+        error = "Gemini API 오류: " + GeminiOcr.redact(msg, key);
+      }
+      final String fText = text;
+      final String fError = error;
+      main.post(() -> {
+        if (!alive()) return;
+        finishOcr(seq, "gemini", fText, fError);
+      });
+    });
+  }
+
+  /** OCR이 끝나면 안내를 남기고, 읽은 글자를 바로 DocumentParser로 넘겨 확인·수정 창을 연다. */
+  private void finishOcr(int seq, String mode, String text, String error) {
+    ocrBusy = false;
+    ocrBusyMode = null;
+    if (seq != scanPhotoSeq) {
+      // 읽는 사이 사진이 바뀌었거나 지워졌으면 늦게 온 결과를 적용하지 않는다.
+      render();
+      return;
+    }
+    if (error != null || text == null || text.trim().isEmpty()) {
+      ocrStatus = error == null ? "사진에서 글자를 찾지 못했습니다" : error;
+      ocrStatusError = true;
+      render();
+      toast("사진에서 글자를 읽지 못했습니다");
+      return;
+    }
+    String engine = "gemini".equals(mode)
+        ? "Gemini API(" + GeminiOcr.MODEL + ")" : "기기 안 OCR(Tesseract " + OcrSpec.LANG + ")";
+    ocrStatus = engine + "로 글자 " + text.length() + "자를 읽었습니다. 확인 창에서 고친 뒤 [반영]을 누르면 저장됩니다.";
+    ocrStatusError = false;
+    render();
+    dispatchOcrText(text);
+  }
+
+  /** v0.1.1: OCR 글자를 파서로 넘긴다. 파서가 값을 찾으면 확인·수정 창, 못 찾으면 글자 편집 창. */
+  private void dispatchOcrText(String text) {
+    DocumentParser.Parsed parsed = DocumentParser.parse(text);
+    if (parsed.hasAny()) {
+      showScanConfirmDialog(parsed);
+    } else {
+      toast("문서 항목을 찾지 못했습니다. 읽은 글자를 확인·수정해 다시 분석해 주세요");
+      openPasteScanDialog(text, false);
+    }
   }
 
   private void openPasteScanDialog() {
@@ -3263,7 +3414,7 @@ public final class MainActivity extends Activity {
     LinearLayout.LayoutParams elp = new LinearLayout.LayoutParams(-1, -2);
     elp.setMargins(0, dp(10), 0, 0);
     content.addView(edit, elp);
-    Views.caption(content, "기기 기본 글자 추출로 복사한 글자를 그대로 붙여넣으세요. 문서에 없는 값은 비워 두고 추측하지 않습니다.");
+    Views.caption(content, "사진에서 읽었거나 기기 기본 글자 추출로 복사한 글자를 그대로 붙여넣으세요. 문서에 없는 값은 비워 두고 추측하지 않습니다.");
     Dialog dialog = showFormDialog("문서 글자 붙여넣기", content, "자동 분석", "취소", () -> {
       String text = edit.getText().toString();
       if (text.trim().length() < 4) {
@@ -3438,8 +3589,11 @@ public final class MainActivity extends Activity {
   // ================================================================ TAB 3: WORKPLACES · SETTINGS
 
   private void buildSettingsPage(LinearLayout page) {
-    section(page, "DOCUMENT SCAN", "문서 스캔 · 자동 기입", "급여명세서·근로계약서 사진을 첨부하고, 글자를 붙여넣으면 근무지 설정으로 자동 기입합니다.");
+    section(page, "DOCUMENT SCAN", "문서 스캔 · 자동 기입", "급여명세서·근로계약서 사진을 붙여 기기 안 OCR(Tesseract 한글+영문)이나 선택형 Gemini API로 글자를 읽어 근무지 설정으로 자동 기입합니다.");
     buildScanCard(page);
+
+    section(page, "OCR", "사진 글자 읽기 · OCR", "기본은 기기 안 Tesseract OCR(한글+영문, 오프라인, 무료)입니다. 선택형으로 본인 Gemini API 키를 저장해 쓸 수 있습니다.");
+    buildOcrCard(page);
 
     section(page, "WORKPLACES", "근무지 관리", "근무지마다 시급·휴게시간·5인 이상 여부·주휴수당·공제 방식·정산 시작일을 따로 둡니다.");
     buildWorkplacesCard(page);
@@ -3494,7 +3648,7 @@ public final class MainActivity extends Activity {
   private void buildScanCard(LinearLayout page) {
     LinearLayout card = Views.card(page);
     Views.cardHeader(card, "SCAN", "사진 첨부 · 글자 자동 기입",
-        "명세표·근로계약서 사진을 붙이고, 기기 기본 글자 추출로 사진 속 글자를 복사해 넣으면 근무지 설정에 자동으로 채워집니다.");
+        "명세표·근로계약서 사진을 붙여 기기 안 OCR(Tesseract 한글+영문)이나 선택형 Gemini API로 글자를 읽어 근무지 설정에 자동으로 채웁니다.");
     LinearLayout row = Views.actions(card);
     Views.primaryButton(row, "사진 촬영", this::onScanCamera);
     Views.button(row, "사진 선택", this::onScanGallery);
@@ -3515,7 +3669,31 @@ public final class MainActivity extends Activity {
           scanMessageError ? "사진 첨부 문제" : "사진 글자 읽기 안내", scanMessage);
     } else {
       Views.callout(card, Views.Tone.INFO, "사진 글자 읽기 안내",
-          "앱에 OCR 엔진을 내장하지 않았습니다. 기기 기본 글자 추출(갤럭시 텍스트 추출·Google 렌즈·아이폰 라이브 텍스트·ColorOS 스마트 텍스트)로 사진 속 글자를 복사한 뒤 PayCal로 돌아오면 클립보드에서 감지합니다. 사진은 기기 안에만 머물며 외부로 보내지 않습니다.");
+          "사진을 붙인 뒤 [사진 글자 읽기 (기기 안)]을 누르면 Tesseract 한글+영문 OCR이 이 기기 안에서 글자를 읽습니다(무료·오프라인, 사진 외부 전송 없음). 본인 Gemini API 키를 저장하면 [Gemini API로 읽기]도 고를 수 있습니다.");
+    }
+
+    // v0.1.1: 사진에서 글자 읽기(OCR) — 기기 안 Tesseract 기본, 키를 저장했을 때만 Gemini API 선택 가능
+    boolean hasKey = OcrPrefs.hasGeminiKey(this);
+    if (scanBitmap != null) {
+      LinearLayout ocrRow = Views.actions(card);
+      Button localBtn = Views.primaryButton(ocrRow, ocrBusy && "local".equals(ocrBusyMode) ? "글자 읽는 중…" : "사진 글자 읽기 (기기 안)", this::onLocalOcrClick);
+      localBtn.setEnabled(!ocrBusy);
+      if (hasKey) {
+        Button geminiBtn = Views.button(ocrRow, ocrBusy && "gemini".equals(ocrBusyMode) ? "글자 읽는 중…" : "Gemini API로 읽기", this::onGeminiOcrClick);
+        geminiBtn.setEnabled(!ocrBusy);
+      }
+      Views.caption(card, hasKey
+          ? "기기 안 OCR은 무료·오프라인(" + OcrSpec.ENGINE_LABEL + ", " + OcrSpec.LANG + ")입니다. Gemini API 모드는 사진을 Google 서버로 보내며 본인 키 사용량·요금이 적용됩니다."
+          : "기기 안 OCR은 무료·오프라인(" + OcrSpec.ENGINE_LABEL + ", " + OcrSpec.LANG + ")입니다. 아래 OCR 카드에서 본인 Gemini API 키를 저장하면 Gemini API 모드도 고를 수 있습니다.");
+      if (ocrBusy) {
+        Views.callout(card, Views.Tone.INFO, "사진에서 글자를 읽는 중",
+            ("gemini".equals(ocrBusyMode) ? "Gemini API(" + GeminiOcr.MODEL + ")" : "기기 안 OCR(Tesseract " + OcrSpec.LANG + ")")
+                + "로 글자를 읽고 있습니다. 잠시만 기다려 주세요…");
+      }
+    }
+    if (ocrStatus != null) {
+      Views.callout(card, ocrStatusError ? Views.Tone.WARNING : Views.Tone.SUCCESS,
+          ocrStatusError ? "사진 글자 읽기 문제" : "사진 글자 읽기 결과", ocrStatus);
     }
 
     // 기기 기본 글자 추출로 복사해 온 문서 후보(2개 이상 항목을 읽을 수 있는 글)를 배너로 제안한다.
@@ -3529,27 +3707,30 @@ public final class MainActivity extends Activity {
 
     LinearLayout row2 = Views.actions(card);
     Views.primaryButton(row2, "글자 붙여넣기로 자동 기입", this::openPasteScanDialog);
-    Views.button(row2, "사진에서 글자 복사하는 방법", this::openCopyGuideDialog);
-    Views.caption(card, "인식 결과는 항상 미리보기·확인 다이얼로그에서 직접 고친 뒤 [반영]을 눌러야 저장됩니다. 문서에 없는 값은 추측해 채우지 않습니다.");
+    Views.button(row2, "기기 글자 추출로 복사하는 방법", this::openCopyGuideDialog);
+    Views.caption(card, "사진에서 읽은 글자도 항상 미리보기·확인 다이얼로그에서 직접 고친 뒤 [반영]을 눌러야 저장됩니다. 문서에 없는 값은 추측해 채우지 않습니다.");
     if (scanBitmap != null || scanMessage != null) {
       LinearLayout row3 = Views.actions(card);
       Views.button(row3, "첨부 사진 지우기", () -> {
         scanBitmap = null;
+        scanPhotoSeq++;
         scanNote = null;
         scanMessage = null;
         scanMessageError = false;
+        ocrStatus = null;
+        ocrStatusError = false;
         render();
       });
     }
   }
 
-  /** 사진에서 글자를 복사해 오는 기기 기본 기능 안내(앱 내 OCR 아님을 솔직히 밝힌다). */
+  /** 기기 기본 글자 추출로 사진 속 글자를 복사해 오는 방법 안내(온디바이스 OCR과 함께 쓰는 보조 경로). */
   private void openCopyGuideDialog() {
     LinearLayout content = new LinearLayout(this);
     content.setOrientation(LinearLayout.VERTICAL);
     String[] steps = {
-        "1. [사진 촬영] 또는 [사진 선택]으로 급여명세서·근로계약서 사진을 엽니다.",
-        "2. 갤러리·공유·Google 렌즈 등 기기 기본 글자 추출로 사진 속 글자를 복사합니다. (갤럭시: 텍스트 추출 / OPPO·ColorOS: 스마트 텍스트 / 아이폰: 라이브 텍스트)",
+        "1. 먼저 사진을 붙인 뒤 [사진 글자 읽기 (기기 안)]을 누르면 PayCal이 기기 안에서 바로 글자를 읽습니다(온디바이스 OCR, 사진 외부 전송 없음).",
+        "2. 기기 안 OCR 결과가 아쉬우면 갤러리·공유·Google 렌즈 등 기기 기본 글자 추출로 사진 속 글자를 복사합니다. (갤럭시: 텍스트 추출 / OPPO·ColorOS: 스마트 텍스트 / 아이폰: 라이브 텍스트)",
         "3. PayCal로 돌아오면 복사한 문서 글자를 클립보드에서 자동 감지해 안내 배너로 보여 줍니다.",
         "4. [글자 붙여넣기로 자동 기입]을 누르면 사업장명·시급·근무시간·공제를 분석해 확인 창에 채웁니다.",
         "다른 앱에서 글자를 공유할 때 PayCal을 고르면 붙여넣기 창이 바로 열립니다."
@@ -3562,8 +3743,56 @@ public final class MainActivity extends Activity {
       lp.setMargins(0, i == 0 ? 0 : dp(10), 0, 0);
       content.addView(t, lp);
     }
-    Views.caption(content, "PayCal v0.0.2에는 사진을 앱 안에서 바로 읽는 OCR 엔진이 없습니다. 기기 기본 글자 추출을 거쳐야 하며, 사진과 글자는 외부 서버로 보내지 않습니다.");
-    showFormDialog("사진에서 글자 복사하기", content, "확인", null, null, null, false);
+    Views.caption(content, "PayCal v0.1.1부터는 사진을 앱 안에서 바로 읽는 온디바이스 OCR(Tesseract 한글+영문)이 기본입니다. 기기 글자 추출로 복사한 글자와 다른 앱에서 공유한 글자도 그대로 쓸 수 있고, 이 경로의 사진과 글자는 외부 서버로 보내지 않습니다.");
+    showFormDialog("기기 글자 추출로 글자 복사하기", content, "확인", null, null, null, false);
+  }
+
+  // ---- OCR (v0.1.1)
+
+  /**
+   * v0.1.1: OCR 카드 — 기본 온디바이스 Tesseract OCR 안내 + 선택형 본인 Gemini API 키 입력·저장·삭제.
+   * 저장된 키는 다시 보여 주지 않고 끝 4자리만 표시하며, 키 값은 다른 어디에도 넣지 않는다.
+   */
+  private void buildOcrCard(LinearLayout page) {
+    LinearLayout card = Views.card(page);
+    Views.cardHeader(card, "OCR", "사진 글자 읽기 엔진",
+        "기본은 기기 안 Tesseract OCR(한글+영문)이고, 선택형으로 본인 Gemini API 키를 저장해 쓸 수 있습니다.");
+    Views.body(card, "온디바이스 OCR · " + OcrSpec.ENGINE_LABEL + " · 언어 " + OcrSpec.LANG + " · 오프라인 · 무료");
+    Views.caption(card, "언어 데이터(kor·eng, tessdata_fast) " + OcrSpec.formatSize(OcrSpec.traineddataTotalBytes())
+        + "를 앱에 내장해 처음부터 오프라인으로 읽습니다. 사진은 기기 밖으로 나가지 않습니다. 지원 CPU: " + OcrSpec.abiLabel() + ".");
+    String key = OcrPrefs.loadGeminiKey(this);
+    TextView badge = tag(OcrPrefs.keyStatusLine(this), R.color.op_text, R.color.op_choice_fill);
+    badge.setSingleLine(false);
+    badge.setLineSpacing(0, 1.15f);
+    LinearLayout.LayoutParams blp = new LinearLayout.LayoutParams(-1, -2);
+    blp.setMargins(0, dp(6), 0, dp(6));
+    card.addView(badge, blp);
+    Views.caption(card, "Gemini API 키 (선택 · 본인 키)");
+    final EditText keyEdit = field("AIza… 본인 Gemini API 키", "", InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_VARIATION_PASSWORD);
+    keyEdit.setSaveEnabled(false);
+    card.addView(keyEdit);
+    LinearLayout keyRow = Views.actions(card);
+    Views.primaryButton(keyRow, "Gemini API 키 저장", () -> {
+      String input = keyEdit.getText().toString();
+      String problem = GeminiOcr.keyProblem(input);
+      if (problem != null) {
+        toast(problem);
+        return;
+      }
+      OcrPrefs.saveGeminiKey(this, input);
+      keyEdit.setText("");
+      toast("Gemini API 키를 저장했습니다");
+      render();
+    });
+    if (key != null) {
+      Views.button(keyRow, "저장한 키 삭제", () -> {
+        OcrPrefs.clearGeminiKey(this);
+        toast("Gemini API 키를 삭제했습니다");
+        render();
+      });
+    }
+    Views.caption(card, "키는 이 기기의 앱 전용 저장소(" + OcrSpec.SECRET_PREFS + ")에만 저장됩니다. 백업 JSON·앱 정보·업데이트 확인·공유 어디에도 포함하지 않고, 저장한 키는 화면에 다시 표시하지 않습니다(끝 4자리만 표시).");
+    Views.caption(card, "Gemini API 모드(" + GeminiOcr.MODEL + ")는 키를 저장하고 사진 인식 화면에서 [Gemini API로 읽기]를 눌렀을 때만 호출합니다. 이때 사진이 Google 서버로 전송되며 본인 키의 사용량·요금이 적용됩니다.");
   }
 
   // ---- WORKPLACES

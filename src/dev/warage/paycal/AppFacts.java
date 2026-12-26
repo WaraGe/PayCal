@@ -20,7 +20,7 @@ public final class AppFacts {
 
   /** 권한마다 무엇에 쓰는지 짧은 설명. */
   public static final String[] PERMISSION_USES = {
-    "GitHub 최신 버전 확인",
+    "GitHub 최신 버전 확인 · 선택형 Gemini API OCR",
     "업데이트 설치 화면 열기"
   };
 

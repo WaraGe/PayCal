@@ -10,7 +10,7 @@ PayCal records your shifts on a **monthly calendar as clear as Naver Calendar** 
 minimum wage, statutory public holidays, the Labor Standards Act's weekly holiday allowance (주휴수당) and
 overtime / night / holiday premiums, plus 3.3% or four major insurances, down to your estimated take-home pay.
 
-Current version: **v0.1.0** (`versionCode 10`) · package `dev.warage.paycal` · license GPL-3.0-only
+Current version: **v0.1.1** (`versionCode 11`) · package `dev.warage.paycal` · license GPL-3.0-only
 
 ## Tabs & sections
 
@@ -18,7 +18,16 @@ Current version: **v0.1.0** (`versionCode 10`) · package `dev.warage.paycal` ·
 | --- | --- | --- |
 | **캘린더 (Calendar)** | today · monthly summary · month grid · `WEEKS` · `QUICK ADD` | Naver-Calendar-style Sun–Sat grid. **Sundays & public holidays in red**, **Saturdays in blue**, **today in a solid circle**. Holiday names (`삼일절`, `대체·삼일절`, `추석` …) and shift chips with a workplace colour bar (`6h`) + daily estimate (`6.5만`) sit inside each cell. Summary card: this month's estimated net pay, total hours, weekly allowance, work days, **month-over-month ±KRW pill** and **next payday `D-N` / `지급일!` badge**. Weekly summary chips (complete Mon–Sun weeks, with the weekly-allowance verdict: eligible · minutes short of 15 h · absence · allowance-off reason). **Long-press a date to copy that day's shifts to another date** (tomorrow, day after, same weekday next week, or any date). Tap a day for an opaque detail dialog (edit/delete shifts, `+ 근무 추가`, **copy same weekday last week**, and `지금 출근/퇴근` for today). One-tap templates, **weekday repeat fill (Mon–Fri etc., 1·2·4·8 weeks)** and a clock-in/out timer. |
 | **급여·통계 (Pay & stats)** | `SUMMARY` · `BREAKDOWN` · `BY WORKPLACE` · `WEEKLY ALLOWANCE` · `SEARCH` · `EXPORT · BACKUP` | Period summary by pay cycle and workplace filter (gross, estimated net, deductions, days/hours), itemised breakdown (base, weekly allowance, overtime, night, holiday, meal allowance, absence deduction, deductions), per-workplace totals, weekly allowance table (15-hour test, full attendance, amount, plus the **weekly-allowance leak check**: minutes short of 15 h, allowance you would earn by working more, allowance lost to absence or an allowance-off setting), **6-month comparison · annual totals mini card** (`RecentMonths`), **workplace status badges**, CSV payslip copy/save, JSON backup copy/save/restore. **shift record search** (`ShiftSearch`: find this pay period's shifts by workplace name, memo or date and tap a result to open that day). |
-| **근무지·설정 (Workplaces & settings)** | `DOCUMENT SCAN` · `WORKPLACES` · `TEMPLATES` · `QUICK CLOCK` · `THEME` · `LIQUID GLASS` · `ICON` · `UPDATE` · `ABOUT` | Photo attach + clipboard auto-detect / text share / parser auto-fill from the device's built-in text extraction (see below), multi-workplace CRUD (colour · wage · break · 5+ employees · weekly allowance · tax mode · pay-cycle start day · **payday** · meal allowance · absence deduction), shift templates, clock timer, theme (dark/light/auto), two Liquid Glass sliders, 5 app icons, in-app update. |
+| **근무지·설정 (Workplaces & settings)** | `DOCUMENT SCAN` · `OCR` · `WORKPLACES` · `TEMPLATES` · `QUICK CLOCK` · `THEME` · `LIQUID GLASS` · `ICON` · `UPDATE` · `ABOUT` | Photo attach + on-device OCR (Tesseract Korean+English) / optional Gemini API text reading, clipboard auto-detect / text share / parser auto-fill (see below), multi-workplace CRUD (colour · wage · break · 5+ employees · weekly allowance · tax mode · pay-cycle start day · **payday** · meal allowance · absence deduction), shift templates, clock timer, theme (dark/light/auto), two Liquid Glass sliders, 5 app icons, in-app update. |
+
+## What's new in v0.1.1
+- **Read text straight from a photo — on-device OCR (`LocalOcr`, `OcrSpec`)**: in `[근무지 · 설정] → DOCUMENT SCAN`, attach a payslip or contract photo and press `[사진 글자 읽기 (기기 안)]`. **Tesseract4Android 4.9.0** (Tesseract 5.5.1 · Leptonica 1.85.0) with the official `tesseract-ocr/tessdata_fast` **Korean (`kor`) + English (`eng`)** models reads the text. The language data (1,677,415 + 4,113,088 ≈ 5.5 MB) and JNI libraries (`arm64-v8a`, `armeabi-v7a`) are bundled in the APK, so it works **offline and free from the first run** and photos never leave the device. The APK grew from about 0.58 MB to about 9.7 MB.
+- **Optional own Gemini API key OCR (`GeminiOcr`, `OcrPrefs`, settings `OCR` card)**: OFF by default. In the `OCR` card you can enter, save and delete your own **Gemini API key** in a password field; only after a key is saved does `[Gemini API로 읽기]` appear on the photo screen. Pressing it shows a confirmation that the photo will be sent to Google, then sends it to `gemini-2.5-flash` (`generativelanguage.googleapis.com`) — the key travels only in the `x-goog-api-key` header, never in the URL or body — using your own key's quota and billing.
+- **Key never exposed**: the key is stored only in app-private `SharedPreferences` (`paycal_secret`), never in backup JSON, restore validation, the app info card, update check, logs or sharing. The UI shows only the last 4 characters (`••••abcd`) and error messages redact the key (`redact`). No API key or secret is hard-coded in the app, repo or APK.
+- **OCR → preview → apply**: cleaned text (`OcrSpec.sanitizeOcrText`) goes straight to `DocumentParser`, then into the existing **opaque preview & confirmation dialog**; nothing is saved until you edit it and press `[반영]`. If the parser finds nothing, the read text fills the paste editor. The OCR status note (`ocrStatus`) survives rotation.
+- **No permission change**: still exactly **2 permissions**, `INTERNET` and `REQUEST_INSTALL_PACKAGES` (on-device OCR needs none; the Gemini mode reuses `INTERNET`). The manifest only adds `android:extractNativeLibs="true"`.
+- **Verified**: **1,538/1,538 JVM checks pass** — bundled `tessdata`/`classes.jar` sizes and SHA-256 match the official files, 2 ABIs × 4 `.so` files exist, `build.sh` packaging, `ocrScale`, `sanitizeOcrText`, OCR text → `DocumentParser`, Gemini key rules/masking/`redact`, request body and response/error parsing, a local HTTP round-trip (key header only, never in URL/body, redacted even when the server echoes it, no call without a key), backup/app-info/update/log non-reference, zero hard-coded keys in the repo, and the 6-language READMEs, CHANGELOG, release notes and `docs/OCR_DECISION.md`.
+- **Not verified on a device**: real-device Tesseract Korean accuracy, speed, memory and native-crash behaviour, a live Gemini API call (needs your own key), and the rendering of the OCR card/progress UI were not run in this build environment (no KVM).
 
 ## What's new in v0.1.0
 
@@ -112,13 +121,14 @@ Current version: **v0.1.0** (`versionCode 10`) · package `dev.warage.paycal` ·
   - WCAG non-text contrast 3:1: dark choice-chip stroke (2.90→3.40), light/dark slider tracks (2.42/2.69→3.53/3.51), light Sunday red (`#C62828`, 4.88 on surface_high).
 - **1,009 JVM checks** (823 from v0.0.3 + 186 for v0.0.4): split/overnight/holiday stacking, boundary weeks and cross-year cycles, item-wise deduction truncation, document parser, CSV/BOM/backup validation, update 403→302 · 200 HTML · corrupt APK · clock rollback, WCAG contrast, 360 dp narrow layout, six-language READMEs.
 
-## Document scan · auto-fill (honest about v0.0.2)
-
-- **v0.0.2 still has no OCR engine inside the app.** We evaluated Google ML Kit Korean bundled (98 transitive artifacts, AndroidX/Play Services/Firebase, breaks on devices without Play Services) and Tesseract4Android (12.8 MB AAR + Korean model 1.7 MB fast / 12.5 MB best, device accuracy unverified) and did not include them in order to keep the pure `javac/d8` build, minimal permissions and offline operation ([docs/OCR_DECISION.md](docs/OCR_DECISION.md)).
-- **Photos still attach as before**: `사진 촬영` / `사진 선택` keeps a payslip or contract photo only inside the app (never uploaded). The in-app **[사진에서 글자 복사하는 방법]** dialog explains the 4 steps using the device's built-in text extraction (Galaxy text extraction, OPPO/ColorOS Smart Text, Google Lens, iPhone Live Text).
-- **Clipboard auto-detect**: after copying text with the device's text extraction and returning to PayCal, the app checks the clipboard; if the parser reads 2 or more distinct fields, it shows a summary banner with `[복사한 글자로 자동 기입]`. Greetings or a single field are ignored. Sharing copied text from another app and choosing PayCal (`ACTION_SEND text/plain`) opens the paste dialog directly — no extra permission.
-- **Stronger Korean parser** (`DocumentParser.java`): workplace name, hourly/monthly/base pay, weekly allowance, overtime/night/holiday pay, meal allowance, national pension/health/long-term care/employment insurance, income/local tax/3.3%, total deductions, net pay, work hours (including overnight), work days, break time, payday, pay-cycle start day and the 5+ employees flag. v0.0.2 handles OCR confusions (`O/o→0`, `I/l/|→1`), comma spacing (`10, 320`), missing `원`, tabs and newlines, 2027 contract wording, avoids reading `2027년 최저시급 10,700원` guidance as the actual wage, and parses `정산 기간: 매월 25일~...` and one-line `근무요일: 월~금 09:00~15:00`.
-- Values not present in the document are **never guessed**. If only a monthly wage is given, hourly wage is derived as `monthly ÷ 209 hours` and the fact is shown. Nothing is saved until you review/edit in the **opaque preview & confirmation dialog** and press `[반영]`; a warning notes that a payslip meal allowance may be a monthly total.
+## Document scan · photo OCR · auto-fill (v0.1.1)
+- **On-device OCR (Tesseract Korean + English, default)**: attach a photo and press `[사진 글자 읽기 (기기 안)]`; Tesseract4Android 4.9.0 (Tesseract 5.5.1 · Leptonica 1.85.0) with the official `tessdata_fast` `kor` and `eng` models (about 5.5 MB) is bundled inside the APK and reads it offline. Supported ABIs are `arm64-v8a` and `armeabi-v7a`; photos never leave the device. On first use the language data is copied from assets to app-private storage (`filesDir/ocr/tessdata/`). ([docs/OCR_DECISION.md](docs/OCR_DECISION.md))
+- **Optional own Gemini API key OCR (OFF by default)**: enter, save or delete your own Gemini API key in `[근무지 · 설정] → OCR`. Only with a saved key does the photo screen show `[Gemini API로 읽기]`; pressing it asks for confirmation that the photo will be sent to the Google Gemini API (`gemini-2.5-flash`). The key lives only in app-private `SharedPreferences` (`paycal_secret`), never in backup JSON, app info, updates, logs or sharing, and only its last 4 characters are shown. No API key is hard-coded in the app, repo or APK.
+- **Photos still attach as before**: `사진 촬영` (`ACTION_IMAGE_CAPTURE` + app-private `ScanProvider`) / `사진 선택` (`ACTION_OPEN_DOCUMENT`) keep a payslip or contract photo only inside the app. Paths that do not use OCR send nothing out.
+- **Device text extraction, clipboard and share remain as helpers**: text copied with the device's built-in text extraction (Galaxy text extraction, OPPO/ColorOS Smart Text, Google Lens, iPhone Live Text) is auto-detected on the clipboard and shown as a summary banner with `[복사한 글자로 자동 기입]` when the parser reads 2 or more distinct fields. Sharing text from another app and choosing PayCal (`ACTION_SEND text/plain`) opens the paste dialog directly — no extra permission.
+- **Korean parser** (`DocumentParser.java`): workplace name, hourly/monthly/base pay, weekly allowance, overtime/night/holiday pay, meal allowance, national pension/health/long-term care/employment insurance, income/local tax/3.3%, total deductions, net pay, work hours (including overnight), work days, break time, payday, pay-cycle start day and the 5+ employees flag. Handles OCR confusions (`O/o→0`, `I/l/|→1`), comma spacing (`10, 320`), missing `원`, tabs/newlines, 2027 contract wording, distinguishing `2027년 최저시급 10,700원` guidance from the actual wage, `정산 기간: 매월 25일~...` and one-line `근무요일: 월~금 09:00~15:00`.
+- **Review before saving**: OCR text is cleaned and handed straight to `DocumentParser`; nothing is saved until you edit the **opaque preview & confirmation dialog** and press `[반영]`. If no field is found, the read text fills the paste editor. Values not present in the document are never guessed; if only a monthly wage is given, hourly wage is derived as `monthly ÷ 209 hours` and the fact is shown. A warning notes that a payslip meal allowance may be a monthly total.
+- **Not verified on a device**: Tesseract Korean accuracy, speed, memory and native-crash behaviour on real hardware and a live Gemini API call were not run in this build environment (no KVM); JVM tests cover bundled-file hashes, preprocessing, request/response parsing, key non-exposure and source wiring only.
 
 ## Verified statutory figures (official sources)
 
@@ -149,16 +159,17 @@ Current version: **v0.1.0** (`versionCode 10`) · package `dev.warage.paycal` ·
 
 ## Download & install
 
-- Releases: <https://github.com/WaraGe/PayCal/releases/latest> — `PayCal-0.1.0.apk` and `PayCal-0.1.0.apk.sha256`
-- Release notes: [docs/releases/v0.1.0.md](docs/releases/v0.1.0.md)
+- Releases: <https://github.com/WaraGe/PayCal/releases/latest> — `PayCal-0.1.1.apk` and `PayCal-0.1.1.apk.sha256`
+- Release notes: [docs/releases/v0.1.1.md](docs/releases/v0.1.1.md)
 - Verify SHA-256 before installing. Signature: APK Signature Scheme v3 only (minSdk 28).
 - In-app: `[근무지 · 설정] → 앱 업데이트` checks GitHub `WaraGe/PayCal` and verifies SHA-256 before opening the installer.
 
 ## Permissions & privacy
 
 - Only **2 permissions**: `INTERNET` (update check) and `REQUEST_INSTALL_PACKAGES` (system install screen for updates).
-- No storage, location, contacts or camera permissions. Photos come from the system picker (`ACTION_OPEN_DOCUMENT`) or an app-private capture file (`ScanProvider`, `cache/scans/capture.jpg`); nothing is sent out.
+- No storage, location, contacts or camera permissions. Photos come from the system picker (`ACTION_OPEN_DOCUMENT`) or an app-private capture file (`ScanProvider`, `cache/scans/capture.jpg`); nothing is sent out (except the opt-in Gemini API mode below).
 - All records and settings live on the device (`SharedPreferences`). Backup JSON moves only through files/text you export yourself.
+- **Photo OCR and the optional Gemini API key**: on-device OCR is offline and never sends photos out. Only when you save your own Gemini API key and press `[Gemini API로 읽기]` (after a confirmation dialog) is the photo sent to the Google Gemini API, using your own key's quota and billing. The key is stored only in app-private `SharedPreferences` (`paycal_secret`), is never included in backup JSON, app info, updates, logs or sharing, and no key is hard-coded in the app, repo or APK.
 
 ## Build & test
 
@@ -166,7 +177,7 @@ Requirements: JDK 17, Android SDK platform 35 + build-tools 35.0.0 (`aapt2`, `d8
 
 ```bash
 ./build.sh                 # → paycal-unsigned.apk (uses ANDROID_HOME or /workspace/.cache/toolchain/sdk)
-sh tests/run-tests.sh      # desktop JVM unit tests (1496 checks)
+sh tests/run-tests.sh      # desktop JVM unit tests (1,538 checks)
 ```
 
 Signing (v3 only):
@@ -176,7 +187,7 @@ set -a; . /workspace/paycal-keystore/keystore.env; set +a
 apksigner sign --ks "$PAYCAL_KEYSTORE" --ks-type JKS --ks-key-alias "$PAYCAL_KEY_ALIAS" \
   --ks-pass env:PAYCAL_STORE_PASS --key-pass env:PAYCAL_KEY_PASS \
   --v1-signing-enabled false --v2-signing-enabled false --v3-signing-enabled true \
-  --min-sdk-version 28 --out PayCal-0.1.0.apk paycal-unsigned.apk
+  --min-sdk-version 28 --out PayCal-0.1.1.apk paycal-unsigned.apk
 ```
 
 The release keystore stays outside the repo at `/workspace/paycal-keystore/` (never commit `*.jks` or `keystore.env`).
@@ -213,19 +224,25 @@ src/dev/warage/paycal/
   CalendarGrid.java        monthly grid (holidays, today, shift chips)
   Json.java / PayStore.java            JSON backup/restore, storage, CSV payslip
   DocumentParser.java      Korean payslip/contract text parser (pure Java)
+  OcrSpec.java             OCR spec, bundled-file hashes, scaling and text cleanup (pure Java, v0.1.1)
+  LocalOcr.java            on-device Tesseract OCR wrapper (assets/tessdata copy, TessBaseAPI)
+  OcrPrefs.java            app-private store for the user's own Gemini API key (paycal_secret)
+  GeminiOcr.java           optional Gemini API OCR request/response and key redaction (pure Java, v0.1.1)
   ScanProvider.java        app-private content provider for camera capture
   GlassOpacity/LiquidGlassDrawable/GlassDock/GlassSliderTrack/Views/...   shared Liquid Glass frame
   AppUpdater/UpdateCenter/UpdatePopup/UpdateProvider.java   in-app updater (GitHub Releases + SHA-256)
   IconChoice/LauncherIcons.java  5 selectable launcher icons
 res/                       values(-night) colors/styles, vector icons, 5 mipmap icon sets
-tests/                     PayCalTest.java + run-tests.sh (1496 checks)
+assets/tessdata/           번들 OCR 언어 데이터 kor·eng (tessdata_fast, Apache-2.0)
+libs/tesseract4android/   Tesseract4Android 4.9.0 classes.jar + arm64-v8a·armeabi-v7a JNI .so
+tests/                     PayCalTest.java + run-tests.sh (1,538 checks)
 tools/make_icons.py        generates the 5 icon variants (PIL)
 docs/SOURCES.md            official sources, holiday tables, benchmark notes
-docs/OCR_DECISION.md       OCR feasibility decision and device text-extraction flow
-docs/releases/v0.1.0.md    v0.1.0 release notes (v0.0.7 → v0.0.7.md, v0.0.6 → v0.0.6.md, v0.0.5 → v0.0.5.md, v0.0.4 → v0.0.4.md, v0.0.3 → v0.0.3.md, v0.0.2 → v0.0.2.md)
+docs/OCR_DECISION.md       OCR decision: why v0.1.1 adopts on-device Tesseract, file hashes, optional Gemini API key mode
+docs/releases/v0.1.1.md    v0.1.1 release notes (on-device Korean OCR, own Gemini API key OCR)
 docs/releases/v0.0.7.md    v0.0.7 release notes (v0.0.6 → v0.0.6.md, v0.0.5 → v0.0.5.md, v0.0.4 → v0.0.4.md, v0.0.3 → v0.0.3.md, v0.0.2 → v0.0.2.md)
 docs/releases/v0.0.5.md    v0.0.5 release notes (v0.0.4 → v0.0.4.md, v0.0.3 → v0.0.3.md, v0.0.2 → v0.0.2.md)
-CHANGELOG.md               v0.1.0 change log
+CHANGELOG.md               v0.1.1 change log
 ```
 
 ## Not verified at v0.0.7

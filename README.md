@@ -9,7 +9,7 @@
 PayCal은 **네이버 캘린더처럼 한눈에 들어오는 월간 달력**에 근무를 기록하고, 2026·2027 대한민국 최저임금과
 법정공휴일, 근로기준법의 주휴수당·연장·야간·휴일 가산, 3.3%·4대보험 공제를 계산해 예상 실수령액까지 보여 주는 앱입니다.
 
-현재 버전: **v0.1.0** (`versionCode 10`) · 패키지 `dev.warage.paycal` · 라이선스 GPL-3.0-only
+현재 버전: **v0.1.1** (`versionCode 11`) · 패키지 `dev.warage.paycal` · 라이선스 GPL-3.0-only
 
 ## 탭과 섹션
 
@@ -17,7 +17,16 @@ PayCal은 **네이버 캘린더처럼 한눈에 들어오는 월간 달력**에 
 | --- | --- | --- |
 | **캘린더** | `오늘` · 이달 요약 · 월간 달력 · `WEEKS` · `QUICK ADD` | 네이버 캘린더풍 격자(일~토). **일요일·공휴일은 빨간 날짜**, **토요일은 파란 날짜**, **오늘은 진한 원형 강조**. 날짜 칸 안에 공휴일 이름(`삼일절`, `대체·삼일절`, `추석`…)과 근무지 색 막대가 붙은 근무 칩(`6h`)·예상 급여(`6.5만`). 요약 카드에 이달 예상 실수령액·총 근무시간·주휴수당·근무일 + **지난달 대비 ±N원 배지** + **다음 급여일 `D-N`/`지급일!` 배지**. 주별 요약 칩(월~일 온전한 주, 주휴 지급·15시간까지 부족 시간·결근·제외 설정 사유). **날짜 길게 누르기 → 그날 근무를 내일·모레·다음 주 같은 요일 등 다른 날로 빠른 복사**. 날짜 상세에서 근무 수정/삭제, `+ 근무 추가`, **지난주 같은 요일 복사**, 오늘이면 `지금 출근/퇴근`. 템플릿 원탭 등록·**요일 반복 등록(월~금 등, 1·2·4·8주)**, 출퇴근 타이머. |
 | **급여·통계** | `SUMMARY` · `BREAKDOWN` · `BY WORKPLACE` · `WEEKLY ALLOWANCE` · `SEARCH` · `EXPORT · BACKUP` | 정산 월·근무지 필터 기준 정산 요약(세전·예상 실수령액·공제액·근무일/시간·지난달 대비), 항목별 상세(기본급·주휴수당·연장·야간·휴일 가산·식대·결근 차감·공제), 근무지별 집계, 주차별 주휴수당 표(온전한 주 기준 15시간·개근·금액, **주휴 누수 점검**: 15시간까지 부족 시간·더 일하면 받을 주휴·결근/제외로 놓친 주휴), 해 넘기는 정산 기간의 연도별 최저임금 안내, **근무지 필터별 통계 요약**(평균 시급·주휴수당 비중·최저임금 대비), **최근 6개월 비교·연간 누적 미니 카드**(`RecentMonths`), **근무지 적용 상태 배지**, CSV 급여명세서 복사/파일 저장, JSON 백업 복사/저장/**복원 전 상세 검증**. **근무 기록 검색**(`ShiftSearch`: 이 정산 기간의 근무를 근무지 이름·메모·날짜로 찾고 결과를 눌러 날짜 상세 열기). |
-| **근무지·설정** | `DOCUMENT SCAN` · `WORKPLACES` · `TEMPLATES` · `QUICK CLOCK` · `THEME` · `LIQUID GLASS` · `ICON` · `UPDATE` · `ABOUT` | 사진 첨부 + 기기 기본 글자 추출로 복사한 문서 글자 자동 감지·공유 인텐트·파서 자동 기입(아래 참고), 다중 근무지 CRUD(색상·시급·휴게·5인 이상·주휴수당·공제 방식·정산 시작일·**급여 지급일**·식대·결근 차감), 근무 템플릿, 출퇴근 타이머, 테마(다크/라이트/자동), 리퀴드 글래스 슬라이더 2개, 앱 아이콘 5종, 앱 업데이트. |
+| **근무지·설정** | `DOCUMENT SCAN` · `OCR` · `WORKPLACES` · `TEMPLATES` · `QUICK CLOCK` · `THEME` · `LIQUID GLASS` · `ICON` · `UPDATE` · `ABOUT` | 사진 첨부 + 기기 안 OCR(Tesseract 한글+영문)·선택형 Gemini API로 글자 읽기, 기기 글자 추출·공유 글자 자동 감지, 파서 자동 기입(아래 참고), 다중 근무지 CRUD(색상·시급·휴게·5인 이상·주휴수당·공제 방식·정산 시작일·**급여 지급일**·식대·결근 차감), 근무 템플릿, 출퇴근 타이머, 테마(다크/라이트/자동), 리퀴드 글래스 슬라이더 2개, 앱 아이콘 5종, 앱 업데이트. |
+
+## v0.1.1 새 기능
+- **사진 안에서 바로 글자 읽기 — 온디바이스 OCR (`LocalOcr`, `OcrSpec`)**: `[근무지 · 설정] → DOCUMENT SCAN`에서 급여명세서·근로계약서 사진을 붙이고 `[사진 글자 읽기 (기기 안)]`을 누르면 **Tesseract4Android 4.9.0**(Tesseract 5.5.1 · Leptonica 1.85.0)과 공식 `tesseract-ocr/tessdata_fast`의 **한국어(`kor`)·영문(`eng`)** 모델로 사진 속 글자를 읽습니다. 언어 데이터(1,677,415 + 4,113,088 = 약 5.5 MB)와 JNI 라이브러리(`arm64-v8a`·`armeabi-v7a`)를 APK에 내장해 **처음부터 오프라인·무료**로 동작하고 사진은 기기 밖으로 나가지 않습니다. APK는 약 0.58 MB → 약 9.7 MB로 커졌습니다.
+- **선택형 본인 Gemini API 키 OCR (`GeminiOcr`, `OcrPrefs`, 설정 `OCR` 카드)**: 기본은 OFF입니다. `OCR` 카드에 본인 **Gemini API 키**를 비밀번호 입력칸으로 넣어 저장·삭제할 수 있고, 키를 저장했을 때만 사진 인식 화면에 `[Gemini API로 읽기]`가 나타납니다. 누르면 사진을 Google 서버로 보낸다는 확인 창을 거쳐 `gemini-2.5-flash`(`generativelanguage.googleapis.com`)로 전송하며(키는 `x-goog-api-key` 헤더로만 보내고 URL·본문에 넣지 않음), 본인 키의 사용량·요금이 적용됩니다.
+- **키 비노출**: 키는 기기 앱 전용 `SharedPreferences`(`paycal_secret`)에만 저장하고, 백업 JSON·복원 검증·앱 정보 카드·업데이트 확인·로그·공유 어디에도 넣지 않습니다. 화면에는 끝 4자리(`••••abcd`)만 표시하고, 오류 문구에서도 키를 지웁니다(`redact`). 앱 코드·저장소·APK에 하드코딩된 API 키나 시크릿은 없습니다.
+- **OCR → 미리보기 → 반영**: 읽은 글자는 줄바꿈·공백을 정리(`OcrSpec.sanitizeOcrText`)해 바로 `DocumentParser`로 넘기고, 기존 **불투명 미리보기·확인 다이얼로그**에서 직접 고친 뒤 `[반영]`을 눌러야 저장됩니다. 파서가 값을 찾지 못하면 읽은 글자를 붙여넣기 편집 창에 그대로 채웁니다. OCR 결과 안내(`ocrStatus`)는 화면 회전에도 유지합니다.
+- **권한 변경 없음**: `INTERNET`·`REQUEST_INSTALL_PACKAGES` **2개 그대로**입니다(온디바이스 OCR은 권한 불필요, Gemini API는 기존 `INTERNET` 사용). 매니페스트에 `android:extractNativeLibs="true"`만 명시했습니다.
+- **검증**: JVM 단위 테스트 **1,538/1,538 통과** — 번들 `tessdata`·`classes.jar` 크기/SHA-256이 공식 파일과 일치하는지, 2 ABI × 4개 `.so` 존재, `build.sh` 패키징, `ocrScale`·`sanitizeOcrText`·OCR 글자 → `DocumentParser`, Gemini 키 규칙·가림·`redact`, 요청 본문·응답/오류 파싱, 로컬 HTTP 왕복(키는 헤더로만·URL/본문에 없음·서버가 키를 되돌려도 오류에 남지 않음·키 없으면 호출 안 함), 백업·앱 정보·업데이트·로그의 키 비참조, 저장소 전체 하드코딩 키 0건, 6개 언어 README·CHANGELOG·릴리스 노트·`docs/OCR_DECISION.md` 갱신.
+- **실기기 미검증**: 실제 기기에서의 Tesseract 한글 인식 정확도·속도·메모리·네이티브 크래시 여부, Gemini API 실호출(본인 키 필요), 설정 OCR 카드·진행 표시의 화면 렌더링은 이 빌드 환경(KVM 없음)에서 실행 검증하지 못했습니다.
 
 ## v0.1.0 새 기능
 
@@ -111,13 +120,14 @@ PayCal은 **네이버 캘린더처럼 한눈에 들어오는 월간 달력**에 
   - WCAG 비텍스트 대비 3:1: 다크 선택 칩 테두리(2.90→3.40), 라이트/다크 슬라이더 트랙(2.42/2.69→3.53/3.51), 라이트 일요일 빨강(`#C62828`, surface_high 4.88).
 - **회귀 테스트 1,009개 검사**(v0.0.3 823개 + v0.0.4 186개): 스플릿·자정 넘김·휴일 중첩 가산, 경계 주·해 넘김 정산, 4대보험·3.3% 항목별 버림, 문서 파서, CSV/BOM/백업 검증, 업데이트 403→302·200 HTML·손상 APK·시계 역행, WCAG 대비, 360dp 좁은 화면, 6개 언어 README.
 
-## 문서 스캔 · 자동 기입 (v0.0.2 범위를 솔직하게)
-
-- **v0.0.2에도 사진 속 글자를 앱 안에서 바로 읽는 OCR 엔진은 없습니다.** ML Kit 한국어 번들(전이 의존성 98개·AndroidX/Play Services/Firebase, Play Services 없는 기기 제약)과 Tesseract4Android(AAR 12.8 MB + 한국어 모델 1.7 MB fast/12.5 MB best, 실기기 정확도 미검증)를 검토한 결과 순수 `javac/d8` 빌드·최소 권한·오프라인 조건을 지키려고 넣지 않았습니다([docs/OCR_DECISION.md](docs/OCR_DECISION.md)).
-- **사진은 그대로 첨부**: `사진 촬영`/`사진 선택`으로 명세서·근로계약서 사진을 앱 안에만 보관합니다(외부 전송 없음). 앱 안의 **[사진에서 글자 복사하는 방법]**이 기기 기본 글자 추출(갤럭시 텍스트 추출·OPPO/ColorOS 스마트 텍스트·Google 렌즈·아이폰 라이브 텍스트)로 복사하는 4단계를 안내합니다.
-- **클립보드 자동 감지**: 기기 기본 글자 추출로 글자를 복사한 뒤 PayCal로 돌아오면, 파서가 서로 다른 항목을 2개 이상 읽은 문서 글자를 클립보드에서 감지해 요약 배너와 `[복사한 글자로 자동 기입]`을 띄웁니다. 인사말이나 한 항목만 복사한 글은 무시합니다. 다른 앱에서 글자를 **공유**해 PayCal을 고르면 붙여넣기 창이 바로 열립니다(권한 추가 없음).
-- **문서 파서 강화**: 사업장명 · 시급 · 월급 · 기본급 · 주휴수당 · 연장/야간/휴일수당 · 식대 · 국민연금/건강보험/장기요양/고용보험 · 소득세/지방소득세/3.3% · 공제 합계 · 실수령액 · 근무 시간(자정 넘김 포함) · 근무 요일 · 휴게시간 · 급여 지급일 · 정산 시작일 · 5인 이상 여부를 읽습니다. OCR 오인(`O/o→0`, `I/l/|→1`), `10, 320` 콤마 공백, `원` 누락, 탭·줄바꿈, 2027년 계약서 문구, `2027년 최저시급 10,700원` 안내 문구와 실제 시급 구분, `정산 기간: 매월 25일~...`, 한 줄 `근무요일: 월~금 09:00~15:00`을 처리합니다.
-- 문서에 없는 값은 **추측하지 않습니다**. 월급만 있고 시급이 없으면 `월급 ÷ 209시간`으로 역산하되 그 사실을 표시합니다. 결과는 **불투명 미리보기·확인 다이얼로그**에서 직접 고친 뒤 `[반영]`을 눌러야 저장됩니다. 명세서 식대가 월 합계일 수 있다는 확인 안내도 표시합니다.
+## 문서 스캔 · 사진 OCR · 자동 기입 (v0.1.1)
+- **기기 안 OCR(Tesseract 한글+영문, 기본)**: 사진을 붙이고 `[사진 글자 읽기 (기기 안)]`을 누르면 Tesseract4Android 4.9.0(Tesseract 5.5.1 · Leptonica 1.85.0)과 공식 `tessdata_fast` `kor`·`eng` 모델(약 5.5 MB)을 APK에 함께 넣어 오프라인으로 글자를 읽습니다. 지원 ABI는 `arm64-v8a`·`armeabi-v7a`이고, 사진은 기기 밖으로 나가지 않습니다. 첫 사용 때 assets의 언어 데이터를 앱 전용 저장소(`filesDir/ocr/tessdata/`)로 복사합니다. ([docs/OCR_DECISION.md](docs/OCR_DECISION.md))
+- **선택형 본인 Gemini API 키 OCR(기본 OFF)**: `[근무지 · 설정] → OCR` 카드에서 본인 Gemini API 키를 직접 입력·저장·삭제할 수 있습니다. 키를 저장했을 때만 사진 인식 화면에 `[Gemini API로 읽기]` 버튼이 나타나며, 누르면 사진을 Google Gemini API(`gemini-2.5-flash`)로 보낸다는 확인 창을 거칩니다. 키는 기기 앱 전용 `SharedPreferences`(`paycal_secret`)에만 저장하고 백업 JSON·앱 정보·업데이트·로그·공유에 넣지 않으며, 화면에도 끝 4자리만 보여 줍니다. 앱 코드·저장소·APK에 하드코딩된 API 키는 없습니다.
+- **사진은 그대로 첨부**: `사진 촬영`(`ACTION_IMAGE_CAPTURE` + 앱 전용 `ScanProvider`) / `사진 선택`(`ACTION_OPEN_DOCUMENT`)으로 명세서·근로계약서 사진을 앱 안에만 보관합니다. OCR을 쓰지 않는 경로는 외부 전송이 없습니다.
+- **기기 글자 추출·클립보드·공유 보조 경로 유지**: 기기 기본 글자 추출(갤럭시 텍스트 추출·OPPO/ColorOS 스마트 텍스트·Google 렌즈·아이폰 라이브 텍스트)로 복사한 문서 글자를 클립보드에서 자동 감지해 요약 배너와 `[복사한 글자로 자동 기입]`을 띄웁니다(파서가 서로 다른 항목 2개 이상을 읽을 때만). 다른 앱에서 글자를 공유해 PayCal을 고르면(`ACTION_SEND text/plain`) 붙여넣기 창이 바로 열립니다.
+- **문서 파서** (`DocumentParser.java`): 사업장명 · 시급 · 월급 · 기본급 · 주휴수당 · 연장/야간/휴일수당 · 식대 · 국민연금/건강보험/장기요양/고용보험 · 소득세/지방소득세/3.3% · 공제 합계 · 실수령액 · 근무 시간(자정 넘김 포함) · 근무 요일 · 휴게시간 · 급여 지급일 · 정산 시작일 · 5인 이상 여부를 읽습니다. OCR 오인(`O/o→0`, `I/l/|→1`), `10, 320` 콤마 공백, `원` 누락, 탭·줄바꿈, 2027년 계약서 문구, `2027년 최저시급 10,700원` 안내 문구와 실제 시급 구분, `정산 기간: 매월 25일~...`, 한 줄 `근무요일: 월~금 09:00~15:00`을 처리합니다.
+- **확인 후 반영**: OCR 결과는 정리한 뒤 바로 `DocumentParser`로 넘겨 **불투명 미리보기·확인 다이얼로그**에서 직접 고친 뒤 `[반영]`을 눌러야 저장됩니다. 파서가 값을 찾지 못하면 읽은 글자를 편집 창에 그대로 채워 보여 줍니다. 문서에 없는 값은 추측하지 않으며, 월급만 있으면 `월급 ÷ 209시간`으로 역산하고 그 사실을 표시합니다. 명세서 식대가 월 합계일 수 있다는 안내도 띄웁니다.
+- **실기기 미검증**: 실제 기기에서의 Tesseract 한글 인식 정확도·속도·메모리·네이티브 크래시 여부와 Gemini API 실호출은 이 빌드 환경(KVM 없음)에서 실행 검증하지 못했습니다. JVM 테스트는 번들 파일 해시·전처리·요청/응답 파싱·키 비노출·소스 연결만 확인했습니다.
 
 ## 검증한 법정 숫자 (공식 출처)
 
@@ -149,8 +159,8 @@ PayCal은 **네이버 캘린더처럼 한눈에 들어오는 월간 달력**에 
 
 ## 다운로드 · 설치
 
-- 릴리스: <https://github.com/WaraGe/PayCal/releases/latest> — `PayCal-0.1.0.apk` 와 `PayCal-0.1.0.apk.sha256`
-- 릴리스 노트: [docs/releases/v0.1.0.md](docs/releases/v0.1.0.md)
+- 릴리스: <https://github.com/WaraGe/PayCal/releases/latest> — `PayCal-0.1.1.apk` 와 `PayCal-0.1.1.apk.sha256`
+- 릴리스 노트: [docs/releases/v0.1.1.md](docs/releases/v0.1.1.md)
 - SHA-256 확인 후 설치하세요. 서명: APK Signature Scheme v3 전용(minSdk 28).
 - 앱 안 `[근무지 · 설정] → 앱 업데이트`에서 새 버전을 확인할 수 있습니다(GitHub `WaraGe/PayCal`, SHA-256 검증 후 설치 화면).
 
@@ -158,8 +168,9 @@ PayCal은 **네이버 캘린더처럼 한눈에 들어오는 월간 달력**에 
 
 - 선언한 권한은 **`INTERNET`**(앱 업데이트 확인)과 **`REQUEST_INSTALL_PACKAGES`**(업데이트 설치 화면 여는 용도) **2개뿐**입니다.
 - 저장소·위치·연락처·카메라 권한을 요청하지 않습니다. 사진은 시스템 사진 선택창(`ACTION_OPEN_DOCUMENT`) 또는
-  앱 전용 임시 파일(`ScanProvider`, `cache/scans/capture.jpg`)로만 다루며 외부로 보내지 않습니다.
+  앱 전용 임시 파일(`ScanProvider`, `cache/scans/capture.jpg`)로만 다루며 외부로 보내지 않습니다(선택형 Gemini API 모드 제외).
 - 모든 근무 기록·설정은 기기 안(`SharedPreferences`)에만 저장됩니다. 백업 JSON은 사용자가 직접 내보낸 파일/글자로만 옮겨집니다.
+- **사진 OCR과 Gemini API 키(선택)**: 온디바이스 OCR은 오프라인이며 사진을 외부로 보내지 않습니다. 본인 Gemini API 키를 저장해 `[Gemini API로 읽기]`를 눌렀을 때만 확인 창을 거쳐 사진이 Google Gemini API로 전송되고 본인 키의 사용량·요금이 적용됩니다. 키는 앱 전용 `SharedPreferences`(`paycal_secret`)에만 저장되며 백업 JSON·앱 정보·업데이트·로그·공유에 포함되지 않고, 앱 코드·저장소·APK에 하드코딩된 키가 없습니다.
 
 ## 빌드 · 테스트
 
@@ -167,7 +178,7 @@ PayCal은 **네이버 캘린더처럼 한눈에 들어오는 월간 달력**에 
 
 ```bash
 ./build.sh                 # → paycal-unsigned.apk (ANDROID_HOME 또는 /workspace/.cache/toolchain/sdk 사용)
-sh tests/run-tests.sh      # 데스크톱 JVM 단위 테스트 (1496개 검사)
+sh tests/run-tests.sh      # 데스크톱 JVM 단위 테스트 (1,538개 검사)
 ```
 
 서명(v3 전용):
@@ -177,7 +188,7 @@ set -a; . /workspace/paycal-keystore/keystore.env; set +a
 apksigner sign --ks "$PAYCAL_KEYSTORE" --ks-type JKS --ks-key-alias "$PAYCAL_KEY_ALIAS" \
   --ks-pass env:PAYCAL_STORE_PASS --key-pass env:PAYCAL_KEY_PASS \
   --v1-signing-enabled false --v2-signing-enabled false --v3-signing-enabled true \
-  --min-sdk-version 28 --out PayCal-0.1.0.apk paycal-unsigned.apk
+  --min-sdk-version 28 --out PayCal-0.1.1.apk paycal-unsigned.apk
 ```
 
 릴리스 키스토어는 저장소 밖 `/workspace/paycal-keystore/`에 있습니다(`*.jks`, `keystore.env` 커밋 금지).
@@ -216,19 +227,25 @@ src/dev/warage/paycal/
   CalendarGrid.java        월간 달력 격자(공휴일·오늘·근무 칩)
   Json.java / PayStore.java            JSON 백업·복원, 저장소, CSV 급여명세서
   DocumentParser.java      명세서·근로계약서 한국어 텍스트 파서 — OCR 오인·2027 문구 보강 (순수 Java)
+  OcrSpec.java             OCR 사양·번들 파일 해시·배율·글자 정리 (순수 Java, v0.1.1)
+  LocalOcr.java            온디바이스 Tesseract OCR 래퍼 (assets/tessdata 복사·TessBaseAPI)
+  OcrPrefs.java            본인 Gemini API 키 앱 전용 저장소 (paycal_secret, 비노출)
+  GeminiOcr.java           선택형 Gemini API OCR 요청·응답·키 가림 (순수 Java, v0.1.1)
   ScanProvider.java        카메라 촬영용 앱 전용 content provider
   GlassOpacity/LiquidGlassDrawable/GlassDock/GlassSliderTrack/Views/...   공용 Liquid Glass 프레임
   AppUpdater/UpdateCenter/UpdatePopup/UpdateProvider.java   앱 내 업데이터 (GitHub Releases + SHA-256)
   IconChoice/LauncherIcons.java   선택 가능한 런처 아이콘 5종
 res/                       values(-night) colors/styles, vector icons, 5종 mipmap 아이콘
-tests/                     PayCalTest.java + run-tests.sh (1496개 검사)
+assets/tessdata/           번들 OCR 언어 데이터 kor·eng (tessdata_fast, Apache-2.0)
+libs/tesseract4android/   Tesseract4Android 4.9.0 classes.jar + arm64-v8a·armeabi-v7a JNI .so
+tests/                     PayCalTest.java + run-tests.sh (1,538개 검사)
 tools/make_icons.py        5종 아이콘 생성 스크립트(PIL)
 docs/SOURCES.md            공식 출처·공휴일 표·벤치마크 기록
-docs/OCR_DECISION.md       OCR 검토 결과와 기기 글자 추출 연동 방식
-docs/releases/v0.1.0.md    v0.1.0 릴리스 노트 (v0.0.7 → v0.0.7.md, v0.0.6 → v0.0.6.md, v0.0.5 → v0.0.5.md, v0.0.4 → v0.0.4.md, v0.0.3 → v0.0.3.md, v0.0.2 → v0.0.2.md)
+docs/OCR_DECISION.md       OCR 결정: v0.1.1 온디바이스 Tesseract 도입 근거·파일 해시·선택형 Gemini API 키 모드
+docs/releases/v0.1.1.md    v0.1.1 릴리스 노트 (온디바이스 한글 OCR·본인 Gemini API 키 OCR)
 docs/releases/v0.0.7.md    v0.0.7 릴리스 노트 (v0.0.6 → v0.0.6.md, v0.0.5 → v0.0.5.md, v0.0.4 → v0.0.4.md, v0.0.3 → v0.0.3.md, v0.0.2 → v0.0.2.md)
 docs/releases/v0.0.5.md    v0.0.5 릴리스 노트 (v0.0.4 → v0.0.4.md, v0.0.3 → v0.0.3.md, v0.0.2 → v0.0.2.md)
-CHANGELOG.md               v0.1.0 변경 내역
+CHANGELOG.md               v0.1.1 변경 내역
 ```
 
 ## 확인하지 못한 것 (v0.0.7)
