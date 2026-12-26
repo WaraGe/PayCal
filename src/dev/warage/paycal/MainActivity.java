@@ -3049,6 +3049,14 @@ public final class MainActivity extends Activity {
     }
     // v0.1.7: 마지막 JSON 백업 시각·건수 — 백업을 한 번도 하지 않았거나 저장값이 깨졌으면 안내 문구.
     Views.caption(ex, BackupStamp.labelOrNone(SafePrefs.getString(appPrefs().getAll(), BackupStamp.PREFS_KEY, null)));
+    // v0.1.9: 백업 시점 건수와 지금 근무지·근무·템플릿 수를 견주는 변경 감지 힌트 — 다르면 주의 색으로 강조한다.
+    String backupHint = BackupStamp.changeHint(
+        SafePrefs.getString(appPrefs().getAll(), BackupStamp.PREFS_KEY, null),
+        data.workplaces.size(), data.shifts.size(), data.templates.size());
+    if (backupHint != null) {
+      TextView backupHintView = Views.caption(ex, backupHint);
+      if (backupHint.startsWith(BackupStamp.CHANGED_HINT)) backupHintView.setTextColor(ink(R.color.op_warning));
+    }
     Views.caption(ex, "복원하면 지금 기기의 PayCal 데이터를 백업 내용으로 덮어씁니다. 복사·공유는 기기 안에서만 처리되며 외부로 자동 전송되지 않습니다.");
 
   }

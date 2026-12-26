@@ -1,5 +1,46 @@
 # PayCal — Changelog
 
+## v0.1.9 — 2026-12-26
+
+`versionCode 19`. `v0.1.x` 마감 품질 감사로 백업 스탬프·업데이트 HTML 스캐너·업데이트 폴더 방어를 다시 점검해
+**HTML `rel` 토큰 목록**과 **스트림 스캐너의 비ASCII 바이트 처리 불일치**를 고치고, **링크된 `updates` 디렉터리 방어**를 보강했으며,
+**백업 이후 변경 감지 힌트**(`BackupStamp.changeHint`)를 새로 넣었습니다. 권한은 2개 그대로입니다.
+
+### 심층 감사 수정
+- **HTML `rel` 토큰 목록 (`AppUpdater.relHasCanonical`)**: HTML5처럼 `rel`을 ASCII 공백으로 나눈 토큰 목록으로 읽어 한 토큰이 정확히 `canonical`이면 인정합니다
+  (`rel="canonical alternate"`·`rel="alternate canonical"`·탭/줄바꿈 구분 인정, `canonicalize`·`canonicalx`·`xcanonical`·`data-rel` 거부, U+00A0은 토큰 구분자 아님).
+- **스트림 스캐너 비ASCII 바이트 처리 (`AppUpdater.canonicalTagOf`)**: 바이트 스캐너가 요소 문자열의 비ASCII 바이트를 ASCII 공백으로 바꿔
+  `rel="canonical\u00a0alternate"`가 스트림 경로에서만 canonical로 읽히던 불일치를 U+FFFD 대체 문자로 고쳤습니다(문자 경로 `isCanonicalElement`와 같은 판정).
+- **태그 안 `<`·닫힌 값 뒤 붙은 특성 재확인**: `rel="canonical"href="…"`·`href="…"rel="canonical"`·홑따옴표 변형·`rel="canonical"<href=…`·`<a <link rel="canonical" …>`·
+  `<a x=<y rel="canonical" …>`·`title="<a>"`·`<a title="<">` 19종 페이지를 `tagFromHtml`·`readHtmlTag` 1~40·64바이트 모든 청크 경계에서 같은 결과로 고정했습니다.
+- **링크된 `updates` 디렉터리 방어 (`AppUpdater.cleanupStaleApks`)**: 디렉터리 자체가 심볼릭 링크면 링크를 따라가지 않고 0을 돌려주도록 했습니다
+  (예전에는 링크 너머 대상 폴더의 `PayCal-*` 파일을 지울 수 있었습니다). `storeVerifiedApk`의 `unsafe cache dir` 거부·`UpdateProvider`의 링크 거부 유지.
+- **고아 `.part` 6시간 경계·0바이트 스트림 64회 경계 재확인**: 정확히 6시간 보존·6h+1ms 삭제·`keep` APK 보존,
+  `readHtmlTag`는 일시적 0바이트 64번 뒤 정상 바이트를 읽고 65번째 0에서 `IOException`(잘린 태그 반환 없음).
+- **`BackupStamp`·`ScanStamp` 경계 재확인**: 시각 16자리 유효·17자리 거부, 건수 0~9,999,999(`MAX_COUNT`)·int 오버플로우 거부,
+  전각/아랍어 숫자·빈 칸·공백·구분자 과다·시각 0 이하 거부, `ScanStamp` 성공 항목 1~99·실패 0 고정.
+- **코어 회귀 표본·4탭 레이아웃 계약**: `PayStore`·`DocumentParser`·`ShiftSearch`·`RecentMonths`·`WeeklyAudit` 회귀 표본과
+  4탭(`TABS`)·`configChanges`·360dp 달력 칸 ≥ 44dp·800dp > 2배·카드 내용폭 288dp·태블릿 달력 최대 720dp 가운데·다이얼로그 폭 328dp(360dp) 계약을 재확인했습니다.
+
+### 실용 개선
+- **백업 이후 변경 감지 힌트 (`BackupStamp.changeHint`, 설정 `내보내기 · 백업` 카드)**: 마지막 JSON 백업 줄 아래에
+  `지금과 같음 · 백업한 뒤 기록 수가 그대로입니다.` 또는 `이후 변경됨 — 다시 백업하세요 · 근무 35 → 38건`(바뀐 항목만, 근무지·근무·템플릿 순서)
+  한 줄을 보여 줍니다. 달라졌으면 주의 색(`op_warning`, 라이트 5.93:1·다크 10.55:1)으로 강조하고, 저장값이 없거나 깨졌으면 힌트를 만들지 않습니다.
+  현재 건수는 `encode`처럼 음수 0·상한 9,999,999로 자릅니다.
+
+### 변경
+- 매니페스트 `versionCode 19` / `versionName 0.1.9`, `AppUpdater.USER_AGENT` `PayCal/0.1.9`.
+- `docs/releases/v0.1.9.md`·`docs/SOURCES.md`(17절)·6개 언어 README(v0.1.9 절)·CHANGELOG 갱신.
+
+### 검증
+- JVM 단위 테스트 **1,929/1,929 통과** (`sh tests/run-tests.sh`, v0.1.8 1,896 + v0.1.9 신규 33개 검사):
+  `BackupStamp.changeHint`(같음·단일/복수 변경·천 단위 쉼표·자르기·null), 스탬프 경계, `relHasCanonical`·스트림 U+FFFD, HTML 19종 × 1~40·64바이트 청크,
+  0바이트 64/65, `.part` 6시간·링크된 `updates` 디렉터리·`storeVerifiedApk` 거부, 코어 5종 회귀 표본, 4탭·360dp·태블릿 계약, 버전·권한 2개·문서.
+- 서명: 기존 `/workspace/paycal-keystore/` 재사용, APK Signature Scheme v3 전용(v1/v2 비활성), signer cert SHA-256 `AC:E3:65:E5:D0:D6:14:DA:51:16:E4:D5:36:9A:2E:E5:63:21:D5:F6:1A:27:5A:6A:19:F7:B7:9D:67:A0:64:70`(v0.1.8과 동일).
+- `zipalign -c 4`·`apksigner verify` OK(v1 false / v2 false / v3 true), versionCode 19 / versionName 0.1.9 / minSdk 28 / targetSdk 35 / 권한 2개.
+- 릴리스 자산 `PayCal-0.1.9.apk`(**9,757,465 bytes**, SHA-256 `bfb8b3167f9353de23c2b33acf5721927dd20a546f2d14074d01b31846afc693`)·`PayCal-0.1.9.apk.sha256` (GitHub Releases `Latest`).
+- 실기기 미검증: 360dp 백업 변경 감지 힌트 두 줄·주의 색 체감, 실제 GitHub 릴리스 페이지의 다중 토큰 `rel`·NBSP 표기는 이 빌드 환경(KVM 없음)에서 실행 검증하지 못했습니다.
+
 ## v0.1.8 — 2026-12-26
 
 `versionCode 18`. v0.1.7의 백업 스탬프·업데이트 HTML 스캐너·백업 검증·4탭 UI를 **추가 심층 감사**해

@@ -396,3 +396,22 @@ WorkersNote https://workersnote.com/alba_note · 하우머치 Google Play https:
 - **마지막 문서 분석 스탬프 (`ScanStamp`)**: 사진 OCR·붙여넣기 자동 분석의 시각(ms)·결과(성공·항목 없음·글자 읽기 실패)·항목 수를 `atMs|outcome|fields` 한 문자열로
   `SharedPreferences`에 두고 스캔 탭 카드에 한 줄로 표시합니다. 숫자는 ASCII 0-9만 받고, 없거나 깨졌으면 `아직 문서를 분석한 적이 없습니다.`를 보여 줍니다.
   `ShiftSearch.normalizeQuery`는 80자 경계가 서로게이트 쌍의 앞쪽 절반이면 이모지를 통째로 버립니다. 새 권한·새 외부 라이브러리 없음.
+
+## 17. 백업 변경 감지 힌트·rel 토큰 목록·스트림 비ASCII·링크된 updates 폴더 (v0.1.9)
+
+- **백업 이후 변경 감지 (`BackupStamp.changeHint`)**: 마지막 JSON 백업의 근무지·근무·템플릿 수(`atMs|workplaces|shifts|templates`)와
+  지금 수를 견주어 모두 같으면 `지금과 같음 · 백업한 뒤 기록 수가 그대로입니다.`, 하나라도 다르면
+  `이후 변경됨 — 다시 백업하세요 · 근무 35 → 38건`처럼 바뀐 항목만 근무지→근무→템플릿 순서로 적습니다. 현재 건수는 `encode`와 같은 규칙으로
+  음수 0·상한 `MAX_COUNT`(9,999,999)로 자릅니다. 숫자는 ASCII 0-9만 받고, 저장값이 없거나 깨졌으면 null(힌트 없음).
+  화면에서는 `Views.caption` 줄바꿈 한 줄에 `op_warning`(달라졌을 때) 색입니다. 새 권한·새 외부 라이브러리 없음.
+- **HTML `rel` 토큰 목록 (`AppUpdater.relHasCanonical`)**: WHATWG HTML Standard “rel attribute — unordered set of unique space-separated tokens”
+  (`https://html.spec.whatwg.org/multipage/links.html#linkTypes`). `rel`은 ASCII 공백(space·tab·LF·FF·CR)으로 나눈 토큰 목록이며 한 토큰이 정확히
+  `canonical`이면 canonical 링크입니다. `rel="canonical alternate"`·`rel="alternate canonical"` 인정, `canonicalize`·`canonicalx`·`xcanonical` 거부,
+  비ASCII 공백 U+00A0은 HTML5 토큰 구분자가 아니므로 거부합니다.
+- **바이트 스캐너 비ASCII 처리 (`AppUpdater.canonicalTagOf`)**: UTF-8 멀티바이트(예: NBSP C2 A0)를 ASCII 공백으로 바꾸면 `rel` 값이 토큰으로 쪼개져
+  문자 경로(`tagFromHtml`·`isCanonicalElement`)와 판정이 달라집니다. 비ASCII 바이트는 토큰 구분자가 아닌 U+FFFD로 바꿔 두 경로가 같은 판정을 하게 했습니다.
+- **링크된 `updates` 디렉터리 (`AppUpdater.cleanupStaleApks`)**: `java.nio.file.Files.isSymbolicLink`로 디렉터리 자체가 링크인지 먼저 보고, 링크면
+  `listFiles()`로 대상을 따라가지 않고 0을 돌려줍니다. `storeVerifiedApk`의 `isSymlink(dir)` 거부(`unsafe cache dir`)와 함께, 링크를 통한 다른 폴더의
+  `PayCal-*` 파일 삭제·덮어쓰기를 막습니다. 참고: `https://developer.android.com/reference/java/nio/file/Files#isSymbolicLink(java.nio.file.Path)`.
+- **0바이트 스트림·`.part` 경계 재확인**: `readHtmlTag`는 0바이트만 64번 돌려준 뒤 정상 바이트가 오면 그대로 읽고, 65번째 0에서 `IOException`으로 끝납니다.
+  `cleanupStaleApks`는 `PART_STALE_MS`(6시간)를 넘은 `.part`만 지우고 정확히 6시간은 보존합니다.

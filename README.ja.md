@@ -9,7 +9,7 @@
 PayCal は **Naver カレンダーのように見やすい月間カレンダー**に勤務を記録し、韓国の 2026・2027 年最低賃金、法定休日、
 労働基準法の週休手当（주휴수당）・時間外・深夜・休日割増、3.3% または四大保険の控除を計算して、推定手取り額まで表示します。
 
-現在のバージョン：**v0.1.8**（`versionCode 18`）· パッケージ `dev.warage.paycal` · ライセンス GPL-3.0-only
+現在のバージョン：**v0.1.9**（`versionCode 19`）· パッケージ `dev.warage.paycal` · ライセンス GPL-3.0-only
 
 ## タブとセクション
 
@@ -19,6 +19,17 @@ PayCal は **Naver カレンダーのように見やすい月間カレンダー*
 | **급여·통계（給与・統計）** | `SUMMARY` · `SEARCH` · `BREAKDOWN` · `BY WORKPLACE` · `WEEKLY ALLOWANCE` | 정산 월·근무지 필터 기준 정산 요약(세전·실수령·공제·급여일 D-day·목표 진행률·통계 요약), 최근 6개월 비교·연간 누적, 근무 검색(`[수정]`), 항목별 상세, 근무지별 집계, 주차별 주휴수당 표·주휴 누수 점검. |
 | **스캔（スキャン）** | `SCAN` | 급여명세서·근로계약서 사진 촬영·선택, **EXIF 회전 보정**, 단말 내 OCR(Tesseract 한국어+영어)·선택형 Gemini API, 결과 창에서 시간 피커로 근무 시간을 고쳐 템플릿 저장, 클립보드·공유 글자 자동 입력. |
 | **설정（設定）** | `WORKPLACES` · `TEMPLATES` · `QUICK CLOCK` · `EXPORT · BACKUP` · `OCR` · `THEME` · `LIQUID GLASS` · `ICON` · `UPDATE` · `ABOUT` | 근무지 관리·템플릿·출퇴근 타이머·CSV/텍스트/JSON 내보내기와 백업/복원·본인 Gemini API 키(OCR 카드)·테마·리퀴드 글래스·앱 아이콘 5종·업데이트·앱 정보. |
+
+## v0.1.9 の新機能
+
+- **実用改善 — バックアップ後の変更ヒント（`BackupStamp.changeHint`、設定 `EXPORT · BACKUP` カード）**: 最後の JSON バックアップ行の下に、バックアップ時点の件数と現在のワークプレイス・シフト・テンプレート数を比べた 1 行を表示します。すべて同じなら `지금과 같음 · 백업한 뒤 기록 수가 그대로입니다.`、1 つでも違えば `이후 변경됨 — 다시 백업하세요 · 근무 35 → 38건` のように変わった項目だけ（ワークプレイス → シフト → テンプレート順、桁区切りカンマ）を並べ、注意色（`op_warning`）で強調します。保存値がない・壊れている場合はヒントを作りません（null）。
+- **HTML `rel` トークンリスト（`AppUpdater.relHasCanonical`）**: HTML5 のように `rel` を ASCII 空白区切りのトークンリストとして読み、1 つのトークンが正確に `canonical` なら認めます（`rel="canonical alternate"`・`alternate canonical` は認め、`canonicalize`・`canonicalx`・`xcanonical`・`data-rel` は拒否、NBSP U+00A0 は区切りではない）。
+- **バイトスキャナーの非 ASCII 処理不一致修正（`AppUpdater.canonicalTagOf`）**: ストリームスキャナーが要素文字列の非 ASCII バイトを ASCII 空白に変えていたため、`rel="canonical\u00a0alternate"` がストリーム経路だけで canonical と読まれていました。非 ASCII バイトを U+FFFD に変え、文字経路 `isCanonicalElement` と同じ判定にしました。
+- **タグ内 `<`・閉じた値の直後に付いた属性を再確認**: `rel="canonical"href="…"`・`href="…"rel="canonical"`・シングルクォート版・`rel="canonical"<href=…`・`<a <link rel="canonical" …>`・`<a x=<y rel="canonical" …>`・`title="<a>"` を 19 種のページで `tagFromHtml`・`readHtmlTag` の 1~40・64 バイト全チャンク境界で同じ結果に固定しました。
+- **リンクされた `updates` ディレクトリ防御（`AppUpdater.cleanupStaleApks`）**: ディレクトリ自体がシンボリックリンクなら辿らず 0 を返します。孤児 `.part` の 6 時間境界（ちょうど 6 時間は保持・+1 ms で削除）、`readHtmlTag` の 0 バイト 64/65 境界、`BackupStamp`・`ScanStamp` の 16/17 桁時刻・int オーバーフロー・全角/アラビア数字境界を再確認しました。
+- **コア・4 タブ回帰の再確認**: `PayStore`・`DocumentParser`・`ShiftSearch`・`RecentMonths`・`WeeklyAudit` の回帰サンプルと 4 タブ（`TABS`）・`configChanges`・360dp・タブレット 720dp・ダイアログ幅の契約。
+- **検証**：JVM 単体テスト **1,929/1,929 合格** — `BackupStamp.changeHint`、`relHasCanonical`、ストリーム U+FFFD、19 種 HTML × 1~40/64 バイトチャンク、0 バイト 64/65、`.part` 6 時間・リンクされた `updates` ディレクトリ、スタンプ境界、コア 5 種回帰、バージョン・権限 2 個、6 言語 README・CHANGELOG・リリースノート。
+- **実機未検証**: 360dp のバックアップ変更ヒント 2 行と注意色の見え方、実際の GitHub リリースページの複数トークン `rel`・NBSP はこのビルド環境（KVM なし）で実行検証していません。
 
 ## v0.1.8 の新機能
 
@@ -30,7 +41,7 @@ PayCal は **Naver カレンダーのように見やすい月間カレンダー*
 - **検索語 80 文字の境界（`ShiftSearch.normalizeQuery`）**: 80 文字で切る位置が絵文字（サロゲートペア）の前半なら、絵文字を丸ごと捨てて孤立サロゲートを残しません。
 - **実用的改善 — 最後の文書分析を 1 行（`ScanStamp`、スキャンタブカード）**: `최근 문서 분석: 2026-12-26 15:40 · 성공 · 3개 항목 인식` / `… · 실패 · 문서 항목을 찾지 못했습니다` / `… · 실패 · 사진에서 글자를 읽지 못했습니다` を表示します（なければ `아직 문서를 분석한 적이 없습니다.`）。
 - **再確認**: 要約バッジ 3 色調・スタンプの説明文のライト・ダークコントラスト ≥ 4.5:1、`tag()` の後 `setSingleLine(false)` の折り返し、`rethemeOpenDialog`→`render`→`updateActiveDialogWidth` の順序と閉じたダイアログの幅を変えないこと。
-- **検証**: JVM 単体テスト **1,896/1,896 合格** — canonical 引用符対応、HTML5 構造 13 種 × 1~40・64 バイトチャンク、バックアップ日付・id 規則、`STALLED_MESSAGE`、`ShiftSearch` サロゲート境界、`ScanStamp`、バージョン・権限 2 個、6 言語 README・CHANGELOG・リリースノート。
+- **検証**：JVM 単体テスト **1,896/1,896 合格** — canonical 引用符対応、HTML5 構造 13 種 × 1~40・64 バイトチャンク、バックアップ日付・id 規則、`STALLED_MESSAGE`、`ShiftSearch` サロゲート境界、`ScanStamp`、バージョン・権限 2 個、6 言語 README・CHANGELOG・リリースノート。
 - **実機未検証**: 360dp のバッジ折り返しと `ScanStamp` の 1 行表示、実際の SAF プロバイダの 0 バイト停滞案内、テーマ `recreate()` 中の書き出し結果受け渡しは、このビルド環境（KVM なし）で実行検証していません。
 
 ## v0.1.7 の新機能
@@ -54,7 +65,7 @@ PayCal は **Naver カレンダーのように見やすい月間カレンダー*
 - **大量・閏年・年またぎの整合性（`ShiftSearch`・`RecentMonths`・`WeeklyAudit`）**: 1,742 件の勤務（2028-02、閏日 2028-02-29 を含む）で検索順・期間境界（3/1 除外）・フィルター・税込前推計、直近 6/12 か月の年またぎ、開始日 28 日、閏年の週（2028-02-28~03-05）の週休手当が 3 月に帰属すること、年またぎ週（2026-12-28~2027-01-03）が 2027-01 に帰属することを再検証しました。
 - **OCR のメモリ・例外・案内文の統一（`OcrSpec`・`OcrMessages`・`LocalOcr`・`GeminiOcr`）**: 空結果（`EMPTY_TEXT_MESSAGE`）・メモリ不足（`OOM_MESSAGE`）・既定の失敗文（`DEFAULT_FAILURE_MESSAGE`）を `OcrSpec` 共通定数にまとめ、端末内 OCR と Gemini API が同じ文を使います。失敗文の規則は純 Java の `OcrMessages` に置き `LocalOcr.describeFailure` が委譲します。`LocalOcr.prepare` は ARGB コピー・縮小/拡大中の `OutOfMemoryError` で中間ビットマップを解放して原本で継続し、`api.recycle()` の失敗が元の例外を隠さず、Gemini の `OutOfMemoryError` も同じメモリ不足案内を返します。
 - **実用改善 — 給与・統計の要約バッジ（`PaySummaryBadges`, `MainActivity.addSummaryBadges`）**: `給与・統計` タブの精算要約カードに、月目標までの残額／超過額（`목표까지 123,456원 남음`・`목표 +12,345원 초과`・`목표 달성 · 100%`）と最低賃金を満たすか（`최저임금 충족 · 102%` / `최저임금 미달 · 97%`）を既存パレットのバッジで表示します。文面は `Lang.format` で作り、バッジごとにアクセシビリティ説明を付け、既存の `op_success`/`op_warning`/`op_primary_container` トークンのみを使用します。
-- **検証**: JVM 単体テスト **1,820/1,820 合格** — `.part` 6 時間境界（5h59m59.999s・ちょうど 6h・6h+1ms・未来時刻・シンボリックリンク）、`Lang.format` 単一パス（`{2}` 再置換なし）、`.sha256` の CR/U+2028/U+2029、U+2028/U+2029 の整理・CSV・エスケープ、入れ子 64/65、0 バイト・BOM、1,742 件の検索・推移・週次監査、OCR 文言・OOM、`PaySummaryBadges`・UI ソース契約、バージョン・権限 2 個、6 言語 README・CHANGELOG・リリースノート。
+- **検証**：JVM 単体テスト **1,820/1,820 合格** — `.part` 6 時間境界（5h59m59.999s・ちょうど 6h・6h+1ms・未来時刻・シンボリックリンク）、`Lang.format` 単一パス（`{2}` 再置換なし）、`.sha256` の CR/U+2028/U+2029、U+2028/U+2029 の整理・CSV・エスケープ、入れ子 64/65、0 バイト・BOM、1,742 件の検索・推移・週次監査、OCR 文言・OOM、`PaySummaryBadges`・UI ソース契約、バージョン・権限 2 個、6 言語 README・CHANGELOG・リリースノート。
 - **実機未検証**: 要約バッジの 360dp 狭幅での折り返し・ダークコントラスト、OCR OOM 後の原本ビットマップへのフォールバック、Android アプリ専用 `cache/updates` での 6 時間境界 `.part` 整理、実際の SAF DocumentsProvider の 0 バイト返却は、このビルド環境（KVM なし）で実行検証していません。
 
 ## v0.1.5 の新機能
@@ -65,7 +76,7 @@ PayCal は **Naver カレンダーのように見やすい月間カレンダー*
 - **4タブの回転・ダイアログ窓幅（`NarrowLayout.dialogWindowWidthDp`, `updateActiveDialogWidth`）**: すべてのダイアログ窓幅を min(520, 画面−32)dp に統一し、回転・マルチウィンドウ時に開いている窓幅を新しい画面に合わせます。
 - **スキャン写しの残存整理**: 復元する状態がなければ `cacheDir/scan_photo.bin` を削除し、復元時はリンク・0バイトを拒否します。カメラ撮影の写し `cache/scans/capture.jpg` は結果を読んだ後・終了時・新規開始時に `ScanProvider.clearCapture` で削除します。
 - **日付詳細 `[複製]`・`[修正]`・`[削除]` のアクセシビリティ・タッチ強化**: `[削除]` にも勤務先・時刻のアクセシビリティ説明を付け、小ボタンの最小タッチ高さを 44dp → 48dp に上げました。
-- **検証**: JVM 単体テスト **1,755/1,755 通過** — 3 種のリンク整理、`apkFileIntact`、0バイトストリーム、文書中間 BOM/制御文字、ダイアログ幅、スキャン写し整理、アクセシビリティ、バージョンと権限 2 個、6 言語 README·CHANGELOG·リリースノート。
+- **検証**：JVM 単体テスト **1,755/1,755 通過** — 3 種のリンク整理、`apkFileIntact`、0バイトストリーム、文書中間 BOM/制御文字、ダイアログ幅、スキャン写し整理、アクセシビリティ、バージョンと権限 2 個、6 言語 README·CHANGELOG·リリースノート。
 - **実機未検証**: 回転・マルチウィンドウのダイアログ窓幅再適用、`[削除]` 説明・48dp タッチ、カメラ撮影後の `capture.jpg` 整理、実際の SAF ドキュメントプロバイダの 0バイト返却はこのビルド環境（KVM なし）で実行検証していません。
 
 ## v0.1.4 の新機能
@@ -75,7 +86,7 @@ PayCal は **Naver カレンダーのように見やすい月間カレンダー*
 - **HTML5 空コメント・`--!>`・CDATA スキャナ修正（`AppUpdater`）**: `<!-->`・`<!--->` を HTML5 の空コメントとして開いた直後に閉じるよう修正しました（以前は文書の最後までコメントとして飲み込み、直後の canonical リンクを見落としていました）。コメントは `--!>` でも終わり（`--!->` は終わりではない）、`<![CDATA[ … ]]>` は `]]>` までスキップします（大文字小文字無視、中に `>` があっても可）。`tagFromHtml`（文字）と `readHtmlTag`（バイト逐次）が同じ規則に従います。
 - **`SharedPreferences` の型安全（`SafePrefs`）**: `getInt`/`getLong`/`getString`/`getBoolean` は保存された型が違うと `ClassCastException` でアプリを落とします。`getAll()` マップを `instanceof` で確認して読む純粋 Java の `SafePrefs`（`getString`・`getBoolean`・`getInt`・`getLong`）を追加し、`UpdateCenter`・`MainActivity`・`OcrPrefs`・`ThemePreference`・`LauncherIcons`・`Views` の全読み取りを経由させました（型が合わない値は既定値）。
 - **スキャンタブの写真キャッシュ・ダイアログのパレット即時再適用**: 添付写真のバイトをアプリ専用 `cacheDir/scan_photo.bin` に一時保存し、テーマ切替（`recreate`）やプロセス再生成でも写真と案内を復元します（写真削除・読込失敗・アプリ終了で削除。回転は `configChanges` のため再生成されずそのまま）。スキャン確認ダイアログは編集中の値を草稿として保ち、曜日繰り返し・コピー案内・Gemini 確認・シフト複製ダイアログも夜間/昼間切替で入力値を保ったまま新パレットで即座に描き直します。
-- **検証**: JVM 単体テスト **1,710/1,710 通過** — HTML5 空コメント/`--!>`/CDATA 16 種ページ × 文字/バイトスキャナ（1〜24・64 バイトチャンク）、`SafePrefs` 型不一致・数値範囲、全ソースの直接型読み取り 0 件、6 週の月・360dp・タブレットのセル予算、`ShiftPlanner.copyShift`、スキャン写真キャッシュ、ダイアログ再描画、バージョンと権限 2 個、6 言語 README·CHANGELOG·リリースノート。
+- **検証**：JVM 単体テスト **1,710/1,710 通過** — HTML5 空コメント/`--!>`/CDATA 16 種ページ × 文字/バイトスキャナ（1〜24・64 バイトチャンク）、`SafePrefs` 型不一致・数値範囲、全ソースの直接型読み取り 0 件、6 週の月・360dp・タブレットのセル予算、`ShiftPlanner.copyShift`、スキャン写真キャッシュ、ダイアログ再描画、バージョンと権限 2 個、6 言語 README·CHANGELOG·リリースノート。
 - **実機未検証**: 360dp 狭幅・タブレット横/縦での 6 週の月の実際のセル高さとチップ·`+N`·給与表示、`[복제]` ボタンと複製ダイアログのタップ、テーマ切替後の写真復元、実際の GitHub HTML の空コメント処理は、このビルド環境（KVM なし）では実行検証していません。
 
 ## v0.1.3 の新機能
@@ -85,7 +96,7 @@ PayCal は **Naver カレンダーのように見やすい月間カレンダー*
 - **タブの役割を明確化（3 → 4 タブ）**: **給与·統計**に精算サマリー（給与日 D-day バッジ追加）·目標バー·統計サマリー·直近 6 か月比較·勤務検索·項目別明細·勤務先別集計·週別週休手当表を集約。新設の**スキャン**タブに写真撮影·選択、端末内 OCR·任意 Gemini API、クリップボード·共有テキストの自動入力を集約。**設定**には勤務先·テンプレート·出退勤タイマー·**エクスポート·バックアップ**·OCR（Gemini API キー）·テーマ·Liquid Glass·アイコン 5 種·更新·アプリ情報を置きました。共有テキストとクリップボード検知バナーはスキャンタブで開きます。
 - **写真の EXIF 回転補正＋OOM 防御（`PhotoOrientation`、`decodeScanBitmap`）**: 縦に撮った給与明細写真がピクセルは横のまま EXIF Orientation（1〜8）だけで立っていると 90° 倒れたまま OCR されていた問題を修正しました。向きをピクセルに反映してからプレビュー·OCR に渡し、`OutOfMemoryError` 時はサンプルを 2 倍にして再試行、それでも足りなければアプリを落とさず写真添付エラーとして案内します。
 - **OCR の堅牢化**: `LocalOcr` は端末にコピーした `tessdata` をサイズだけでなく **SHA-256** も照合し、破損ファイルを再コピーして復旧します。`GeminiOcr` は貼り付けた空白·改行·BOM·ゼロ幅文字を除き（`stripKeyNoise`）、接続·応答タイムアウトとオフラインを日本語ではなく韓国語で案内し、401·403·429 のサーバー説明をキーを伏せて（`redact`）添えます。OCR 結果の確認ダイアログでは読み取った**勤務時間をボタン式の時刻ピッカーで直して**テンプレートとして保存できます。
-- **検証**: JVM 単体テスト **1,657/1,657 通過** — 1 画面カレンダーのソース契約（4 タブ·スリムバー·選択枠·重み付きグリッド行·削除したカード）、タブ別の移動、`PhotoOrientation` 全 8 方向の回転·反転、EXIF·OOM 防御、`tessdata` SHA-256 検証、`GeminiOcr` キー整理·タイムアウト·403 説明、結果ダイアログの時刻ピッカー、バージョン·権限 2 個、6 言語 README·CHANGELOG·リリースノート。
+- **検証**：JVM 単体テスト **1,657/1,657 通過** — 1 画面カレンダーのソース契約（4 タブ·スリムバー·選択枠·重み付きグリッド行·削除したカード）、タブ別の移動、`PhotoOrientation` 全 8 方向の回転·反転、EXIF·OOM 防御、`tessdata` SHA-256 検証、`GeminiOcr` キー整理·タイムアウト·403 説明、結果ダイアログの時刻ピッカー、バージョン·権限 2 個、6 言語 README·CHANGELOG·リリースノート。
 - **実機未検証**: 360dp 狭い画面·タブレット横での 1 画面カレンダー配置と上段バーのタッチ高さ、6 週月のセル内容の高さ、EXIF 回転写真の実際の OCR 精度、tessdata 再コピー復旧はこのビルド環境（KVM なし）で実行検証していません。
 
 ## v0.1.2 の新機能
@@ -94,7 +105,7 @@ PayCal は **Naver カレンダーのように見やすい月間カレンダー*
 - **保存形式・既存データはそのまま**: ピッカーは現在値で開き、空や不正な値なら今日 / `09:00`·`15:00` を既定値にします。選択結果は従来の保存・検証形式（`YYYY-MM-DD`、`HH:MM`）のまま反映し、`2026.12.26`・`9시`・`0900` などの手入力や曜日付きの表示文字列もそのまま読み取ります。勤務修正中に日付を変えても勤務先・時刻・休憩・メモ・欠勤表示は保持されます。
 - **どこからでもすぐ [수정]（修正）**: 日付詳細の勤務行、**勤務記録検索（`ShiftSearch`）**の結果行、**週別週休手当（`WeeklyAudit`）**表の各週（目立つ `이 주 근무 수정` ボタン、週行やカレンダーの週チップを押すとその週の勤務一覧が開き、各勤務に `[수정]`/`[삭제]`）、**勤務テンプレート一覧**に目立つ `[수정]` ボタンを追加しました。勤務先一覧の `[수정]` も強調しています。修正ダイアログの保存ボタンは `수정 저장` と表示し、テンプレートも名前・勤務先・時刻をすぐ直せます（欠勤は勤務修正ダイアログの `결근` トグル、週休除外は勤務先修正ダイアログで直します）。
 - **ピッカーのライフサイクル**: ピッカーは一度に一つだけ開き、別のダイアログを開く・テーマを切り替える・画面を終了するときに開いているピッカーを閉じて、ウィンドウ漏れやダイアログの重なりを防ぎます。
-- **検証**: JVM 単体テスト **1,610/1,610 通過** — `DateTimeInput` の日付・時刻変換（曜日表示、不正値、閏年、`24:00`、日またぎ、既定値）、ピッカーのソース契約（`DatePickerDialog`、24 時間 `TimePickerDialog`、スピナーテーマ、残った直接入力 0 件、ライフサイクル整理）、各画面の `[수정]` ボタンと `수정 저장` ラベル、ライト・ダークのスタイルとコントラスト、6 言語 README・CHANGELOG・リリースノート。
+- **検証**：JVM 単体テスト **1,610/1,610 通過** — `DateTimeInput` の日付・時刻変換（曜日表示、不正値、閏年、`24:00`、日またぎ、既定値）、ピッカーのソース契約（`DatePickerDialog`、24 時間 `TimePickerDialog`、スピナーテーマ、残った直接入力 0 件、ライフサイクル整理）、各画面の `[수정]` ボタンと `수정 저장` ラベル、ライト・ダークのスタイルとコントラスト、6 言語 README・CHANGELOG・リリースノート。
 - **実機未検証**: 実機でのカレンダー・時刻ホイールの描画とタッチ感、ダークテーマのピッカー配色、360 dp の狭い画面でのピッカーボタン配置は、このビルド環境（KVM なし）で実行検証していません。
 
 ## v0.1.1 の新機能
@@ -103,7 +114,7 @@ PayCal は **Naver カレンダーのように見やすい月間カレンダー*
 - **キーを露出しない**: キーは端末のアプリ専用 `SharedPreferences`（`paycal_secret`）にのみ保存し、バックアップ JSON・復元検証・アプリ情報カード・更新確認・ログ・共有のどこにも入れません。画面には末尾 4 文字（`••••abcd`）だけを表示し、エラー文からもキーを伏せます（`redact`）。アプリのコード・リポジトリ・APK にハードコードされた API キーはありません。
 - **OCR → プレビュー → 反映**: 読み取った文字は改行・空白を整え（`OcrSpec.sanitizeOcrText`）てそのまま `DocumentParser` に渡し、既存の**不透明なプレビュー・確認ダイアログ**で修正して `[반영]` を押すまで保存しません。項目が見つからないときは読み取った文字を貼り付け編集欄にそのまま入れます。OCR 結果の案内（`ocrStatus`）は画面回転後も保持します。
 - **権限の変更なし**: `INTERNET`・`REQUEST_INSTALL_PACKAGES` の **2 つのまま**です（端末内 OCR は権限不要、Gemini API は既存の `INTERNET` を使用）。マニフェストには `android:extractNativeLibs="true"` のみ明記しました。
-- **検証**: JVM 単体テスト **1,538/1,538 通過** — 同梱 `tessdata`・`classes.jar` のサイズ/SHA-256 が公式ファイルと一致、2 ABI × 4 個の `.so` の存在、`build.sh` のパッケージング、`ocrScale`・`sanitizeOcrText`・OCR 文字 → `DocumentParser`、Gemini キーの規則・伏字・`redact`、リクエスト本文・応答/エラー解析、ローカル HTTP 往復（キーはヘッダーのみ・URL/本文に無し・サーバーがキーを返してもエラーに残らない・キーが無ければ呼ばない）、バックアップ/アプリ情報/更新/ログでのキー非参照、リポジトリ全体のハードコードキー 0 件、6 言語 README・CHANGELOG・リリースノート・`docs/OCR_DECISION.md` 更新。
+- **検証**：JVM 単体テスト **1,538/1,538 通過** — 同梱 `tessdata`・`classes.jar` のサイズ/SHA-256 が公式ファイルと一致、2 ABI × 4 個の `.so` の存在、`build.sh` のパッケージング、`ocrScale`・`sanitizeOcrText`・OCR 文字 → `DocumentParser`、Gemini キーの規則・伏字・`redact`、リクエスト本文・応答/エラー解析、ローカル HTTP 往復（キーはヘッダーのみ・URL/本文に無し・サーバーがキーを返してもエラーに残らない・キーが無ければ呼ばない）、バックアップ/アプリ情報/更新/ログでのキー非参照、リポジトリ全体のハードコードキー 0 件、6 言語 README・CHANGELOG・リリースノート・`docs/OCR_DECISION.md` 更新。
 - **実機未検証**: 実機での Tesseract 韓国語認識の精度・速度・メモリ・ネイティブクラッシュの有無、Gemini API の実呼び出し（本人キーが必要）、設定 OCR カード・進捗表示の画面描画は、このビルド環境（KVM なし）で実行検証できませんでした。
 
 ## v0.1.0 の新機能
@@ -235,8 +246,8 @@ PayCal は **Naver カレンダーのように見やすい月間カレンダー*
 
 ## ダウンロードとインストール
 
-- リリース：<https://github.com/WaraGe/PayCal/releases/latest> — `PayCal-0.1.8.apk` と `PayCal-0.1.7.apk.sha256`
-- リリースノート：[docs/releases/v0.1.8.md](docs/releases/v0.1.8.md)
+- リリース：<https://github.com/WaraGe/PayCal/releases/latest> — `PayCal-0.1.9.apk` と `PayCal-0.1.9.apk.sha256`
+- リリースノート：[docs/releases/v0.1.9.md](docs/releases/v0.1.9.md)
 - インストール前に SHA-256 を確認してください。署名：APK Signature Scheme v3 のみ（minSdk 28）。
 - アプリ内 `[근무지 · 설정] → 앱 업데이트` が GitHub `WaraGe/PayCal` を確認し、SHA-256 検証後にのみインストーラーを開きます。
 
@@ -253,7 +264,7 @@ PayCal は **Naver カレンダーのように見やすい月間カレンダー*
 
 ```bash
 ./build.sh                 # → paycal-unsigned.apk（ANDROID_HOME か /workspace/.cache/toolchain/sdk を使用）
-sh tests/run-tests.sh      # デスクトップ JVM 単体テスト（1,896 チェック）
+sh tests/run-tests.sh      # デスクトップ JVM 単体テスト（1,929 チェック）
 ```
 
 署名（v3 のみ）：
@@ -263,7 +274,7 @@ set -a; . /workspace/paycal-keystore/keystore.env; set +a
 apksigner sign --ks "$PAYCAL_KEYSTORE" --ks-type JKS --ks-key-alias "$PAYCAL_KEY_ALIAS" \
   --ks-pass env:PAYCAL_STORE_PASS --key-pass env:PAYCAL_KEY_PASS \
   --v1-signing-enabled false --v2-signing-enabled false --v3-signing-enabled true \
-  --min-sdk-version 28 --out PayCal-0.1.8.apk paycal-unsigned.apk
+  --min-sdk-version 28 --out PayCal-0.1.9.apk paycal-unsigned.apk
 ```
 
 リリース用キーストアはリポジトリ外 `/workspace/paycal-keystore/` にあります（`*.jks`・`keystore.env` はコミット禁止）。
@@ -314,18 +325,18 @@ src/dev/warage/paycal/
 res/                       values(-night) colors/styles、ベクターアイコン、5 種 mipmap アイコン
 assets/tessdata/           번들 OCR 언어 데이터 kor·eng (tessdata_fast, Apache-2.0)
 libs/tesseract4android/   Tesseract4Android 4.9.0 classes.jar + arm64-v8a·armeabi-v7a JNI .so
-tests/                     PayCalTest.java + run-tests.sh（1,896 チェック）
+tests/                     PayCalTest.java + run-tests.sh（1,929 チェック）
 tools/make_icons.py        5 種アイコン生成スクリプト（PIL）
 docs/SOURCES.md            公式出典・休日表・ベンチマーク記録
 docs/OCR_DECISION.md       OCR 決定：v0.1.1 端末内 Tesseract 採用の根拠・ファイルハッシュ・任意 Gemini API キーモード
-docs/releases/v0.1.8.md    v0.1.8 リリースノート（canonical 引用符対応·バックアップ日付/id 規則·STALLED_MESSAGE·ScanStamp）
+docs/releases/v0.1.9.md    v0.1.9 リリースノート（バックアップ変更ヒント·rel トークンリスト·ストリーム U+FFFD·リンクされた updates フォルダ）
 docs/releases/v0.1.4.md    v0.1.4 リリースノート（HTML5 空コメント·SafePrefs 型安全·6 週の月セル予算·シフト複製）
 docs/releases/v0.1.3.md    v0.1.3 リリースノート（1 画面カレンダー·4 タブ、EXIF 回転補正·OCR 堅牢化）
 docs/releases/v0.1.2.md    v0.1.2 リリースノート（ボタン式カレンダー·時刻スピナーピッカー、全画面 [수정] ボタン）
 docs/releases/v0.1.1.md    v0.1.1 リリースノート（端末内韓国語 OCR・本人 Gemini API キー OCR）
 docs/releases/v0.0.7.md    v0.0.7 リリースノート（v0.0.6 → v0.0.6.md, v0.0.5 → v0.0.5.md, v0.0.4 → v0.0.4.md）
 docs/releases/v0.0.5.md    v0.0.5 リリースノート（v0.0.4 → v0.0.4.md）
-CHANGELOG.md               v0.1.8 変更履歴
+CHANGELOG.md               v0.1.9 変更履歴
 ```
 
 ## v0.0.7 で未検証の事項

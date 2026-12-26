@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0-only
 // PayCal v0.1.7 — 마지막 JSON 백업 시각·건수 기록 (순수 Java, Android 의존 없음).
+// v0.1.9 — 백업 시점 건수와 현재 건수를 견주는 변경 감지 힌트.
 package dev.warage.paycal;
 
 import java.time.Instant;
@@ -17,6 +18,10 @@ import java.util.Locale;
  *
  * <p>저장값이 없거나 깨졌으면 {@link #NONE_LABEL}을 보여 주고 예외를 던지지 않는다. 숫자는
  * ASCII 0-9만 받는다(전각·아랍어 숫자 우회 거부).
+ *
+ * <p>v0.1.9: 백업 시점의 근무지·근무·템플릿 수와 지금 수를 견주는 변경 감지 힌트({@link #changeHint})를
+ * 더한다. 모두 같으면 {@link #SAME_HINT}, 하나라도 다르면 {@link #CHANGED_HINT}와 바뀐 항목
+ * ({@code 근무 35 → 38건})을 보여 준다. 저장값이 없거나 깨졌으면 힌트를 만들지 않는다(null).
  */
 public final class BackupStamp {
   /** SharedPreferences 키 이름. */
@@ -25,6 +30,10 @@ public final class BackupStamp {
   public static final String NONE_LABEL = "아직 JSON 백업을 저장한 적이 없습니다.";
   /** 건수 상한 — 손상된 저장값이 화면을 어지럽히지 않게 자른다. */
   static final int MAX_COUNT = 9_999_999;
+  /** v0.1.9: 백업 시점 건수와 지금 건수가 모두 같을 때의 변경 감지 힌트. */
+  public static final String SAME_HINT = "지금과 같음";
+  /** v0.1.9: 백업 뒤 하나 이상의 건수가 달라졌을 때의 변경 감지 힌트. */
+  public static final String CHANGED_HINT = "이후 변경됨 — 다시 백업하세요";
 
   public final long atMs;
   public final int workplaces;
@@ -95,5 +104,40 @@ public final class BackupStamp {
   public static String labelOrNone(String raw) {
     BackupStamp s = parse(raw);
     return s == null ? NONE_LABEL : s.label();
+  }
+
+  /**
+   * v0.1.9: 백업 시점 건수와 현재 건수(근무지·근무·템플릿)를 견준 변경 감지 힌트 한 줄.
+   *
+   * <p>모두 같으면 {@code "지금과 같음 · 백업한 뒤 기록 수가 그대로입니다."}, 하나라도 다르면
+   * {@code "이후 변경됨 — 다시 백업하세요 · 근무 35 → 38건"}처럼 바뀐 항목만 {@code 이름 이전 → 지금}과
+   * 단위(근무지·템플릿은 개, 근무는 건)로 적는다. 현재 건수는 {@link #encode}와 같은 규칙으로
+   * 0~{@link #MAX_COUNT}로 자르며 음수는 0으로 본다.
+   */
+  public String changeHint(int workplaces, int shifts, int templates) {
+    int w = clampCount(workplaces);
+    int s = clampCount(shifts);
+    int t = clampCount(templates);
+    if (w == this.workplaces && s == this.shifts && t == this.templates) {
+      return SAME_HINT + " · 백업한 뒤 기록 수가 그대로입니다.";
+    }
+    StringBuilder parts = new StringBuilder();
+    appendChange(parts, "근무지", this.workplaces, w, "개");
+    appendChange(parts, "근무", this.shifts, s, "건");
+    appendChange(parts, "템플릿", this.templates, t, "개");
+    // w·s·t가 모두 상한으로 잘려 실제 수와 다르면 같다고 보지만, 서로 다르면서 바뀐 항목이 없을 수는 없다.
+    return CHANGED_HINT + (parts.length() > 0 ? " · " + parts : " · 기록 수가 달라졌습니다.");
+  }
+
+  /** 저장 문자열과 현재 건수를 견준 변경 감지 힌트. 저장값이 없거나 깨졌으면 null(힌트 없음). */
+  public static String changeHint(String raw, int workplaces, int shifts, int templates) {
+    BackupStamp s = parse(raw);
+    return s == null ? null : s.changeHint(workplaces, shifts, templates);
+  }
+
+  private static void appendChange(StringBuilder sb, String name, int was, int now, String unit) {
+    if (was == now) return;
+    if (sb.length() > 0) sb.append(" · ");
+    sb.append(name).append(' ').append(PayRules.won(was)).append(" → ").append(PayRules.won(now)).append(unit);
   }
 }

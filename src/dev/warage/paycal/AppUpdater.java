@@ -47,7 +47,7 @@ public final class AppUpdater {
   public static final String RELEASES_DOWNLOAD_BASE =
       "https://github.com/" + REPO + "/releases/download/";
   /** User-Agent sent with every update request. */
-  public static final String USER_AGENT = "PayCal/0.1.8";
+  public static final String USER_AGENT = "PayCal/0.1.9";
   /** Connect/read timeout for the release check. */
   public static final int TIMEOUT_MS = 8000;
   /** Download timeout for the APK (bytes can be slower than the JSON check). */
@@ -1439,7 +1439,10 @@ public final class AppUpdater {
     StringBuilder sb = new StringBuilder((int) Math.min(elemEnd - elemStart, 2048L));
     for (long i = elemStart; i < elemEnd; i++) {
       int v = ringAt(ring, i) & 0xff;
-      sb.append(v < 0x80 ? (char) v : ' ');
+      // v0.1.9: 비ASCII 바이트를 ASCII 공백으로 바꾸면 rel="canonical\u00a0alternate" 같은 값이
+      // 토큰 목록으로 쪼개져 canonical이 된다(문자 경로의 isCanonicalElement는 NBSP를 토큰 구분자로 보지 않는다).
+      // 토큰 구분자가 아닌 대체 문자로 바꿔 두 경로가 같은 판정을 하게 한다.
+      sb.append(v < 0x80 ? (char) v : '\uFFFD');
     }
     return isCanonicalElement(sb.toString()) ? c.tag : null;
   }
@@ -1451,6 +1454,11 @@ public final class AppUpdater {
    * 예전에는 글자 전체에서 ' rel='을 찾아, 다른 속성 값 안에 글자로 들어 있는
    * {@code <link title=" rel='canonical'" href="...v9.9.9">} 같은 가짜 요소가 진짜 canonical 링크를
    * 이겼습니다. 이제 따옴표 안의 값은 통째로 속성 값으로 읽어 속성 이름으로 보지 않습니다.
+   *
+   * <p>v0.1.9: HTML5처럼 rel은 ASCII 공백으로 나눈 토큰 목록이다 — 그중 한 토큰이 정확히
+   * {@code canonical}이면 canonical 링크다({@code rel="canonical alternate"}·{@code rel="alternate canonical"}
+   * 인정, {@code rel="canonicalize"} 거부). 예전에는 값 전체가 {@code canonical}일 때만 인정해,
+   * 토큰이 여러 개인 진짜 canonical 링크를 놀쳐 앞의 옛 릴리스 링크로 떨어졌다.
    */
   private static boolean isCanonicalElement(String element) {
     if (element == null) return false;
@@ -1490,7 +1498,25 @@ public final class AppUpdater {
           value = lower.substring(vs, i);
         }
       }
-      if ("rel".equals(name) && "canonical".equals(value.trim())) return true;
+      if ("rel".equals(name) && relHasCanonical(value)) return true;
+    }
+    return false;
+  }
+
+  /**
+   * v0.1.9: HTML의 rel은 ASCII 공백으로 나눈 토큰 목록(WHATWG HTML "unordered set of unique
+   * space-separated tokens")이다. 그중 한 토큰이 정확히 {@code canonical}이면 true.
+   * 소문자화된 값을 받는다. U+00A0 같은 비ASCII 공백은 토큰 구분자가 아니다(HTML5와 같음).
+   */
+  private static boolean relHasCanonical(String value) {
+    if (value == null) return false;
+    int n = value.length();
+    int i = 0;
+    while (i < n) {
+      while (i < n && isHtmlSpace(value.charAt(i))) i++;
+      int start = i;
+      while (i < n && !isHtmlSpace(value.charAt(i))) i++;
+      if (i - start == 9 && value.regionMatches(start, "canonical", 0, 9)) return true;
     }
     return false;
   }
@@ -1779,6 +1805,7 @@ public final class AppUpdater {
    *       않는다. 다운로드 중일 때는 호출부가 쉬게 지킨다.</li>
    *   <li>v0.1.6: 고아 {@code .part}는 마지막 수정 뒤 {@link #PART_STALE_MS}(6시간)를 넘은 것만 지운다.
    *       최근 .part는 진행 중인 다운로드 조각으로 보고 보존한다.</li>
+   *   <li>v0.1.9: {@code dir} 자체가 심볼릭 링크면 링크를 따라가지 않고 아무것도 지우지 않는다(0).</li>
    * </ul>
    *
    * @return 지운 파일 수
@@ -1795,6 +1822,8 @@ public final class AppUpdater {
    */
   public static int cleanupStaleApks(File dir, String keepName, long nowMs) {
     if (dir == null) return 0;
+    // v0.1.9: 링크된 updates 디렉터리는 따라가지 않는다 — 심볼릭 링크 너머의 PayCal-* 파일을 지우지 않게.
+    if (isSymlink(dir)) return 0;
     try {
       if (!dir.isDirectory()) return 0;
     } catch (SecurityException e) {
