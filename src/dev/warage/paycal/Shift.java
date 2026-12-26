@@ -22,7 +22,25 @@ public final class Shift {
   public int breakMinutes;
   /** 결근 표시: 일한 시간에 넣지 않고, 그 주 주휴수당(개근)을 깨뜨린다. */
   public boolean absent;
+  /**
+   * v0.2.4: 휴가·근무 상태 — ""(근무) / "annual"(연차·유급 8h) / "half"(반차·유급 4h) /
+   * "unpaid"(무급휴가). 시프티·하우머치의 연차·반차·무급휴무 벤치마크.
+   */
+  public String leaveType;
+  /** v0.2.4: 특근(휴무일·고정 휴무 초과 근무) 표시. 월급제 고정 휴무 대비 특근 집계 배지에 쓴다. */
+  public boolean specialWork;
   public String memo;
+
+  /** v0.2.4: 연차(유급 8시간). */
+  public static final String LEAVE_ANNUAL = "annual";
+  /** v0.2.4: 반차(유급 4시간). */
+  public static final String LEAVE_HALF = "half";
+  /** v0.2.4: 무급휴가(유급 시간 0, 결근 차감 없음). */
+  public static final String LEAVE_UNPAID = "unpaid";
+  /** v0.2.4: 유급 연차의 하루 소정근로시간(분). */
+  public static final int ANNUAL_PAID_MINUTES = PayRules.DAILY_FULL_MINUTES;
+  /** v0.2.4: 유급 반차의 소정근로시간(분). */
+  public static final int HALF_PAID_MINUTES = PayRules.DAILY_FULL_MINUTES / 2;
 
   public Shift() {
     this.id = "";
@@ -32,7 +50,54 @@ public final class Shift {
     this.endMin = 15 * 60;
     this.breakMinutes = 0;
     this.absent = false;
+    this.leaveType = "";
+    this.specialWork = false;
     this.memo = "";
+  }
+
+  /** v0.2.4: 알려진 휴가 상태만 인정한다. 그 밖의 값·빈 값은 빈 문자열(일반 근무). */
+  public static String normalizeLeave(String raw) {
+    if (LEAVE_ANNUAL.equals(raw)) return LEAVE_ANNUAL;
+    if (LEAVE_HALF.equals(raw)) return LEAVE_HALF;
+    if (LEAVE_UNPAID.equals(raw)) return LEAVE_UNPAID;
+    return "";
+  }
+
+  /** v0.2.4: 휴가 상태가 있는지(연차·반차·무급휴가). */
+  public boolean isLeave() {
+    return !normalizeLeave(leaveType).isEmpty();
+  }
+
+  /** v0.2.4: 유급 휴가인지(연차·반차). */
+  public boolean isPaidLeave() {
+    String t = normalizeLeave(leaveType);
+    return LEAVE_ANNUAL.equals(t) || LEAVE_HALF.equals(t);
+  }
+
+  /** v0.2.4: 유급 휴가의 유급 소정근로시간(분) — 연차 480분(8h), 반차 240분(4h), 그 밖은 0. */
+  public int leavePaidMinutes() {
+    String t = normalizeLeave(leaveType);
+    if (LEAVE_ANNUAL.equals(t)) return ANNUAL_PAID_MINUTES;
+    if (LEAVE_HALF.equals(t)) return HALF_PAID_MINUTES;
+    return 0;
+  }
+
+  /** v0.2.4: 휴가 상태 한글 라벨 — "연차" / "반차" / "무급휴가" / "". */
+  public String leaveLabel() {
+    String t = normalizeLeave(leaveType);
+    if (LEAVE_ANNUAL.equals(t)) return "연차";
+    if (LEAVE_HALF.equals(t)) return "반차";
+    if (LEAVE_UNPAID.equals(t)) return "무급휴가";
+    return "";
+  }
+
+  /** v0.2.4: 달력 칩용 짧은 라벨 — "연차" / "반차" / "무급" / "". */
+  public String leaveShortLabel() {
+    String t = normalizeLeave(leaveType);
+    if (LEAVE_ANNUAL.equals(t)) return "연차";
+    if (LEAVE_HALF.equals(t)) return "반차";
+    if (LEAVE_UNPAID.equals(t)) return "무급";
+    return "";
   }
 
   public Shift(String id, String workplaceId, String date, int startMin, int endMin, int breakMinutes) {
@@ -88,15 +153,15 @@ public final class Shift {
     return Math.max(0, end - startMin);
   }
 
-  /** 실제 근무 시간(휴게 제외, 분). 결근이면 0. */
+  /** 실제 근무 시간(휴게 제외, 분). 결근·휴가(연차·반차·무급휴가)면 0. */
   public int workedMinutes() {
-    if (absent) return 0;
+    if (absent || isLeave()) return 0;
     return Math.max(0, spanMinutes() - Math.max(0, breakMinutes));
   }
 
   /** 휴게 제외 없이 남은 시간(분)에서 야간(22:00~06:00)에 걸치는 분. */
   public int rawNightMinutes() {
-    if (absent) return 0;
+    if (absent || isLeave()) return 0;
     int start = startMin;
     int end = endMin;
     if (end == start) return 0;
@@ -128,6 +193,8 @@ public final class Shift {
     s.endMin = endMin;
     s.breakMinutes = breakMinutes;
     s.absent = absent;
+    s.leaveType = normalizeLeave(leaveType);
+    s.specialWork = specialWork;
     s.memo = memo == null ? "" : memo;
     return s;
   }

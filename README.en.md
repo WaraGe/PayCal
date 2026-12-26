@@ -10,7 +10,7 @@ PayCal records your shifts on a **monthly calendar as clear as Naver Calendar** 
 minimum wage, statutory public holidays, the Labor Standards Act's weekly holiday allowance (주휴수당) and
 overtime / night / holiday premiums, plus 3.3% or four major insurances, down to your estimated take-home pay.
 
-Current version: **v0.2.3** (`versionCode 23`) · package `dev.warage.paycal` · license GPL-3.0-only
+Current version: **v0.2.4** (`versionCode 24`) · package `dev.warage.paycal` · license GPL-3.0-only
 
 ## Tabs & sections
 
@@ -20,6 +20,18 @@ Current version: **v0.2.3** (`versionCode 23`) · package `dev.warage.paycal` ·
 | **급여·통계 (Pay & stats)** | `SUMMARY` · `SEARCH` · `BREAKDOWN` · `BY WORKPLACE` · `WEEKLY ALLOWANCE` | Period summary by pay cycle & workplace filter (gross, net, deductions, payday D-day, goal progress bar, stats summary), recent 6-month comparison & yearly totals, shift search (fix straight from `[수정]`), itemised breakdown, per-workplace totals, weekly allowance table & weekly-allowance leak check. |
 | **스캔 (Scan)** | `SCAN` | Capture or pick a payslip/contract photo, **EXIF rotation correction**, on-device OCR (Tesseract Korean+English) / optional Gemini API, fix the work time in the result dialog with time pickers and save a template, clipboard / shared-text auto-fill. |
 | **설정 (Settings)** | `WORKPLACES` · `TEMPLATES` · `QUICK CLOCK` · `EXPORT · BACKUP` · `OCR` · `THEME` · `LIQUID GLASS` · `ICON` · `UPDATE` · `ABOUT` | Workplaces (colour · wage · break · 5+ employees · weekly allowance · tax · pay-cycle start · payday · meal · monthly goal), templates, clock-in timer, CSV/text/JSON export & backup/restore, own Gemini API key (OCR card), theme, Liquid Glass, 5 app icons, update, app info. |
+
+## What's new in v0.2.4
+
+- **Separate hourly (part-time) / salaried (full-time) modes (`Workplace.payType`)**: the workplace editor starts with two mode chips — `시급제 (알바)` (hourly) and `월급제 (정규직)` (salaried). Only the fields for the chosen mode are shown: hourly shows wage, minimum-wage hint, weekly allowance, daily meal allowance; salaried shows monthly base salary, fixed off days per month, fixed monthly allowance, monthly non-taxable meal allowance, and ordinary hourly rate (auto `(base + fixed allowance) ÷ 209` or manual). Old backups without `payType` are read as salaried only when a monthly base salary exists.
+- **Fixed monthly allowance and non-taxable meal allowance (`fixedAllowance`, `fixedMealNonTax`)**: fixed taxable monthly allowances (position, qualification, inclusive allowance) are included in the ordinary wage rate. The monthly meal allowance is **non-taxable up to 200,000 KRW**; any excess is automatically taxed and shown in a caption.
+- **Monthly additions / deductions (`PayAdjustment`)**: preset chips for bonus, incentive, transport, advance (가불) and other deductions, plus manual entry (name, amount, pay/deduct, taxable/non-taxable, month `yyyy-MM`, shared or specific workplace). Add, edit and delete with one tap in the `ADJUSTMENTS` card of the Pay & Stats tab; each line also appears in the breakdown. Taxable additions join the 3.3% / 4-insurance base, non-taxable ones do not, and deductions (advances) come off after deductions.
+- **Annual leave, half-day, unpaid leave and special work (`Shift.leaveType`, `specialWork`)**: choose a shift status (work / annual paid / half-day paid / unpaid leave) and mark `특근` (special work). For hourly jobs, annual leave pays 8 h and half-day 4 h at the hourly wage; for salaried jobs they are included in the base salary (no absence deduction); unpaid leave has no pay and no absence deduction. Salaried workplaces show a `고정 휴무 4일 · 특근 2일` badge against the fixed off days.
+- **One-line calculation formula per item (`PayFormula`)**: the breakdown, CSV and text export include a formula such as `연장 2.0h × 11,962원 × 0.5`, `식대 5,000원 × 5일`, `과세 2,429,905원 × 3%`.
+- **Quick annual salary / severance calculator (`PayEstimate`)**: a collapsible card in the Pay & Stats tab — monthly salary × 12, and an estimated severance (`1일 평균임금 × 30일 × 재직일수 ÷ 365`) from average monthly wage and months of service, with a reference-only notice and a note for less than one year.
+- **Benchmark**: 10 Korean payroll/shift apps (하우머치, TICA, 기그, 시프티, 카피오, 스텝노트, 위스토어, 도토, PayTools, 월급계산기끝판왕) were reviewed; what was adopted or deferred is recorded in [docs/BENCHMARK.md](docs/BENCHMARK.md).
+- **Verification**: full JVM unit test suite passes — `payType` round trip and legacy compatibility, 200,000 KRW meal allowance split, adjustment calculations and backup validation, leave/special-work, formulas, annual salary/severance, version, docs and 6-language READMEs.
+- **Not verified on device**: mode chip field switching, shift status chips and calendar chip labels, the adjustment editor, and the collapsible extras card were not run on a real device in this build environment (no KVM).
 
 ## What's new in v0.2.3
 
@@ -287,8 +299,8 @@ Current version: **v0.2.3** (`versionCode 23`) · package `dev.warage.paycal` ·
 
 ## Download & install
 
-- Releases: <https://github.com/WaraGe/PayCal/releases/latest> — `PayCal-0.2.3.apk` and `PayCal-0.2.3.apk.sha256`
-- Release notes: [docs/releases/v0.2.3.md](docs/releases/v0.2.3.md)
+- Releases: <https://github.com/WaraGe/PayCal/releases/latest> — `PayCal-0.2.4.apk` and `PayCal-0.2.4.apk.sha256`
+- Release notes: [docs/releases/v0.2.4.md](docs/releases/v0.2.4.md)
 - Verify SHA-256 before installing. Signature: APK Signature Scheme v3 only (minSdk 28).
 - In-app: `[근무지 · 설정] → 앱 업데이트` checks GitHub `WaraGe/PayCal` and verifies SHA-256 before opening the installer.
 
@@ -315,7 +327,7 @@ set -a; . /workspace/paycal-keystore/keystore.env; set +a
 apksigner sign --ks "$PAYCAL_KEYSTORE" --ks-type JKS --ks-key-alias "$PAYCAL_KEY_ALIAS" \
   --ks-pass env:PAYCAL_STORE_PASS --key-pass env:PAYCAL_KEY_PASS \
   --v1-signing-enabled false --v2-signing-enabled false --v3-signing-enabled true \
-  --min-sdk-version 28 --out PayCal-0.2.3.apk paycal-unsigned.apk
+  --min-sdk-version 28 --out PayCal-0.2.4.apk paycal-unsigned.apk
 ```
 
 The release keystore stays outside the repo at `/workspace/paycal-keystore/` (never commit `*.jks` or `keystore.env`).

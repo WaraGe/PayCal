@@ -1,5 +1,30 @@
 # PayCal — Changelog
 
+## v0.2.4 — 2026-12-26
+
+`versionCode 24`. **시급제(알바) / 월급제(정규직) 모드 분리**와 국내 급여·근무 관리 앱 10종(하우머치·TICA·기그·시프티·카피오·스텝노트·위스토어·도토·PayTools·월급계산기끝판왕) 벤치마크 기능을 더했습니다.
+기존 시급제·월급제 데이터·계산·백업은 그대로이며 권한은 2개 그대로입니다.
+
+### 모드 분리
+- **`Workplace.payType` (`HOURLY` / `SALARY`)**: 근무지 편집 맨 위 선택 칩 `시급제 (알바)` / `월급제 (정규직)`. 고른 모드의 입력칸만 표시한다(시급제: 시급·최저시급 안내·주휴수당·식대·수당 / 월급제: 월 기본급·한 달 고정 휴무일·월 고정 수당·월 비과세 식대·통상시급 자동 또는 직접). 구버전 백업은 `payType`이 없으면 `baseSalary > 0`이면 `SALARY`, 아니면 `HOURLY`.
+- **월 고정 수당·월 비과세 식대 (`fixedAllowance`·`fixedMealNonTax`)**: 월 고정 과세 수당(통상임금 포함, 통상시급 = `(기본급+고정수당) ÷ 209`), 월 고정 식대(월 200,000원까지 비과세·초과분 과세 자동 안내). `PayStore`·`BackupValidator`·`backupSignature` 반영, 기본 0 하위 호환.
+- **당월 추가 지급·차감 (`PayAdjustment`)**: 상여금·인센티브·교통비·가불·기타 차감 프리셋 + 직접 입력(항목명·금액·지급/차감·과세/비과세·귀속 월 `yyyy-MM`·근무지 공통/특정). 급여·통계 탭 `ADJUSTMENTS` 카드에서 1탭 추가·수정·삭제, 항목별 상세에 한 줄씩 표시. 과세 지급은 공제 대상 포함, 비과세 제외, 차감은 공제 뒤 실수령에서 차감.
+- **연차·반차·무급휴가·특근 (`Shift.leaveType`·`specialWork`)**: 연차(유급 8h)·반차(유급 4h)·무급휴가 상태와 특근 표시. 시급제는 연차·반차 유급 시간 × 시급, 월급제는 기본급 포함, 무급휴가는 급여·결근 차감 없음. 월급제 고정 휴무 대비 `고정 휴무 N일 · 특근 M일` 한 줄 배지.
+- **항목별 계산식 한 줄 (`PayFormula`)**: `연장 2.0h × 11,962원 × 0.5`처럼 항목별 상세·CSV·텍스트 내보내기에 계산 방법을 표시.
+- **연봉·퇴직금 간편 계산 (`PayEstimate`)**: 급여·통계 탭 접을 수 있는 카드 — 월급 × 12 연봉, `1일 평균임금 × 30일 × 재직일수 ÷ 365` 예상 퇴직금(참고용 고지·1년 미만 안내).
+- **문서**: `docs/BENCHMARK.md` 신규, `docs/releases/v0.2.4.md`, `docs/SOURCES.md` 22절, 6개 언어 README v0.2.4 절, `AppFacts.FEATURE_SUMMARY`.
+
+### 변경
+- 매니페스트 `versionCode 24` / `versionName 0.2.4`, `AppUpdater.USER_AGENT` `PayCal/0.2.4`.
+- `tests/run-tests.sh`에 `PayAdjustment`·`PayFormula`·`PayEstimate` 추가.
+
+### 검증
+- JVM 단위 테스트 전체 통과 (`sh tests/run-tests.sh`) — v0.2.4 신규 검사: `payType`·`fixedAllowance`·`fixedMealNonTax` 왕복·클램프·200,000원 비과세, `PayAdjustment` 계산·범위·백업, 연차·반차·무급휴가·특근, 계산식, 연봉·퇴직금, 모드 분리 UI 계약, 버전·문서·6개 언어 README·절대 규칙.
+- 서명: 기존 `/workspace/paycal-keystore/` 재사용, APK Signature Scheme v3 전용(v1/v2 비활성).
+- `zipalign -c 4`·`apksigner verify` OK(v1 false / v2 false / v3 true), versionCode 24 / versionName 0.2.4 / minSdk 28 / targetSdk 35 / 권한 2개.
+- 릴리스 자산 `PayCal-0.2.4.apk` (**9,786,137 bytes**, SHA-256 `cc73006c5fdadefbff7a49574d29e97e032cdfc6df796c15fa10c9e0e96415e6`)·`PayCal-0.2.4.apk.sha256` (GitHub Releases `Latest`).
+- 실기기 미검증: 모드 칩 전환 시 입력칸 표시, 근무 상태 칩·특근 토글·달력 칩, 추가 지급·차감 편집 창, 연봉·퇴직금 접기 카드의 실제 렌더링은 이 빌드 환경(KVM 없음)에서 실행 검증하지 못했습니다.
+
 ## v0.2.3 — 2026-12-26
 
 `versionCode 23`. 실기기 피드백으로 **폼 하단 버튼 고정**·**커스텀 달력**·**숫자 전용 24시간 피커**를 고치고, **정규직(월급제)** 지원을 더했습니다.

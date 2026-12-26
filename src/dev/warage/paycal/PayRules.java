@@ -77,6 +77,63 @@ public final class PayRules {
     return Math.round(baseSalary / (double) MONTHLY_HOURS_209);
   }
 
+  // ---- v0.2.4 시급제·월급제 모드 분리·월 고정수당·비과세 식대 ----
+  /** v0.2.4: 시급제(알바) 모드. */
+  public static final String PAY_HOURLY = "HOURLY";
+  /** v0.2.4: 월급제(정규직) 모드. */
+  public static final String PAY_SALARY = "SALARY";
+  /** v0.2.4: 월 고정 비과세 식대 한도(월 200,000원). 이 금액까지 비과세, 초과분은 과세. */
+  public static final long MEAL_NONTAX_MONTHLY_LIMIT = 200_000L;
+
+  /** v0.2.4: 알려진 payType 문자열만 인정한다(HOURLY/SALARY). 그 밖의 값·빈 값은 빈 문자열. */
+  public static String normalizePayType(String raw) {
+    if (PAY_SALARY.equals(raw)) return PAY_SALARY;
+    if (PAY_HOURLY.equals(raw)) return PAY_HOURLY;
+    return "";
+  }
+
+  /**
+   * v0.2.4: 실제 적용 모드. payType이 명시돼 있으면(시급제/월급제) 그대로 따르고,
+   * 예전 데이터·구버전 백업처럼 비어 있으면 월 기본급이 있을 때만 월급제로 본다.
+   */
+  public static String resolvePayType(String payType, long baseSalary) {
+    String p = normalizePayType(payType);
+    if (!p.isEmpty()) return p;
+    return baseSalary > 0 ? PAY_SALARY : PAY_HOURLY;
+  }
+
+  /** v0.2.4: payType 값이 저장할 수 있는 알려진 값인지. */
+  public static boolean isKnownPayType(String raw) {
+    return PAY_HOURLY.equals(raw) || PAY_SALARY.equals(raw);
+  }
+
+  /** v0.2.4: 모드 칩 라벨 — "시급제 (알바)" / "월급제 (정규직)". */
+  public static String payTypeLabel(String payType, long baseSalary) {
+    return PAY_SALARY.equals(resolvePayType(payType, baseSalary)) ? "월급제 (정규직)" : "시급제 (알바)";
+  }
+
+  /**
+   * v0.2.4: 통상시급 환산 — (월 기본급 + 월 고정 수당) ÷ 209시간 반올림.
+   * 월 고정 수당(직책·자격·포괄고정 수당)은 통상임금에 포함해 환산한다.
+   */
+  public static long salaryHourlyRate(long baseSalary, long fixedAllowance) {
+    long total = Math.max(0L, baseSalary) + Math.max(0L, fixedAllowance);
+    if (total <= 0) return 0;
+    return Math.round(total / (double) MONTHLY_HOURS_209);
+  }
+
+  /** v0.2.4: 월 고정 식대 중 비과세로 보는 금액(월 200,000원 한도). */
+  public static long mealNonTaxFree(long fixedMealNonTax) {
+    if (fixedMealNonTax <= 0) return 0;
+    return Math.min(fixedMealNonTax, MEAL_NONTAX_MONTHLY_LIMIT);
+  }
+
+  /** v0.2.4: 월 고정 식대 중 한도(200,000원)를 넘어 과세로 돌리는 금액. */
+  public static long mealTaxableExcess(long fixedMealNonTax) {
+    if (fixedMealNonTax <= MEAL_NONTAX_MONTHLY_LIMIT) return 0;
+    return fixedMealNonTax - MEAL_NONTAX_MONTHLY_LIMIT;
+  }
+
   /**
    * v0.2.3: 월급제(정규직) 한 줄 배지 — 예: "월급제 · 기본급 2,500,000원 · 월 고정 휴무 4일".
    * 월 기본급이 0 이하(시급제)면 빈 문자열.
@@ -85,6 +142,31 @@ public final class PayRules {
     if (baseSalary <= 0) return "";
     int off = normalizeOffDays(monthlyOffDays);
     return "월급제 · 기본급 " + won(baseSalary) + "원" + (off > 0 ? " · 월 고정 휴무 " + off + "일" : "");
+  }
+
+  /**
+   * v0.2.4: 월 고정 수당·월 비과세 식대까지 붙인 월급제 배지. 둘 다 0이면 v0.2.3 배지와 같다.
+   * 예: "월급제 · 기본급 2,500,000원 · 월 고정 휴무 4일 · 고정수당 200,000원 · 식대 200,000원".
+   */
+  public static String salaryLabel(long baseSalary, int monthlyOffDays, long fixedAllowance, long fixedMealNonTax) {
+    String base = salaryLabel(baseSalary, monthlyOffDays);
+    if (base.isEmpty()) return "";
+    StringBuilder sb = new StringBuilder(base);
+    if (fixedAllowance > 0) sb.append(" · 고정수당 ").append(won(fixedAllowance)).append("원");
+    if (fixedMealNonTax > 0) sb.append(" · 식대 ").append(won(fixedMealNonTax)).append("원");
+    return sb.toString();
+  }
+
+  /**
+   * v0.2.4: 월급제 고정 휴무·특근 한 줄 배지 — "고정 휴무 4일 · 특근 2일".
+   * 특근 = 사용자가 특근으로 표시한 근무일 수와 고정 휴무일 대비 초과 근무일 수 중 큰 값.
+   */
+  public static String salaryOffBadge(int monthlyOffDays, int specialWorkDays, int excessOffDays) {
+    int off = normalizeOffDays(monthlyOffDays);
+    int special = Math.max(0, Math.max(specialWorkDays, excessOffDays));
+    if (off <= 0 && special <= 0) return "";
+    if (off <= 0) return "특근 " + special + "일";
+    return "고정 휴무 " + off + "일 · 특근 " + special + "일";
   }
 
   /**
@@ -98,10 +180,10 @@ public final class PayRules {
     String single = "";
     StringBuilder offs = new StringBuilder();
     for (Workplace w : workplaces) {
-      if (w == null || w.baseSalary <= 0) continue;
+      if (w == null || !w.isSalaried()) continue;
       count++;
       sum += w.baseSalary;
-      single = salaryLabel(w.baseSalary, w.monthlyOffDays);
+      single = salaryLabel(w.baseSalary, w.monthlyOffDays, w.fixedAllowance, w.fixedMealNonTax);
       int off = normalizeOffDays(w.monthlyOffDays);
       if (off > 0) {
         if (offs.length() > 0) offs.append('·');

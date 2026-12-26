@@ -73,6 +73,8 @@ public final class BackupValidator {
     public int workplaceCount;
     public int shiftCount;
     public int templateCount;
+    /** v0.2.4: 복원된 추가 지급·차감 항목 수. */
+    public int adjustmentCount;
     public int droppedShifts;
     /** v0.0.6: 배열 안에 객체가 아니어서 건너뜈 항목 수. */
     public int droppedItems;
@@ -99,6 +101,7 @@ public final class BackupValidator {
       StringBuilder sb = new StringBuilder();
       sb.append("근무지 ").append(PayRules.won(workplaceCount)).append("개 · 근무 ").append(PayRules.won(shiftCount))
           .append("건 · 템플릿 ").append(PayRules.won(templateCount)).append("개");
+      if (adjustmentCount > 0) sb.append(" · 추가 지급·차감 ").append(PayRules.won(adjustmentCount)).append("건");
       // v0.0.9: 최상위 exportedAt(있으면)을 읽기 쉬운 시각으로 보여 준다. 예전 v1 백업(날짜만·없음)도 그대로 동작한다.
       String exportedLabel = PayStore.exportedAtLabel(exportedAt);
       if (!exportedLabel.isEmpty()) sb.append("\n내보낸 시각: ").append(exportedLabel);
@@ -224,7 +227,7 @@ public final class BackupValidator {
     if (exportedObj instanceof String) res.exportedAt = ((String) exportedObj).trim();
 
     // ---- 배열 종류 확인
-    for (String key : new String[] {"workplaces", "shifts", "templates"}) {
+    for (String key : new String[] {"workplaces", "shifts", "templates", "adjustments"}) {
       if (root.containsKey(key) && !(root.get(key) instanceof List)) {
         res.errors.add("'" + key + "' 항목이 배열이 아닙니다. 백업 파일이 손상되었습니다.");
         return res;
@@ -234,15 +237,18 @@ public final class BackupValidator {
     List<Object> wl = Json.list(root, "workplaces");
     List<Object> sl = Json.list(root, "shifts");
     List<Object> tl = Json.list(root, "templates");
+    List<Object> al = Json.list(root, "adjustments");
 
     // ---- 구조·참조·중복·범위 경고
     int badW = 0;
     int badS = 0;
     int badT = 0;
+    int badA = 0;
     int badDates = 0;
     int unknownWorkplace = 0;
-    int dupW = 0, dupS = 0, dupT = 0;
+    int dupW = 0, dupS = 0, dupT = 0, dupA = 0;
     int wageOut = 0, breakOut = 0, startDayOut = 0, payDayOut = 0, allowOut = 0, goalOut = 0, salaryOut = 0, offDaysOut = 0;
+    int fixedOut = 0, adjustAmountOut = 0, adjustMonthBad = 0, unknownAdjustWorkplace = 0, leaveBad = 0, payTypeBad = 0;
     int unsafeChars = 0;
     int shiftTimeOut = 0, templateTimeOut = 0;
 
@@ -272,6 +278,15 @@ public final class BackupValidator {
       // v0.2.3: 정규직(월급제) 월 기본급·한 달 고정 휴무일.
       if (outOfRange(Json.num(asMap(m), "baseSalary", 0), 0, PayStore.MAX_BASE_SALARY)) salaryOut++;
       if (outOfRange(Json.num(asMap(m), "monthlyOffDays", 0), 0, PayStore.MAX_MONTHLY_OFF_DAYS)) offDaysOut++;
+      // v0.2.4: 급여 모드(payType)·월 고정 수당·월 비과세 식대.
+      Object payTypeObj = m.get("payType");
+      if (payTypeObj != null) {
+        String pt = PayStore.cleanText(str(payTypeObj));
+        if (!PayRules.isKnownPayType(pt)) payTypeBad++;
+        unsafeChars += PayStore.unsafeCharCount(str(payTypeObj));
+      }
+      if (outOfRange(Json.num(asMap(m), "fixedAllowance", 0), 0, PayStore.MAX_FIXED_ALLOWANCE)) fixedOut++;
+      if (outOfRange(Json.num(asMap(m), "fixedMealNonTax", 0), 0, PayStore.MAX_FIXED_ALLOWANCE)) fixedOut++;
     }
     Set<String> seenW = new HashSet<>();
     for (Object o : wl) {
@@ -296,6 +311,11 @@ public final class BackupValidator {
       unsafeChars += PayStore.unsafeCharCount(rawId) + PayStore.unsafeCharCount(rawWid)
           + PayStore.unsafeCharCount(rawMemo) + PayStore.unsafeCharCount(rawDate);
       if (timeOutOfRange(asMap(m))) shiftTimeOut++;
+      // v0.2.4: 휴가 상태(leaveType) — 알 수 없는 값은 일반 근무로 읽는다.
+      String rawLeave = str(m.get("leaveType"));
+      String leave = PayStore.cleanText(rawLeave);
+      if (!leave.isEmpty() && Shift.normalizeLeave(leave).isEmpty()) leaveBad++;
+      unsafeChars += PayStore.unsafeCharCount(rawLeave);
       // v0.1.8: PayStore.decode는 날짜도 cleanText 뒤 LocalDate로 읽는다(제어문자가 붙은 날짜는 정리되어
       // 유효해진다). 검증에서도 같은 값으로 판정해 경고와 실제 복원 결과가 어긋나지 않게 한다.
       String d = PayStore.cleanText(rawDate);
@@ -324,9 +344,42 @@ public final class BackupValidator {
       if (timeOutOfRange(asMap(m))) templateTimeOut++;
     }
 
+    // v0.2.4: 추가 지급·차감 항목 점검.
+    Set<String> seenA = new HashSet<>();
+    for (Object o : al) {
+      if (!(o instanceof Map)) {
+        badA++;
+        continue;
+      }
+      Map<?, ?> m = (Map<?, ?>) o;
+      String rawId = str(m.get("id"));
+      String rawLabel = str(m.get("label"));
+      String rawWid = str(m.get("workplaceId"));
+      String rawMonth = str(m.get("month"));
+      String id = PayStore.cleanText(rawId);
+      if (!id.isEmpty() && !seenA.add(id)) dupA++;
+      unsafeChars += PayStore.unsafeCharCount(rawId) + PayStore.unsafeCharCount(rawLabel)
+          + PayStore.unsafeCharCount(rawWid) + PayStore.unsafeCharCount(rawMonth);
+      String month = PayAdjustment.normalizeMonth(PayStore.cleanText(rawMonth));
+      if (month.isEmpty()) {
+        adjustMonthBad++;
+        continue;
+      }
+      if (outOfRange(Json.num(asMap(m), "amount", 0), 0, PayStore.MAX_ADJUSTMENT_AMOUNT)) adjustAmountOut++;
+      String wid = PayStore.cleanText(rawWid);
+      if (!wid.isEmpty() && !workplaceIds.contains(wid)) unknownAdjustWorkplace++;
+    }
+
     if (badW > 0) res.warnings.add("workplaces 항목 중 " + badW + "개가 객체가 아니라서 건너뜁니다.");
     if (badS > 0) res.warnings.add("shifts 항목 중 " + badS + "개가 객체가 아니라서 건너뜁니다.");
     if (badT > 0) res.warnings.add("templates 항목 중 " + badT + "개가 객체가 아니라서 건너뜁니다.");
+    if (badA > 0) res.warnings.add("adjustments 항목 중 " + badA + "개가 객체가 아니라서 건너뜁니다.");
+    if (adjustMonthBad > 0) res.warnings.add("귀속 월(yyyy-MM)이 없거나 잘못된 추가 지급·차감 " + adjustMonthBad + "건은 복원에서 빠집니다.");
+    if (unknownAdjustWorkplace > 0) res.warnings.add("등록되지 않은 근무지를 가리키는 추가 지급·차감 " + unknownAdjustWorkplace
+        + "건은 어느 정산에도 반영되지 않습니다.");
+    if (leaveBad > 0) res.warnings.add("알 수 없는 휴가 상태(leaveType) " + leaveBad + "건은 일반 근무로 읽습니다.");
+    if (payTypeBad > 0) res.warnings.add("알 수 없는 급여 모드(payType) " + payTypeBad + "건은 월 기본급 기준(시급제·월급제)으로 보정합니다.");
+    if (dupA > 0) res.warnings.add("같은 id의 추가 지급·차감 항목이 " + dupA + "개 있습니다. 첫 항목만 id를 유지하고 나머지는 새 id로 바꿉니다.");
     if (badDates > 0) res.warnings.add("날짜(yyyy-MM-dd)가 없거나 잘못된 근무 " + badDates + "건은 복원에서 빠집니다.");
     if (unknownWorkplace > 0) res.warnings.add("등록되지 않은 근무지를 가리키는 근무 " + unknownWorkplace
         + "건은 남아 있지만 정산 계산에는 들어가지 않습니다.");
@@ -346,6 +399,8 @@ public final class BackupValidator {
     if (goalOut > 0) rangeNotes.add("월 목표 " + goalOut + "건(최대 " + PayRules.won(PayStore.MAX_MONTHLY_GOAL) + "원)");
     if (salaryOut > 0) rangeNotes.add("월 기본급 " + salaryOut + "건(0~" + PayRules.won(PayStore.MAX_BASE_SALARY) + "원)");
     if (offDaysOut > 0) rangeNotes.add("한 달 고정 휴무일 " + offDaysOut + "건(0~" + PayStore.MAX_MONTHLY_OFF_DAYS + "일)");
+    if (fixedOut > 0) rangeNotes.add("월 고정 수당·식대 " + fixedOut + "건(최대 " + PayRules.won(PayStore.MAX_FIXED_ALLOWANCE) + "원)");
+    if (adjustAmountOut > 0) rangeNotes.add("추가 지급·차감 금액 " + adjustAmountOut + "건(최대 " + PayRules.won(PayStore.MAX_ADJUSTMENT_AMOUNT) + "원)");
     if (!rangeNotes.isEmpty()) {
       res.warnings.add("허용 범위를 벗어난 숫자를 보정합니다: " + join(rangeNotes, ", ") + ".");
     }
@@ -366,12 +421,14 @@ public final class BackupValidator {
     res.workplaceCount = res.data.workplaces.size();
     res.shiftCount = res.data.shifts.size();
     res.templateCount = res.data.templates.size();
+    res.adjustmentCount = res.data.adjustments.size();
     res.droppedShifts = badDates;
-    res.droppedItems = badW + badS + badT;
-    res.renamedIds = dupW + dupS + dupT;
+    res.droppedItems = badW + badS + badT + badA;
+    res.renamedIds = dupW + dupS + dupT + dupA;
     res.cleanedChars = unsafeChars;
     res.adjustedTimes = shiftTimeOut + templateTimeOut;
-    res.clampedNumbers = wageOut + breakOut + startDayOut + payDayOut + allowOut + goalOut + salaryOut + offDaysOut;
+    res.clampedNumbers = wageOut + breakOut + startDayOut + payDayOut + allowOut + goalOut + salaryOut + offDaysOut
+        + fixedOut + adjustAmountOut;
     res.unknownWorkplaceRefs = unknownWorkplace;
     res.defaultsAdded = wl.isEmpty() || tl.isEmpty();
     res.ok = res.errors.isEmpty();

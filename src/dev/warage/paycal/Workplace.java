@@ -17,6 +17,18 @@ public final class Workplace {
   public long baseSalary;
   /** v0.2.3: 한 달 고정 휴무일 수(0~31, 예: 주 1회=4, 주 2회=8). 참고·요약 표시용. */
   public int monthlyOffDays;
+  /**
+   * v0.2.4: 급여 모드 — "HOURLY"(시급제·알바) / "SALARY"(월급제·정규직).
+   * 빈 문자열(예전 데이터·구버전 백업)이면 {@link #isSalaried()}가 baseSalary &gt; 0 여부로 판단한다.
+   */
+  public String payType;
+  /** v0.2.4: 월 고정 과세 수당(원/월 — 직책·자격·포괄고정 수당, 통상임금 포함). 월급제에서만 쓴다. */
+  public long fixedAllowance;
+  /**
+   * v0.2.4: 월 고정 식대(원/월). 월 200,000원까지 비과세, 초과분은 과세로 돌린다
+   * ({@link PayRules#mealNonTaxFree}/{@link PayRules#mealTaxableExcess}). 월급제에서만 쓴다.
+   */
+  public long fixedMealNonTax;
   /** 기본 휴게시간(분). 새 근무 추가 시 기본값으로 채워진다. */
   public int breakMinutes;
   /** 상시 5인 이상 사업장 — 연장·야간·휴일 가산(50%) 적용 여부. */
@@ -44,6 +56,9 @@ public final class Workplace {
     this.hourlyWage = PayRules.MIN_WAGE_2026;
     this.baseSalary = 0;
     this.monthlyOffDays = 0;
+    this.payType = "";
+    this.fixedAllowance = 0;
+    this.fixedMealNonTax = 0;
     this.breakMinutes = 0;
     this.fivePlus = false;
     this.weeklyAllowance = true;
@@ -72,6 +87,9 @@ public final class Workplace {
     w.hourlyWage = hourlyWage;
     w.baseSalary = Math.max(0, baseSalary);
     w.monthlyOffDays = PayRules.normalizeOffDays(monthlyOffDays);
+    w.payType = PayRules.resolvePayType(payType, w.baseSalary);
+    w.fixedAllowance = Math.max(0, fixedAllowance);
+    w.fixedMealNonTax = Math.max(0, fixedMealNonTax);
     w.breakMinutes = breakMinutes;
     w.fivePlus = fivePlus;
     w.weeklyAllowance = weeklyAllowance;
@@ -94,14 +112,19 @@ public final class Workplace {
         + " · " + (weeklyAllowance ? "주휴 적용" : "주휴 제외");
   }
 
-  /** v0.2.3: 월급제(정규직) 근무지인지 — 월 기본급이 0보다 크면 월급제로 계산한다. */
+  /** v0.2.3: 월급제(정규직) 근무지인지 — payType이 월급제이거나, 예전 데이터처럼 payType이 비어 있고 월 기본급이 0보다 크면 월급제. */
   public boolean isSalaried() {
-    return baseSalary > 0;
+    return PayRules.PAY_SALARY.equals(PayRules.resolvePayType(payType, baseSalary));
   }
 
-  /** v0.2.3: 근무지 한 줄 배지 — 월급제면 "월급제 · 기본급 2,500,000원 · 월 고정 휴무 4일", 시급제면 "". */
+  /** v0.2.4: 실제 적용 급여 모드 문자열("HOURLY" / "SALARY"). */
+  public String effectivePayType() {
+    return PayRules.resolvePayType(payType, baseSalary);
+  }
+
+  /** v0.2.3: 근무지 한 줄 배지 — 월급제면 "월급제 · 기본급 2,500,000원 · 월 고정 휴무 4일"(+ 고정수당·식대), 시급제면 "". */
   public String salaryBadge() {
-    return PayRules.salaryLabel(baseSalary, monthlyOffDays);
+    return isSalaried() ? PayRules.salaryLabel(baseSalary, monthlyOffDays, fixedAllowance, fixedMealNonTax) : "";
   }
 
   /** 근무지 색 칩 팔레트(달력 칸·범례·근무지별 집계에 쓰는 8색). */

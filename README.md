@@ -9,7 +9,7 @@
 PayCal은 **네이버 캘린더처럼 한눈에 들어오는 월간 달력**에 근무를 기록하고, 2026·2027 대한민국 최저임금과
 법정공휴일, 근로기준법의 주휴수당·연장·야간·휴일 가산, 3.3%·4대보험 공제를 계산해 예상 실수령액까지 보여 주는 앱입니다.
 
-현재 버전: **v0.2.3** (`versionCode 23`) · 패키지 `dev.warage.paycal` · 라이선스 GPL-3.0-only
+현재 버전: **v0.2.4** (`versionCode 24`) · 패키지 `dev.warage.paycal` · 라이선스 GPL-3.0-only
 
 ## 탭과 섹션
 
@@ -19,6 +19,18 @@ PayCal은 **네이버 캘린더처럼 한눈에 들어오는 월간 달력**에 
 | **급여·통계** | `SUMMARY` · `SEARCH` · `BREAKDOWN` · `BY WORKPLACE` · `WEEKLY ALLOWANCE` | 정산 월·근무지 필터 기준 정산 요약(세전·예상 실수령액·공제액·급여일 D-day·월 목표 진행률 막대·통계 요약), 최근 6개월 비교·연간 누적, 근무 기록 검색(`[수정]` 바로 수정), 항목별 상세, 근무지별 집계, 주차별 주휴수당 표와 주휴 누수 점검. |
 | **스캔** | `SCAN` | 급여명세서·근로계약서 사진 촬영·선택, **EXIF 회전 보정** 뒤 기기 안 OCR(Tesseract 한글+영문)·선택형 Gemini API로 글자 읽기, OCR 확인 창에서 근무 시간을 시간 피커로 고쳐 템플릿 저장, 기기 글자 추출·공유 글자 자동 기입. |
 | **설정** | `WORKPLACES` · `TEMPLATES` · `QUICK CLOCK` · `EXPORT · BACKUP` · `OCR` · `THEME` · `LIQUID GLASS` · `ICON` · `UPDATE` · `ABOUT` | 근무지 관리(색상·시급·휴게·5인 이상·주휴수당·공제·정산 시작일·급여일·식대·월 목표), 근무 템플릿, 출퇴근 타이머, CSV·텍스트·JSON 내보내기와 백업·복원, 본인 Gemini API 키(OCR 카드), 테마, 리퀴드 글래스, 앱 아이콘 5종, 업데이트, 앱 정보. |
+
+## v0.2.4 새 기능
+
+- **시급제(알바) / 월급제(정규직) 모드 분리 (`Workplace.payType`)**: 근무지 추가·수정 창 맨 위의 선택 칩 `시급제 (알바)` / `월급제 (정규직)`으로 급여 모드를 고릅니다. 고른 모드의 입력칸만 보입니다 — 시급제는 시급·최저시급 안내·주휴수당·식대·수당, 월급제는 월 기본급·한 달 고정 휴무일·월 고정 수당·월 비과세 식대·통상시급(자동 `(기본급 + 고정수당) ÷ 209` 또는 직접 입력). 예전 백업에 `payType`이 없으면 월 기본급이 있을 때만 월급제로 읽습니다.
+- **월 고정 수당·월 비과세 식대 (`fixedAllowance`·`fixedMealNonTax`)**: 직책·자격·포괄고정 수당처럼 매달 고정인 과세 수당과 월 고정 식대를 입력합니다. 식대는 **월 200,000원까지 비과세, 초과분은 자동 과세**로 안내·계산합니다.
+- **당월 추가 지급·차감 (`PayAdjustment`)**: 상여금·인센티브·교통비·가불·기타 차감 프리셋 칩과 직접 입력(항목명·금액·지급/차감·과세/비과세·귀속 월 `yyyy-MM`·근무지 공통/특정). 급여·통계 탭 `ADJUSTMENTS` 카드에서 1탭 추가·수정·삭제하고, 항목별 상세에도 한 줄씩 표시합니다. 과세 지급은 3.3%·4대보험 공제 대상에 포함, 비과세는 제외, 차감(가불 등)은 공제 뒤 실수령액에서 뺍니다.
+- **연차·반차·무급휴가·특근 (`Shift.leaveType`·`specialWork`)**: 근무 편집 창에서 근무 상태(근무/연차(유급)/반차(유급)/무급휴가)와 `특근`을 고릅니다. 시급제는 연차 8h·반차 4h × 시급으로 유급 처리하고, 월급제는 기본급에 포함(결근 차감 없음), 무급휴가는 급여·결근 차감 없음. 월급제 고정 휴무 대비 **`고정 휴무 4일 · 특근 2일`** 한 줄 배지를 보여 줍니다.
+- **항목별 계산식 한 줄 (`PayFormula`)**: 항목별 상세·CSV·텍스트 내보내기에 `연장 2.0h × 11,962원 × 0.5`, `식대 5,000원 × 5일`, `과세 2,429,905원 × 3%`처럼 계산 방법을 함께 적습니다.
+- **연봉·퇴직금 간편 계산 (`PayEstimate`)**: 급여·통계 탭의 접을 수 있는 카드에서 월급 × 12 연봉 환산과 평균 월급·재직 개월 수로 예상 퇴직금(`1일 평균임금 × 30일 × 재직일수 ÷ 365`) 참고치를 계산합니다(참고용 고지·1년 미만 안내 포함).
+- **벤치마크**: 하우머치·TICA·기그·시프티·카피오·스텝노트·위스토어·도토·PayTools·월급계산기끝판왕 10종의 기능을 조사해 반영·보류 항목과 출처를 [docs/BENCHMARK.md](docs/BENCHMARK.md)에 정리했습니다.
+- **검증**: JVM 단위 테스트 전체 통과 — 모드 분리 `payType` 왕복·구버전 하위 호환, 고정 수당·식대 200,000원 비과세 분리, 추가 지급·차감 계산·백업 검증, 연차·반차·무급휴가·특근, 계산식·연봉·퇴직금, 버전·문서·6개 언어 README.
+- **실기기 미검증**: 모드 칩 전환 시 입력칸 표시, 근무 상태 칩·특근 토글·달력 칩, 추가 지급·차감 편집 창, 연봉·퇴직금 접기 카드의 실제 렌더링은 이 빌드 환경(KVM 없음)에서 실행 검증하지 못했습니다.
 
 ## v0.2.3 새 기능
 
@@ -287,8 +299,8 @@ PayCal은 **네이버 캘린더처럼 한눈에 들어오는 월간 달력**에 
 
 ## 다운로드 · 설치
 
-- 릴리스: <https://github.com/WaraGe/PayCal/releases/latest> — `PayCal-0.2.2.apk` 와 `PayCal-0.2.2.apk.sha256`
-- 릴리스 노트: [docs/releases/v0.2.3.md](docs/releases/v0.2.3.md)
+- 릴리스: <https://github.com/WaraGe/PayCal/releases/latest> — `PayCal-0.2.4.apk` 와 `PayCal-0.2.4.apk.sha256`
+- 릴리스 노트: [docs/releases/v0.2.4.md](docs/releases/v0.2.4.md)
 - SHA-256 확인 후 설치하세요. 서명: APK Signature Scheme v3 전용(minSdk 28).
 - 앱 안 `[근무지 · 설정] → 앱 업데이트`에서 새 버전을 확인할 수 있습니다(GitHub `WaraGe/PayCal`, SHA-256 검증 후 설치 화면).
 
@@ -316,7 +328,7 @@ set -a; . /workspace/paycal-keystore/keystore.env; set +a
 apksigner sign --ks "$PAYCAL_KEYSTORE" --ks-type JKS --ks-key-alias "$PAYCAL_KEY_ALIAS" \
   --ks-pass env:PAYCAL_STORE_PASS --key-pass env:PAYCAL_KEY_PASS \
   --v1-signing-enabled false --v2-signing-enabled false --v3-signing-enabled true \
-  --min-sdk-version 28 --out PayCal-0.2.3.apk paycal-unsigned.apk
+  --min-sdk-version 28 --out PayCal-0.2.4.apk paycal-unsigned.apk
 ```
 
 릴리스 키스토어는 저장소 밖 `/workspace/paycal-keystore/`에 있습니다(`*.jks`, `keystore.env` 커밋 금지).

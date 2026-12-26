@@ -270,7 +270,8 @@ public final class WeeklyAudit {
         row.allowance = ww.allowance;
 
         // v0.2.3: 월급제 근무지는 월 기본급에 주휴가 포함되어 별도 주휴수당·누수 점검 대상이 아니다.
-        if (wp != null && wp.baseSalary > 0) {
+        // v0.2.4: payType이 명시된 시급제(baseSalary가 남아 있어도)는 시급제로 본다(Workplace.isSalaried).
+        if (wp != null && wp.isSalaried()) {
           row.weeklyAllowanceEnabled = false;
           row.status = STATUS_SALARY;
           row.reason = STATUS_SALARY_REASON;

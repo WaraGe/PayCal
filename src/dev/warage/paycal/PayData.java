@@ -12,6 +12,8 @@ public final class PayData {
   public final List<Workplace> workplaces = new ArrayList<>();
   public final List<Shift> shifts = new ArrayList<>();
   public final List<ShiftTemplate> templates = new ArrayList<>();
+  /** v0.2.4: 당월 추가 지급·차감 항목(상여금·인센티브·교통비·가불·기타 차감). */
+  public final List<PayAdjustment> adjustments = new ArrayList<>();
 
   public static PayData defaults() {
     PayData d = new PayData();
@@ -41,11 +43,18 @@ public final class PayData {
     return null;
   }
 
+  /** v0.2.4: id로 추가 지급·차감 항목을 찾는다. 없으면 null. */
+  public PayAdjustment adjustment(String id) {
+    for (PayAdjustment a : adjustments) if (a != null && a.id != null && a.id.equals(id)) return a;
+    return null;
+  }
+
   public PayData copy() {
     PayData d = new PayData();
     for (Workplace w : workplaces) d.workplaces.add(w.copy());
     for (Shift s : shifts) d.shifts.add(s.copy());
     for (ShiftTemplate t : templates) d.templates.add(t.copy());
+    for (PayAdjustment a : adjustments) d.adjustments.add(a.copy());
     return d;
   }
 
@@ -83,6 +92,13 @@ public final class PayData {
   public List<String> templateIds() {
     List<String> out = new ArrayList<>();
     for (ShiftTemplate t : templates) out.add(t.id);
+    return out;
+  }
+
+  /** v0.2.4: 추가 지급·차감 항목 id 목록. */
+  public List<String> adjustmentIds() {
+    List<String> out = new ArrayList<>();
+    for (PayAdjustment a : adjustments) out.add(a.id);
     return out;
   }
 }

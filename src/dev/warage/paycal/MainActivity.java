@@ -1590,10 +1590,10 @@ public final class MainActivity extends Activity {
   private void buildCalendarPage(LinearLayout page) {
     LocalDate today = LocalDate.now();
     LocalDate[] monthRange = PayCycle.calendarMonth(year, month);
-    PayCalculator.Result monthResult = PayCalculator.calculate(data.workplaces, data.shifts, monthRange[0], monthRange[1]);
+    PayCalculator.Result monthResult = calcRange(monthRange[0], monthRange[1], null, year, month);
     LocalDate prevMonth = LocalDate.of(year, month, 1).minusMonths(1);
     LocalDate[] prevRange = PayCycle.calendarMonth(prevMonth.getYear(), prevMonth.getMonthValue());
-    PayCalculator.Result prevResult = PayCalculator.calculate(data.workplaces, data.shifts, prevRange[0], prevRange[1]);
+    PayCalculator.Result prevResult = calcRange(prevRange[0], prevRange[1], null, prevMonth.getYear(), prevMonth.getMonthValue());
 
     // 아주 얇은 한 줄 요약 — 이번 달 예상 실수령·근무일수·총 시간·급여일 D-day·지난달 대비.
     // v0.2.0: 근무일수 추가하고, 360dp처럼 좁은 화면에서 잘리지 않도록 최대 두 줄까지 줄바꿈을 허용한다
@@ -1951,7 +1951,9 @@ public final class MainActivity extends Activity {
     chip.setGravity(Gravity.CENTER_VERTICAL);
     GradientDrawable bg = new GradientDrawable();
     bg.setCornerRadius(dp(4));
-    bg.setColor(s.absent ? ink(R.color.op_danger_container) : Workplace.Colors.softFill(color));
+    // v0.2.4: 결근·휴가(연차·반차·무급)는 별도 바탕색, 일반 근무는 근무지 색.
+    bg.setColor(s.absent ? ink(R.color.op_danger_container)
+        : (s.isLeave() ? ink(R.color.op_primary_container) : Workplace.Colors.softFill(color)));
     chip.setBackground(bg);
     int widthDp = getResources().getConfiguration().screenWidthDp;
     boolean compact = !Views.wide(this) && widthDp < 380;
@@ -1960,7 +1962,7 @@ public final class MainActivity extends Activity {
     // 색 막대
     View bar = new View(this);
     GradientDrawable bd = new GradientDrawable();
-    bd.setColor(s.absent ? ink(R.color.op_danger) : color);
+    bd.setColor(s.absent ? ink(R.color.op_danger) : (s.isLeave() ? ink(R.color.op_primary) : color));
     bd.setCornerRadius(dp(2));
     bar.setBackground(bd);
     chip.addView(bar, new LinearLayout.LayoutParams(dp(barW), dp(compact ? 10 : 12)));
@@ -1968,8 +1970,11 @@ public final class MainActivity extends Activity {
     if (s.absent) {
       t.setText("결근");
       t.setTextColor(ink(R.color.op_danger));
+    } else if (s.isLeave()) {
+      t.setText(s.leaveShortLabel());
+      t.setTextColor(ink(R.color.op_on_primary_container));
     } else {
-      t.setText(PayRules.hoursShort(s.workedMinutes()));
+      t.setText(PayRules.hoursShort(s.workedMinutes()) + (s.specialWork ? " 특" : ""));
       t.setTextColor(ink(R.color.op_text));
     }
     t.setTextSize(NarrowLayout.calendarChipTextSp(widthDp));
@@ -2424,18 +2429,26 @@ public final class MainActivity extends Activity {
         listBox.addView(row, rlp);
 
         LinearLayout top = horizontal();
-        top.addView(colorBar(s.absent ? ink(R.color.op_danger) : color, 4, 32), new LinearLayout.LayoutParams(dp(4), dp(32)));
+        top.addView(colorBar(s.absent ? ink(R.color.op_danger) : (s.isLeave() ? ink(R.color.op_primary) : color), 4, 32), new LinearLayout.LayoutParams(dp(4), dp(32)));
         LinearLayout words = new LinearLayout(this);
         words.setOrientation(LinearLayout.VERTICAL);
         LinearLayout.LayoutParams wlp = new LinearLayout.LayoutParams(0, -2, 1f);
         wlp.setMargins(dp(10), 0, dp(8), 0);
         top.addView(words, wlp);
-        TextView nameT = textLabel((w == null ? "알 수 없는 근무지" : w.name) + (s.absent ? " · 결근" : " · " + PayRules.hoursLabel(s.workedMinutes())), Views.BODY, s.absent ? R.color.op_danger : R.color.op_text, true);
+        String stateText = s.absent ? " · 결근" : (s.isLeave() ? " · " + s.leaveLabel() : " · " + PayRules.hoursLabel(s.workedMinutes()));
+        TextView nameT = textLabel((w == null ? "알 수 없는 근무지" : w.name) + stateText + (s.specialWork ? " · 특근" : ""), Views.BODY,
+            s.absent ? R.color.op_danger : R.color.op_text, true);
         words.addView(nameT);
         String payLine = s.timeLabel() + " · 휴게 " + s.breakMinutes + "분";
-        if (!s.absent && w != null) {
+        if (s.isLeave()) {
+          if (s.isPaidLeave() && w != null && !w.isSalaried()) {
+            payLine = s.leaveLabel() + " · 유급 " + PayRules.hoursLabel(s.leavePaidMinutes()) + " × 시급";
+          } else {
+            payLine = s.leaveLabel() + (s.isPaidLeave() ? " · 유급(월급제는 기본급 포함)" : " · 무급휴가(결근 차감 없음)");
+          }
+        } else if (!s.absent && w != null) {
           long pay = Math.round(s.workedMinutes() * (w.hourlyWage / 60.0));
-          payLine += " · 약 " + PayRules.won(pay) + "원";
+          payLine += " · 약 " + PayRules.won(pay) + "원" + (s.specialWork ? " · 특근" : "");
           dayTotal += pay;
           dayMinutes += s.workedMinutes();
         }
@@ -2830,8 +2843,34 @@ public final class MainActivity extends Activity {
     attachBreakHelper(content, startEdit, endEdit, breakEdit);
 
     final boolean[] absent = {draft != null ? draft.getBoolean("absent", false) : (existing != null && existing.absent)};
-    Views.toggleRow(content, "결근", "일하지 않은 날로 표시합니다. 그 주 주휴수당(개근)이 빠집니다.", absent[0],
+    // v0.2.4: 근무 상태 — 근무 / 연차(유급 8h) / 반차(유급 4h) / 무급휴가.
+    final String[] leave = {draft != null ? Shift.normalizeLeave(draft.getString("leave", ""))
+        : (existing != null ? Shift.normalizeLeave(existing.leaveType) : "")};
+    final Switch[] absentSwitchRef = new Switch[1];
+    content.addView(formLabel("근무 상태"));
+    final String[] leaveKeys = {"", Shift.LEAVE_ANNUAL, Shift.LEAVE_HALF, Shift.LEAVE_UNPAID};
+    final String[] leaveLabels = {"근무", "연차 (유급)", "반차 (유급)", "무급휴가"};
+    final LinearLayout leaveRow = chipRow();
+    final List<TextView> leaveChips = new ArrayList<>();
+    for (int i = 0; i < leaveKeys.length; i++) {
+      final String key = leaveKeys[i];
+      TextView chip = choiceChip(leaveLabels[i], key.equals(leave[0]), () -> {
+        leave[0] = key;
+        for (int k = 0; k < leaveChips.size(); k++) restyleChip(leaveChips.get(k), leaveKeys[k].equals(leave[0]));
+        if (!key.isEmpty() && absentSwitchRef[0] != null) absentSwitchRef[0].setChecked(false);
+      });
+      leaveChips.add(chip);
+      leaveRow.addView(chip);
+    }
+    content.addView(scrollRow(leaveRow), new LinearLayout.LayoutParams(-1, -2));
+    Views.caption(content, "연차(유급 8시간)·반차(유급 4시간)는 시급제면 소정근로시간 × 시급으로 유급 처리하고(월급제는 기본급에 포함), 무급휴가는 급여 없이 결근 차감 없이 기록합니다.");
+    Switch absentSwitch = Views.toggleRow(content, "결근", "일하지 않은 날로 표시합니다. 그 주 주휴수당(개근)이 빠집니다.", absent[0],
         (buttonView, isChecked) -> absent[0] = isChecked);
+    absentSwitchRef[0] = absentSwitch;
+    final boolean[] specialWork = {draft != null ? draft.getBoolean("specialWork", existing != null && existing.specialWork)
+        : (existing != null && existing.specialWork)};
+    Views.toggleRow(content, "특근 (휴무일·고정 휴무 초과 근무)", "월급제 고정 휴무 대비 특근 일수 배지(고정 휴무 N일 · 특근 M일)에 셉니다.", specialWork[0],
+        (buttonView, isChecked) -> specialWork[0] = isChecked);
 
     content.addView(formLabel("메모 (선택)"));
     final EditText memoEdit = field("예: 대타, 교육", draft != null ? draft.getString("memo", "") : (existing != null ? existing.memo : ""), InputType.TYPE_CLASS_TEXT);
@@ -2849,20 +2888,28 @@ public final class MainActivity extends Activity {
         toast("날짜를 2026-12-25 형식으로 입력해 주세요");
         return false;
       }
+      final boolean isLeave = !leave[0].isEmpty();
       int st = parseTimeInput(startEdit.getText().toString());
       int en = parseTimeInput(endEdit.getText().toString());
-      if (st < 0 || en < 0) {
-        toast("시각을 09:00 형식으로 입력해 주세요");
-        return false;
-      }
-      if (st == en) {
-        // v0.0.3: 시작=종료를 자정 넘김으로 바꾸면 24시간 근무가 돼 버려서 막는다.
-        toast("시작과 종료 시각이 같습니다. 다르게 입력해 주세요");
-        return false;
+      if (!isLeave) {
+        if (st < 0 || en < 0) {
+          toast("시각을 09:00 형식으로 입력해 주세요");
+          return false;
+        }
+        if (st == en) {
+          // v0.0.3: 시작=종료를 자정 넘김으로 바꾸면 24시간 근무가 돼 버려서 막는다.
+          toast("시작과 종료 시각이 같습니다. 다르게 입력해 주세요");
+          return false;
+        }
+      } else if (st < 0 || en < 0 || st == en) {
+        // 휴가는 시각이 의미 없으므로 기본 09:00~15:00으로 저장한다.
+        st = 9 * 60;
+        en = 15 * 60;
       }
       if (en <= st) en += 1440;
       int br = parseIntOr(breakEdit.getText().toString(), 0);
-      if (br < 0 || br >= en - st) {
+      if (br < 0) br = 0;
+      if (!isLeave && br >= en - st) {
         toast("휴게시간이 근무 시간보다 깁니다");
         return false;
       }
@@ -2871,9 +2918,12 @@ public final class MainActivity extends Activity {
         toast("근무지를 선택해 주세요");
         return false;
       }
+      final boolean leaveOn = isLeave && !absent[0];
       if (existing == null) {
         Shift s = new Shift(PayData.newId("s", data.shiftIds()), wid, date.toString(), st, en, br);
         s.absent = absent[0];
+        s.leaveType = leaveOn ? leave[0] : "";
+        s.specialWork = specialWork[0];
         s.memo = memoEdit.getText().toString().trim();
         data.shifts.add(s);
         toast("근무를 추가했습니다");
@@ -2884,6 +2934,8 @@ public final class MainActivity extends Activity {
         existing.endMin = en;
         existing.breakMinutes = br;
         existing.absent = absent[0];
+        existing.leaveType = leaveOn ? leave[0] : "";
+        existing.specialWork = specialWork[0];
         existing.memo = memoEdit.getText().toString().trim();
         toast("근무를 저장했습니다");
       }
@@ -2903,6 +2955,8 @@ public final class MainActivity extends Activity {
         b.putString("end", endEdit.getText().toString());
         b.putString("break", breakEdit.getText().toString());
         b.putBoolean("absent", absent[0]);
+        b.putString("leave", leave[0]);
+        b.putBoolean("specialWork", specialWork[0]);
         // v0.0.9: 메모 거대 붙여넣기가 Bundle을 넘기지 않게 64KB로 자른다.
         b.putString("memo", capDraft(memoEdit.getText().toString()));
         return b;
@@ -3000,11 +3054,17 @@ public final class MainActivity extends Activity {
     return 1;
   }
 
+  /** v0.2.4: 그 정산 월의 당월 추가 지급·차감(data.adjustments)을 반영해 계산한다. */
+  private PayCalculator.Result calcRange(LocalDate from, LocalDate toExclusive, String filter, int anchorYear, int anchorMonth) {
+    return PayCalculator.calculate(data.workplaces, data.shifts, from, toExclusive, filter,
+        data.adjustments, PayAdjustment.monthKey(anchorYear, anchorMonth));
+  }
+
   private PayCalculator.Result payResult() {
     Workplace filterW = payFilter == null || payFilter.isEmpty() ? null : data.workplace(payFilter);
     int startDay = payStartDayFor(filterW);
     LocalDate[] range = PayCycle.rangeFor(payYear, payMonth, startDay);
-    return PayCalculator.calculate(data.workplaces, data.shifts, range[0], range[1], payFilter);
+    return calcRange(range[0], range[1], payFilter, payYear, payMonth);
   }
 
   private void shiftPayMonth(int delta) {
@@ -3019,10 +3079,10 @@ public final class MainActivity extends Activity {
     Workplace filterW = payFilter == null || payFilter.isEmpty() ? null : data.workplace(payFilter);
     int startDay = payStartDayFor(filterW);
     LocalDate[] range = PayCycle.rangeFor(payYear, payMonth, startDay);
-    PayCalculator.Result r = PayCalculator.calculate(data.workplaces, data.shifts, range[0], range[1], payFilter);
+    PayCalculator.Result r = calcRange(range[0], range[1], payFilter, payYear, payMonth);
     LocalDate prevPayMonth = LocalDate.of(payYear, payMonth, 1).minusMonths(1);
     LocalDate[] prevRange = PayCycle.rangeFor(prevPayMonth.getYear(), prevPayMonth.getMonthValue(), startDay);
-    PayCalculator.Result prevR = PayCalculator.calculate(data.workplaces, data.shifts, prevRange[0], prevRange[1], payFilter);
+    PayCalculator.Result prevR = calcRange(prevRange[0], prevRange[1], payFilter, prevPayMonth.getYear(), prevPayMonth.getMonthValue());
 
     LinearLayout switcher = horizontal();
     switcher.addView(Views.iconButton(this, R.drawable.op_ic_chevron_left, "이전 정산 월", () -> shiftPayMonth(-1)));
@@ -3117,6 +3177,22 @@ public final class MainActivity extends Activity {
       sllp.setMargins(0, dp(8), 0, 0);
       sum.addView(salaryLine, sllp);
     }
+    // v0.2.4: 월급제 고정 휴무·특근 한 줄 배지(예: 고정 휴무 4일 · 특근 2일) + 휴가 일수.
+    String offBadge = r.salaryOffBadge();
+    if (!offBadge.isEmpty() || r.leaveDays > 0) {
+      StringBuilder sbOff = new StringBuilder();
+      if (!offBadge.isEmpty()) sbOff.append(offBadge);
+      if (r.leaveDays > 0) {
+        if (sbOff.length() > 0) sbOff.append(" · ");
+        sbOff.append("휴가 ").append(r.leaveDays).append("일");
+      }
+      if (r.paidLeaveMinutes > 0 && r.paidLeavePay > 0) sbOff.append(" · 유급 ").append(PayRules.hoursShort(r.paidLeaveMinutes));
+      TextView offLine = textLabel(sbOff.toString(), Views.CAPTION, R.color.op_text_secondary, true);
+      offLine.setLineSpacing(0, 1.15f);
+      LinearLayout.LayoutParams ollp = new LinearLayout.LayoutParams(-1, -2);
+      ollp.setMargins(0, dp(4), 0, 0);
+      sum.addView(offLine, ollp);
+    }
     if (r.absentCount > 0) Views.caption(sum, "결근 " + r.absentCount + "건 포함");
     addGoalProgress(sum, GoalProgress.totalGoal(data.workplaces, payFilter), r.net);
     addStatsSummary(sum, r, payFilter);
@@ -3128,37 +3204,65 @@ public final class MainActivity extends Activity {
     // v0.0.8: 현재 정산 월 근무 기록 빠른 검색(근무지·메모·날짜) — 검색어는 회전·재생성에도 유지된다.
     buildShiftSearchSection(page, range[0], range[1]);
 
-    // ---- 항목별 상세
-    section(page, "BREAKDOWN", "항목별 상세", "기본급·가산 수당·공제를 항목별로 나눠 보여 줍니다.");
+    // ---- 항목별 상세 (v0.2.4: 항목마다 계산식 한 줄 포함)
+    section(page, "BREAKDOWN", "항목별 상세", "기본급·가산 수당·공제를 항목별로 나눠 계산식과 함께 보여 줍니다.");
     LinearLayout detail = Views.card(page);
-    detail.addView(detailRow("기본급", r.salaryBasePay > 0
-        ? "월급제 월 기본급 " + PayRules.won(r.salaryBasePay) + "원" + (r.basePay > r.salaryBasePay ? " + 시급제 " + PayRules.won(r.basePay - r.salaryBasePay) + "원" : "")
-        : PayRules.hoursLabel(r.minutes) + " × 시급", r.basePay, false));
-    detail.addView(detailRow("주휴수당", r.salaryBasePay > 0 ? "월급제는 기본급에 포함 · 주 15시간 이상 · 개근 주 합계" : "주 15시간 이상 · 개근 주 합계", r.weeklyAllowance, false));
-    detail.addView(detailRow("연장근로 가산", r.overtimeMinutes > 0 ? PayRules.hoursLabel(r.overtimeMinutes) + " × 0.5" : "5인 이상 · 1일 8시간/주 40시간 초과", r.overtimeExtra, false));
-    detail.addView(detailRow("야간근로 가산", r.nightMinutes > 0 ? PayRules.hoursLabel(r.nightMinutes) + " × 0.5 (22~06시)" : "5인 이상 · 22:00~06:00", r.nightExtra, false));
-    detail.addView(detailRow("휴일근로 가산", (r.holidayMinutes + r.holidayOverMinutes) > 0 ? "8h 이내 " + PayRules.hoursShort(r.holidayMinutes) + " × 0.5 · 초과 " + PayRules.hoursShort(r.holidayOverMinutes) + " × 1.0" : "5인 이상 · 공휴일 1.5배(8h 초과 2배)", r.holidayExtra, false));
-    detail.addView(detailRow("식대·수당", "출근일 기준 · 비과세", r.mealAllowance, false));
-    detail.addView(detailRow("결근 차감", r.absentCount > 0 ? "결근 " + r.absentCount + "일" : "결근 없음", -r.absenceDeduct, false));
+    String baseSub = !r.baseFormula.isEmpty() ? r.baseFormula
+        : (r.salaryBasePay > 0
+            ? "월급제 월 기본급 " + PayRules.won(r.salaryBasePay) + "원" + (r.basePay > r.salaryBasePay ? " + 시급제 " + PayRules.won(r.basePay - r.salaryBasePay) + "원" : "")
+            : PayRules.hoursLabel(r.minutes) + " × 시급");
+    detail.addView(detailRow("기본급", baseSub, r.basePay, false));
+    detail.addView(detailRow("주휴수당", !r.weeklyFormula.isEmpty() ? r.weeklyFormula
+        : (r.salaryBasePay > 0 ? "월급제는 기본급에 포함 · 주 15시간 이상 · 개근 주 합계" : "주 15시간 이상 · 개근 주 합계"), r.weeklyAllowance, false));
+    detail.addView(detailRow("연장근로 가산", !r.overtimeFormula.isEmpty() ? r.overtimeFormula : "5인 이상 · 1일 8시간/주 40시간 초과", r.overtimeExtra, false));
+    detail.addView(detailRow("야간근로 가산", !r.nightFormula.isEmpty() ? r.nightFormula : "5인 이상 · 22:00~06:00", r.nightExtra, false));
+    detail.addView(detailRow("휴일근로 가산", !r.holidayFormula.isEmpty() ? r.holidayFormula : "5인 이상 · 공휴일 1.5배(8h 초과 2배)", r.holidayExtra, false));
+    detail.addView(detailRow("식대·수당", !r.mealFormula.isEmpty() ? r.mealFormula + " · 비과세" : "출근일 기준 · 비과세", r.mealAllowance, false));
+    if (r.fixedAllowance > 0) {
+      detail.addView(detailRow("월 고정 수당", !r.fixedAllowanceFormula.isEmpty() ? r.fixedAllowanceFormula + " · 과세" : "월 고정 수당 · 과세", r.fixedAllowance, false));
+    }
+    if (r.fixedMealNonTax > 0) {
+      detail.addView(detailRow("월 고정 식대", !r.fixedMealFormula.isEmpty() ? r.fixedMealFormula : "월 고정 식대", r.fixedMealNonTax, false));
+    }
+    if (r.paidLeavePay > 0) {
+      detail.addView(detailRow("유급 휴가", !r.paidLeaveFormula.isEmpty() ? r.paidLeaveFormula : "연차·반차 유급", r.paidLeavePay, false));
+    }
+    detail.addView(detailRow("결근 차감", !r.absenceFormula.isEmpty() ? r.absenceFormula
+        : (r.absentCount > 0 ? "결근 " + r.absentCount + "일" : "결근 없음"), -r.absenceDeduct, false));
+    // v0.2.4: 당월 추가 지급·차감 항목을 항목별 상세에도 한 줄씩 보여 준다.
+    for (PayCalculator.AppliedAdjustment a : r.appliedAdjustments) {
+      String sub = PayFormula.adjustment(a.label, a.amount, a.deduct, a.taxable)
+          + (a.workplaceId == null || a.workplaceId.isEmpty() ? " · 공통" : " · " + a.workplaceName);
+      detail.addView(detailRow(a.label, sub, a.deduct ? -a.amount : a.amount, false));
+    }
     Views.divider(detail);
     detail.addView(detailRow("세전 합계", "", r.gross, true));
     Views.divider(detail);
     if (r.deductions.incomeTax > 0 || r.deductions.localTax > 0) {
-      detail.addView(detailRow("소득세 (3%)", "", r.deductions.incomeTax, false));
-      detail.addView(detailRow("지방소득세 (0.3%)", "", r.deductions.localTax, false));
+      detail.addView(detailRow("소득세 (3%)", PayFormula.pctForResult(r, PayRules.INCOME_TAX_PCT), r.deductions.incomeTax, false));
+      detail.addView(detailRow("지방소득세 (0.3%)", PayFormula.pctForResult(r, PayRules.LOCAL_TAX_PCT), r.deductions.localTax, false));
     }
     if (r.deductions.pension > 0 || r.deductions.health > 0 || r.deductions.longTermCare > 0 || r.deductions.employment > 0) {
-      detail.addView(detailRow("국민연금 (4.75%)", "", r.deductions.pension, false));
-      detail.addView(detailRow("건강보험 (3.595%)", "", r.deductions.health, false));
-      detail.addView(detailRow("장기요양 (건강보험료×13.14%)", "", r.deductions.longTermCare, false));
-      detail.addView(detailRow("고용보험 (0.9%)", "", r.deductions.employment, false));
+      detail.addView(detailRow("국민연금 (4.75%)", PayFormula.pctForResult(r, PayRules.PENSION_PCT), r.deductions.pension, false));
+      detail.addView(detailRow("건강보험 (3.595%)", PayFormula.pctForResult(r, PayRules.HEALTH_PCT), r.deductions.health, false));
+      detail.addView(detailRow("장기요양 (건강보험료×13.14%)", PayFormula.longTermCare(r.deductions.health), r.deductions.longTermCare, false));
+      detail.addView(detailRow("고용보험 (0.9%)", PayFormula.pctForResult(r, PayRules.EMPLOYMENT_PCT), r.deductions.employment, false));
     }
     if (r.deduction == 0) {
       Views.caption(detail, "이 근무지는 공제 방식이 '공제 없음'입니다. [설정] 탭에서 3.3% 또는 4대보험으로 바꿀 수 있습니다.");
     }
     detail.addView(detailRow("공제 합계", "", r.deduction, true));
-    detail.addView(detailRow("예상 실수령액", "", r.net, true));
+    if (r.adjustDeduct > 0) {
+      detail.addView(detailRow("차감 합계 (가불 등)", "공제 뒤 실수령액에서 차감", -r.adjustDeduct, false));
+    }
+    detail.addView(detailRow("예상 실수령액", "세전 − 공제" + (r.adjustDeduct > 0 ? " − 차감" : ""), r.net, true));
     Views.caption(detail, "공제(3.3%·4대보험)는 항목별 원 단위 버림 후 10원 미만 절사합니다. 실제 급여명세서·고지액과 10원 단위에서 다를 수 있습니다.");
+
+    // ---- v0.2.4: 당월 추가 지급·차감(상여금·인센티브·교통비·가불·기타 차감)
+    buildAdjustmentsSection(page, r);
+
+    // ---- v0.2.4: 연봉 환산·퇴직금 간편 계산(접을 수 있는 카드)
+    buildPayExtrasCard(page, r);
 
     // ---- 근무지별 집계
     section(page, "BY WORKPLACE", "근무지별 집계", "가게별 색 도트 · 시간 · 주휴수당 · 세전/실수령");
@@ -3187,8 +3291,16 @@ public final class MainActivity extends Activity {
       }
       String line = PayRules.hoursLabel(t.minutes) + " · " + t.workedDays + "일 · "
           + (t.salaryMode
-              ? PayRules.salaryLabel(t.baseSalary, t.monthlyOffDays) + (t.weeklyAllowance > 0 ? " · 주휴 " + PayRules.won(t.weeklyAllowance) + "원" : "")
+              ? PayRules.salaryLabel(t.baseSalary, t.monthlyOffDays, t.fixedAllowance, t.fixedMealNonTax) + (t.weeklyAllowance > 0 ? " · 주휴 " + PayRules.won(t.weeklyAllowance) + "원" : "")
               : "시급 " + PayRules.won(t.hourlyWage) + "원 · 주휴 " + PayRules.won(t.weeklyAllowance) + "원");
+      // v0.2.4: 월급제는 고정 휴무·특근 배지, 시급제는 유급 휴가를 한 줄 덧붙인다.
+      if (t.salaryMode) {
+        String offBadgeOne = PayRules.salaryOffBadge(t.monthlyOffDays, t.specialWorkDays, t.excessOffDays);
+        if (!offBadgeOne.isEmpty()) line += " · " + offBadgeOne;
+      }
+      if (t.leaveDays > 0) line += " · 휴가 " + t.leaveDays + "일";
+      if (t.paidLeavePay > 0) line += " · 유급휴가 " + PayRules.won(t.paidLeavePay) + "원";
+      if (t.describeAdjust() != null && !t.describeAdjust().isEmpty()) line += " · " + t.describeAdjust();
       TextView l2 = textLabel(line, Views.CAPTION, R.color.op_text_secondary, false);
       l2.setLineSpacing(0, 1.15f);
       words.addView(l2);
@@ -3263,6 +3375,297 @@ public final class MainActivity extends Activity {
   }
 
   /**
+   * v0.2.4: 당월 추가 지급·차감 카드 — 상여금·인센티브·교통비·가불·기타 차감을 1탭 추가·수정·삭제한다.
+   * TICA·하우머치·스텝노트 벤치마크.
+   */
+  private void buildAdjustmentsSection(LinearLayout page, PayCalculator.Result r) {
+    section(page, "ADJUSTMENTS", "당월 추가 지급·차감", "상여금·인센티브·교통비·가불·기타 차감처럼 그 달에만 더하거나 빠지는 항목을 기록합니다.");
+    LinearLayout card = Views.card(page);
+    final String monthKey = PayAdjustment.monthKey(payYear, payMonth);
+    List<PayAdjustment> mine = new ArrayList<>();
+    for (PayAdjustment a : data.adjustments) {
+      if (a == null) continue;
+      if (!monthKey.equals(PayAdjustment.normalizeMonth(a.month))) continue;
+      if (payFilter != null && !payFilter.isEmpty() && a.workplaceId != null && !a.workplaceId.isEmpty() && !payFilter.equals(a.workplaceId)) continue;
+      mine.add(a);
+    }
+    if (mine.isEmpty()) {
+      Views.caption(card, PayAdjustment.monthLabel(monthKey) + "에 등록된 추가 지급·차감 항목이 없습니다. 아래 빠른 선택으로 1탭 추가하세요.");
+    }
+    for (final PayAdjustment a : mine) {
+      LinearLayout row = horizontal();
+      LinearLayout.LayoutParams rlp = new LinearLayout.LayoutParams(-1, -2);
+      rlp.setMargins(0, dp(4), 0, dp(8));
+      card.addView(row, rlp);
+      LinearLayout words = new LinearLayout(this);
+      words.setOrientation(LinearLayout.VERTICAL);
+      LinearLayout.LayoutParams wlp = new LinearLayout.LayoutParams(0, -2, 1f);
+      wlp.setMargins(0, 0, dp(8), 0);
+      row.addView(words, wlp);
+      String name = a.label == null || a.label.isEmpty() ? "항목" : a.label;
+      words.addView(textLabel(name, Views.BODY, R.color.op_text, true));
+      String wname = "공통";
+      if (a.workplaceId != null && !a.workplaceId.isEmpty()) {
+        Workplace aw = data.workplace(a.workplaceId);
+        wname = aw == null ? a.workplaceId : aw.name;
+      }
+      String sub = PayAdjustment.monthLabel(a.month) + " · " + a.kindLabel() + " · " + wname;
+      TextView subView = textLabel(sub, Views.CAPTION, R.color.op_text_secondary, false);
+      subView.setLineSpacing(0, 1.15f);
+      words.addView(subView);
+      TextView amt = textLabel((a.deduct ? "-" : "+") + PayRules.won(Math.max(0L, a.amount)) + "원", Views.BODY,
+          a.deduct ? R.color.op_danger : R.color.op_primary, true);
+      amt.setGravity(Gravity.END);
+      row.addView(amt);
+      Button edit = smallButton("수정", true, () -> openAdjustmentEditor(a, null));
+      edit.setContentDescription(name + " 수정");
+      LinearLayout.LayoutParams elp = new LinearLayout.LayoutParams(-2, -2);
+      elp.setMargins(dp(4), 0, dp(4), 0);
+      row.addView(edit, elp);
+      Button del = smallButton("삭제", false, () -> confirmDeleteAdjustment(a));
+      del.setContentDescription(name + " 삭제");
+      row.addView(del);
+    }
+    // 프리셋 칩 — 1탭으로 이름·구분·과세가 채워진 편집 창을 연다.
+    contentRowAdd(card, formLabel("빠른 선택 (1탭 추가)"));
+    LinearLayout quick = chipRow();
+    for (final String presetLabel : PayAdjustment.PRESETS) {
+      TextView chip = choiceChip("+ " + presetLabel, false, () -> openAdjustmentEditor(null, presetLabel));
+      chip.setContentDescription(presetLabel + " 추가");
+      quick.addView(chip);
+    }
+    card.addView(scrollRow(quick), new LinearLayout.LayoutParams(-1, -2));
+    LinearLayout acts = Views.actions(card);
+    Views.primaryButton(acts, "+ 직접 추가", () -> openAdjustmentEditor(null, null));
+    Views.caption(card, "추가 지급은 세전에 더하고(과세 항목은 공제 대상에 포함, 비과세는 제외), 차감(가불 등)은 공제 뒤 실수령액에서 뺍니다. 근무지를 고르지 않으면 공통으로 처리합니다.");
+  }
+
+  private void contentRowAdd(LinearLayout parent, View child) {
+    parent.addView(child);
+  }
+
+  /** v0.2.4: 추가 지급·차감 항목 삭제 확인. */
+  private void confirmDeleteAdjustment(final PayAdjustment a) {
+    String name = a.label == null || a.label.isEmpty() ? "이 항목" : "'" + a.label + "'";
+    showGlassDialog("항목 삭제", name + " (" + PayAdjustment.monthLabel(a.month) + " · " + PayRules.won(Math.max(0L, a.amount)) + "원)을 삭제할까요?",
+        "삭제", "취소", () -> {
+          data.adjustments.remove(a);
+          saveData();
+          toast("추가 지급·차감 항목을 삭제했습니다");
+          render();
+        }, null, true);
+  }
+
+  /**
+   * v0.2.4: 추가 지급·차감 항목 추가/수정 창 — 프리셋 칩, 항목명, 금액, 지급/차감, 과세/비과세,
+   * 귀속 월(yyyy-MM), 근무지(공통 또는 특정 근무지). showFormDialog라 하단 버튼이 고정된다.
+   */
+  private void openAdjustmentEditor(final PayAdjustment existing, final String presetLabel) {
+    final boolean isNew = existing == null;
+    final PayAdjustment init = isNew ? (presetLabel != null ? PayAdjustment.preset(presetLabel) : new PayAdjustment()) : existing.copy();
+    if (init.month == null || init.month.isEmpty()) init.month = PayAdjustment.monthKey(payYear, payMonth);
+
+    LinearLayout content = new LinearLayout(this);
+    content.setOrientation(LinearLayout.VERTICAL);
+
+    final EditText labelEdit = field("예: 상여금", init.label, InputType.TYPE_CLASS_TEXT);
+    final EditText amountEdit = field("예: 500000", init.amount > 0 ? String.valueOf(init.amount) : "", InputType.TYPE_CLASS_NUMBER);
+    final EditText monthEdit = field("예: 2026-12", init.month, InputType.TYPE_CLASS_TEXT);
+    final boolean[] deduct = {init.deduct};
+    final boolean[] taxable = {init.taxable};
+    final String[] deductKeys = {"지급", "차감"};
+    final boolean[] deductVals = {false, true};
+    final String[] taxableKeys = {"과세", "비과세"};
+    final boolean[] taxableVals = {true, false};
+
+    // 프리셋 칩 — 이름·구분·과세 기본값을 채운다.
+    content.addView(formLabel("빠른 선택 (프리셋)"));
+    final LinearLayout presetRow = chipRow();
+    final List<TextView> presetChips = new ArrayList<>();
+    final Runnable[] refreshKinds = new Runnable[1];
+    for (int i = 0; i < PayAdjustment.PRESETS.length; i++) {
+      final String presetName = PayAdjustment.PRESETS[i];
+      TextView chip = choiceChip(presetName, presetName.equals(init.label) && (presetLabel != null || !isNew), () -> {
+        PayAdjustment p = PayAdjustment.preset(presetName);
+        labelEdit.setText(p.label);
+        deduct[0] = p.deduct;
+        taxable[0] = p.taxable;
+        refreshKinds[0].run();
+      });
+      presetChips.add(chip);
+      presetRow.addView(chip);
+    }
+    content.addView(scrollRow(presetRow), new LinearLayout.LayoutParams(-1, -2));
+
+    content.addView(formLabel("항목명"));
+    content.addView(labelEdit);
+    content.addView(formLabel("금액 (원)"));
+    content.addView(amountEdit);
+
+    content.addView(formLabel("구분"));
+    final LinearLayout deductRow = chipRow();
+    final List<TextView> deductChips = new ArrayList<>();
+    for (int i = 0; i < deductKeys.length; i++) {
+      final int idx = i;
+      TextView chip = choiceChip(deductKeys[i], deduct[0] == deductVals[idx], () -> {
+        deduct[0] = deductVals[idx];
+        refreshKinds[0].run();
+      });
+      deductChips.add(chip);
+      deductRow.addView(chip);
+    }
+    content.addView(scrollRow(deductRow), new LinearLayout.LayoutParams(-1, -2));
+
+    content.addView(formLabel("과세"));
+    final LinearLayout taxableRow = chipRow();
+    final List<TextView> taxableChips = new ArrayList<>();
+    for (int i = 0; i < taxableKeys.length; i++) {
+      final int idx = i;
+      TextView chip = choiceChip(taxableKeys[i], taxable[0] == taxableVals[idx], () -> {
+        taxable[0] = taxableVals[idx];
+        refreshKinds[0].run();
+      });
+      taxableChips.add(chip);
+      taxableRow.addView(chip);
+    }
+    content.addView(scrollRow(taxableRow), new LinearLayout.LayoutParams(-1, -2));
+    Views.caption(content, "과세 지급(상여금·인센티브)은 소득·4대보험 공제 대상에 포함하고, 비과세 지급(교통비 등)은 빼고 계산합니다. 차감은 과세와 상관없이 공제 뒤 실수령액에서 뺍니다.");
+
+    content.addView(formLabel("귀속 월 (yyyy-MM)"));
+    content.addView(monthEdit);
+    Views.caption(content, "예: 2026-12. 이 정산 월에만 더해지거나 빠집니다.");
+
+    content.addView(formLabel("근무지"));
+    final String[] chosenWid = {init.workplaceId == null ? "" : init.workplaceId};
+    if (!chosenWid[0].isEmpty() && data.workplace(chosenWid[0]) == null) chosenWid[0] = "";
+    final LinearLayout wRow = chipRow();
+    final List<TextView> wChips = new ArrayList<>();
+    final List<String> wIds = new ArrayList<>();
+    wIds.add("");
+    wChips.add(choiceChip("공통", chosenWid[0].isEmpty(), () -> {
+      chosenWid[0] = "";
+      for (int i = 0; i < wChips.size(); i++) restyleChip(wChips.get(i), wIds.get(i).equals(chosenWid[0]));
+    }));
+    wRow.addView(wChips.get(0));
+    for (final Workplace w : data.workplaces) {
+      wIds.add(w.id);
+      TextView chip = choiceChip(w.name, w.id.equals(chosenWid[0]), () -> {
+        chosenWid[0] = w.id;
+        for (int i = 0; i < wChips.size(); i++) restyleChip(wChips.get(i), wIds.get(i).equals(chosenWid[0]));
+      });
+      wChips.add(chip);
+      wRow.addView(chip);
+    }
+    content.addView(scrollRow(wRow), new LinearLayout.LayoutParams(-1, -2));
+    Views.caption(content, "공통은 정산 전체에 한 번 적용합니다. 특정 근무지를 고르면 그 근무지 정산에만 붙습니다.");
+
+    refreshKinds[0] = () -> {
+      for (int i = 0; i < deductChips.size(); i++) restyleChip(deductChips.get(i), deduct[0] == deductVals[i]);
+      for (int i = 0; i < taxableChips.size(); i++) restyleChip(taxableChips.get(i), taxable[0] == taxableVals[i]);
+      taxableChips.get(0).setAlpha(deduct[0] ? 0.45f : 1f);
+      taxableChips.get(1).setAlpha(deduct[0] ? 0.45f : 1f);
+    };
+    refreshKinds[0].run();
+
+    final Dialog[] editorRef = new Dialog[1];
+    if (!isNew) {
+      LinearLayout delRow = Views.actions(content);
+      Views.dangerButton(delRow, "이 항목 삭제", () -> {
+        if (editorRef[0] != null) editorRef[0].dismiss();
+        main.post(() -> confirmDeleteAdjustment(existing));
+      });
+    }
+
+    editorRef[0] = showFormDialog(isNew ? "추가 지급·차감 추가" : "추가 지급·차감 수정", content, isNew ? "추가" : "수정 저장", "취소", () -> {
+      if (!isNew && !data.adjustments.contains(existing)) {
+        toast("이미 삭제된 항목입니다");
+        return true;
+      }
+      String label = labelEdit.getText().toString().trim();
+      if (label.isEmpty()) {
+        toast("항목명을 입력해 주세요");
+        return false;
+      }
+      long amount = parseMoney(amountEdit.getText().toString());
+      if (amount <= 0) {
+        toast("금액을 입력해 주세요");
+        return false;
+      }
+      String month = PayAdjustment.normalizeMonth(monthEdit.getText().toString());
+      if (month.isEmpty()) {
+        toast("귀속 월을 2026-12 형식으로 입력해 주세요");
+        return false;
+      }
+      PayAdjustment a = isNew ? new PayAdjustment() : existing;
+      if (isNew) a.id = PayData.newId("adj", data.adjustmentIds());
+      a.label = label;
+      a.amount = Math.min(PayStore.MAX_ADJUSTMENT_AMOUNT, amount);
+      a.month = month;
+      a.deduct = deduct[0];
+      a.taxable = taxable[0];
+      a.workplaceId = chosenWid[0];
+      if (isNew) data.adjustments.add(a);
+      saveData();
+      toast(isNew ? "추가 지급·차감 항목을 추가했습니다" : "추가 지급·차감 항목을 저장했습니다");
+      return true;
+    }, null, false);
+    if (editorRef[0] != null) {
+      activeDialogRebuilder = () -> openAdjustmentEditor(isNew ? null : existing, null);
+    }
+  }
+
+  /**
+   * v0.2.4: 접을 수 있는 연봉·퇴직금 간편 계산 카드(위스토어·카피오·월급계산기끝판왕·기그 벤치마크).
+   * 월급 × 12 연봉 환산, 평균 월급·재직 개월 수로 예상 퇴직금(1일 평균임금 × 30일 × 재직일수 ÷ 365) 참고치.
+   */
+  private void buildPayExtrasCard(LinearLayout page, PayCalculator.Result r) {
+    section(page, "EXTRAS", "연봉·퇴직금 간편 계산", "월급을 연봉으로 환산하고, 평균 월급·재직 개월 수로 예상 퇴직금을 계산해 봅니다(참고용).");
+    LinearLayout card = Views.card(page);
+    LinearLayout body = Views.disclosure(card, "연봉·퇴직금 간편 계산 펼치기", "pay_extras", false);
+
+    body.addView(formLabel("월급 (원/월)"));
+    final EditText monthlyEdit = field("예: 2500000", r.gross > 0 ? String.valueOf(r.gross) : "", InputType.TYPE_CLASS_NUMBER);
+    body.addView(monthlyEdit);
+    Views.caption(body, "이번 정산의 세전 총액을 미리 채웠습니다. 다른 금액으로 바꿔도 됩니다.");
+
+    body.addView(formLabel("재직 개월 수"));
+    final EditText monthsEdit = field("예: 24", "", InputType.TYPE_CLASS_NUMBER);
+    body.addView(monthsEdit);
+
+    final TextView out = textLabel("", Views.BODY, R.color.op_text, true);
+    out.setLineSpacing(0, 1.15f);
+    LinearLayout.LayoutParams olp = new LinearLayout.LayoutParams(-1, -2);
+    olp.setMargins(0, dp(10), 0, 0);
+    body.addView(out, olp);
+    final TextView subOut = Views.caption(body, "");
+    subOut.setLineSpacing(0, 1.15f);
+
+    final Runnable refresh = () -> {
+      long monthly = parseMoney(monthlyEdit.getText().toString());
+      int months = parseIntOr(monthsEdit.getText().toString(), 0);
+      if (monthly <= 0) {
+        out.setText("월급을 입력하면 연봉과 예상 퇴직금을 계산합니다.");
+        subOut.setText("");
+        return;
+      }
+      double m = Math.max(0, months);
+      StringBuilder sb = new StringBuilder();
+      sb.append("연봉 환산: ").append(PayRules.won(PayEstimate.annualSalary(monthly))).append("원 (월급 × 12)");
+      if (months > 0) {
+        sb.append("\n예상 퇴직금: ").append(PayRules.won(PayEstimate.severance(monthly, m))).append("원 (재직 ")
+            .append(PayEstimate.serviceDays(m)).append("일 기준)");
+        subOut.setText(PayEstimate.eligible(m) ? PayEstimate.NOTE : PayEstimate.BELOW_YEAR_NOTE + " " + PayEstimate.NOTE);
+      } else {
+        subOut.setText("재직 개월 수를 넣으면 예상 퇴직금(1일 평균임금 × 30일 × 재직일수 ÷ 365)을 계산합니다. " + PayEstimate.NOTE);
+      }
+      out.setText(sb.toString());
+    };
+    monthlyEdit.addTextChangedListener(watcherOf(refresh));
+    monthsEdit.addTextChangedListener(watcherOf(refresh));
+    refresh.run();
+  }
+
+  /**
    * v0.1.3: 내보내기 · 백업 카드 — 급여·통계 탭에서 설정 탭으로 옮겼다.
    * 지금 보고 있는 정산 월·근무지 필터 그대로 CSV·텍스트·JSON을 만든다.
    */
@@ -3270,7 +3673,7 @@ public final class MainActivity extends Activity {
     Workplace filterW = payFilter == null || payFilter.isEmpty() ? null : data.workplace(payFilter);
     int startDay = payStartDayFor(filterW);
     LocalDate[] range = PayCycle.rangeFor(payYear, payMonth, startDay);
-    PayCalculator.Result r = PayCalculator.calculate(data.workplaces, data.shifts, range[0], range[1], payFilter);
+    PayCalculator.Result r = calcRange(range[0], range[1], payFilter, payYear, payMonth);
     LinearLayout ex = Views.card(page);
     final PayCalculator.Result exportResult = r;
     final String exportTitle = PayCycle.monthTitle(payYear, payMonth) + " 정산";
@@ -4808,18 +5211,21 @@ public final class MainActivity extends Activity {
       wlp.setMargins(dp(10), 0, dp(8), 0);
       row.addView(words, wlp);
       words.addView(textLabel(w.name + (w.id.equals(activeWorkplaceId) ? " · 기본" : ""), Views.BODY, R.color.op_text, true));
-      String line = (w.baseSalary > 0
-          ? w.salaryBadge() + " · 시급 환산 " + PayRules.won(PayCalculator.effectiveHourlyWage(w)) + "원"
-          : "시급 " + PayRules.won(w.hourlyWage) + "원")
+      // v0.2.4: 모드별 한 줄 — 시급제는 시급·주휴, 월급제는 월급제 배지·통상시급(자동/직접).
+      String modeLine = w.isSalaried()
+          ? w.salaryBadge() + " · 통상시급 " + PayRules.won(PayCalculator.effectiveHourlyWage(w)) + "원" + (w.hourlyWage > 0 ? " (직접)" : " (자동)")
+          : "시급제 · 시급 " + PayRules.won(w.hourlyWage) + "원" + " · " + (w.weeklyAllowance ? "주휴 적용" : "주휴 제외");
+      String line = modeLine
           + " · " + PayRules.taxModeLabel(w.taxMode)
-          + " · " + (w.fivePlus ? "5인 이상" : "5인 미만") + " · " + (w.weeklyAllowance ? "주휴 적용" : "주휴 제외")
+          + " · " + (w.fivePlus ? "5인 이상" : "5인 미만")
           + " · 정산 " + w.payStartDay + "일~" + (w.payDay > 0 ? " · 지급 " + w.payDay + "일" : "")
           + " · 휴게 " + w.breakMinutes + "분"
           + (w.monthlyGoal > 0 ? " · 목표 " + PayRules.won(w.monthlyGoal) + "원" : "");
       TextView l2 = textLabel(line, Views.CAPTION, R.color.op_text_secondary, false);
       l2.setLineSpacing(0, 1.15f);
       words.addView(l2);
-      String warn = PayRules.minWageWarning(year, w.hourlyWage);
+      // v0.2.4: 최저시급 경고는 시급제(알바)에만 — 월급제는 월급 단위라 직접 비교하지 않는다.
+      String warn = w.isSalaried() ? null : PayRules.minWageWarning(year, w.hourlyWage);
       if (warn != null) {
         TextView wl = textLabel("주의: " + warn, 11, R.color.op_warning, true);
         wl.setLineSpacing(0, 1.12f);
@@ -4863,6 +5269,10 @@ public final class MainActivity extends Activity {
     }, null, true);
   }
 
+  /**
+   * v0.2.4: 근무지 편집 — 맨 위에서 시급제(알바) / 월급제(정규직) 모드를 고르고, 고른 모드에 맞는
+   * 입력칸만 보여 준다. 숨긴 칸은 저장할 때 쓰지 않는다(Workplace.payType: HOURLY / SALARY).
+   */
   private void openWorkplaceEditor(final Workplace existing) {
     final boolean isNew = existing == null;
     LinearLayout content = new LinearLayout(this);
@@ -4891,32 +5301,32 @@ public final class MainActivity extends Activity {
     restyleColorDots(colorDots, color[0]);
     content.addView(scrollRow(colorRow), new LinearLayout.LayoutParams(-1, -2));
 
-    // v0.2.3: 정규직(월급제) — 월 기본급을 입력하면 시급제 대신 월급제로 계산한다.
-    content.addView(formLabel("월 기본급 (원/월, 정규직·선택)"));
-    final EditText salaryEdit = field("예: 2500000", isNew || existing.baseSalary <= 0 ? "" : String.valueOf(existing.baseSalary), InputType.TYPE_CLASS_NUMBER);
-    content.addView(salaryEdit);
-    Views.caption(content, "정규직·월급제면 입력합니다. 비우거나 0이면 시급제로 계산하고, 입력하면 기본급에 추가근무·가산·식대를 더해 계산합니다.");
+    // ---- v0.2.4: 시급제 / 월급제 모드 분리 (모드 칩 2개)
+    content.addView(formLabel("급여 모드"));
+    final String[] payMode = {isNew ? PayRules.PAY_HOURLY : existing.effectivePayType()};
+    final LinearLayout modeRow = chipRow();
+    final TextView hourlyModeChip = choiceChip("시급제 (알바)", PayRules.PAY_HOURLY.equals(payMode[0]), () -> {});
+    final TextView salaryModeChip = choiceChip("월급제 (정규직)", PayRules.PAY_SALARY.equals(payMode[0]), () -> {});
+    modeRow.addView(hourlyModeChip);
+    modeRow.addView(salaryModeChip);
+    content.addView(scrollRow(modeRow), new LinearLayout.LayoutParams(-1, -2));
+    Views.caption(content, "알바는 시급제(시급 × 근무시간 + 주휴·가산), 정규직은 월급제(월 기본급 + 고정 수당·가산 − 결근 차감)로 계산합니다.");
+    final Runnable[] applyMode = new Runnable[1];
 
-    content.addView(formLabel("한 달 고정 휴무일 (회, 선택)"));
-    final EditText offDaysEdit = field("예: 4", isNew || existing.monthlyOffDays <= 0 ? "" : String.valueOf(existing.monthlyOffDays), InputType.TYPE_CLASS_NUMBER);
-    content.addView(offDaysEdit);
-    Views.caption(content, "예: 주 1회=4, 주 2회=8. 월급제 참고·요약에 표시됩니다.");
+    // ---- 시급제(알바) 전용 입력칸
+    final LinearLayout hourlySection = new LinearLayout(this);
+    hourlySection.setOrientation(LinearLayout.VERTICAL);
+    content.addView(hourlySection, new LinearLayout.LayoutParams(-1, -2));
 
-    content.addView(formLabel("시급 (원/시간)"));
+    hourlySection.addView(formLabel("시급 (원/시간)"));
     final EditText wageEdit = field("10320", String.valueOf(isNew ? PayRules.minWageForYear(year) : existing.hourlyWage), InputType.TYPE_CLASS_NUMBER);
-    content.addView(wageEdit);
+    hourlySection.addView(wageEdit);
     final TextView wageNotice = textLabel("", Views.CAPTION, R.color.op_warning, false);
     LinearLayout.LayoutParams wnlp = new LinearLayout.LayoutParams(-1, -2);
     wnlp.setMargins(dp(2), dp(4), 0, 0);
-    content.addView(wageNotice, wnlp);
+    hourlySection.addView(wageNotice, wnlp);
     final Runnable refreshWarn = () -> {
       long v = parseMoney(wageEdit.getText().toString());
-      long sal = parseMoney(salaryEdit.getText().toString());
-      if (v <= 0 && sal > 0) {
-        wageNotice.setText("월급제 — 시급은 가산수당 환산에만 씁니다(비우면 기본급 ÷ 209)");
-        wageNotice.setTextColor(ink(R.color.op_text_secondary));
-        return;
-      }
       String warn = PayRules.minWageWarning(year, v);
       if (v <= 0) wageNotice.setText("시급을 입력해 주세요");
       else if (warn == null) wageNotice.setText(PayRules.minWageBasisYear(year) + "년 최저시급 " + PayRules.won(PayRules.minWageForYear(year)) + "원 이상입니다");
@@ -4933,18 +5343,87 @@ public final class MainActivity extends Activity {
       wageEdit.setText(String.valueOf(PayRules.MIN_WAGE_2027));
       refreshWarn.run();
     }));
-    content.addView(scrollRow(quick), new LinearLayout.LayoutParams(-1, -2));
-    wageEdit.addTextChangedListener(new TextWatcher() {
-      @Override public void beforeTextChanged(CharSequence s, int start, int count, int after) {}
-      @Override public void onTextChanged(CharSequence s, int start, int before, int count) {}
-      @Override public void afterTextChanged(Editable s) { refreshWarn.run(); }
-    });
-    salaryEdit.addTextChangedListener(new TextWatcher() {
-      @Override public void beforeTextChanged(CharSequence s, int start, int count, int after) {}
-      @Override public void onTextChanged(CharSequence s, int start, int before, int count) {}
-      @Override public void afterTextChanged(Editable s) { refreshWarn.run(); }
-    });
+    hourlySection.addView(scrollRow(quick), new LinearLayout.LayoutParams(-1, -2));
+    wageEdit.addTextChangedListener(watcherOf(refreshWarn));
 
+    final boolean[] weeklyAllowance = {isNew || existing.weeklyAllowance};
+    Views.toggleRow(hourlySection, "주휴수당 적용", "1주 15시간 이상이고 결근이 없으면 주휴수당(최대 8시간분)을 계산합니다. 사업장 규모와 무관하게 적용됩니다.", weeklyAllowance[0],
+        (buttonView, isChecked) -> weeklyAllowance[0] = isChecked);
+
+    hourlySection.addView(formLabel("식대·수당 (원/출근일, 선택)"));
+    final EditText mealEdit = field("0", String.valueOf(isNew ? 0 : existing.mealAllowance), InputType.TYPE_CLASS_NUMBER);
+    hourlySection.addView(mealEdit);
+    Views.caption(hourlySection, "식대는 비과세로 보고 3.3%·4대보험 공제 대상에서 뺍니다.");
+
+    // ---- 월급제(정규직) 전용 입력칸
+    final LinearLayout salarySection = new LinearLayout(this);
+    salarySection.setOrientation(LinearLayout.VERTICAL);
+    content.addView(salarySection, new LinearLayout.LayoutParams(-1, -2));
+
+    salarySection.addView(formLabel("월 기본급 (원/월, 정규직·선택)"));
+    final EditText salaryEdit = field("예: 2500000", isNew || existing.baseSalary <= 0 ? "" : String.valueOf(existing.baseSalary), InputType.TYPE_CLASS_NUMBER);
+    salarySection.addView(salaryEdit);
+    Views.caption(salarySection, "정규직·월급제면 입력합니다. 비우거나 0이면 시급제로 계산하고, 입력하면 기본급에 추가근무·가산·식대를 더해 계산합니다.");
+
+    salarySection.addView(formLabel("한 달 고정 휴무일 (회, 선택)"));
+    final EditText offDaysEdit = field("예: 4", isNew || existing.monthlyOffDays <= 0 ? "" : String.valueOf(existing.monthlyOffDays), InputType.TYPE_CLASS_NUMBER);
+    salarySection.addView(offDaysEdit);
+    Views.caption(salarySection, "예: 주 1회=4, 주 2회=8. 월급제 참고·요약에 표시됩니다.");
+
+    salarySection.addView(formLabel("월 고정 수당 (원/월, 선택)"));
+    final EditText allowEdit = field("예: 200000", isNew || existing.fixedAllowance <= 0 ? "" : String.valueOf(existing.fixedAllowance), InputType.TYPE_CLASS_NUMBER);
+    salarySection.addView(allowEdit);
+    Views.caption(salarySection, "직책·자격·포괄고정 수당처럼 매달 고정으로 받는 과세 수당입니다. 통상시급 환산에 포함합니다.");
+
+    salarySection.addView(formLabel("월 비과세 식대 (원/월, 선택)"));
+    final EditText fixedMealEdit = field("예: 200000", isNew || existing.fixedMealNonTax <= 0 ? "" : String.valueOf(existing.fixedMealNonTax), InputType.TYPE_CLASS_NUMBER);
+    salarySection.addView(fixedMealEdit);
+    final TextView fixedMealNotice = textLabel("", Views.CAPTION, R.color.op_text_secondary, false);
+    LinearLayout.LayoutParams fmlp = new LinearLayout.LayoutParams(-1, -2);
+    fmlp.setMargins(dp(2), dp(4), 0, 0);
+    salarySection.addView(fixedMealNotice, fmlp);
+    final Runnable refreshFixedMeal = () -> {
+      long v = parseMoney(fixedMealEdit.getText().toString());
+      if (v <= 0) {
+        fixedMealNotice.setText("월 " + PayRules.won(PayRules.MEAL_NONTAX_MONTHLY_LIMIT) + "원까지 비과세입니다.");
+        fixedMealNotice.setTextColor(ink(R.color.op_text_secondary));
+      } else if (v <= PayRules.MEAL_NONTAX_MONTHLY_LIMIT) {
+        fixedMealNotice.setText("전액 비과세 — 월 " + PayRules.won(PayRules.MEAL_NONTAX_MONTHLY_LIMIT) + "원 한도 안입니다.");
+        fixedMealNotice.setTextColor(ink(R.color.op_success));
+      } else {
+        fixedMealNotice.setText("비과세 " + PayRules.won(PayRules.MEAL_NONTAX_MONTHLY_LIMIT) + "원 + 한도 초과 "
+            + PayRules.won(PayRules.mealTaxableExcess(v)) + "원은 과세 처리됩니다.");
+        fixedMealNotice.setTextColor(ink(R.color.op_warning));
+      }
+    };
+    refreshFixedMeal.run();
+    fixedMealEdit.addTextChangedListener(watcherOf(refreshFixedMeal));
+
+    salarySection.addView(formLabel("통상시급 (원/시간, 비우면 자동)"));
+    final EditText autoWageEdit = field("비우면 (기본급 + 고정수당) ÷ 209", isNew || existing.hourlyWage <= 0 ? "" : String.valueOf(existing.hourlyWage), InputType.TYPE_CLASS_NUMBER);
+    salarySection.addView(autoWageEdit);
+    final TextView autoWageNotice = textLabel("", Views.CAPTION, R.color.op_text_secondary, false);
+    LinearLayout.LayoutParams awlp = new LinearLayout.LayoutParams(-1, -2);
+    awlp.setMargins(dp(2), dp(4), 0, 0);
+    salarySection.addView(autoWageNotice, awlp);
+    final Runnable refreshAutoWage = () -> {
+      long base = parseMoney(salaryEdit.getText().toString());
+      long allow = parseMoney(allowEdit.getText().toString());
+      long direct = parseMoney(autoWageEdit.getText().toString());
+      long auto = PayRules.salaryHourlyRate(base, allow);
+      if (direct > 0) {
+        autoWageNotice.setText("직접 입력한 통상시급 " + PayRules.won(direct) + "원을 연장·야간·휴일 가산 환산에 씁니다.");
+      } else {
+        autoWageNotice.setText("자동: (기본급 " + PayRules.won(base) + "원 + 고정수당 " + PayRules.won(allow) + "원) ÷ 209 = " + PayRules.won(auto) + "원");
+      }
+    };
+    refreshAutoWage.run();
+    autoWageEdit.addTextChangedListener(watcherOf(refreshAutoWage));
+    salaryEdit.addTextChangedListener(watcherOf(refreshAutoWage));
+    allowEdit.addTextChangedListener(watcherOf(refreshAutoWage));
+    Views.caption(salarySection, "비워 두면 (월 기본급 + 월 고정 수당) ÷ 209시간 자동 환산 통상시급으로 연장·야간·휴일 가산을 계산합니다.");
+
+    // ---- 공통 입력칸
     content.addView(formLabel("기본 휴게시간 (분)"));
     final EditText breakEdit = field("30", String.valueOf(isNew ? 0 : existing.breakMinutes), InputType.TYPE_CLASS_NUMBER);
     content.addView(breakEdit);
@@ -4952,10 +5431,6 @@ public final class MainActivity extends Activity {
     final boolean[] fivePlus = {!isNew && existing.fivePlus};
     Views.toggleRow(content, "상시 5인 이상 사업장", "켜면 연장(1일 8h·주 40h 초과)·야간(22~06시)·휴일(1.5배/8h 초과 2배) 가산 50%가 붙습니다. 끄면 가산 없이 기본급만 계산합니다.", fivePlus[0],
         (buttonView, isChecked) -> fivePlus[0] = isChecked);
-
-    final boolean[] weeklyAllowance = {isNew || existing.weeklyAllowance};
-    Views.toggleRow(content, "주휴수당 적용", "1주 15시간 이상이고 결근이 없으면 주휴수당(최대 8시간분)을 계산합니다. 사업장 규모와 무관하게 적용됩니다.", weeklyAllowance[0],
-        (buttonView, isChecked) -> weeklyAllowance[0] = isChecked);
 
     content.addView(formLabel("세금·공제 방식"));
     final String[] taxMode = {isNew ? PayRules.TAX_NONE : PayRules.normalizeTaxMode(existing.taxMode)};
@@ -4986,14 +5461,10 @@ public final class MainActivity extends Activity {
     content.addView(payDayEdit);
     Views.caption(content, "설정하면 달력 요약에 다음 급여일 D-day 배지가 표시됩니다. 29~31일은 짧은 달의 말일로 당겨집니다.");
 
-    content.addView(formLabel("식대·수당 (원/출근일, 선택)"));
-    final EditText mealEdit = field("0", String.valueOf(isNew ? 0 : existing.mealAllowance), InputType.TYPE_CLASS_NUMBER);
-    content.addView(mealEdit);
-    Views.caption(content, "식대는 비과세로 보고 3.3%·4대보험 공제 대상에서 뺍니다.");
-
     content.addView(formLabel("결근 차감 (원/결근일, 선택)"));
     final EditText absentEdit = field("0", String.valueOf(isNew ? 0 : existing.absenceDeduct), InputType.TYPE_CLASS_NUMBER);
     content.addView(absentEdit);
+    Views.caption(content, "결근 표시가 있는 날 하루당 차감합니다. 연차·반차·무급휴가에는 적용하지 않습니다.");
 
     content.addView(formLabel("월 목표 실수령액 (원, 비우면 미설정)"));
     final EditText goalEdit = field("예: 2000000", isNew || existing.monthlyGoal <= 0 ? "" : String.valueOf(existing.monthlyGoal), InputType.TYPE_CLASS_NUMBER);
@@ -5003,6 +5474,26 @@ public final class MainActivity extends Activity {
     content.addView(formLabel("메모 (선택)"));
     final EditText memoEdit = field("예: 사장님 연락처, 급여일", isNew ? "" : existing.memo, InputType.TYPE_CLASS_TEXT);
     content.addView(memoEdit);
+
+    // 모드 칩 — 고른 모드의 입력칸만 보여 준다.
+    hourlyModeChip.setOnClickListener(v -> {
+      payMode[0] = PayRules.PAY_HOURLY;
+      applyMode[0].run();
+    });
+    salaryModeChip.setOnClickListener(v -> {
+      payMode[0] = PayRules.PAY_SALARY;
+      applyMode[0].run();
+    });
+    applyMode[0] = () -> {
+      boolean hourly = PayRules.PAY_HOURLY.equals(payMode[0]);
+      restyleChip(hourlyModeChip, hourly);
+      restyleChip(salaryModeChip, !hourly);
+      hourlySection.setVisibility(hourly ? View.VISIBLE : View.GONE);
+      salarySection.setVisibility(hourly ? View.GONE : View.VISIBLE);
+      hourlyModeChip.setContentDescription("시급제 (알바)" + (hourly ? " 선택됨" : ""));
+      salaryModeChip.setContentDescription("월급제 (정규직)" + (!hourly ? " 선택됨" : ""));
+    };
+    applyMode[0].run();
 
     // 수정 다이얼로그에서 삭제를 누르면 부모 수정 창을 먼저 닫은 뒤 삭제 확인을 띄운다.
     // 부모가 남아 있으면 삭제 후 [저장]을 눌러 이미 지워진 근무지를 저장하는 버그가 생긴다.
@@ -5025,10 +5516,16 @@ public final class MainActivity extends Activity {
         toast("근무지 이름을 입력해 주세요");
         return false;
       }
+      final String mode = payMode[0];
+      final boolean salaried = PayRules.PAY_SALARY.equals(mode);
       long baseSalary = Math.max(0, parseMoney(salaryEdit.getText().toString()));
-      long wage = parseMoney(wageEdit.getText().toString());
-      if (baseSalary <= 0 && wage <= 0) {
+      long wage = salaried ? parseMoney(autoWageEdit.getText().toString()) : parseMoney(wageEdit.getText().toString());
+      if (!salaried && wage <= 0) {
         toast("시급을 입력해 주세요");
+        return false;
+      }
+      if (salaried && baseSalary <= 0) {
+        toast("월 기본급을 입력해 주세요");
         return false;
       }
       int br = Math.max(0, Math.min(600, parseIntOr(breakEdit.getText().toString(), 0)));
@@ -5036,17 +5533,20 @@ public final class MainActivity extends Activity {
       Workplace w = isNew ? new Workplace(PayData.newId("w", data.workplaceIds()), name, color[0], wage) : existing;
       w.name = name;
       w.color = color[0];
+      w.payType = mode;
       w.hourlyWage = Math.min(PayStore.MAX_HOURLY_WAGE, Math.max(0, wage));
-      // v0.2.3: 정규직(월급제) 월 기본급·한 달 고정 휴무일(0~31).
-      w.baseSalary = Math.min(PayStore.MAX_BASE_SALARY, baseSalary);
-      w.monthlyOffDays = PayRules.normalizeOffDays(parseIntOr(offDaysEdit.getText().toString(), 0));
+      // v0.2.3: 정규직(월급제) 월 기본급·한 달 고정 휴무일(0~31). v0.2.4: 시급제로 바꾸면 월급제 값은 지운다.
+      w.baseSalary = Math.min(PayStore.MAX_BASE_SALARY, salaried ? baseSalary : 0);
+      w.monthlyOffDays = salaried ? PayRules.normalizeOffDays(parseIntOr(offDaysEdit.getText().toString(), 0)) : 0;
+      w.fixedAllowance = salaried ? Math.min(PayStore.MAX_FIXED_ALLOWANCE, parseMoney(allowEdit.getText().toString())) : 0;
+      w.fixedMealNonTax = salaried ? Math.min(PayStore.MAX_FIXED_ALLOWANCE, parseMoney(fixedMealEdit.getText().toString())) : 0;
       w.breakMinutes = br;
       w.fivePlus = fivePlus[0];
       w.weeklyAllowance = weeklyAllowance[0];
       w.taxMode = taxMode[0];
       w.payStartDay = startDay;
       w.payDay = PayCycle.normalizePayDay(parseIntOr(payDayEdit.getText().toString(), 0));
-      w.mealAllowance = Math.min(PayStore.MAX_ALLOWANCE, parseMoney(mealEdit.getText().toString()));
+      w.mealAllowance = salaried ? 0 : Math.min(PayStore.MAX_ALLOWANCE, parseMoney(mealEdit.getText().toString()));
       w.absenceDeduct = Math.min(PayStore.MAX_ALLOWANCE, parseMoney(absentEdit.getText().toString()));
       w.monthlyGoal = parseMoney(goalEdit.getText().toString());
       // v0.0.5: 백업 복원·다음 실행 때 PayStore가 자르는 상한과 같은 값으로 바로 저장한다(저장값과 재시동 후 값 불일치 방지).
@@ -5062,6 +5562,15 @@ public final class MainActivity extends Activity {
       // v0.0.8: 야간/주간 모드가 바뀌면 같은 대상으로 새 팔레트에 다시 연다.
       activeDialogRebuilder = () -> openWorkplaceEditor(isNew ? null : existing);
     }
+  }
+
+  /** v0.2.4: 입력칸 변경을 Runnable로 묶는 TextWatcher. */
+  private TextWatcher watcherOf(final Runnable r) {
+    return new TextWatcher() {
+      @Override public void beforeTextChanged(CharSequence s, int start, int count, int after) {}
+      @Override public void onTextChanged(CharSequence s, int start, int before, int count) {}
+      @Override public void afterTextChanged(Editable s) { r.run(); }
+    };
   }
 
   private void restyleColorDots(List<View> dots, int selected) {

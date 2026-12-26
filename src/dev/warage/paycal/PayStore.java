@@ -77,6 +77,10 @@ public final class PayStore {
   public static final long MAX_BASE_SALARY = 1_000_000_000L;
   /** v0.2.3: 한 달 고정 휴무일 상한(회). */
   public static final int MAX_MONTHLY_OFF_DAYS = PayRules.MAX_OFF_DAYS;
+  /** v0.2.4: 월 고정 수당·월 고정 식대 상한(원/월). */
+  public static final long MAX_FIXED_ALLOWANCE = 100_000_000L;
+  /** v0.2.4: 추가 지급·차감 항목 금액 상한(원/월). */
+  public static final long MAX_ADJUSTMENT_AMOUNT = 100_000_000L;
 
   static long clamp(long v, long min, long max) {
     if (v < min) return min;
@@ -266,7 +270,8 @@ public final class PayStore {
     for (int i = 0; i < data.workplaces.size(); i++) {
       Workplace w = data.workplaces.get(i);
       if (i > 0) sb.append(',');
-      sb.append(Json.obj(
+      long baseOut = clamp(w.baseSalary, 0, MAX_BASE_SALARY);
+      StringBuilder wo = new StringBuilder(Json.obj(
           "id", cleanText(w.id),
           "name", cleanText(w.name),
           "color", w.color,
@@ -280,9 +285,14 @@ public final class PayStore {
           "mealAllowance", w.mealAllowance,
           "absenceDeduct", w.absenceDeduct,
           "monthlyGoal", w.monthlyGoal,
-          "baseSalary", clamp(w.baseSalary, 0, MAX_BASE_SALARY),
+          "baseSalary", baseOut,
           "monthlyOffDays", PayRules.normalizeOffDays(w.monthlyOffDays),
+          // v0.2.4: 시급제·월급제 모드와 월 고정 수당·월 비과세 식대.
+          "payType", PayRules.resolvePayType(w.payType, baseOut),
+          "fixedAllowance", clamp(w.fixedAllowance, 0, MAX_FIXED_ALLOWANCE),
+          "fixedMealNonTax", clamp(w.fixedMealNonTax, 0, MAX_FIXED_ALLOWANCE),
           "memo", cleanText(w.memo)));
+      sb.append(wo);
     }
     sb.append("],\"shifts\":[");
     for (int i = 0; i < data.shifts.size(); i++) {
@@ -290,7 +300,7 @@ public final class PayStore {
       if (i > 0) sb.append(',');
       int sStart = normalizeStartMin(s.startMin);
       int sEnd = normalizeEndMin(sStart, s.endMin);
-      sb.append(Json.obj(
+      StringBuilder so = new StringBuilder(Json.obj(
           "id", cleanText(s.id),
           "workplaceId", cleanText(s.workplaceId),
           "date", cleanText(s.date),
@@ -299,6 +309,15 @@ public final class PayStore {
           "breakMinutes", s.breakMinutes,
           "absent", s.absent,
           "memo", cleanText(s.memo)));
+      // v0.2.4: 연차·반차·무급휴가 상태와 특근 표시. 기본값(일반 근무)은 키를 생략해 백업을 크게 하지 않는다.
+      String leaveOut = Shift.normalizeLeave(s.leaveType);
+      if (!leaveOut.isEmpty() || s.specialWork) {
+        so.setLength(so.length() - 1);
+        if (!leaveOut.isEmpty()) so.append(",\"leaveType\":").append(Json.quote(leaveOut));
+        if (s.specialWork) so.append(",\"specialWork\":true");
+        so.append('}');
+      }
+      sb.append(so);
     }
     sb.append("],\"templates\":[");
     for (int i = 0; i < data.templates.size(); i++) {
@@ -313,6 +332,20 @@ public final class PayStore {
           "startMin", tStart,
           "endMin", tEnd,
           "breakMinutes", t.breakMinutes));
+    }
+    // v0.2.4: 당월 추가 지급·차감 항목.
+    sb.append("],\"adjustments\":[");
+    for (int i = 0; i < data.adjustments.size(); i++) {
+      PayAdjustment a = data.adjustments.get(i);
+      if (i > 0) sb.append(',');
+      sb.append(Json.obj(
+          "id", cleanText(a.id),
+          "workplaceId", cleanText(a.workplaceId),
+          "month", PayAdjustment.normalizeMonth(a.month),
+          "label", cleanText(a.label),
+          "amount", clamp(a.amount, 0, MAX_ADJUSTMENT_AMOUNT),
+          "deduct", a.deduct,
+          "taxable", a.taxable));
     }
     sb.append("]}");
     return sb.toString();
@@ -351,6 +384,7 @@ public final class PayStore {
     IdAllocator idsW = new IdAllocator("w");
     IdAllocator idsS = new IdAllocator("s");
     IdAllocator idsT = new IdAllocator("tpl");
+    IdAllocator idsA = new IdAllocator("adj");
     for (Object o : Json.list(root, "workplaces")) {
       if (!(o instanceof Map)) continue;
       @SuppressWarnings("unchecked")
@@ -373,6 +407,11 @@ public final class PayStore {
       // v0.2.3: 정규직(월급제) — 예전 백업에는 없는 필드라 없으면 0(시급제)으로 읽는다.
       w.baseSalary = clamp(Json.num(m, "baseSalary", 0), 0, MAX_BASE_SALARY);
       w.monthlyOffDays = (int) Math.max(0, Math.min(MAX_MONTHLY_OFF_DAYS, Json.num(m, "monthlyOffDays", 0)));
+      // v0.2.4: payType이 없는 구버전 백업은 baseSalary > 0이면 월급제, 아니면 시급제로 읽는다.
+      // 알 수 없는 값도 같은 기준으로 풀어 안전하게 읽는다.
+      w.payType = PayRules.resolvePayType(cleanText(Json.str(m, "payType", "")), w.baseSalary);
+      w.fixedAllowance = clamp(Json.num(m, "fixedAllowance", 0), 0, MAX_FIXED_ALLOWANCE);
+      w.fixedMealNonTax = clamp(Json.num(m, "fixedMealNonTax", 0), 0, MAX_FIXED_ALLOWANCE);
       w.memo = cleanText(Json.str(m, "memo", ""));
       data.workplaces.add(w);
     }
@@ -389,6 +428,9 @@ public final class PayStore {
       s.endMin = normalizeEndMin(s.startMin, Json.num(m, "endMin", 900));
       s.breakMinutes = (int) Math.max(0, Math.min(600, Json.num(m, "breakMinutes", 0)));
       s.absent = Json.bool(m, "absent", false);
+      // v0.2.4: 연차·반차·무급휴가 상태와 특근 표시 — 예전 백업에는 없어 안전하게 기본값.
+      s.leaveType = Shift.normalizeLeave(cleanText(Json.str(m, "leaveType", "")));
+      s.specialWork = Json.bool(m, "specialWork", false);
       s.memo = cleanText(Json.str(m, "memo", ""));
       data.shifts.add(s);
     }
@@ -404,6 +446,23 @@ public final class PayStore {
       t.endMin = normalizeEndMin(t.startMin, Json.num(m, "endMin", 900));
       t.breakMinutes = (int) Math.max(0, Math.min(600, Json.num(m, "breakMinutes", 0)));
       data.templates.add(t);
+    }
+    // v0.2.4: 당월 추가 지급·차감 항목 — 귀속 월이 없거나 잘못된 항목은 버린다.
+    for (Object o : Json.list(root, "adjustments")) {
+      if (!(o instanceof Map)) continue;
+      @SuppressWarnings("unchecked")
+      Map<String, Object> m = (Map<String, Object>) o;
+      PayAdjustment a = new PayAdjustment();
+      a.month = PayAdjustment.normalizeMonth(cleanText(Json.str(m, "month", "")));
+      if (a.month.isEmpty()) continue;
+      a.id = idsA.claimOrNext(cleanText(Json.str(m, "id", "")));
+      a.workplaceId = cleanText(Json.str(m, "workplaceId", ""));
+      a.label = cleanText(Json.str(m, "label", ""));
+      if (a.label.isEmpty()) a.label = "항목";
+      a.amount = clamp(Json.num(m, "amount", 0), 0, MAX_ADJUSTMENT_AMOUNT);
+      a.deduct = Json.bool(m, "deduct", false);
+      a.taxable = Json.bool(m, "taxable", true);
+      data.adjustments.add(a);
     }
     if (data.workplaces.isEmpty()) {
       // 백업에 근무지가 없으면 기본 근무지를 만들어 최소한 기록은 남길 수 있게 한다.
@@ -465,7 +524,7 @@ public final class PayStore {
     row(sb, "기간", r.from == null ? "" : r.from.toString(), r.toExclusive == null ? "" : r.toExclusive.minusDays(1).toString());
     row(sb);
     row(sb, "근무기록");
-    row(sb, "날짜", "요일", "근무지", "시작", "종료", "휴게(분)", "근무시간", "결근", "메모");
+    row(sb, "날짜", "요일", "근무지", "시작", "종료", "휴게(분)", "근무시간", "결근", "상태", "메모");
     if (r.from != null && data != null) {
       List<Shift> list = new ArrayList<>();
       for (Shift s : data.shifts) {
@@ -482,32 +541,49 @@ public final class PayStore {
       for (Shift s : list) {
         Workplace w = data.workplace(s.workplaceId);
         LocalDate d = s.day();
+        String status = s.isLeave() ? s.leaveLabel() : "";
+        if (s.specialWork) status = status.isEmpty() ? "특근" : status + " · 특근";
         row(sb, s.date, weekdayKo(d.getDayOfWeek().getValue()), w == null ? s.workplaceId : w.name,
             PayRules.clockLabel(s.startMin), PayRules.clockLabel(s.endMin >= 1440 ? s.endMin : (s.endMin <= s.startMin ? s.endMin + 1440 : s.endMin)),
-            s.breakMinutes, PayRules.hoursLabel(s.workedMinutes()), s.absent ? "결근" : "", s.memo == null ? "" : s.memo);
+            s.breakMinutes, PayRules.hoursLabel(s.workedMinutes()), s.absent ? "결근" : "", status, s.memo == null ? "" : s.memo);
       }
     }
     row(sb);
     row(sb, "항목별 상세");
-    row(sb, "항목", "금액(원)");
+    // v0.2.4: 항목별 계산 방법 한 줄(예: 연장 2.0h × 11,962원 × 0.5)을 함께 내보낸다.
+    row(sb, "항목", "금액(원)", "계산 방법");
     row(sb, "총 근무시간", PayRules.hoursLabel(r.minutes));
     row(sb, "근무일수", r.workedDays);
-    row(sb, "기본급", r.basePay);
-    row(sb, "주휴수당", r.weeklyAllowance);
-    row(sb, "연장근로 가산", r.overtimeExtra);
-    row(sb, "야간근로 가산", r.nightExtra);
-    row(sb, "휴일근로 가산", r.holidayExtra);
-    row(sb, "식대·수당", r.mealAllowance);
-    row(sb, "결근 차감", -r.absenceDeduct);
+    row(sb, "기본급", r.basePay, r.baseFormula);
+    row(sb, "주휴수당", r.weeklyAllowance, r.weeklyFormula);
+    row(sb, "연장근로 가산", r.overtimeExtra, r.overtimeFormula);
+    row(sb, "야간근로 가산", r.nightExtra, r.nightFormula);
+    row(sb, "휴일근로 가산", r.holidayExtra, r.holidayFormula);
+    row(sb, "식대·수당", r.mealAllowance, r.mealFormula);
+    row(sb, "월 고정 수당", r.fixedAllowance, r.fixedAllowanceFormula);
+    row(sb, "월 고정 식대", r.fixedMealNonTax, r.fixedMealFormula);
+    row(sb, "유급 휴가", r.paidLeavePay, r.paidLeaveFormula);
+    row(sb, "결근 차감", -r.absenceDeduct, r.absenceFormula);
+    for (PayCalculator.AppliedAdjustment a : r.appliedAdjustments) {
+      row(sb, a.label, a.deduct ? -a.amount : a.amount,
+          PayFormula.adjustment(a.label, a.amount, a.deduct, a.taxable));
+    }
+    if (r.adjustAddTaxable > 0) row(sb, "추가 지급(과세) 합계", r.adjustAddTaxable);
+    if (r.adjustAddNonTax > 0) row(sb, "추가 지급(비과세) 합계", r.adjustAddNonTax);
     row(sb, "세전 합계", r.gross);
-    row(sb, "소득세", r.deductions.incomeTax);
-    row(sb, "지방소득세", r.deductions.localTax);
-    row(sb, "국민연금", r.deductions.pension);
-    row(sb, "건강보험", r.deductions.health);
-    row(sb, "장기요양보험", r.deductions.longTermCare);
-    row(sb, "고용보험", r.deductions.employment);
+    row(sb, "소득세", r.deductions.incomeTax, PayFormula.pctForResult(r, PayRules.INCOME_TAX_PCT));
+    row(sb, "지방소득세", r.deductions.localTax, PayFormula.pctForResult(r, PayRules.LOCAL_TAX_PCT));
+    row(sb, "국민연금", r.deductions.pension, PayFormula.pctForResult(r, PayRules.PENSION_PCT));
+    row(sb, "건강보험", r.deductions.health, PayFormula.pctForResult(r, PayRules.HEALTH_PCT));
+    row(sb, "장기요양보험", r.deductions.longTermCare, PayFormula.longTermCare(r.deductions.health));
+    row(sb, "고용보험", r.deductions.employment, PayFormula.pctForResult(r, PayRules.EMPLOYMENT_PCT));
     row(sb, "공제 합계", r.deduction);
+    if (r.adjustDeduct > 0) row(sb, "차감 합계(가불 등)", -r.adjustDeduct);
     row(sb, "예상 실수령액", r.net);
+    if (r.paidLeaveMinutes > 0) row(sb, "유급 휴가 시간", PayRules.hoursLabel(r.paidLeaveMinutes));
+    if (r.specialWorkDays > 0) row(sb, "특근 일수", r.specialWorkDays);
+    String offBadge = r.salaryOffBadge();
+    if (!offBadge.isEmpty()) row(sb, "휴무·특근", offBadge);
     row(sb);
     row(sb, "근무지별 집계");
     row(sb, "근무지", "시급", "근무시간", "기본급", "주휴수당", "가산 합계", "식대·수당", "결근 차감", "세전", "공제", "실수령");
@@ -573,19 +649,30 @@ public final class PayStore {
     sb.append("세전 ").append(PayRules.won(r.gross)).append("원 · 공제 ").append(PayRules.won(r.deduction))
         .append("원 · 실수령 ").append(PayRules.won(r.net)).append("원\n");
     sb.append("\n[항목별]\n");
-    line(sb, "기본급", r.basePay);
-    line(sb, "주휴수당", r.weeklyAllowance);
-    line(sb, "연장근로 가산", r.overtimeExtra);
-    line(sb, "야간근로 가산", r.nightExtra);
-    line(sb, "휴일근로 가산", r.holidayExtra);
-    line(sb, "식대·수당", r.mealAllowance);
-    line(sb, "결근 차감", -r.absenceDeduct);
-    if (r.deductions.incomeTax > 0) line(sb, "소득세(3%)", -r.deductions.incomeTax);
-    if (r.deductions.localTax > 0) line(sb, "지방소득세(0.3%)", -r.deductions.localTax);
-    if (r.deductions.pension > 0) line(sb, "국민연금(4.75%)", -r.deductions.pension);
-    if (r.deductions.health > 0) line(sb, "건강보험(3.595%)", -r.deductions.health);
-    if (r.deductions.longTermCare > 0) line(sb, "장기요양", -r.deductions.longTermCare);
-    if (r.deductions.employment > 0) line(sb, "고용보험(0.9%)", -r.deductions.employment);
+    // v0.2.4: 항목마다 계산 방법 한 줄을 함께 적는다.
+    line2(sb, "기본급", r.basePay, r.baseFormula);
+    line2(sb, "주휴수당", r.weeklyAllowance, r.weeklyFormula);
+    line2(sb, "연장근로 가산", r.overtimeExtra, r.overtimeFormula);
+    line2(sb, "야간근로 가산", r.nightExtra, r.nightFormula);
+    line2(sb, "휴일근로 가산", r.holidayExtra, r.holidayFormula);
+    line2(sb, "식대·수당", r.mealAllowance, r.mealFormula);
+    line2(sb, "월 고정 수당", r.fixedAllowance, r.fixedAllowanceFormula);
+    line2(sb, "월 고정 식대", r.fixedMealNonTax, r.fixedMealFormula);
+    line2(sb, "유급 휴가", r.paidLeavePay, r.paidLeaveFormula);
+    line2(sb, "결근 차감", -r.absenceDeduct, r.absenceFormula);
+    for (PayCalculator.AppliedAdjustment a : r.appliedAdjustments) {
+      line2(sb, a.label, a.deduct ? -a.amount : a.amount,
+          PayFormula.adjustment(a.label, a.amount, a.deduct, a.taxable));
+    }
+    if (r.deductions.incomeTax > 0) line2(sb, "소득세(3%)", -r.deductions.incomeTax, PayFormula.pctForResult(r, PayRules.INCOME_TAX_PCT));
+    if (r.deductions.localTax > 0) line2(sb, "지방소득세(0.3%)", -r.deductions.localTax, PayFormula.pctForResult(r, PayRules.LOCAL_TAX_PCT));
+    if (r.deductions.pension > 0) line2(sb, "국민연금(4.75%)", -r.deductions.pension, PayFormula.pctForResult(r, PayRules.PENSION_PCT));
+    if (r.deductions.health > 0) line2(sb, "건강보험(3.595%)", -r.deductions.health, PayFormula.pctForResult(r, PayRules.HEALTH_PCT));
+    if (r.deductions.longTermCare > 0) line2(sb, "장기요양", -r.deductions.longTermCare, PayFormula.longTermCare(r.deductions.health));
+    if (r.deductions.employment > 0) line2(sb, "고용보험(0.9%)", -r.deductions.employment, PayFormula.pctForResult(r, PayRules.EMPLOYMENT_PCT));
+    if (r.adjustDeduct > 0) line(sb, "차감 합계(가불 등)", -r.adjustDeduct);
+    String offBadgeText = r.salaryOffBadge();
+    if (!offBadgeText.isEmpty()) sb.append("- 휴무·특근: ").append(offBadgeText).append('\n');
     // v0.0.4: 근무지 필터별 통계 요약(평균 시급·주휴수당 비중·최저임금 대비).
     PayStats stats = PayStats.of(r, data == null ? null : data.shifts, r.filterWorkplaceId);
     if (stats.hasRecord()) {
@@ -627,6 +714,13 @@ public final class PayStore {
 
   private static void line(StringBuilder sb, String label, long amount) {
     sb.append("- ").append(label).append(": ").append(PayRules.won(amount)).append("원\n");
+  }
+
+  /** v0.2.4: 금액 + (계산 방법) 한 줄. 계산식이 비면 금액만. */
+  private static void line2(StringBuilder sb, String label, long amount, String formula) {
+    sb.append("- ").append(label).append(": ").append(PayRules.won(amount)).append("원");
+    if (formula != null && !formula.isEmpty()) sb.append(" (").append(formula).append(')');
+    sb.append('\n');
   }
 
   public static String weekdayKo(int isoMon1) {

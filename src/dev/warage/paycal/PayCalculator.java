@@ -69,6 +69,36 @@ public final class PayCalculator {
     public long baseSalary;
     /** v0.2.3: 한 달 고정 휴무일 수(회, 월급제일 때만 > 0). */
     public int monthlyOffDays;
+    /** v0.2.4: 적용 급여 모드("HOURLY" / "SALARY"). */
+    public String payType = PayRules.PAY_HOURLY;
+    /** v0.2.4: 월 고정 과세 수당(월급제에서만 > 0). */
+    public long fixedAllowance;
+    /** v0.2.4: 월 고정 식대(월급제에서만 > 0, 비과세 + 과세 초과 합). */
+    public long fixedMealNonTax;
+    /** v0.2.4: 월 고정 식대 중 비과세 몫(월 200,000원 한도). */
+    public long fixedMealNonTaxFree;
+    /** v0.2.4: 월 고정 식대 중 한도 초과로 과세로 돌리는 몫. */
+    public long fixedMealTaxable;
+    /** v0.2.4: 유급 휴가(연차·반차) 유급 시간(분) — 시급제만 금액이 붙는다. */
+    public int paidLeaveMinutes;
+    /** v0.2.4: 유급 휴가 급여(시급제: 유급 시간 × 시급, 월급제는 기본급에 포함이므로 0). */
+    public long paidLeavePay;
+    /** v0.2.4: 휴가(연차·반차·무급휴가) 날짜 수. */
+    public int leaveDays;
+    /** v0.2.4: 특근으로 표시한 근무 날짜 수. */
+    public int specialWorkDays;
+    /** v0.2.4: 정산 기간 달력 일수. */
+    public int calendarDays;
+    /** v0.2.4: 쉰 날(달력 일수 - 근무일수 - 휴가일수) — 월급제 고정 휴무 참고치. */
+    public int restDays;
+    /** v0.2.4: 고정 휴무일 대비 초과 근무 일수(monthlyOffDays - restDays, 0 미만은 0). */
+    public int excessOffDays;
+    /** v0.2.4: 이 근무지에 귀속된 추가 지급(과세) 합. */
+    public long adjustAddTaxable;
+    /** v0.2.4: 이 근무지에 귀속된 추가 지급(비과세) 합. */
+    public long adjustAddNonTax;
+    /** v0.2.4: 이 근무지에 귀속된 차감(가불·기타 차감) 합. */
+    public long adjustDeduct;
     public int overtimeMinutes;
     public int nightMinutes;
     public int holidayMinutes;       // 휴일 8시간 이내
@@ -84,7 +114,42 @@ public final class PayCalculator {
     public long taxable;
     public long deduction;
     public long net;
+    /** v0.2.4: 항목별 계산식 한 줄(예: "연장 5.0h × 11,962원 × 0.5"). 없으면 빈 문자열. */
+    public String baseFormula = "";
+    public String weeklyFormula = "";
+    public String overtimeFormula = "";
+    public String nightFormula = "";
+    public String holidayFormula = "";
+    public String mealFormula = "";
+    public String absenceFormula = "";
+    public String fixedAllowanceFormula = "";
+    public String fixedMealFormula = "";
+    public String paidLeaveFormula = "";
     public Deduction deductions = new Deduction();
+
+    /** v0.2.4: 이 근무지에 귀속된 당월 추가 지급·차감 한 줄 요약. 없으면 빈 문자열. */
+    public String describeAdjust() {
+      StringBuilder sb = new StringBuilder();
+      long add = adjustAddTaxable + adjustAddNonTax;
+      if (add > 0) sb.append("추가 지급 ").append(PayRules.won(add)).append("원");
+      if (adjustDeduct > 0) {
+        if (sb.length() > 0) sb.append(" · ");
+        sb.append("차감 ").append(PayRules.won(adjustDeduct)).append("원");
+      }
+      return sb.toString();
+    }
+  }
+
+  /** v0.2.4: 이번 정산에 반영된 추가 지급·차감 항목 한 건(표시용). */
+  public static final class AppliedAdjustment {
+    public String id = "";
+    public String workplaceId = "";
+    public String workplaceName = "";
+    public String month = "";
+    public String label = "";
+    public long amount;
+    public boolean deduct;
+    public boolean taxable;
   }
 
   public static final class WeekWorkplace {
@@ -135,6 +200,10 @@ public final class PayCalculator {
     public final List<String> warnings = new ArrayList<>();
     /** 정산 기간이 해를 넘길 때 두 해의 최저시급을 함께 알리는 안내(경고 아님, 없으면 null). */
     public String minWageSpanNotice;
+    /** v0.2.4: 추가 지급·차감이 귀속되는 정산 월 키(yyyy-MM). */
+    public String adjustMonth = "";
+    /** v0.2.4: 이번 정산에 반영된 추가 지급 항목 목록. */
+    public final List<AppliedAdjustment> appliedAdjustments = new ArrayList<>();
 
     public int minutes;
     public int shiftCount;
@@ -147,6 +216,28 @@ public final class PayCalculator {
     public long basePay;
     /** v0.2.3: 그중 월급제 월 기본급 몫(기본급 합계 basePay에 포함). */
     public long salaryBasePay;
+    /** v0.2.4: 월 고정 과세 수당 합(월급제). */
+    public long fixedAllowance;
+    /** v0.2.4: 월 고정 식대 합(월급제, 비과세 + 과세 초과). */
+    public long fixedMealNonTax;
+    /** v0.2.4: 월 고정 식대 중 비과세 몫. */
+    public long fixedMealNonTaxFree;
+    /** v0.2.4: 월 고정 식대 중 과세 초과 몫. */
+    public long fixedMealTaxable;
+    /** v0.2.4: 유급 휴가 급여 합(시급제). */
+    public long paidLeavePay;
+    /** v0.2.4: 유급 휴가 유급 시간 합(분). */
+    public int paidLeaveMinutes;
+    /** v0.2.4: 휴가(연차·반차·무급휴가) 날짜 수(근무지 합, 같은 날 두 근무지 휴가도 각각). */
+    public int leaveDays;
+    /** v0.2.4: 특근으로 표시한 날짜 수(근무지 합). */
+    public int specialWorkDays;
+    /** v0.2.4: 추가 지급(과세) 합 — 근무지 귀속 + 공통. */
+    public long adjustAddTaxable;
+    /** v0.2.4: 추가 지급(비과세) 합. */
+    public long adjustAddNonTax;
+    /** v0.2.4: 차감(가불·기타 차감) 합 — 세전에서 빼고 공제 전에 뺀다. */
+    public long adjustDeduct;
     public long weeklyAllowance;
     public long overtimeExtra;
     public long nightExtra;
@@ -157,6 +248,17 @@ public final class PayCalculator {
     public long taxable;
     public long deduction;
     public long net;
+    /** v0.2.4: 합계 항목의 계산식 한 줄(근무지별 수식을 " + "로 이은 것). 없으면 빈 문자열. */
+    public String baseFormula = "";
+    public String weeklyFormula = "";
+    public String overtimeFormula = "";
+    public String nightFormula = "";
+    public String holidayFormula = "";
+    public String mealFormula = "";
+    public String absenceFormula = "";
+    public String fixedAllowanceFormula = "";
+    public String fixedMealFormula = "";
+    public String paidLeaveFormula = "";
     public final Deduction deductions = new Deduction();
 
     public DaySummary day(LocalDate d) {
@@ -167,6 +269,33 @@ public final class PayCalculator {
     public WorkplaceTotal workplace(String id) {
       for (WorkplaceTotal w : workplaces) if (w.workplaceId.equals(id)) return w;
       return null;
+    }
+
+    /** v0.2.4: 추가 지급·차감이 하나라도 반영됐는지. */
+    public boolean hasAdjustments() {
+      return !appliedAdjustments.isEmpty();
+    }
+
+    /**
+     * v0.2.4: 월급제 고정 휴무·특근 한 줄 배지 — 월급제 근무지가 하나이고 고정 휴무일이 있으면
+     * "고정 휴무 4일 · 특근 2일", 여럿이면 합계, 없으면 빈 문자열.
+     */
+    public String salaryOffBadge() {
+      int off = 0, special = 0, excess = 0, count = 0;
+      for (WorkplaceTotal t : workplaces) {
+        if (!t.salaryMode || t.monthlyOffDays <= 0) continue;
+        count++;
+        off += t.monthlyOffDays;
+        special += t.specialWorkDays;
+        excess += t.excessOffDays;
+      }
+      if (count == 0) return "";
+      if (count == 1) {
+        for (WorkplaceTotal t : workplaces) {
+          if (t.salaryMode && t.monthlyOffDays > 0) return PayRules.salaryOffBadge(t.monthlyOffDays, t.specialWorkDays, t.excessOffDays);
+        }
+      }
+      return PayRules.salaryOffBadge(off, special, excess);
     }
   }
 
@@ -223,12 +352,12 @@ public final class PayCalculator {
 
   /**
    * v0.2.3: 가산수당(연장·야간·휴일) 계산에 쓰는 시급. 시급제는 입력 시급, 월급제는 입력 시급이 있으면
-   * 그 시급을, 입력 시급이 0이면 월 기본급 ÷ 209시간 환산 시급({@link PayRules#salaryHourlyRate})을 쓴다.
+   * 그 시급을, 입력 시급이 0이면 (월 기본급 + 월 고정 수당) ÷ 209시간 환산 시급을 쓴다.
    */
   public static long effectiveHourlyWage(Workplace w) {
     if (w == null) return 0;
     long wage = Math.max(0, w.hourlyWage);
-    if (w.baseSalary > 0 && wage <= 0) return PayRules.salaryHourlyRate(w.baseSalary);
+    if (w.isSalaried() && wage <= 0) return PayRules.salaryHourlyRate(w.baseSalary, w.fixedAllowance);
     return wage;
   }
 
@@ -242,10 +371,32 @@ public final class PayCalculator {
    * @param filterWorkplaceId null/빈 문자열이면 전체 근무지 합산, 지정하면 그 근무지만 계산(현장 밖 근무지는 주차 표에도 넣지 않음)
    */
   public static Result calculate(List<Workplace> workplaces, List<Shift> shifts, LocalDate from, LocalDate toExclusive, String filterWorkplaceId) {
+    return calculate(workplaces, shifts, from, toExclusive, filterWorkplaceId, null, null);
+  }
+
+  /** v0.2.4: 추가 지급·차감만 넘기는 간단 호출 — 귀속 월은 정산 기간 시작일(from)의 연·월. */
+  public static Result calculate(List<Workplace> workplaces, List<Shift> shifts, LocalDate from, LocalDate toExclusive,
+      String filterWorkplaceId, List<PayAdjustment> adjustments) {
+    return calculate(workplaces, shifts, from, toExclusive, filterWorkplaceId, adjustments, null);
+  }
+
+  /**
+   * v0.2.4: 추가 지급·차감을 포함한 정산.
+   *
+   * @param adjustments 이번 정산에 쓸 추가 지급·차감 목록(없으면 null)
+   * @param payMonthKey 귀속 월 키(yyyy-MM). null/빈 값이면 정산 기간 시작일(from)의 연·월을 쓴다.
+   *        이 월과 같은 항목만 반영한다.
+   */
+  public static Result calculate(List<Workplace> workplaces, List<Shift> shifts, LocalDate from, LocalDate toExclusive,
+      String filterWorkplaceId, List<PayAdjustment> adjustments, String payMonthKey) {
     Result r = new Result();
     r.from = from;
     r.toExclusive = toExclusive;
     r.filterWorkplaceId = (filterWorkplaceId == null || filterWorkplaceId.isEmpty()) ? null : filterWorkplaceId;
+    String monthKey = PayAdjustment.isValidMonth(payMonthKey)
+        ? payMonthKey
+        : (from == null ? "" : PayAdjustment.monthKey(from.getYear(), from.getMonthValue()));
+    r.adjustMonth = monthKey;
 
     Map<String, Workplace> wmap = new LinkedHashMap<>();
     if (workplaces != null) {
@@ -285,6 +436,13 @@ public final class PayCalculator {
     boolean weekHas[][] = new boolean[wmap.size()][weekCount];
 
     Map<LocalDate, DaySummary> dayMap = new LinkedHashMap<>();
+    final int calDays = (from == null || toExclusive == null || !toExclusive.isAfter(from))
+        ? 0 : (int) java.time.temporal.ChronoUnit.DAYS.between(from, toExclusive);
+    // v0.2.4: 항목별 계산식 한 줄 — 근무지별 수식을 모아 합계 행에 쓴다.
+    List<String> fBase = new ArrayList<>(), fWeekly = new ArrayList<>(), fOt = new ArrayList<>(),
+        fNight = new ArrayList<>(), fHoliday = new ArrayList<>(), fMeal = new ArrayList<>(),
+        fAbs = new ArrayList<>(), fFixedAllow = new ArrayList<>(), fFixedMeal = new ArrayList<>(),
+        fPaidLeave = new ArrayList<>();
 
     for (Workplace w : wmap.values()) {
       int idx = wIndex.get(w.id);
@@ -294,6 +452,7 @@ public final class PayCalculator {
       t.color = Workplace.Colors.normalize(w.color);
       t.hourlyWage = w.hourlyWage;
       t.taxMode = PayRules.normalizeTaxMode(w.taxMode);
+      t.payType = w.effectivePayType();
 
       List<Shift> mine = new ArrayList<>();
       for (Shift s : inRange) if (s.workplaceId.equals(w.id)) mine.add(s);
@@ -335,18 +494,31 @@ public final class PayCalculator {
         int worked = 0;
         int absent = 0;
         int nightRaw = 0;
+        int paidLeaveMin = 0;
+        boolean hasLeave = false;
+        boolean hasSpecial = false;
         for (Shift s : dayShifts) {
           if (s.absent) {
             absent++;
             continue;
           }
+          // v0.2.4: 연차(8h)·반차(4h)는 유급 휴가, 무급휴가는 일한 시간 0. 결근 차감 없음.
+          if (s.isLeave()) {
+            hasLeave = true;
+            paidLeaveMin += s.leavePaidMinutes();
+            continue;
+          }
           int wm = s.workedMinutes();
           worked += wm;
+          if (s.specialWork && wm > 0) hasSpecial = true;
           int rn = s.rawNightMinutes();
           nightRaw += Math.min(rn, wm);
         }
         t.absentCount += absent;
         if (absent > 0) t.absentDays++;
+        if (hasLeave) t.leaveDays++;
+        if (hasSpecial) t.specialWorkDays++;
+        t.paidLeaveMinutes += paidLeaveMin;
         t.minutes += worked;
         if (worked > 0) t.workedDays++;
 
@@ -368,10 +540,14 @@ public final class PayCalculator {
         // 그날의 예상 급여(기본+가산, 주휴 제외)
         // v0.2.3: 월급제는 월 기본급을 날짜별로 나누지 않고, 그날의 가산수당만 보여 준다.
         long pay = 0;
-        if (worked > 0) {
+        if (worked > 0 || paidLeaveMin > 0) {
           long wage = effectiveHourlyWage(w);
-          if (w.baseSalary <= 0) pay += Math.round(worked * (double) wage / 60.0);
-          if (w.fivePlus) {
+          if (!w.isSalaried()) {
+            pay += Math.round(worked * (double) wage / 60.0);
+            // v0.2.4: 시급제 유급 휴가(연차·반차)는 소정근로시간(8h·4h) × 시급(가산 없음).
+            pay += Math.round(paidLeaveMin * (double) wage / 60.0);
+          }
+          if (w.fivePlus && worked > 0) {
             pay += Math.round(dayOT * (double) wage * PayRules.PREMIUM_HALF / 60.0);
             pay += Math.round(nightRaw * (double) wage * PayRules.PREMIUM_HALF / 60.0);
             pay += Math.round(holBase * (double) wage * PayRules.PREMIUM_HALIDAY / 60.0);
@@ -403,19 +579,33 @@ public final class PayCalculator {
           if (k != wk) continue;
           List<Shift> dayShifts = byWeekDay.get(d);
           if (dayShifts == null || dayShifts.isEmpty()) continue;
-          hasAnyShift = true;
           int workedOnDay = 0;
+          int realWorkedOnDay = 0;
           int absentOnDay = 0;
+          boolean workedOrAbsent = false;
           for (Shift s : dayShifts) {
-            if (s.absent) absentOnDay++;
-            else workedOnDay += s.workedMinutes();
+            if (s.absent) {
+              absentOnDay++;
+              workedOrAbsent = true;
+            } else if (s.isLeave()) {
+              // v0.2.4: 연차·반차 유급 시간은 소정근로시간으로 쳐 주 15시간·40시간 판정에 넣는다(무급휴가는 0).
+              workedOnDay += s.leavePaidMinutes();
+            } else {
+              workedOnDay += s.workedMinutes();
+              realWorkedOnDay += s.workedMinutes();
+              workedOrAbsent = true;
+            }
           }
+          // 유급 휴가(연차·반차)의 유급 시간은 주 소정근로에 넣는다. 휴가만 있는 날은 근무·결근이 있는 주로 세지 않는다.
           weekMin[idx][wk] += workedOnDay;
-          weekAbsent[idx][wk] += absentOnDay;
-          if (absentOnDay > 0) weekAbsentDays[idx][wk]++;
+          if (workedOrAbsent) {
+            hasAnyShift = true;
+            weekAbsent[idx][wk] += absentOnDay;
+            if (absentOnDay > 0) weekAbsentDays[idx][wk]++;
+          }
           if (!Holiday.isHoliday(d)) {
-            nonHolidayMinutes += workedOnDay;
-            if (w.fivePlus) dailyOTInWeek += Math.max(0, workedOnDay - PayRules.DAILY_FULL_MINUTES);
+            nonHolidayMinutes += realWorkedOnDay;
+            if (w.fivePlus) dailyOTInWeek += Math.max(0, realWorkedOnDay - PayRules.DAILY_FULL_MINUTES);
           }
         }
         if (hasAnyShift) weekHas[idx][wk] = true;
@@ -425,14 +615,22 @@ public final class PayCalculator {
         }
       }
 
-      // v0.2.3: 정규직(월급제) — baseSalary > 0이면 시급제 계산식은 그대로 두고 월급제로 계산한다.
-      final boolean salaried = w.baseSalary > 0;
+      // v0.2.3: 정규직(월급제) — payType이 월급제(또는 예전 데이터처럼 payType이 없고 baseSalary > 0)면 시급제 계산식은 그대로 두고 월급제로 계산한다.
+      final boolean salaried = w.isSalaried();
       long wage = effectiveHourlyWage(w);
       t.salaryMode = salaried;
+      t.payType = w.effectivePayType();
       t.baseSalary = salaried ? w.baseSalary : 0;
       t.monthlyOffDays = salaried ? PayRules.normalizeOffDays(w.monthlyOffDays) : 0;
+      // v0.2.4: 월 고정 과세 수당·월 고정 식대(월 200,000원까지 비과세, 초과분은 과세).
+      t.fixedAllowance = salaried ? Math.max(0L, w.fixedAllowance) : 0L;
+      t.fixedMealNonTax = salaried ? Math.max(0L, w.fixedMealNonTax) : 0L;
+      t.fixedMealNonTaxFree = PayRules.mealNonTaxFree(t.fixedMealNonTax);
+      t.fixedMealTaxable = PayRules.mealTaxableExcess(t.fixedMealNonTax);
       if (salaried) t.hourlyWage = wage;
       t.basePay = salaried ? w.baseSalary : Math.round(t.minutes * (double) wage / 60.0);
+      // v0.2.4: 시급제 유급 휴가(연차 8h·반차 4h)는 유급 시간 × 시급. 월급제는 기본급에 포함.
+      t.paidLeavePay = salaried ? 0L : Math.round(t.paidLeaveMinutes * (double) wage / 60.0);
       t.overtimeExtra = Math.round(t.overtimeMinutes * (double) wage * PayRules.PREMIUM_HALF / 60.0);
       t.nightExtra = Math.round(t.nightMinutes * (double) wage * PayRules.PREMIUM_HALF / 60.0);
       t.holidayExtra = Math.round(t.holidayMinutes * (double) wage * PayRules.PREMIUM_HALIDAY / 60.0)
@@ -463,11 +661,57 @@ public final class PayCalculator {
       // 결근 차감도 "원/결근일"이라 같은 날 여러 건을 결근 처리해도 날짜당 한 번만 차감한다.
       t.absenceDeduct = Math.max(0, w.absenceDeduct) * t.absentDays;
 
-      t.gross = Math.max(0, t.basePay + t.overtimeExtra + t.nightExtra + t.holidayExtra + t.weeklyAllowance + t.mealAllowance - t.absenceDeduct);
-      t.taxable = Math.max(0, t.gross - t.mealAllowance);
+      // v0.2.4: 항목별 계산식 한 줄(예: "연장 5.0h × 11,962원 × 0.5").
+      int eligWeeks = 0;
+      for (int wk = 0; wk < weekCount; wk++) if (weekRows[idx][wk] != null && weekRows[idx][wk].eligible) eligWeeks++;
+      t.baseFormula = salaried ? PayFormula.salaryBase(t.baseSalary) : PayFormula.hourlyBase(t.minutes, wage);
+      t.weeklyFormula = PayFormula.weekly(eligWeeks, wage);
+      t.overtimeFormula = PayFormula.overtime(t.overtimeMinutes, wage);
+      t.nightFormula = PayFormula.night(t.nightMinutes, wage);
+      t.holidayFormula = PayFormula.holiday(t.holidayMinutes, t.holidayOverMinutes, wage);
+      t.mealFormula = PayFormula.meal(Math.max(0, w.mealAllowance), mealDays);
+      t.absenceFormula = PayFormula.absence(t.absentDays, Math.max(0, w.absenceDeduct));
+      t.fixedAllowanceFormula = PayFormula.fixedAllowance(t.fixedAllowance);
+      t.fixedMealFormula = PayFormula.fixedMeal(t.fixedMealNonTax);
+      t.paidLeaveFormula = salaried ? "" : PayFormula.paidLeave(t.paidLeaveMinutes, wage, "유급휴가");
+      if (t.basePay > 0 && !t.baseFormula.isEmpty()) fBase.add(t.baseFormula);
+      if (t.weeklyAllowance > 0 && !t.weeklyFormula.isEmpty()) fWeekly.add(t.weeklyFormula);
+      if (t.overtimeExtra > 0 && !t.overtimeFormula.isEmpty()) fOt.add(t.overtimeFormula);
+      if (t.nightExtra > 0 && !t.nightFormula.isEmpty()) fNight.add(t.nightFormula);
+      if (t.holidayExtra > 0 && !t.holidayFormula.isEmpty()) fHoliday.add(t.holidayFormula);
+      if (t.mealAllowance > 0 && !t.mealFormula.isEmpty()) fMeal.add(t.mealFormula);
+      if (t.absenceDeduct > 0 && !t.absenceFormula.isEmpty()) fAbs.add(t.absenceFormula);
+      if (t.fixedAllowance > 0 && !t.fixedAllowanceFormula.isEmpty()) fFixedAllow.add(t.fixedAllowanceFormula);
+      if (t.fixedMealNonTax > 0 && !t.fixedMealFormula.isEmpty()) fFixedMeal.add(t.fixedMealFormula);
+      if (t.paidLeavePay > 0 && !t.paidLeaveFormula.isEmpty()) fPaidLeave.add(t.paidLeaveFormula);
+
+      // v0.2.4: 월급제 고정 휴무 참고치 — 달력 일수 - 근무일수 - 휴가일수 = 쉰 날, 고정 휴무일 대비 초과 근무.
+      if (salaried) {
+        t.calendarDays = calDays;
+        t.restDays = Math.max(0, calDays - t.workedDays - t.leaveDays);
+        t.excessOffDays = t.monthlyOffDays > 0 ? Math.max(0, t.monthlyOffDays - t.restDays) : 0;
+      }
+
+      // v0.2.4: 이 근무지에 귀속된 당월 추가 지급·차감.
+      if (adjustments != null) {
+        for (PayAdjustment a : adjustments) {
+          if (a == null || a.workplaceId == null || !a.workplaceId.equals(w.id)) continue;
+          if (!monthKey.equals(PayAdjustment.normalizeMonth(a.month))) continue;
+          long amt = Math.max(0L, a.amount);
+          if (a.deduct) t.adjustDeduct += amt;
+          else if (a.taxable) t.adjustAddTaxable += amt;
+          else t.adjustAddNonTax += amt;
+        }
+      }
+
+      t.gross = Math.max(0, t.basePay + t.paidLeavePay + t.overtimeExtra + t.nightExtra + t.holidayExtra
+          + t.weeklyAllowance + t.mealAllowance + t.fixedAllowance + t.fixedMealNonTax
+          + t.adjustAddTaxable + t.adjustAddNonTax - t.absenceDeduct);
+      // 비과세: 출근일 식대·월 고정 식대(20만원까지)·비과세 추가 지급.
+      t.taxable = Math.max(0, t.gross - t.mealAllowance - t.fixedMealNonTaxFree - t.adjustAddNonTax);
       t.deductions = deductionsFor(t.taxMode, t.taxable);
       t.deduction = t.deductions.total;
-      t.net = t.gross - t.deduction;
+      t.net = t.gross - t.deduction - t.adjustDeduct;
       r.workplaces.add(t);
 
       // 최저임금 경고(실제 근무가 있는 해마다 그 해 최저임금과 비교 — 2026년 10,320원, 2027년 10,700원)
@@ -496,6 +740,17 @@ public final class PayCalculator {
       r.holidayOverMinutes += t.holidayOverMinutes;
       r.basePay += t.basePay;
       r.salaryBasePay += salaried ? t.baseSalary : 0;
+      r.fixedAllowance += t.fixedAllowance;
+      r.fixedMealNonTax += t.fixedMealNonTax;
+      r.fixedMealNonTaxFree += t.fixedMealNonTaxFree;
+      r.fixedMealTaxable += t.fixedMealTaxable;
+      r.paidLeavePay += t.paidLeavePay;
+      r.paidLeaveMinutes += t.paidLeaveMinutes;
+      r.leaveDays += t.leaveDays;
+      r.specialWorkDays += t.specialWorkDays;
+      r.adjustAddTaxable += t.adjustAddTaxable;
+      r.adjustAddNonTax += t.adjustAddNonTax;
+      r.adjustDeduct += t.adjustDeduct;
       r.weeklyAllowance += t.weeklyAllowance;
       r.overtimeExtra += t.overtimeExtra;
       r.nightExtra += t.nightExtra;
@@ -505,9 +760,75 @@ public final class PayCalculator {
       r.gross += t.gross;
       r.taxable += t.taxable;
       r.deduction += t.deduction;
-      r.net += t.net;
       r.deductions.add(t.deductions);
     }
+
+    // v0.2.4: 공통(workplaceId="") 당월 추가 지급·차감 — 정산 전체에 한 번. 과세 지급의 공제는
+    // 이 정산의 첫 근무지(필터가 있으면 그 근무지) 공제 방식으로 뗀다.
+    if (adjustments != null) {
+      long gTax = 0, gNonTax = 0, gDeduct = 0;
+      for (PayAdjustment a : adjustments) {
+        if (a == null) continue;
+        if (a.workplaceId != null && !a.workplaceId.isEmpty()) continue; // 근무지 귀속은 위에서 셌다
+        if (!monthKey.equals(PayAdjustment.normalizeMonth(a.month))) continue;
+        long amt = Math.max(0L, a.amount);
+        if (a.deduct) gDeduct += amt;
+        else if (a.taxable) gTax += amt;
+        else gNonTax += amt;
+      }
+      if (gTax > 0 || gNonTax > 0 || gDeduct > 0) {
+        r.gross += gTax + gNonTax;
+        r.taxable += gTax;
+        r.adjustAddTaxable += gTax;
+        r.adjustAddNonTax += gNonTax;
+        r.adjustDeduct += gDeduct;
+        if (gTax > 0) {
+          String primaryTax = PayRules.TAX_NONE;
+          for (Workplace pw : wmap.values()) {
+            primaryTax = PayRules.normalizeTaxMode(pw.taxMode);
+            break;
+          }
+          Deduction gd = deductionsFor(primaryTax, gTax);
+          r.deductions.add(gd);
+          r.deduction += gd.total;
+        }
+      }
+      // 이번 정산에 반영된 항목 목록(표시용).
+      for (PayAdjustment a : adjustments) {
+        if (a == null) continue;
+        if (!monthKey.equals(PayAdjustment.normalizeMonth(a.month))) continue;
+        String wid = a.workplaceId == null ? "" : a.workplaceId;
+        if (r.filterWorkplaceId != null && !wid.isEmpty() && !r.filterWorkplaceId.equals(wid)) continue;
+        if (!wid.isEmpty() && !wmap.containsKey(wid)) continue;
+        AppliedAdjustment ap = new AppliedAdjustment();
+        ap.id = a.id == null ? "" : a.id;
+        ap.workplaceId = wid;
+        ap.month = monthKey;
+        ap.label = a.label == null ? "" : a.label;
+        ap.amount = Math.max(0L, a.amount);
+        ap.deduct = a.deduct;
+        ap.taxable = a.taxable;
+        if (wid.isEmpty()) ap.workplaceName = "공통";
+        else {
+          Workplace aw = dataWorkplace(workplaces, wid);
+          ap.workplaceName = aw == null ? wid : aw.name;
+        }
+        r.appliedAdjustments.add(ap);
+      }
+    }
+    // 실수령액 = 세전 - 공제 - 차감(가불·기타 차감).
+    r.net = r.gross - r.deduction - r.adjustDeduct;
+    // v0.2.4: 합계 항목 계산식 — 근무지별 수식을 " + "로 잇는다.
+    r.baseFormula = joinFormulas(fBase);
+    r.weeklyFormula = joinFormulas(fWeekly);
+    r.overtimeFormula = joinFormulas(fOt);
+    r.nightFormula = joinFormulas(fNight);
+    r.holidayFormula = joinFormulas(fHoliday);
+    r.mealFormula = joinFormulas(fMeal);
+    r.absenceFormula = joinFormulas(fAbs);
+    r.fixedAllowanceFormula = joinFormulas(fFixedAllow);
+    r.fixedMealFormula = joinFormulas(fFixedMeal);
+    r.paidLeaveFormula = joinFormulas(fPaidLeave);
 
     if (r.shiftCount > 0) {
       r.minWageSpanNotice = PayRules.crossYearMinWageNotice(from, toExclusive);
@@ -559,6 +880,24 @@ public final class PayCalculator {
       if (!date.isBefore(w.start) && !date.isAfter(w.end)) return i;
     }
     return -1;
+  }
+
+  private static Workplace dataWorkplace(List<Workplace> workplaces, String id) {
+    if (workplaces == null || id == null) return null;
+    for (Workplace w : workplaces) if (w != null && id.equals(w.id)) return w;
+    return null;
+  }
+
+  /** v0.2.4: 계산식 조각들을 " + "로 잇는다. 모두 비면 빈 문자열. */
+  static String joinFormulas(List<String> parts) {
+    StringBuilder sb = new StringBuilder();
+    if (parts == null) return "";
+    for (String p : parts) {
+      if (p == null || p.isEmpty()) continue;
+      if (sb.length() > 0) sb.append(" + ");
+      sb.append(p);
+    }
+    return sb.toString();
   }
 
   /** 주휴수당 포함 기간의 총 예상 수령액(간단 확인용). */
