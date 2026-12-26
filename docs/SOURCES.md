@@ -463,3 +463,30 @@ WorkersNote https://workersnote.com/alba_note · 하우머치 Google Play https:
   견주어 바뀐 항목만 `근무지 1 → 2개 (+1개)`·`근무 5 → 38건 (+33건)`처럼 적습니다. 영속 상태·권한 변화 없음.
 - **복귀 재렌더 (`MainActivity.lastRenderedDay`)**: `render()`가 마지막으로 그린 `LocalDate.now()`를 기록하고 `onResume`은 오늘과 다르면(자정) 다시 그립니다.
   `LocalDate.now()`는 기기 기본 시간대(`java.time.ZoneId.systemDefault()`)를 씁니다. 새 권한·새 외부 라이브러리 없음.
+
+## 20. 잔여 TOCTOU·HTML5 숫자 참조·ASCII 대소문자·SHA-256 백업 지문 (v0.2.2)
+
+- **`AppUpdater.apkFileIntact` — NOFOLLOW_LINKS 단일 열기 + 위치 지정 읽기**: `java.nio.file.LinkOption.NOFOLLOW_LINKS`를 여는 연산에 주면 마지막 경로 요소가
+  심볼릭 링크일 때 열기가 실패합니다(OpenJDK `FileChannel.open(Path, OpenOption...)`·Linux `open(2)`의 `O_NOFOLLOW`). 예전 `RandomAccessFile(file, "r")`은
+  `isSymlink` 확인 뒤 경로를 다시 열어 TOCTOU가 있었습니다. v0.2.2는 `Files.readAttributes(…, NOFOLLOW_LINKS)`의 `isRegularFile`(`isRegularNoFollow`)로 먼저 거르고,
+  열린 **같은 채널**에서 `ch.size()`와 위치 지정 읽기 `ch.read(ByteBuffer, long position)`으로 머리 4바이트·EOCD 꼬리 창을 읽습니다.
+  참고: `https://docs.oracle.com/en/java/javase/17/docs/api/java.base/java/nio/channels/FileChannel.html#open(java.nio.file.Path,java.nio.file.OpenOption...)`, `man 2 open`.
+- **`ScanProvider.openFile` — `Os.open(O_NOFOLLOW)` + `Os.fstat` `S_ISREG` + `ParcelFileDescriptor.dup`**: android.system.Os/OsConstants(API 21+)의
+  `O_NOFOLLOW`·`O_CLOEXEC`·`O_CREAT`·`O_TRUNC`·`O_WRONLY`·`S_ISREG`를 씁니다. `ParcelFileDescriptor.open(File, int)`은 경로를 다시 열어 링크를 따르므로,
+  연 fd를 `fstat`으로 확인한 뒤 `dup`으로 넘기고 원래 fd는 `Os.close` 합니다(UpdateProvider v0.2.1과 같은 패턴). 새 권한·새 외부 라이브러리 없음.
+- **HTML5 숫자 문자 참조 (`AppUpdater.decodeNumericCharRefs`)**: WHATWG HTML Standard §13.2.5.80 “Numeric character reference state”
+  (`https://html.spec.whatwg.org/multipage/parsing.html#numeric-character-reference-end-state`) — 결과 코드 포인트 0x00·서로게이트·0x10FFFF 초과는 U+FFFD,
+  0x80–0x9F는 “numeric character reference end state”의 windows-1252 표(0x80→U+20AC €, 0x85→U+2026 …, 0x9F→U+0178 Ÿ, 표에 없는 0x81·0x8D·0x8F·0x90·0x9D는 그대로).
+  속성 값에서 세미콜론이 없고 다음 글자가 `=` 또는 ASCII 영숫자면 문자 참조가 아닙니다. 숫자 참조는 HTML5 ASCII 공백(U+0009·U+000A·U+000C·U+000D·U+0020)을 만들 수 있고,
+  windows-1252 매핑 결과는 어느 것도 ASCII 공백이 아닙니다(`https://infra.spec.whatwg.org/#ascii-whitespace`). 이름 있는 참조(&amp; 등)는 해석하지 않습니다.
+- **ASCII 전용 대소문자 (`AppUpdater.asciiEqualsIgnoreCase`)**: Unicode 특수 케이스(터키어 U+0131 ı → I, U+0130 İ ↔ i, Kelvin U+212A K → k) 때문에
+  `String.equalsIgnoreCase`·`toLowerCase(Locale.ROOT)`는 비ASCII 글자를 ASCII와 같다고 봅니다(`Character.toUpperCase` 참고:
+  `https://docs.oracle.com/en/java/javase/17/docs/api/java.base/java/lang/Character.html#toUpperCase(char)`). v0.2.2는 ASCII A–Z만 접어
+  `rel` 속성 이름·`canonical` 토큰·hex 비교를 합니다. AppUpdater에서 `String.equalsIgnoreCase` 호출을 제거했습니다.
+- **SHA-256 내용 지문 (`PayStore.backupSignature`·`BackupStamp` 5칸)**: NIST FIPS 180-4 SHA-256(`https://csrc.nist.gov/pubs/fips/180-4/upd1/final`)으로
+  `exportedAt`만 고정값(`SIGNATURE_EXPORTED_AT`, 2000-01-01T00:00:00+00:00)으로 바꾼 `PayStore.encode` 문자열을 해시합니다. 같은 내용이면 백업 시각이 달라도 같은 지문,
+  메모·시급·시간·이름 등이 바뀌면 다른 지문입니다. 스탬프 형식은 `atMs|workplaces|shifts|templates|signature`(소문자 hex 64자)이며, v0.1.7~v0.2.1의 4칸 값은 지문 null로 읽어
+  건수만 비교합니다(하위 호환). 영속 상태·권한 변화 없음.
+- **복원 요약 지문·360dp (`RestoreDelta`)**: 복원 전·뒤 지문과 마지막 JSON 백업 지문을 비교합니다. 안내창 내부 폭 272dp(360dp 화면, `NarrowLayout.dialogInnerWidthDp`)
+  안에서 가장 긴 토큰도 들어가고 공백에서 줄바꿈하며, 본문(`op_text_secondary`)·힌트(`op_warning`) 대비는 WCAG 2.1 AA(4.5:1) 이상입니다.
+  참고: `https://www.w3.org/TR/WCAG21/#contrast-minimum`.

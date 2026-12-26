@@ -9,8 +9,13 @@ import android.database.MatrixCursor;
 import android.net.Uri;
 import android.os.ParcelFileDescriptor;
 import android.provider.OpenableColumns;
+import android.system.ErrnoException;
+import android.system.Os;
+import android.system.OsConstants;
 import java.io.File;
+import java.io.FileDescriptor;
 import java.io.FileNotFoundException;
+import java.io.IOException;
 
 /**
  * App-private ContentProvider for the payslip/contract photo picker.
@@ -117,10 +122,45 @@ public final class ScanProvider extends ContentProvider {
   public ParcelFileDescriptor openFile(Uri uri, String mode) throws FileNotFoundException {
     File f = resolve(getContext(), uri);
     if (f == null) throw new FileNotFoundException("not the scan capture file");
-    int flags = (mode != null && mode.contains("w"))
-        ? ParcelFileDescriptor.MODE_WRITE_ONLY | ParcelFileDescriptor.MODE_CREATE | ParcelFileDescriptor.MODE_TRUNCATE
-        : ParcelFileDescriptor.MODE_READ_ONLY;
-    return ParcelFileDescriptor.open(f, flags);
+    boolean write = mode != null && mode.contains("w");
+    // v0.2.2: resolve의 NOFOLLOW 확인과 실제 열기 사이에 항목이 심볼릭 링크·특수 파일로 바뀌는 TOCTOU를 막는다.
+    // 경로를 다시 여는 ParcelFileDescriptor.open(f, …)은 링크를 따라가므로, O_NOFOLLOW로 한 번에 열고
+    // 연 fd가 실제 일반 파일(레귤러)인지 fstat(S_ISREG)으로 확인한 뒤에만 dup해 넘긴다(UpdateProvider와 같은 패턴).
+    int flags = write
+        ? OsConstants.O_WRONLY | OsConstants.O_CREAT | OsConstants.O_TRUNC | OsConstants.O_NOFOLLOW | OsConstants.O_CLOEXEC
+        : OsConstants.O_RDONLY | OsConstants.O_NOFOLLOW | OsConstants.O_CLOEXEC;
+    FileDescriptor fd;
+    try {
+      fd = Os.open(f.getPath(), flags, write ? 0600 : 0);
+    } catch (ErrnoException | RuntimeException e) {
+      throw new FileNotFoundException("not the scan capture file");
+    }
+    int modeBits;
+    try {
+      modeBits = Os.fstat(fd).st_mode;
+    } catch (ErrnoException | RuntimeException e) {
+      closeQuietly(fd);
+      throw new FileNotFoundException("not the scan capture file");
+    }
+    if (!OsConstants.S_ISREG(modeBits)) {
+      closeQuietly(fd);
+      throw new FileNotFoundException("not a regular scan capture file");
+    }
+    try {
+      return ParcelFileDescriptor.dup(fd);
+    } catch (IOException | RuntimeException e) {
+      throw new FileNotFoundException("not the scan capture file");
+    } finally {
+      closeQuietly(fd);
+    }
+  }
+
+  /** v0.2.2: openFile에서 확인·dup을 마친 fd를 닫는다(닫기 실패는 무시). */
+  private static void closeQuietly(FileDescriptor fd) {
+    try {
+      Os.close(fd);
+    } catch (ErrnoException | RuntimeException ignored) {
+    }
   }
 
   @Override

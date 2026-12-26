@@ -20,6 +20,38 @@ public final class PayStore {
   public static final String SUMMARY_FILE_PREFIX = "PayCal-summary-";
 
   /**
+   * v0.2.2: 백업 내용 지문(SHA-256)을 계산할 때 쓰는 고정 exportedAt. 지문은 <b>내용</b>만의 요약이라
+   * 백업 시각(exportedAt)이 달라도 같은 기록이면 같은 지문이 나와야 하므로 시각 부분을 고정값으로 끼워 hash한다.
+   */
+  static final String SIGNATURE_EXPORTED_AT = "2000-01-01T00:00:00+00:00";
+
+  /**
+   * v0.2.2: 지금 데이터의 <b>내용 지문</b> — {@link #encode(PayData, String)} 결과에서 exportedAt만
+   * 고정값으로 바꾼 문자열의 SHA-256(소문자 64자 hex).
+   *
+   * <p>근무지·근무·템플릿의 <b>건수</b>가 같아도 메모·시급·시간·이름 같은 내용이 바뀌면 지문이 달라져,
+   * {@link BackupStamp#changeHint(String, int, int, int, String)}와 복원 요약이 “이후 변경됨 — 다시 백업하세요”를
+   * 감지할 수 있다. encode와 같은 정리·정규화 규칙을 그대로 타므로 저장·백업 문자열과 항상 일치한다.
+   * 데이터가 null이거나 해시를 만들지 못하면 빈 문자열(지문 없음).
+   */
+  public static String backupSignature(PayData data) {
+    if (data == null) return "";
+    try {
+      byte[] text = encode(data, SIGNATURE_EXPORTED_AT).getBytes(java.nio.charset.StandardCharsets.UTF_8);
+      java.security.MessageDigest md = java.security.MessageDigest.getInstance("SHA-256");
+      byte[] digest = md.digest(text);
+      StringBuilder sb = new StringBuilder(digest.length * 2);
+      for (byte b : digest) {
+        sb.append(Character.forDigit((b >> 4) & 0xf, 16));
+        sb.append(Character.forDigit(b & 0xf, 16));
+      }
+      return sb.toString();
+    } catch (Exception e) {
+      return "";
+    }
+  }
+
+  /**
    * v0.0.8: 백업 파일 제안 이름 — {@code PayCal-backup-YYYYMMDD-HHmm.json}.
    * 같은 날 여러 번 저장해도 파일이 서로 겹치지 않도록 분 단위 시각까지 넣는다. null이면 지금 시각.
    */

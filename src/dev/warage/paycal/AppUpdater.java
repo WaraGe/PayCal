@@ -47,7 +47,7 @@ public final class AppUpdater {
   public static final String RELEASES_DOWNLOAD_BASE =
       "https://github.com/" + REPO + "/releases/download/";
   /** User-Agent sent with every update request. */
-  public static final String USER_AGENT = "PayCal/0.2.1";
+  public static final String USER_AGENT = "PayCal/0.2.2";
   /** Connect/read timeout for the release check. */
   public static final int TIMEOUT_MS = 8000;
   /** Download timeout for the APK (bytes can be slower than the JSON check). */
@@ -464,7 +464,8 @@ public final class AppUpdater {
 
   private static boolean bool(Object o) {
     if (o instanceof Boolean) return (Boolean) o;
-    return o != null && "true".equalsIgnoreCase(String.valueOf(o));
+    // v0.2.2: String.equalsIgnoreCase는 터키어 ı/İ·Kelvin K 같은 비ASCII 글자도 ASCII와 접어 버린다 → ASCII만 접는다.
+    return o != null && asciiEqualsIgnoreCase(String.valueOf(o), "true");
   }
 
   private static String str(Object o) {
@@ -1572,51 +1573,170 @@ public final class AppUpdater {
    */
   private static boolean isCanonicalElement(String element) {
     if (element == null) return false;
-    String lower = element.toLowerCase(Locale.ROOT);
-    int n = lower.length();
+    // v0.2.2: 문자열 전체를 toLowerCase(Locale.ROOT)로 접지 않고 ASCII만 대소문자를 무시한다
+    // (터키어 ı/İ·Kelvin K처럼 비ASCII 글자가 ASCII로 접히거나 길이가 늘어나는 것을 막는다).
+    final int n = element.length();
     int i = 0;
-    while (i < n && lower.charAt(i) != '<') i++;
+    while (i < n && element.charAt(i) != '<') i++;
     if (i >= n) return false;
     i++; // '<' 다음
     // 태그 이름(속성이 아니다)
-    while (i < n && !isHtmlSpace(lower.charAt(i)) && lower.charAt(i) != '>' && lower.charAt(i) != '/') i++;
+    while (i < n && !isHtmlSpace(element.charAt(i)) && element.charAt(i) != '>' && element.charAt(i) != '/') i++;
     while (i < n) {
-      while (i < n && (isHtmlSpace(lower.charAt(i)) || lower.charAt(i) == '/')) i++;
-      if (i >= n || lower.charAt(i) == '>') return false; // 요소 끝
+      while (i < n && (isHtmlSpace(element.charAt(i)) || element.charAt(i) == '/')) i++;
+      if (i >= n || element.charAt(i) == '>') return false; // 요소 끝
       int nameStart = i;
-      while (i < n && !isHtmlSpace(lower.charAt(i)) && lower.charAt(i) != '=' && lower.charAt(i) != '>'
-          && lower.charAt(i) != '/') i++;
-      String name = lower.substring(nameStart, i);
-      while (i < n && isHtmlSpace(lower.charAt(i))) i++;
+      while (i < n && !isHtmlSpace(element.charAt(i)) && element.charAt(i) != '=' && element.charAt(i) != '>'
+          && element.charAt(i) != '/') i++;
+      String name = element.substring(nameStart, i);
+      while (i < n && isHtmlSpace(element.charAt(i))) i++;
       String value = "";
-      if (i < n && lower.charAt(i) == '=') {
+      if (i < n && element.charAt(i) == '=') {
         i++;
-        while (i < n && isHtmlSpace(lower.charAt(i))) i++;
-        if (i < n && (lower.charAt(i) == '"' || lower.charAt(i) == '\'')) {
-          char q = lower.charAt(i++);
-          int end = lower.indexOf(q, i);
+        while (i < n && isHtmlSpace(element.charAt(i))) i++;
+        if (i < n && (element.charAt(i) == '"' || element.charAt(i) == '\'')) {
+          char q = element.charAt(i++);
+          int end = element.indexOf(q, i);
           if (end < 0) {
-            value = lower.substring(i);
+            value = element.substring(i);
             i = n;
           } else {
-            value = lower.substring(i, end);
+            value = element.substring(i, end);
             i = end + 1;
           }
         } else {
           int vs = i;
-          while (i < n && !isHtmlSpace(lower.charAt(i)) && lower.charAt(i) != '>' && lower.charAt(i) != '/') i++;
-          value = lower.substring(vs, i);
+          while (i < n && !isHtmlSpace(element.charAt(i)) && element.charAt(i) != '>' && element.charAt(i) != '/') i++;
+          value = element.substring(vs, i);
         }
       }
-      if ("rel".equals(name) && relHasCanonical(value)) return true;
+      // v0.2.2: HTML5처럼 속성 값의 숫자 문자 참조(&#…; · &#x…;)를 해석한 뒤, ASCII 대소문자만 무시하고 rel 토큰을 본다.
+      if (asciiEqualsIgnoreCase(name, "rel") && relHasCanonical(decodeNumericCharRefs(value))) return true;
     }
     return false;
   }
 
   /**
+   * v0.2.2: HTML5 숫자 문자 참조(&#십진수; · &#x16진수;)를 HTML5 규칙대로 해석한다.
+   *
+   * <ul>
+   *   <li>{@code &#0;}, UTF-16 서로게이트({@code &#xD800;}–{@code &#xDFFF;}), {@code &#x110000;} 이상(자릿수가 아무리 길어도)은
+   *       U+FFFD로 바꾼다. {@code &#x110000;} 이상은 공백이 아니므로 rel 토큰 구분자가 되지 않는다.</li>
+   *   <li>C1 제어 문자({@code &#x80;}–{@code &#x9F;})는 windows-1252 표로 옮긴다(0x80 → €, 0x85 → …, 0x9F → Ÿ).
+   *       표에 없는 0x81·0x8D·0x8F·0x90·0x9D는 그 코드 포인트 그대로 남긴다. 어느 것도 HTML5 ASCII 공백이 아니다.</li>
+   *   <li>숫자가 없으면(&#;·&#x;) 글자 그대로 둔다. 속성 값 안에서 세미콜론이 없고 바로 뒤가 '=' 또는 ASCII 영숫자면
+   *       HTML5처럼 문자 참조로 해석하지 않는다({@code &#105cal} → 그대로).</li>
+   * </ul>
+   */
+  static String decodeNumericCharRefs(String s) {
+    if (s == null || s.indexOf('&') < 0) return s;
+    final int n = s.length();
+    StringBuilder sb = new StringBuilder(n);
+    int i = 0;
+    while (i < n) {
+      char c = s.charAt(i);
+      if (c != '&' || i + 1 >= n || s.charAt(i + 1) != '#') {
+        sb.append(c);
+        i++;
+        continue;
+      }
+      int p = i + 2;
+      boolean hex = p < n && (s.charAt(p) == 'x' || s.charAt(p) == 'X');
+      if (hex) p++;
+      int digitsStart = p;
+      long cp = 0L;
+      while (p < n) {
+        int d = hexDigit(s.charAt(p), hex);
+        if (d < 0) break;
+        if (cp <= 0x10FFFFL) cp = cp * (hex ? 16L : 10L) + d;
+        if (cp > 0x10FFFFL) cp = 0x110000L; // 자릿수가 아무리 길어도 상한을 넘지 않게 고정(→ U+FFFD)
+        p++;
+      }
+      if (p == digitsStart) { // 숫자가 없다 — 글자 그대로
+        sb.append(c);
+        i++;
+        continue;
+      }
+      boolean semi = p < n && s.charAt(p) == ';';
+      if (!semi && p < n) {
+        // HTML5: 속성 값 안에서 세미콜론이 없고 바로 뒤가 '=' 또는 ASCII 영숫자면 문자 참조가 아니다.
+        char next = s.charAt(p);
+        if (next == '=' || isAsciiAlnum(next)) {
+          sb.append(c);
+          i++;
+          continue;
+        }
+      }
+      if (semi) p++;
+      appendHtmlNumericReference(sb, cp);
+      i = p;
+    }
+    return sb.toString();
+  }
+
+  private static int hexDigit(char c, boolean hex) {
+    if (c >= '0' && c <= '9') return c - '0';
+    if (!hex) return -1;
+    if (c >= 'a' && c <= 'f') return c - 'a' + 10;
+    if (c >= 'A' && c <= 'F') return c - 'A' + 10;
+    return -1;
+  }
+
+  private static boolean isAsciiAlnum(char c) {
+    return (c >= '0' && c <= '9') || (c >= 'a' && c <= 'z') || (c >= 'A' && c <= 'Z');
+  }
+
+  /** HTML5 C1(0x80–0x9F) → windows-1252 대응표. 표에 없는 자리(0x81·0x8D·0x8F·0x90·0x9D)는 그 코드 포인트 그대로다. */
+  private static final char[] WINDOWS_1252_C1 = {
+      '\u20AC', '\u0081', '\u201A', '\u0192', '\u201E', '\u2026', '\u2020', '\u2021',
+      '\u02C6', '\u2030', '\u0160', '\u2039', '\u0152', '\u008D', '\u017D', '\u008F',
+      '\u0090', '\u2018', '\u2019', '\u201C', '\u201D', '\u2022', '\u2013', '\u2014',
+      '\u02DC', '\u2122', '\u0161', '\u203A', '\u0153', '\u009D', '\u017E', '\u0178'
+  };
+
+  /** v0.2.2: 해석한 코드 포인트 하나를 HTML5 규칙대로 StringBuilder에 붙인다(0·서로게이트·초과 → U+FFFD, C1 → windows-1252). */
+  private static void appendHtmlNumericReference(StringBuilder sb, long cp) {
+    if (cp == 0L || cp > 0x10FFFFL || (cp >= 0xD800L && cp <= 0xDFFFL)) {
+      sb.append('\uFFFD');
+      return;
+    }
+    if (cp >= 0x80L && cp <= 0x9FL) {
+      sb.append(WINDOWS_1252_C1[(int) cp - 0x80]);
+      return;
+    }
+    sb.appendCodePoint((int) cp);
+  }
+
+  /**
+   * v0.2.2: ASCII A–Z만 대소문자를 무시하는 비교. String.equalsIgnoreCase는 터키어 점 없는 i(ı, U+0131)·
+   * 점 있는 İ(U+0130)·Kelvin K(K, U+212A) 같은 비ASCII 글자를 ASCII와 같다고 보므로 쓰지 않는다.
+   * 예: {@code asciiEqualsIgnoreCase("canonıcal", "canonical") == false}, {@code asciiEqualsIgnoreCase("REL", "rel") == true}.
+   */
+  static boolean asciiEqualsIgnoreCase(String a, String b) {
+    if (a == null || b == null) return a == b;
+    if (a.length() != b.length()) return false;
+    return asciiEqualsIgnoreCase(a, 0, b);
+  }
+
+  /** v0.2.2: {@code s}의 {@code start}부터 {@code want}(ASCII)와 ASCII 대소문자만 무시하고 같은지. */
+  static boolean asciiEqualsIgnoreCase(String s, int start, String want) {
+    if (s == null || want == null || start < 0 || start + want.length() > s.length()) return false;
+    for (int k = 0; k < want.length(); k++) {
+      char x = s.charAt(start + k);
+      char y = want.charAt(k);
+      if (x == y) continue;
+      if (x >= 'A' && x <= 'Z') x += 32;
+      if (y >= 'A' && y <= 'Z') y += 32;
+      if (x != y) return false;
+    }
+    return true;
+  }
+
+  /**
    * v0.1.9: HTML의 rel은 ASCII 공백으로 나눈 토큰 목록(WHATWG HTML "unordered set of unique
    * space-separated tokens")이다. 그중 한 토큰이 정확히 {@code canonical}이면 true.
-   * 소문자화된 값을 받는다. U+00A0 같은 비ASCII 공백은 토큰 구분자가 아니다(HTML5와 같음).
+   * v0.2.2: 토큰 비교는 ASCII 대소문자만 무시한다(비ASCII가 ASCII로 접히지 않는다).
+   * U+00A0 같은 비ASCII 공백은 토큰 구분자가 아니다(HTML5와 같음).
    */
   private static boolean relHasCanonical(String value) {
     if (value == null) return false;
@@ -1626,7 +1746,7 @@ public final class AppUpdater {
       while (i < n && isHtmlSpace(value.charAt(i))) i++;
       int start = i;
       while (i < n && !isHtmlSpace(value.charAt(i))) i++;
-      if (i - start == 9 && value.regionMatches(start, "canonical", 0, 9)) return true;
+      if (i - start == 9 && asciiEqualsIgnoreCase(value, start, "canonical")) return true;
     }
     return false;
   }
@@ -1695,7 +1815,7 @@ public final class AppUpdater {
   public static boolean verifySha256(byte[] data, String expectedHex) {
     if (!isSha256Hex(expectedHex)) return false;
     String actual = sha256Hex(data);
-    return actual.equalsIgnoreCase(expectedHex);
+    return asciiEqualsIgnoreCase(actual, expectedHex);
   }
 
   /**
@@ -1781,23 +1901,37 @@ public final class AppUpdater {
    * (in the last 22 + 65,535 bytes) must be consistent. Returns false for missing files,
    * directories, links, empty files and truncated/corrupt archives, so a 0-byte or half-written
    * file left under a pending name is never offered to the system installer.
+   *
+   * <p>v0.2.2: isSymlink/isFile 확인 뒤 RandomAccessFile(경로를 다시 열어 링크를 따라감)로 읽던
+   * TOCTOU를 없앴다. 이제 {@link #isRegularNoFollow}로 일반 파일인지 본 뒤
+   * {@code FileChannel.open(…, READ, LinkOption.NOFOLLOW_LINKS)}로 <b>한 번만</b> 열고(O_NOFOLLOW —
+   * 여는 순간 링크면 IOException), 연 직후에도 그 자리가 일반 파일인지 다시 확인한 다음,
+   * <b>같은 채널</b>에서 위치 지정 읽기({@code ch.read(buf, position)})로 머리 4바이트와 EOCD 꼬리 창을
+   * 읽는다. 크기도 경로가 아니라 연 채널의 {@code ch.size()}로 잰다.
    */
   public static boolean apkFileIntact(File file) {
-    if (file == null || isSymlink(file) || !file.isFile()) return false;
-    long length = file.length();
-    if (length < 22L || length > MAX_APK_BYTES) return false;
-    try (java.io.RandomAccessFile raf = new java.io.RandomAccessFile(file, "r")) {
-      byte[] head = new byte[4];
-      raf.readFully(head);
+    if (file == null || isSymlink(file) || !file.isFile() || !isRegularNoFollow(file)) return false;
+    java.nio.channels.FileChannel ch = null;
+    try {
+      // v0.2.2: 경로를 다시 여는 RandomAccessFile 대신 NOFOLLOW_LINKS로 한 번에 연다(여는 순간 링크면 실패).
+      ch = java.nio.channels.FileChannel.open(file.toPath(),
+          java.nio.file.StandardOpenOption.READ, java.nio.file.LinkOption.NOFOLLOW_LINKS);
+      // 연 직후 그 자리가 여전히 일반 파일인지 다시 본다(디렉터리·특수 파일은 FileChannel.open이 성공할 수 있다).
+      if (!isRegularNoFollow(file)) return false;
+      long length = ch.size();
+      if (length < 22L || length > MAX_APK_BYTES) return false;
+      java.nio.ByteBuffer head = java.nio.ByteBuffer.allocate(4);
+      if (readAt(ch, head, 0L) != 4) return false;
+      byte[] h = head.array();
       boolean startZip =
-          head[0] == 'P'
-              && head[1] == 'K'
-              && ((head[2] == 3 && head[3] == 4) || (head[2] == 5 && head[3] == 6));
+          h[0] == 'P'
+              && h[1] == 'K'
+              && ((h[2] == 3 && h[3] == 4) || (h[2] == 5 && h[3] == 6));
       if (!startZip) return false;
       int tailLen = (int) Math.min(length, 22L + 0xFFFFL);
-      byte[] tail = new byte[tailLen];
-      raf.seek(length - tailLen);
-      raf.readFully(tail);
+      java.nio.ByteBuffer tailBuf = java.nio.ByteBuffer.allocate(tailLen);
+      if (readAt(ch, tailBuf, length - tailLen) != tailLen) return false;
+      byte[] tail = tailBuf.array();
       long base = length - tailLen;
       for (int i = tailLen - 22; i >= 0; i--) {
         if (tail[i] == 'P' && tail[i + 1] == 'K' && tail[i + 2] == 5 && tail[i + 3] == 6) {
@@ -1807,7 +1941,35 @@ public final class AppUpdater {
       return false;
     } catch (IOException | RuntimeException e) {
       return false;
+    } finally {
+      if (ch != null) {
+        try {
+          ch.close();
+        } catch (IOException ignored) {
+        }
+      }
     }
+  }
+
+  /**
+   * v0.2.2: 연 채널의 {@code position}에서 {@code buf}가 찰 때까지 위치 지정 읽기(seek 없음).
+   * 다 읽기 전에 EOF(또는 64번 넘게 0바이트)면 읽은 바이트 수를 돌려준다.
+   */
+  private static int readAt(java.nio.channels.FileChannel ch, java.nio.ByteBuffer buf, long position)
+      throws IOException {
+    int total = 0;
+    int zeroReads = 0;
+    while (buf.hasRemaining()) {
+      int n = ch.read(buf, position + total);
+      if (n < 0) break;
+      if (n == 0) {
+        if (++zeroReads > 64) break;
+        continue;
+      }
+      zeroReads = 0;
+      total += n;
+    }
+    return total;
   }
 
   /** EOCD check for a window starting at absolute offset {@code base} of a {@code total}-byte file. */

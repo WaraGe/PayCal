@@ -10,7 +10,7 @@ PayCal records your shifts on a **monthly calendar as clear as Naver Calendar** 
 minimum wage, statutory public holidays, the Labor Standards Act's weekly holiday allowance (주휴수당) and
 overtime / night / holiday premiums, plus 3.3% or four major insurances, down to your estimated take-home pay.
 
-Current version: **v0.2.1** (`versionCode 21`) · package `dev.warage.paycal` · license GPL-3.0-only
+Current version: **v0.2.2** (`versionCode 22`) · package `dev.warage.paycal` · license GPL-3.0-only
 
 ## Tabs & sections
 
@@ -20,6 +20,16 @@ Current version: **v0.2.1** (`versionCode 21`) · package `dev.warage.paycal` ·
 | **급여·통계 (Pay & stats)** | `SUMMARY` · `SEARCH` · `BREAKDOWN` · `BY WORKPLACE` · `WEEKLY ALLOWANCE` | Period summary by pay cycle & workplace filter (gross, net, deductions, payday D-day, goal progress bar, stats summary), recent 6-month comparison & yearly totals, shift search (fix straight from `[수정]`), itemised breakdown, per-workplace totals, weekly allowance table & weekly-allowance leak check. |
 | **스캔 (Scan)** | `SCAN` | Capture or pick a payslip/contract photo, **EXIF rotation correction**, on-device OCR (Tesseract Korean+English) / optional Gemini API, fix the work time in the result dialog with time pickers and save a template, clipboard / shared-text auto-fill. |
 | **설정 (Settings)** | `WORKPLACES` · `TEMPLATES` · `QUICK CLOCK` · `EXPORT · BACKUP` · `OCR` · `THEME` · `LIQUID GLASS` · `ICON` · `UPDATE` · `ABOUT` | Workplaces (colour · wage · break · 5+ employees · weekly allowance · tax · pay-cycle start · payday · meal · monthly goal), templates, clock-in timer, CSV/text/JSON export & backup/restore, own Gemini API key (OCR card), theme, Liquid Glass, 5 app icons, update, app info. |
+
+## What's new in v0.2.2
+
+- **Remaining TOCTOU closed (`AppUpdater.apkFileIntact` · `ScanProvider.openFile`)**: `apkFileIntact` no longer re-opens the path with `RandomAccessFile` after the `isSymlink`/`isFile` check. It checks `isRegularNoFollow`, opens **once** with `FileChannel.open(…, READ, LinkOption.NOFOLLOW_LINKS)` (fails on a link at open time), re-checks that it is still a regular file, then does positional reads (`ch.read(buf, position)`) on the same channel for the 4-byte header and the EOCD tail window (size from `ch.size()`). `ScanProvider.openFile` opens with `Os.open(path, O_RDONLY | O_NOFOLLOW | O_CLOEXEC)` (write mode `O_WRONLY | O_CREAT | O_TRUNC | O_NOFOLLOW | O_CLOEXEC`, 0600), checks `Os.fstat(fd).st_mode` with `S_ISREG`, then returns `ParcelFileDescriptor.dup(fd)`.
+- **HTML5 numeric character references (`AppUpdater.decodeNumericCharRefs`)**: `rel` attribute values are decoded like HTML5 — `canon&#105;cal` and `&#x63;anonical` are canonical. `&#0;`, surrogates (`&#xD800;`–`&#xDFFF;`) and `&#x110000;`+ (however many digits) become `U+FFFD`; C1 (`&#x80;`–`&#x9F;`) maps through windows-1252 (`&#x80;`→€, `&#x85;`→…, `&#x9F;`→Ÿ; unmapped 0x81·0x8D·0x8F·0x90·0x9D stay). Only `&#9;`·`&#10;`·`&#12;`·`&#13;`·`&#32;` become HTML5 whitespace, and a reference without `;` followed by an ASCII alphanumeric or `=` is not decoded.
+- **ASCII-only case folding (`AppUpdater.asciiEqualsIgnoreCase`)**: `toLowerCase(Locale.ROOT)`/`equalsIgnoreCase` fold Turkish `ı` (U+0131), `İ` (U+0130) and Kelvin `K` (U+212A) onto ASCII — `rel`, `canonical` and hex comparisons now fold only ASCII A–Z (no `String.equalsIgnoreCase` left in AppUpdater).
+- **Practical improvement — SHA-256 backup content fingerprint (`PayStore.backupSignature` · 5-field `BackupStamp` · `changeHint`)**: the backup stamp is `atMs|workplaces|shifts|templates|signature(64 hex)`, where the signature is the SHA-256 of the `encode` text with only `exportedAt` fixed, so it ignores backup time and changes when memos, wages, times, names etc. change. Same counts but a different fingerprint shows `이후 변경됨 — 다시 백업하세요 · 기록 수는 같지만 내용이 달라졌습니다.`; identical shows `지금과 같음 · 백업한 뒤 기록 수와 내용이 그대로입니다.` (legacy 4-field stamps compare counts only).
+- **Restore summary fingerprints (`RestoreDelta`)**: the restore summary compares fingerprints before/after restore and of the last JSON backup (`기록 수는 같지만 내용이 달라졌습니다.` / `없음 — 마지막 JSON 백업과 내용이 같습니다.`). At 360dp the dialog's 272dp inner width fits the longest token and wraps on spaces; `op_text_secondary` body and `op_warning` hint contrast ≥ 4.5:1 in light and dark.
+- **Verification**: JVM unit tests **2,025/2,025 passed** — `apkFileIntact` `NOFOLLOW_LINKS`/positional read/FIFO, `ScanProvider.openFile` `O_NOFOLLOW`/`S_ISREG`/`dup`, numeric references both paths across chunks, `asciiEqualsIgnoreCase` ı/İ/K, `backupSignature` content changes, 5-field `BackupStamp`/`changeHint`/`RestoreDelta`, 360dp wrap/contrast, absolute rules, six-language READMEs.
+- **Not verified on a device**: update install and camera capture screens through `FileChannel.open(…, NOFOLLOW_LINKS)` · `Os.open(O_NOFOLLOW)` · `Os.fstat` · `ParcelFileDescriptor.dup`, and the restore dialog's new fingerprint lines at 360dp, were not run in this build environment (no KVM).
 
 ## What's new in v0.2.1
 
@@ -268,8 +278,8 @@ Current version: **v0.2.1** (`versionCode 21`) · package `dev.warage.paycal` ·
 
 ## Download & install
 
-- Releases: <https://github.com/WaraGe/PayCal/releases/latest> — `PayCal-0.2.1.apk` and `PayCal-0.2.1.apk.sha256`
-- Release notes: [docs/releases/v0.2.1.md](docs/releases/v0.2.1.md)
+- Releases: <https://github.com/WaraGe/PayCal/releases/latest> — `PayCal-0.2.2.apk` and `PayCal-0.2.2.apk.sha256`
+- Release notes: [docs/releases/v0.2.2.md](docs/releases/v0.2.2.md)
 - Verify SHA-256 before installing. Signature: APK Signature Scheme v3 only (minSdk 28).
 - In-app: `[근무지 · 설정] → 앱 업데이트` checks GitHub `WaraGe/PayCal` and verifies SHA-256 before opening the installer.
 
@@ -296,7 +306,7 @@ set -a; . /workspace/paycal-keystore/keystore.env; set +a
 apksigner sign --ks "$PAYCAL_KEYSTORE" --ks-type JKS --ks-key-alias "$PAYCAL_KEY_ALIAS" \
   --ks-pass env:PAYCAL_STORE_PASS --key-pass env:PAYCAL_KEY_PASS \
   --v1-signing-enabled false --v2-signing-enabled false --v3-signing-enabled true \
-  --min-sdk-version 28 --out PayCal-0.2.1.apk paycal-unsigned.apk
+  --min-sdk-version 28 --out PayCal-0.2.2.apk paycal-unsigned.apk
 ```
 
 The release keystore stays outside the repo at `/workspace/paycal-keystore/` (never commit `*.jks` or `keystore.env`).
@@ -328,7 +338,7 @@ src/dev/warage/paycal/
   RecentMonths.java       6-month comparison and annual totals summary (average, best month, year-to-date) (pure Java, v0.0.7)
   ShiftSearch.java        quick search of pay-period shifts by workplace name, memo and date (NFC, AND, estimated gross badge) (pure Java, v0.0.8/v0.0.9)
   AppFacts.java            version · permission · saved-record summary for the app info card (pure Java, v0.1.0)
-  RestoreDelta.java        JSON backup restore summary — what changed vs this device before · last JSON backup (pure Java, v0.2.1)
+  RestoreDelta.java        JSON backup restore summary — count and content-fingerprint differences vs before · last JSON backup (pure Java, v0.2.1/v0.2.2)
   ShiftPlanner.java        copy same weekday last week, copy a day to another date, weekday repeat fill (pure Java)
   ScanIntake.java          clipboard document detection and summary (pure Java)
   CalendarGrid.java        monthly grid (holidays, today, shift chips)
@@ -352,6 +362,7 @@ tests/                     PayCalTest.java + run-tests.sh (1,999 checks)
 tools/make_icons.py        generates the 5 icon variants (PIL)
 docs/SOURCES.md            official sources, holiday tables, benchmark notes
 docs/OCR_DECISION.md       OCR decision: why v0.1.1 adopts on-device Tesseract, file hashes, optional Gemini API key mode
+docs/releases/v0.2.2.md    v0.2.2 release notes (remaining TOCTOU · HTML5 numeric refs · ASCII case folding · SHA-256 backup fingerprint)
 docs/releases/v0.2.1.md    v0.2.1 release notes (code-point tag budget · MAX_AT_MS · C1 · O_NOFOLLOW · restore summary)
 docs/releases/v0.1.4.md    v0.1.4 release notes (HTML5 empty comments · SafePrefs · 6-week cell budget · shift duplicate)
 docs/releases/v0.1.3.md    v0.1.3 release notes (one-screen calendar · 4 tabs, EXIF rotation · OCR robustness)

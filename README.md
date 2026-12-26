@@ -9,7 +9,7 @@
 PayCal은 **네이버 캘린더처럼 한눈에 들어오는 월간 달력**에 근무를 기록하고, 2026·2027 대한민국 최저임금과
 법정공휴일, 근로기준법의 주휴수당·연장·야간·휴일 가산, 3.3%·4대보험 공제를 계산해 예상 실수령액까지 보여 주는 앱입니다.
 
-현재 버전: **v0.2.1** (`versionCode 21`) · 패키지 `dev.warage.paycal` · 라이선스 GPL-3.0-only
+현재 버전: **v0.2.2** (`versionCode 22`) · 패키지 `dev.warage.paycal` · 라이선스 GPL-3.0-only
 
 ## 탭과 섹션
 
@@ -19,6 +19,16 @@ PayCal은 **네이버 캘린더처럼 한눈에 들어오는 월간 달력**에 
 | **급여·통계** | `SUMMARY` · `SEARCH` · `BREAKDOWN` · `BY WORKPLACE` · `WEEKLY ALLOWANCE` | 정산 월·근무지 필터 기준 정산 요약(세전·예상 실수령액·공제액·급여일 D-day·월 목표 진행률 막대·통계 요약), 최근 6개월 비교·연간 누적, 근무 기록 검색(`[수정]` 바로 수정), 항목별 상세, 근무지별 집계, 주차별 주휴수당 표와 주휴 누수 점검. |
 | **스캔** | `SCAN` | 급여명세서·근로계약서 사진 촬영·선택, **EXIF 회전 보정** 뒤 기기 안 OCR(Tesseract 한글+영문)·선택형 Gemini API로 글자 읽기, OCR 확인 창에서 근무 시간을 시간 피커로 고쳐 템플릿 저장, 기기 글자 추출·공유 글자 자동 기입. |
 | **설정** | `WORKPLACES` · `TEMPLATES` · `QUICK CLOCK` · `EXPORT · BACKUP` · `OCR` · `THEME` · `LIQUID GLASS` · `ICON` · `UPDATE` · `ABOUT` | 근무지 관리(색상·시급·휴게·5인 이상·주휴수당·공제·정산 시작일·급여일·식대·월 목표), 근무 템플릿, 출퇴근 타이머, CSV·텍스트·JSON 내보내기와 백업·복원, 본인 Gemini API 키(OCR 카드), 테마, 리퀴드 글래스, 앱 아이콘 5종, 업데이트, 앱 정보. |
+
+## v0.2.2 새 기능
+
+- **잔여 TOCTOU 마감 (`AppUpdater.apkFileIntact`·`ScanProvider.openFile`)**: `apkFileIntact`가 `isSymlink`/`isFile` 확인 뒤 `RandomAccessFile`로 경로를 다시 열던 틈을 없앴습니다. 이제 `isRegularNoFollow`로 일반 파일인지 본 뒤 `FileChannel.open(…, READ, LinkOption.NOFOLLOW_LINKS)`로 한 번만 열고(여는 순간 링크면 실패), 연 직후 다시 일반 파일인지 확인한 다음 같은 채널에서 위치 지정 읽기(`ch.read(buf, position)`)로 머리 4바이트와 EOCD 꼬리 창을 읽습니다(크기도 `ch.size()`). `ScanProvider.openFile`은 `Os.open(path, O_RDONLY | O_NOFOLLOW | O_CLOEXEC)`(쓰기 모드는 `O_WRONLY | O_CREAT | O_TRUNC | O_NOFOLLOW | O_CLOEXEC`, 0600)로 열고 `Os.fstat(fd).st_mode`의 `S_ISREG` 확인 뒤 `ParcelFileDescriptor.dup(fd)`로 넘깁니다.
+- **HTML5 숫자 문자 참조 (`AppUpdater.decodeNumericCharRefs`)**: `rel` 속성 값을 HTML5처럼 해석합니다 — `canon&#105;cal`·`&#x63;anonical`도 canonical입니다. `&#0;`·서로게이트(`&#xD800;`–`&#xDFFF;`)·`&#x110000;` 이상(자릿수가 아무리 길어도)은 `U+FFFD`, C1(`&#x80;`–`&#x9F;`)은 windows-1252로 옮깁니다(`&#x80;`→€, `&#x85;`→…, `&#x9F;`→Ÿ, 표에 없는 0x81·0x8D·0x8F·0x90·0x9D는 그대로). 공백이 되는 참조는 `&#9;`·`&#10;`·`&#12;`·`&#13;`·`&#32;`뿐이라 `&#x85;`·`&#0;`·`&#xA0;`·`&#x3000;`은 토큰 구분자가 아니고, 세미콜론 없이 뒤가 ASCII 영숫자/`=`면 참조로 읽지 않습니다.
+- **ASCII 대소문자만 무시 (`AppUpdater.asciiEqualsIgnoreCase`)**: 문자열 전체를 `toLowerCase(Locale.ROOT)`/`equalsIgnoreCase`로 접으면 터키어 `ı`(U+0131)·`İ`(U+0130)·Kelvin `K`(U+212A) 같은 비ASCII 글자가 ASCII와 같아집니다 → `rel`·`canonical`·hex 비교를 ASCII A–Z만 접도록 바꿨습니다(`String.equalsIgnoreCase` 제거).
+- **실용 개선 — SHA-256 백업 내용 지문 (`PayStore.backupSignature`·`BackupStamp` 5칸·`changeHint`)**: 백업 스탬프를 `atMs|건수 3개|내용지문(64자 hex)`로 저장합니다. 지문은 exportedAt만 고정한 `encode` 문자열의 SHA-256이라 백업 시각과 무관하고, 지금 데이터(메모·시급·시간·이름 등)가 바뀌면 달라집니다. 건수가 같아도 지문이 다르면 `이후 변경됨 — 다시 백업하세요 · 기록 수는 같지만 내용이 달라졌습니다.`, 지문까지 같으면 `지금과 같음 · 백업한 뒤 기록 수와 내용이 그대로입니다.`를 보여 줍니다(예전 4칸 스탬프는 건수로만 비교).
+- **복원 요약 지문 (`RestoreDelta`)**: 복원 완료 요약이 복원 전·뒤와 마지막 JSON 백업의 지문을 견줘 건수가 같아도 `기록 수는 같지만 내용이 달라졌습니다.` / `없음 — 마지막 JSON 백업과 내용이 같습니다.`로 알립니다. 안내창 안쪽 272dp(360dp 화면)에서 가장 긴 토큰도 들어가고 공백에서 줄바꿈하며, 본문 `op_text_secondary`·힌트 `op_warning` 대비는 라이트·다크 모두 ≥ 4.5:1입니다.
+- **검증**: JVM 단위 테스트 **2,025/2,025 통과** — `apkFileIntact` `NOFOLLOW_LINKS`·위치 읽기·FIFO, `ScanProvider.openFile` `O_NOFOLLOW`·`S_ISREG`·`dup`, 숫자 참조(0·서로게이트·범위 초과·windows-1252 C1·ASCII 공백) 두 경로 청크, `asciiEqualsIgnoreCase` ı/İ/K, `backupSignature` 내용 변화·`BackupStamp` 5칸·`changeHint`·`RestoreDelta`, 360dp 줄바꿈·대비, 절대 규칙·6개 언어 README.
+- **실기기 미검증**: `FileChannel.open(…, NOFOLLOW_LINKS)`·`Os.open(O_NOFOLLOW)`·`Os.fstat`·`ParcelFileDescriptor.dup` 경로의 업데이트 설치·카메라 촬영 화면, 복원 완료 다이얼로그의 새 지문 문단 줄바꿈은 이 빌드 환경(KVM 없음)에서 실행 검증하지 못했습니다.
 
 ## v0.2.1 새 기능
 
@@ -268,8 +278,8 @@ PayCal은 **네이버 캘린더처럼 한눈에 들어오는 월간 달력**에 
 
 ## 다운로드 · 설치
 
-- 릴리스: <https://github.com/WaraGe/PayCal/releases/latest> — `PayCal-0.2.1.apk` 와 `PayCal-0.2.1.apk.sha256`
-- 릴리스 노트: [docs/releases/v0.2.1.md](docs/releases/v0.2.1.md)
+- 릴리스: <https://github.com/WaraGe/PayCal/releases/latest> — `PayCal-0.2.2.apk` 와 `PayCal-0.2.2.apk.sha256`
+- 릴리스 노트: [docs/releases/v0.2.2.md](docs/releases/v0.2.2.md)
 - SHA-256 확인 후 설치하세요. 서명: APK Signature Scheme v3 전용(minSdk 28).
 - 앱 안 `[근무지 · 설정] → 앱 업데이트`에서 새 버전을 확인할 수 있습니다(GitHub `WaraGe/PayCal`, SHA-256 검증 후 설치 화면).
 
@@ -297,7 +307,7 @@ set -a; . /workspace/paycal-keystore/keystore.env; set +a
 apksigner sign --ks "$PAYCAL_KEYSTORE" --ks-type JKS --ks-key-alias "$PAYCAL_KEY_ALIAS" \
   --ks-pass env:PAYCAL_STORE_PASS --key-pass env:PAYCAL_KEY_PASS \
   --v1-signing-enabled false --v2-signing-enabled false --v3-signing-enabled true \
-  --min-sdk-version 28 --out PayCal-0.2.1.apk paycal-unsigned.apk
+  --min-sdk-version 28 --out PayCal-0.2.2.apk paycal-unsigned.apk
 ```
 
 릴리스 키스토어는 저장소 밖 `/workspace/paycal-keystore/`에 있습니다(`*.jks`, `keystore.env` 커밋 금지).
@@ -331,7 +341,7 @@ src/dev/warage/paycal/
   RecentMonths.java       최근 6개월 비교·연간 누적 요약(평균·최고 달·연간 누적) (순수 Java, v0.0.7)
   ShiftSearch.java        정산 기간 근무 기록 빠른 검색(근무지 이름·메모·날짜, NFC·AND·세전 추정 배지) (순수 Java, v0.0.8/v0.0.9)
   AppFacts.java            앱 정보 카드용 버전·권한·저장 기록 수 요약 (순수 Java, v0.1.0)
-  RestoreDelta.java        JSON 백업 복원 완료 요약 — 복원 전 이 기기·마지막 JSON 백업과 달라진 점 (순수 Java, v0.2.1)
+  RestoreDelta.java        JSON 백업 복원 완료 요약 — 복원 전 이 기기·마지막 JSON 백업과의 건수·내용 지문 차이 (순수 Java, v0.2.1/v0.2.2)
   ShiftPlanner.java        지난주 복사·날짜 복사(copyDay)·요일 반복 등록 (순수 Java)
   ScanIntake.java          클립보드 문서 감지·요약 (순수 Java)
   CalendarGrid.java        월간 달력 격자(공휴일·오늘·근무 칩)
@@ -355,6 +365,7 @@ tests/                     PayCalTest.java + run-tests.sh (1,999개 검사)
 tools/make_icons.py        5종 아이콘 생성 스크립트(PIL)
 docs/SOURCES.md            공식 출처·공휴일 표·벤치마크 기록
 docs/OCR_DECISION.md       OCR 결정: v0.1.1 온디바이스 Tesseract 도입 근거·파일 해시·선택형 Gemini API 키 모드
+docs/releases/v0.2.2.md    v0.2.2 릴리스 노트 (잔여 TOCTOU·HTML5 숫자 참조·ASCII 대소문자·SHA-256 백업 지문)
 docs/releases/v0.2.1.md    v0.2.1 릴리스 노트 (한글 제목 코드 포인트 예산·MAX_AT_MS·C1·O_NOFOLLOW·복원 요약)
 docs/releases/v0.1.4.md    v0.1.4 릴리스 노트 (HTML5 빈 주석·SafePrefs 타입 안전·6주 달 칸 예산·근무 복제)
 docs/releases/v0.1.3.md    v0.1.3 릴리스 노트 (달력 한 화면 개편·4탭, EXIF 회전 보정·OCR 견고성)

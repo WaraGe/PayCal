@@ -1,5 +1,53 @@
 # PayCal — Changelog
 
+## v0.2.2 — 2026-12-26
+
+`versionCode 22`. `v0.2.1` 다음 심층 감사·안정화 릴리스입니다. 직전 감사에서 남긴 **잔여 TOCTOU 두 곳**
+(`AppUpdater.apkFileIntact`·`ScanProvider.openFile`)을 `NOFOLLOW_LINKS`/`O_NOFOLLOW` 단일 열기 + `isRegularNoFollow`/`fstat S_ISREG` + 위치 지정 읽기로 마감했고,
+업데이트 HTML 스캐너에 **HTML5 숫자 문자 참조**(`&#0;`·서로게이트·`&#x110000;` 이상 → `U+FFFD`, C1 → windows-1252)와
+**ASCII 전용 대소문자 비교**(터키어 `ı`/`İ`·Kelvin `K` 우회 차단)를 넣었습니다. 실용 개선으로 **SHA-256 백업 내용 지문**
+(`backupSignature`)을 더해 건수가 같아도 내용이 바뀌면 `이후 변경됨 — 다시 백업하세요`를 감지합니다. 권한은 2개 그대로입니다.
+
+### 심층 감사 수정
+- **`AppUpdater.apkFileIntact` TOCTOU (`FileChannel` + `NOFOLLOW_LINKS` + 위치 지정 읽기)**: `isSymlink`/`isFile` 확인 뒤 `RandomAccessFile`로 경로를 다시 열던 틈을 없앴습니다.
+  `isRegularNoFollow(file)`로 일반 파일인지 본 뒤 `FileChannel.open(file.toPath(), StandardOpenOption.READ, LinkOption.NOFOLLOW_LINKS)`로 한 번만 열고,
+  연 직후 다시 `isRegularNoFollow(file)` 확인·크기는 `ch.size()`, 머리 4바이트·EOCD 꼬리 창은 같은 채널에서 `ch.read(buf, position + total)` 위치 지정 읽기입니다.
+  정상 ZIP true · 심링크·폴더 false · FIFO는 열지 않고 지연 없이 false.
+- **`ScanProvider.openFile` TOCTOU**: `ParcelFileDescriptor.open(f, flags)`(경로 재열기) 대신 `Os.open(f.getPath(), flags, write ? 0600 : 0)` —
+  읽기 `O_RDONLY | O_NOFOLLOW | O_CLOEXEC`, 쓰기 `O_WRONLY | O_CREAT | O_TRUNC | O_NOFOLLOW | O_CLOEXEC` — 후 `Os.fstat(fd).st_mode`의 `OsConstants.S_ISREG` 확인,
+  `ParcelFileDescriptor.dup(fd)` 반환, `Os.close(fd)`.
+- **`AppUpdater.decodeNumericCharRefs` HTML5 숫자 문자 참조**: `rel` 속성 값의 `&#…;`·`&#x…;`를 HTML5 규칙으로 해석합니다 — `canon&#105;cal`·`&#x63;anonical`도 canonical.
+  `&#0;`·서로게이트(`&#xD800;`–`&#xDFFF;`)·`&#x110000;` 이상(자릿수가 아무리 길어도)은 `U+FFFD`, C1(`0x80`–`0x9F`)은 windows-1252(`&#x80;`→€, `&#x85;`→…, `&#x9F;`→Ÿ,
+  표에 없는 0x81·0x8D·0x8F·0x90·0x9D는 그대로). 공백이 되는 참조는 `&#9;`·`&#10;`·`&#12;`·`&#13;`·`&#32;`뿐이며 세미콜론 없이 뒤가 ASCII 영숫자/`=`면 해석하지 않습니다.
+  문자열·스트림 두 경로(1~64바이트 청크)가 24종 페이지에서 같은 답을 냅니다.
+- **`AppUpdater.asciiEqualsIgnoreCase` ASCII 전용 대소문자**: `toLowerCase(Locale.ROOT)`·`String.equalsIgnoreCase`는 터키어 `ı`(U+0131)·`İ`(U+0130)·Kelvin `K`(U+212A)를 ASCII와 접습니다.
+  `rel` 이름·`canonical` 토큰·hex 비교를 ASCII A–Z만 접도록 바꿨고 AppUpdater에서 `String.equalsIgnoreCase`를 없앴습니다(`rel="canonıcal"` 등 거부).
+
+### 실용 개선
+- **SHA-256 백업 내용 지문 (`PayStore.backupSignature`·`BackupStamp` 5칸·`changeHint`)**: 백업 스탬프를 `atMs|workplaces|shifts|templates|signature`(소문자 64자 hex)로 저장합니다.
+  지문은 `exportedAt`만 고정한 `encode` 문자열의 SHA-256이라 백업 시각과 무관하고 메모·시급·시간·이름 등 내용이 바뀌면 달라집니다.
+  건수가 같아도 지문이 다르면 `이후 변경됨 — 다시 백업하세요 · 기록 수는 같지만 내용이 달라졌습니다.`, 지문까지 같으면
+  `지금과 같음 · 백업한 뒤 기록 수와 내용이 그대로입니다.`(예전 4칸 스탬프·지문 없음/형식 오류는 건수 비교로 폴백).
+- **복원 요약 지문 (`RestoreDelta`)**: 복원 전·뒤와 마지막 JSON 백업의 지문을 견줘 건수가 같아도 `기록 수는 같지만 내용이 달라졌습니다.` /
+  `없음 — … 내용이 같습니다.`로 알립니다. 안내창 안쪽 272dp(360dp)에서 가장 긴 토큰도 들어가고 공백에서 줄바꿈(싱글라인·말줄임 없음, 줄간격 1.18),
+  본문 `op_text_secondary`·힌트 `op_warning` 대비 라이트·다크 모두 ≥ 4.5:1.
+
+### 변경
+- 매니페스트 `versionCode 22` / `versionName 0.2.2`, `AppUpdater.USER_AGENT` `PayCal/0.2.2`.
+- `docs/releases/v0.2.2.md`·`docs/SOURCES.md`(20절)·6개 언어 README(v0.2.2 절)·CHANGELOG 갱신.
+
+### 검증
+- JVM 단위 테스트 **2,025/2,025 통과** (`sh tests/run-tests.sh`, v0.2.1 1,999 + v0.2.2 신규 26개 검사):
+  `apkFileIntact` 소스 계약·동작(ZIP·심링크·폴더·FIFO), `ScanProvider.openFile` `Os.open`·`O_NOFOLLOW`·`fstat`·`S_ISREG`·`dup`,
+  `decodeNumericCharRefs`(`&#0;`·서로게이트·범위 초과·windows-1252 C1·ASCII 공백·세미콜론 규칙), `asciiEqualsIgnoreCase`(ı/İ/K),
+  HTML 숫자 참조 24종 × 두 경로 청크, `backupSignature`(결정성·내용 변화·cleanText), 5칸 `BackupStamp` encode/parse/경계, `changeHint`, MainActivity 연결,
+  `RestoreDelta` 지문·360dp 토큰 폭·안내창 줄바꿈·대비, 절대 규칙·6개 언어 README.
+- 서명: 기존 `/workspace/paycal-keystore/` 재사용, APK Signature Scheme v3 전용(v1/v2 비활성), signer cert SHA-256 `AC:E3:65:E5:D0:D6:14:DA:51:16:E4:D5:36:9A:2E:E5:63:21:D5:F6:1A:27:5A:6A:19:F7:B7:9D:67:A0:64:70`(v0.2.1과 동일).
+- `zipalign -c 4`·`apksigner verify` OK(v1 false / v2 false / v3 true), versionCode 22 / versionName 0.2.2 / minSdk 28 / targetSdk 35 / 권한 2개.
+- 릴리스 자산 `PayCal-0.2.2.apk`(**9,761,561 bytes**, SHA-256 `c0ca0fc60450aec10842d45d5cb3c75e66a77f3dd8568e11c5ae34b462ca63f9`)·`PayCal-0.2.2.apk.sha256` (GitHub Releases `Latest`).
+- 실기기 미검증: `FileChannel.open(…, NOFOLLOW_LINKS)`·`Os.open(O_NOFOLLOW)`·`Os.fstat`·`ParcelFileDescriptor.dup` 경로의 업데이트 설치·카메라 촬영 화면,
+  복원 완료 다이얼로그의 새 지문 문단 줄바꿈·360dp 다크 대비 체감은 이 빌드 환경(KVM 없음)에서 실행 검증하지 못했습니다.
+
 ## v0.2.1 — 2026-12-26
 
 `versionCode 21`. `v0.2.0` 다음 심층 감사·안정화 릴리스입니다. 업데이트 HTML 스캐너의 canonical 요소 길이 예산을

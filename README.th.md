@@ -10,7 +10,7 @@ PayCal บันทึกกะการทำงานบน **ปฏิทิ�
 วันหยุดราชการตามกฎหมาย เงินชดเชยวันหยุดรายสัปดาห์ (주휴수당) และค่าล่วงเวลา/กลางคืน/วันหยุดตามกฎหมายแรงงาน
 รวมทั้งหัก 3.3% หรือประกันสังคม 4 ประเภท จนถึงเงินสุทธิโดยประมาณ
 
-เวอร์ชันปัจจุบัน: **v0.2.1** (`versionCode 21`) · แพ็กเกจ `dev.warage.paycal` · สัญญาอนุญาต GPL-3.0-only
+เวอร์ชันปัจจุบัน: **v0.2.2** (`versionCode 22`) · แพ็กเกจ `dev.warage.paycal` · สัญญาอนุญาต GPL-3.0-only
 
 ## แท็บและส่วนต่างๆ
 
@@ -20,6 +20,16 @@ PayCal บันทึกกะการทำงานบน **ปฏิทิ�
 | **급여·통계 (ค่าจ้าง·สถิติ)** | `SUMMARY` · `SEARCH` · `BREAKDOWN` · `BY WORKPLACE` · `WEEKLY ALLOWANCE` | สรุปรอบบัญชีตามเดือน/ตัวกรองสถานที่ทำงาน (ยอดก่อนหัก·เงินสุทธิ·ยอดหัก·วันจ่ายเงิน D-day·แถบเป้าหมาย·สรุปสถิติ), เปรียบเทียบ 6 เดือนล่าสุด·สะสมรายปี, ค้นหากะ (`[수정]` แก้ทันที), รายละเอียดรายการ, สรุปตามสถานที่ทำงาน, ตารางเงินชดเชยวันหยุดรายสัปดาห์·ตรวจการรั่วไหล. |
 | **สแกน (스캔)** | `SCAN` | ถ่าย/เลือกภาพสลิปเงินเดือน·สัญญาจ้าง, **แก้การหมุน EXIF**, OCR ในอุปกรณ์ (Tesseract เกาหลี+อังกฤษ)·Gemini API แบบเลือกได้, แก้เวลางานในหน้าต่างผลลัพธ์ด้วยตัวเลือกเวลาและบันทึกเป็นเทมเพลต, กรอกอัตโนมัติจากคลิปบอร์ด·ข้อความที่แชร์. |
 | **ตั้งค่า (설정)** | `WORKPLACES` · `TEMPLATES` · `QUICK CLOCK` · `EXPORT · BACKUP` · `OCR` · `THEME` · `LIQUID GLASS` · `ICON` · `UPDATE` · `ABOUT` | จัดการสถานที่ทำงาน·เทมเพลต·จับเวลาเข้า/ออกงาน·ส่งออก/สำรอง CSV·ข้อความ·JSON·คีย์ Gemini API ของตัวเอง (การ์ด OCR)·ธีม·Liquid Glass·ไอคอนแอป 5 แบบ·อัปเดต·ข้อมูลแอป. |
+
+## ฟีเจอร์ใหม่ใน v0.2.2
+
+- **ปิด TOCTOU ที่เหลือ (`AppUpdater.apkFileIntact` · `ScanProvider.openFile`)**: `apkFileIntact` ไม่เปิดพาธซ้ำด้วย `RandomAccessFile` หลังตรวจ `isSymlink`/`isFile` อีกแล้ว ตรวจ `isRegularNoFollow` แล้วเปิด**ครั้งเดียว**ด้วย `FileChannel.open(…, READ, LinkOption.NOFOLLOW_LINKS)` (ถ้าเป็นลิงก์ตอนเปิดจะล้มเหลว) ตรวจอีกครั้งว่ายังเป็นไฟล์ปกติ แล้วอ่านแบบระบุตำแหน่ง (`ch.read(buf, position)`) บนช่องสัญญาณเดียวกันทั้ง 4 ไบต์หัวและหน้าต่าง EOCD ท้าย (ขนาดจาก `ch.size()`) ส่วน `ScanProvider.openFile` เปิดด้วย `Os.open(path, O_RDONLY | O_NOFOLLOW | O_CLOEXEC)` (โหมดเขียน `O_WRONLY | O_CREAT | O_TRUNC | O_NOFOLLOW | O_CLOEXEC`, 0600) ตรวจ `S_ISREG` จาก `Os.fstat(fd).st_mode` แล้วคืน `ParcelFileDescriptor.dup(fd)`
+- **การอ้างอิงอักขระตัวเลข HTML5 (`AppUpdater.decodeNumericCharRefs`)**: ถอดรหัสค่าแอตทริบิวต์ `rel` แบบ HTML5 — `canon&#105;cal`·`&#x63;anonical` ก็เป็น canonical, `&#0;`·ตัวแทน (`&#xD800;`–`&#xDFFF;`)·`&#x110000;` ขึ้นไป (ตัวเลขยาวเท่าไรก็ตาม) → `U+FFFD`, C1 (`&#x80;`–`&#x9F;`) แปลงตาม windows-1252 (`&#x80;`→€, `&#x85;`→…, `&#x9F;`→Ÿ, 0x81·0x8D·0x8F·0x90·0x9D ที่ไม่มีในตารางคงไว้) เฉพาะ `&#9;`·`&#10;`·`&#12;`·`&#13;`·`&#32;` กลายเป็นช่องว่าง และถ้าไม่มี `;` แล้วตามด้วย ASCII ตัวอักษร/ตัวเลขหรือ `=` จะไม่ถอดรหัส
+- **ไม่สนตัวพิมพ์เฉพาะ ASCII (`AppUpdater.asciiEqualsIgnoreCase`)**: `toLowerCase(Locale.ROOT)`/`equalsIgnoreCase` ทั้งสตริงจะพับ `ı`(U+0131)·`İ`(U+0130)·Kelvin `K`(U+212A) เป็น ASCII → การเทียบ `rel`·`canonical`·hex จึงพับเฉพาะ ASCII A–Z (เอา `String.equalsIgnoreCase` ออก)
+- **ปรับปรุงใช้งานจริง — ลายนิ้วเนื้อหาสำรอง SHA-256 (`PayStore.backupSignature` · `BackupStamp` 5 ช่อง · `changeHint`)**: สแตมป์สำรองเป็น `atMs|จำนวน3ช่อง|ลายนิ้ว(64 hex)` โดยลายนิ้วคือ SHA-256 ของข้อความ `encode` ที่ตรึงเฉพาะ `exportedAt` จึงไม่ขึ้นกับเวลาสำรอง และเปลี่ยนเมื่อMemo·ค่าจ้าง·เวลา·ชื่อ ฯลฯ เปลี่ยน ถ้าจำนวนเท่ากันแต่ลายนิ้วต่าง แสดง `이후 변경됨 — 다시 백업하세요 · 기록 수는 같지만 내용이 달라졌습니다.`, ถ้าเท่ากันแสดง `지금과 같음 · 백업한 뒤 기록 수와 내용이 그대로입니다.` (สแตมป์ 4 ช่องเดิมเทียบแค่จำนวน)
+- **สรุปการคืนค่าด้วยลายนิ้ว (`RestoreDelta`)**: สรุปหลังคืนค่าเทียบลายนิ้วก่อน/หลังคืนค่าและของสำรอง JSON ล่าสุด — จำนวนเท่ากันก็แจ้ง `기록 수는 같지만 내용이 달라졌습니다.` / `없음 — 마지막 JSON 백업과 내용이 같습니다.` กล่อง안내กว้างใน 272dp (จอ 360dp) ใส่โทเคนยาวสุดได้และตัดบรรทัดที่ช่องว่าง ข้อความ `op_text_secondary`·คำเตือน `op_warning` คอนทราสต์สว่าง·มืด ≥ 4.5:1
+- **การตรวจสอบ**: JVM unit tests **ผ่าน 2,025/2,025** — `apkFileIntact` `NOFOLLOW_LINKS`·อ่านตามตำแหน่ง·FIFO, `ScanProvider.openFile` `O_NOFOLLOW`·`S_ISREG`·`dup`, การอ้างอิงตัวเลขสองเส้นทางทุก chunk, `asciiEqualsIgnoreCase` ı/İ/K, `backupSignature` เนื้อหาเปลี่ยน·`BackupStamp` 5 ช่อง·`changeHint`·`RestoreDelta`, การตัดบรรทัด 360dp·คอนทราสต์, กฎเด็ดขาด·README 6 ภาษา
+- **ยังไม่ทดสอบบนอุปกรณ์จริง**: หน้าจอติดตั้งอัปเดตและกล้องผ่าน `FileChannel.open(…, NOFOLLOW_LINKS)`·`Os.open(O_NOFOLLOW)`·`Os.fstat`·`ParcelFileDescriptor.dup` และการตัดบรรทัดย่อหน้าลายนิ้วใหม่ในกล่องคืนค่าที่ 360dp ยังไม่ได้ตรวจบนอุปกรณ์จริงในสภาพแวดล้อมบิลด์นี้ (ไม่มี KVM)
 
 ## ฟีเจอร์ใหม่ใน v0.2.1
 
@@ -267,8 +277,8 @@ PayCal บันทึกกะการทำงานบน **ปฏิทิ�
 
 ## ดาวน์โหลดและติดตั้ง
 
-- Releases: <https://github.com/WaraGe/PayCal/releases/latest> — `PayCal-0.2.1.apk` และ `PayCal-0.2.1.apk.sha256`
-- บันทึกการเปลี่ยนแปลง: [docs/releases/v0.2.1.md](docs/releases/v0.2.1.md)
+- Releases: <https://github.com/WaraGe/PayCal/releases/latest> — `PayCal-0.2.2.apk` และ `PayCal-0.2.2.apk.sha256`
+- บันทึกการเปลี่ยนแปลง: [docs/releases/v0.2.2.md](docs/releases/v0.2.2.md)
 - ตรวจสอบ SHA-256 ก่อนติดตั้ง. ลายเซ็น: APK Signature Scheme v3 เท่านั้น (minSdk 28)
 - ในแอป `[근무지 · 설정] → 앱 업데이트` ตรวจสอบ GitHub `WaraGe/PayCal` และเปิดหน้าติดตั้งหลังตรวจ SHA-256 ผ่านแล้วเท่านั้น
 
@@ -295,7 +305,7 @@ set -a; . /workspace/paycal-keystore/keystore.env; set +a
 apksigner sign --ks "$PAYCAL_KEYSTORE" --ks-type JKS --ks-key-alias "$PAYCAL_KEY_ALIAS" \
   --ks-pass env:PAYCAL_STORE_PASS --key-pass env:PAYCAL_KEY_PASS \
   --v1-signing-enabled false --v2-signing-enabled false --v3-signing-enabled true \
-  --min-sdk-version 28 --out PayCal-0.2.1.apk paycal-unsigned.apk
+  --min-sdk-version 28 --out PayCal-0.2.2.apk paycal-unsigned.apk
 ```
 
 คีย์สโตร์สำหรับรีลีสอยู่นอกรีโปที่ `/workspace/paycal-keystore/` (ห้ามคอมมิต `*.jks` หรือ `keystore.env`)
@@ -327,7 +337,7 @@ src/dev/warage/paycal/
   RecentMonths.java        สรุปเปรียบเทียบ 6 เดือนล่าสุดและยอดสะสมรายปี (เฉลี่ย·เดือนสูงสุด·สะสม) (pure Java, v0.0.7)
   ShiftSearch.java        ค้นหาบันทึกการทำงานในช่วงบัญชี (ชื่อสถานที่·บันทึก·วันที่, NFC·AND·ป้ายยอดก่อนหักประมาณการ) (pure Java, v0.0.8/v0.0.9)
   AppFacts.java            สรุปเวอร์ชัน·สิทธิ์·จำนวนบันทึกสำหรับการ์ดข้อมูลแอป (pure Java, v0.1.0)
-  RestoreDelta.java        สรุปการคืนค่าสำรอง JSON — สิ่งที่ต่างจากเครื่องก่อนหน้า·สำรอง JSON ล่าสุด (pure Java, v0.2.1)
+  RestoreDelta.java        สรุปการคืนค่าสำรอง JSON — จำนวนและลายนิ้วเนื้อหาที่ต่างจากก่อนหน้า·สำรอง JSON ล่าสุด (pure Java, v0.2.1/v0.2.2)
   ShiftPlanner.java        คัดลอกวันเดียวกันสัปดาห์ก่อน · คัดลอกไปวันอื่น(copyDay) · ลงทะเบียนซ้ำตามวัน (pure Java)
   ScanIntake.java          ตรวจเอกสารจากคลิปบอร์ด · สรุป (pure Java)
   CalendarGrid.java        ตารางปฏิทินรายเดือน (วันหยุด วันนี้ ป้ายกะ)
@@ -351,6 +361,7 @@ tests/                     PayCalTest.java + run-tests.sh (1,999 การตร
 tools/make_icons.py        สคริปต์สร้างไอคอน 5 แบบ (PIL)
 docs/SOURCES.md            แหล่งที่มาทางการ ตารางวันหยุด บันทึกการเทียบคู่แข่ง
 docs/OCR_DECISION.md       การตัดสินใจ OCR: เหตุผลที่ v0.1.1 ใช้ Tesseract ในอุปกรณ์ · แฮชไฟล์ · โหมดคีย์ Gemini API แบบเลือกเอง
+docs/releases/v0.2.2.md    บันทึกเวอร์ชัน v0.2.2 (TOCTOU ที่เหลือ·การอ้างอิงตัวเลข HTML5·ตัวพิมพ์ ASCII·ลายนิ้วสำรอง SHA-256)
 docs/releases/v0.2.1.md    บันทึกเวอร์ชัน v0.2.1 (งบตัวอักษรของแท็ก·MAX_AT_MS·C1·O_NOFOLLOW·สรุปการคืนค่า)
 docs/releases/v0.1.4.md    บันทึกการเปลี่ยนแปลง v0.1.4 (คอมเมนต์ว่าง HTML5·SafePrefs·งบช่องเดือน 6 สัปดาห์·คัดลอกกะงาน)
 docs/releases/v0.1.3.md    บันทึกการเปลี่ยนแปลง v0.1.3 (ปฏิทินหน้าเดียว·4 แท็บ, แก้การหมุน EXIF·ความทนทาน OCR)

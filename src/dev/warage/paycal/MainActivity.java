@@ -3061,9 +3061,11 @@ public final class MainActivity extends Activity {
     // v0.1.7: 마지막 JSON 백업 시각·건수 — 백업을 한 번도 하지 않았거나 저장값이 깨졌으면 안내 문구.
     Views.caption(ex, BackupStamp.labelOrNone(SafePrefs.getString(appPrefs().getAll(), BackupStamp.PREFS_KEY, null)));
     // v0.1.9: 백업 시점 건수와 지금 근무지·근무·템플릿 수를 견주는 변경 감지 힌트 — 다르면 주의 색으로 강조한다.
+    // v0.2.2: 건수가 같아도 내용(근무지·근무·템플릿의 메모·시급·시간 등)이 달라지면 지문(backupSignature)으로 잡아낸다.
     String backupHint = BackupStamp.changeHint(
         SafePrefs.getString(appPrefs().getAll(), BackupStamp.PREFS_KEY, null),
-        data.workplaces.size(), data.shifts.size(), data.templates.size());
+        data.workplaces.size(), data.shifts.size(), data.templates.size(),
+        PayStore.backupSignature(data));
     if (backupHint != null) {
       TextView backupHintView = Views.caption(ex, backupHint);
       if (backupHint.startsWith(BackupStamp.CHANGED_HINT)) backupHintView.setTextColor(ink(R.color.op_warning));
@@ -3072,11 +3074,12 @@ public final class MainActivity extends Activity {
 
   }
 
-  /** v0.1.7: JSON 백업 성공(클립보드 복사·파일 저장) 시각과 건수를 저장해 설정 카드에 보여 준다. */
+  /** v0.1.7: JSON 백업 성공(클립보드 복사·파일 저장) 시각과 건수를 저장해 설정 카드에 보여 준다. v0.2.2: 내용 지문까지 함께 저장. */
   private void rememberBackupStamp() {
     if (data == null) return;
     appPrefs().edit().putString(BackupStamp.PREFS_KEY, BackupStamp.encode(
-        System.currentTimeMillis(), data.workplaces.size(), data.shifts.size(), data.templates.size())).apply();
+        System.currentTimeMillis(), data.workplaces.size(), data.shifts.size(), data.templates.size(),
+        PayStore.backupSignature(data))).apply();
   }
 
   /**
@@ -3422,9 +3425,11 @@ public final class MainActivity extends Activity {
    */
   private void applyRestoredBackup(BackupValidator.Result res) {
     // v0.2.1: data를 덮어쓰기 전에 이 기기에 있던 기록 수를 기억해 둔다(복원 뒤 달라진 점 계산용).
+    // v0.2.2: 건수가 같아도 내용 차이를 알 수 있게 복원 전 내용 지문도 기억해 둔다.
     int beforeWorkplaces = data == null ? 0 : data.workplaces.size();
     int beforeShifts = data == null ? 0 : data.shifts.size();
     int beforeTemplates = data == null ? 0 : data.templates.size();
+    String beforeSignature = data == null ? null : PayStore.backupSignature(data);
     data = res.data;
     // v0.1.0: 복원으로 데이터가 바뀌면 예전 내보내기 안내의 건수는 더 이상 맞지 않는다.
     exportNotice = null;
@@ -3436,10 +3441,13 @@ public final class MainActivity extends Activity {
     // v0.0.6: 복원 결과 상세 요약 카드 — 근무지·근무·템플릿 수와 건너뜀·보정 건수를 함께 보여 준다.
     StringBuilder msg = new StringBuilder(res.summaryText());
     // v0.2.1: 복원된 건수 + 이 기기의 이전 기록·마지막 JSON 백업과 달라진 점을 분명히 요약한다.
+    // v0.2.2: 복원 전·뒤 내용 지문(beforeSignature·afterSignature)을 넘겨 건수가 같아도 내용 차이를 알린다.
+    String afterSignature = PayStore.backupSignature(data);
     msg.append("\n\n").append(RestoreDelta.summaryBlock(
         beforeWorkplaces, beforeShifts, beforeTemplates,
         data.workplaces.size(), data.shifts.size(), data.templates.size(),
         SafePrefs.getString(appPrefs().getAll(), BackupStamp.PREFS_KEY, null),
+        beforeSignature, afterSignature,
         java.time.ZoneId.systemDefault()));
     if (res.hasWarnings()) msg.append("\n\n확인할 내용\n").append(res.warningText());
     showGlassDialog("백업 복원 완료", msg.toString(), "확인", null, null, null, false);
