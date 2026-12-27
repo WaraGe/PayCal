@@ -80,6 +80,8 @@ mkdir -p build/test-classes
   src/dev/warage/paycal/TaxCompare.java \
   src/dev/warage/paycal/YearSummary.java \
   src/dev/warage/paycal/SplitPeriodTotals.java \
+  src/dev/warage/paycal/MonthCompare.java \
+  src/dev/warage/paycal/PayRate.java \
   src/dev/warage/paycal/ScheduleShare.java \
   src/dev/warage/paycal/SingleFlight.java \
   src/dev/warage/paycal/WeeklyAudit.java \

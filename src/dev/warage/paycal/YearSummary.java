@@ -445,10 +445,26 @@ public final class YearSummary {
   /**
    * 연간 요약에서 고를 수 있는 해의 범위 {@code [가장 이른 해, 가장 늦은 해]} — 기준 연도(정산 월의 해)와
    * 자료가 있는 해(등록된 근무지의 근무·추가 지급/차감·실제 입금, 같은 근무지 필터)를 모두 포함한다. 자료가 없으면 기준 연도 하나.
+   * 기본 정산 기간(매월 1일~말일) 기준이라 근무 날짜의 해가 그대로 정산 월의 해다.
    */
   public static int[] availableYears(List<Workplace> workplaces, List<Shift> shifts, List<PayAdjustment> adjustments,
       List<Payslip.ActualDeposit> deposits, String filterWorkplaceId, int anchorYear) {
+    return availableYears(workplaces, shifts, adjustments, deposits, filterWorkplaceId, anchorYear, 1,
+        PayPeriod.MODE_DEFAULT);
+  }
+
+  /**
+   * v0.3.7: 정산 시작일·정산 기간 프리셋을 반영해 고를 수 있는 해 범위를 구한다 — 근무 날짜가 속한
+   * <b>정산 월</b>의 해를 쓴다. 예: 전월 16일~당월 15일 프리셋에서 2026-12-20 근무는 2027-01 정산 월이라
+   * 2027년 연간 보기에 들어가는데, 날짜의 해(2026)만 보면 범위가 [2026, 2026]이 되어 2027년으로 넘어갈 수 없고
+   * 2026년 보기에는 기록이 없어 보였습니다.
+   */
+  public static int[] availableYears(List<Workplace> workplaces, List<Shift> shifts, List<PayAdjustment> adjustments,
+      List<Payslip.ActualDeposit> deposits, String filterWorkplaceId, int anchorYear, int startDay,
+      String periodMode) {
     int anchor = normalizeYear(anchorYear);
+    int day = PayCycle.normalizeStartDay(startDay);
+    String mode = PayPeriod.normalizeMode(periodMode);
     int min = anchor;
     int max = anchor;
     String filter = filterWorkplaceId == null || filterWorkplaceId.isEmpty() ? null : filterWorkplaceId;
@@ -465,7 +481,7 @@ public final class YearSummary {
         if (s == null || s.workplaceId == null || !known.contains(s.workplaceId)) continue;
         LocalDate d = s.day();
         if (d == null) continue;
-        int y = d.getYear();
+        int y = payMonthYear(d, day, mode);
         if (y < MIN_YEAR || y > MAX_YEAR) continue;
         if (y < min) min = y;
         if (y > max) max = y;
@@ -495,6 +511,21 @@ public final class YearSummary {
       }
     }
     return new int[] {min, max};
+  }
+
+  /**
+   * v0.3.7: 날짜 d가 속한 정산 월의 해 — {@link PayPeriod#rangeFor}(year, month, startDay, mode) 기간이
+   * d를 포함하는 그 정산 월의 연도다.
+   * 기본 모드(정산 월 = 기간이 시작하는 달)는 d의 일이 시작일보다 앞이면 전 달, 전월 16일~당월 15일은
+   * d의 일이 16일 이상이면 다음 달의 해가 된다. d가 null이면 -1.
+   */
+  public static int payMonthYear(LocalDate d, int startDay, String periodMode) {
+    if (d == null) return -1;
+    if (PayPeriod.isPrev16(periodMode)) {
+      return d.getDayOfMonth() >= PayPeriod.PREV16_START_DAY ? d.plusMonths(1).getYear() : d.getYear();
+    }
+    int s = PayCycle.normalizeStartDay(startDay);
+    return d.getDayOfMonth() < s ? d.minusMonths(1).getYear() : d.getYear();
   }
 
   /** 같은 달의 첫 입금 기록(0 초과 여부는 호출부에서 본다). {@link PayData#deposit(String)}·{@link DepositHistory}와 같은 규칙. */

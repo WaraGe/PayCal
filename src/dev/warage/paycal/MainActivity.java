@@ -4496,6 +4496,14 @@ public final class MainActivity extends Activity {
       phlp.setMargins(dp(8), 0, 0, 0);
       deltaRow.addView(payHint, phlp);
     }
+    // v0.3.7: 전월 대비 실수령·연장·특근·근무일 증감 한 줄 요약(MonthCompare) — 지난달 기록이 없으면 컴팩트 안내.
+    String compareText = MonthCompare.line(prevR, r);
+    TextView compareLine = textLabel(compareText, Views.CAPTION, R.color.op_text_secondary, true);
+    compareLine.setLineSpacing(0, 1.15f);
+    compareLine.setContentDescription("전월 대비 증감: " + compareText);
+    LinearLayout.LayoutParams cmpLp = new LinearLayout.LayoutParams(-1, -2);
+    cmpLp.setMargins(0, dp(6), 0, 0);
+    sum.addView(compareLine, cmpLp);
     // v0.1.6: 이 정산 기간의 목표 잔여/초과 금액과 최저임금 충족 여부를 한눈에 보는 요약 배지
     addSummaryBadges(sum, GoalProgress.totalGoal(data.workplaces, payFilter), r.net, PayStats.of(r, data.shifts, payFilter));
     LinearLayout sums = horizontal();
@@ -4961,12 +4969,35 @@ public final class MainActivity extends Activity {
     final LinearLayout inquiryBox = new LinearLayout(this);
     inquiryBox.setOrientation(LinearLayout.VERTICAL);
     inquiryBox.setVisibility(View.GONE);
+    // v0.3.7: 날짜별 근거(연장·야간·특근·공휴일이 있는 날) — 칩 토글로 기본 OFF, 켜면 문의 문구에 최대 5건을 덧붙인다.
+    final java.util.List<DepositInquiry.Evidence> inquiryEvidence = DepositInquiry.evidence(r);
+    final boolean[] includeEvidence = {false};
+    final Runnable[] refreshRef = new Runnable[1];
     final TextView inquiryPreview = textLabel("", Views.CAPTION, R.color.op_text_secondary, false);
     inquiryPreview.setLineSpacing(0, 1.15f);
     inquiryBox.addView(inquiryPreview);
+    if (!inquiryEvidence.isEmpty()) {
+      final TextView evidenceChip = choiceChip(DepositInquiry.EVIDENCE_TOGGLE_LABEL, false, () -> {});
+      evidenceChip.setContentDescription("날짜별 근거 포함 꺼짐");
+      evidenceChip.setOnClickListener(v -> {
+        includeEvidence[0] = !includeEvidence[0];
+        styleChoiceChip(evidenceChip, includeEvidence[0]);
+        evidenceChip.setContentDescription("날짜별 근거 포함 " + (includeEvidence[0] ? "켜짐" : "꺼짐"));
+        if (refreshRef[0] != null) refreshRef[0].run();
+      });
+      LinearLayout evRow = chipRow();
+      evRow.addView(evidenceChip);
+      LinearLayout.LayoutParams evLp = new LinearLayout.LayoutParams(-1, -2);
+      evLp.setMargins(0, dp(6), 0, 0);
+      inquiryBox.addView(scrollRow(evRow), evLp);
+      TextView evSummary = textLabel(DepositInquiry.evidenceLine(inquiryEvidence), Views.CAPTION, R.color.op_text_muted, false);
+      evSummary.setLineSpacing(0, 1.15f);
+      inquiryBox.addView(evSummary);
+      Views.caption(inquiryBox, DepositInquiry.EVIDENCE_HINT);
+    }
     Button inquiryCopy = compactActionButton("문의 문구 복사", ACTION_TONE_PRIMARY, () -> {
       long amt = Math.min(PayStore.MAX_ADJUSTMENT_AMOUNT, parseMoney(depositEdit.getText().toString()));
-      String draft = DepositInquiry.draft(payYear, payMonth, r, amt);
+      String draft = DepositInquiry.draft(payYear, payMonth, r, amt, true, includeEvidence[0]);
       if (draft.isEmpty()) {
         toast("차액이 있을 때만 문의 문구를 만들 수 있습니다");
         return;
@@ -4977,7 +5008,7 @@ public final class MainActivity extends Activity {
     inquiryCopy.setContentDescription("급여 확인 문의 문구 복사");
     Button inquiryShare = compactActionButton("문의 문구 공유", ACTION_TONE_TONAL, () -> {
       long amt = Math.min(PayStore.MAX_ADJUSTMENT_AMOUNT, parseMoney(depositEdit.getText().toString()));
-      String draft = DepositInquiry.draft(payYear, payMonth, r, amt);
+      String draft = DepositInquiry.draft(payYear, payMonth, r, amt, true, includeEvidence[0]);
       if (draft.isEmpty()) {
         toast("차액이 있을 때만 문의 문구를 만들 수 있습니다");
         return;
@@ -5003,7 +5034,7 @@ public final class MainActivity extends Activity {
       boolean needInquiry = DepositInquiry.needed(r.net, amt);
       inquiryBox.setVisibility(needInquiry ? View.VISIBLE : View.GONE);
       if (needInquiry) {
-        String draft = DepositInquiry.draft(payYear, payMonth, r, amt);
+        String draft = DepositInquiry.draft(payYear, payMonth, r, amt, true, includeEvidence[0]);
         inquiryPreview.setText(draft);
         inquiryPreview.setContentDescription(draft);
       } else {
@@ -5011,6 +5042,7 @@ public final class MainActivity extends Activity {
         inquiryPreview.setContentDescription("");
       }
     };
+    refreshRef[0] = refreshDelta;
     refreshDelta.run();
     depositEdit.addTextChangedListener(watcherOf(refreshDelta));
     if (saved != null && saved.amount > 0) {
@@ -5663,7 +5695,7 @@ public final class MainActivity extends Activity {
    * 월급 × 12 연봉 환산, 평균 월급·재직 개월 수로 예상 퇴직금(1일 평균임금 × 30일 × 재직일수 ÷ 365) 참고치.
    */
   private void buildPayExtrasCard(LinearLayout page, PayCalculator.Result r) {
-    section(page, "EXTRAS", "연봉·퇴직금 간편 계산", "월급을 연봉으로 환산하고, 평균 월급·재직 개월 수로 예상 퇴직금을 계산해 봅니다(참고용). 맨 아래에서는 받고 싶은 실수령액(목표)에서 필요한 세전 금액을 역산합니다.");
+    section(page, "EXTRAS", "연봉·퇴직금 간편 계산", "월급을 연봉·통상시급으로 환산하고, 평균 월급·재직 개월 수로 예상 퇴직금을 계산해 봅니다(참고용). 받고 싶은 실수령액(목표)에서 필요한 세전 금액을 역산하고, 시급에서 주휴 포함 시급·일급·주급·월 환산도 구해 봅니다.");
     LinearLayout card = Views.card(page);
     LinearLayout body = Views.disclosure(card, "연봉·퇴직금 간편 계산 펼치기", "pay_extras", false);
 
@@ -5695,6 +5727,9 @@ public final class MainActivity extends Activity {
       double m = Math.max(0, months);
       StringBuilder sb = new StringBuilder();
       sb.append("연봉 환산: ").append(PayRules.won(PayEstimate.annualSalary(monthly))).append("원 (월급 × 12)");
+      // v0.3.7: 월급 → 통상시급·일급·주급·월 환산(PayRate, 자체 벤치마크 발굴) — 같은 월급 입력으로 함께 보여 준다.
+      String monthlyRateLine = PayRate.fromMonthly(monthly).monthlyLine();
+      if (!monthlyRateLine.isEmpty()) sb.append('\n').append(monthlyRateLine);
       if (months > 0) {
         sb.append("\n예상 퇴직금: ").append(PayRules.won(PayEstimate.severance(monthly, m))).append("원 (재직 ")
             .append(PayEstimate.serviceDays(m)).append("일 기준)");
@@ -5740,6 +5775,36 @@ public final class MainActivity extends Activity {
     };
     netTargetEdit.addTextChangedListener(watcherOf(refreshTarget));
     refreshTarget.run();
+
+    // ---- v0.3.7: 자체 벤치마크 발굴 — 시급·일급·주급·월급 환산 + 주휴 포함 시급(PayRate)
+    Views.divider(body);
+    body.addView(formLabel("시급·일급·주급·월급 환산 (원/시간)"));
+    final EditText hourlyRateEdit = field("예: 10320", hourlyPrefill(r), InputType.TYPE_CLASS_NUMBER);
+    hourlyRateEdit.setContentDescription("시급 환산 입력");
+    body.addView(hourlyRateEdit);
+    final TextView rateOut = textLabel(PayRate.EMPTY_HINT, Views.BODY, R.color.op_text, true);
+    rateOut.setLineSpacing(0, 1.15f);
+    LinearLayout.LayoutParams rolp = new LinearLayout.LayoutParams(-1, -2);
+    rolp.setMargins(0, dp(8), 0, 0);
+    body.addView(rateOut, rolp);
+    Views.caption(body, PayRate.CAPTION);
+    final Runnable refreshRate = () -> {
+      long hourly = parseMoney(hourlyRateEdit.getText().toString());
+      PayRate.Quote q = PayRate.of(hourly);
+      rateOut.setText(q.hourlyLine());
+      rateOut.setContentDescription(q.hourlyLine());
+    };
+    hourlyRateEdit.addTextChangedListener(watcherOf(refreshRate));
+    refreshRate.run();
+  }
+
+  /** v0.3.7: 시급 환산 입력칸의 기본값 — 지금 보고 있는 범위(근무지 필터)의 첫 통상·입력 시급. 없으면 빈 문자열. */
+  private String hourlyPrefill(PayCalculator.Result r) {
+    if (r == null) return "";
+    for (PayCalculator.WorkplaceTotal t : r.workplaces) {
+      if (t != null && t.hourlyWage > 0L) return String.valueOf(t.hourlyWage);
+    }
+    return "";
   }
 
   /** v0.3.4: 연봉·퇴직금·실수령 역산 카드에 쓸 공제 방식 — 고른 근무지(없으면 첫 근무지)의 세금/공제 방식. */
@@ -6094,7 +6159,7 @@ public final class MainActivity extends Activity {
       final String periodMode, final String filter, final int anchorYear) {
     box.removeAllViews();
     final int[] bounds = YearSummary.availableYears(data.workplaces, data.shifts, data.adjustments, data.deposits,
-        filter, anchorYear);
+        filter, anchorYear, startDay, periodMode);
     final int year = Math.max(bounds[0], Math.min(bounds[1], YearSummary.normalizeYear(desiredYear)));
     yearSummaryYear = year;
 

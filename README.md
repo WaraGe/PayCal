@@ -9,7 +9,7 @@
 PayCal은 **네이버 캘린더처럼 한눈에 들어오는 월간 달력**에 근무를 기록하고, 2026·2027 대한민국 최저임금과
 법정공휴일, 근로기준법의 주휴수당·연장·야간·휴일 가산, 3.3%·4대보험 공제를 계산해 예상 실수령액까지 보여 주는 앱입니다.
 
-현재 버전: **v0.3.6** (`versionCode 36`) · 패키지 `dev.warage.paycal` · 라이선스 GPL-3.0-only
+현재 버전: **v0.3.7** (`versionCode 37`) · 패키지 `dev.warage.paycal` · 라이선스 GPL-3.0-only
 
 ## 탭과 섹션
 
@@ -20,13 +20,22 @@ PayCal은 **네이버 캘린더처럼 한눈에 들어오는 월간 달력**에 
 | **스캔** | `SCAN` | 급여명세서·근로계약서 사진 촬영·선택, **EXIF 회전 보정** 뒤 기기 안 OCR(Tesseract 한글+영문)·선택형 Gemini API로 글자 읽기, OCR 확인 창에서 근무 시간을 시간 피커로 고쳐 템플릿 저장, 기기 글자 추출·공유 글자 자동 기입. |
 | **설정** | `WORKPLACES` · `TEMPLATES` · `QUICK CLOCK` · `EXPORT · BACKUP` · `OCR` · `THEME` · `LIQUID GLASS` · `ICON` · `UPDATE` · `ABOUT` | 근무지 관리(색상·시급·휴게·5인 이상·주휴수당·공제·정산 시작일·급여일·식대·월 목표), 근무 템플릿, 출퇴근 타이머, CSV·텍스트·JSON 내보내기와 백업·복원, 본인 Gemini API 키(OCR 카드), 테마, 리퀴드 글래스, 앱 아이콘 5종, 업데이트, 앱 정보. |
 
+## v0.3.7 새 기능
+
+- **전월 대비 증감 한 줄 요약 (`MonthCompare`)**: 급여·통계 `정산 요약` 카드의 지난달 대비 배지 아래에 `지난달 대비 +124,500원 (+6.4%) · 연장 +2시간 · 특근 +1시간 · 근무 +1일`을 한 줄로 보여 줍니다. 지난달 기록이 없으면 `지난달 기록 없음`, 모든 증감이 0이면 `지난달과 같음`으로 컴팩트하게 표시합니다(360dp 줄바꿈).
+- **문의 초안 선택형 날짜별 근거 (`DepositInquiry`)**: 입금 차액 문의 카드에 컴팩트 토글 칩 `[날짜 근거 포함]`(기본 OFF)을 더했습니다. 켜면 연장·야간·특근·공휴일이 있는 날을 날짜 순으로 최대 5건(`12/19 연장 1시간 30분, 12/25 공휴일 특근 7시간`) 문의 문구에 `날짜별 근거: …` 줄로 덧붙입니다.
+- **시급·일급·주급·월급 환산 (`PayRate`)** — 자체 벤치마크 발굴: `EXTRAS` 연봉·퇴직금 카드에 `시급·일급·주급·월급 환산` 입력칸을 더해 주휴 포함 시급(시급 × 1.2)·일급(8시간)·주급(40시간 + 주휴 8시간)·월 환산(209시간)을 한 줄로 보여 주고, 월급 입력에서는 통상시급(월급 ÷ 209시간)을 함께 환산합니다.
+- **교차 보안·파서 정밀 감사**: `GeminiOcr.redact`가 값 안의 이스케이프된 따옴표(`"password":"abc\"def"`)를 값의 일부로 읽도록 고쳐 이스케이프 뒤쪽 값 노출을 막았습니다(이스케이프된 JSON은 별도 패턴으로 분리). `YearSummary.availableYears`는 근무 날짜가 속한 정산 월의 해로 범위를 계산해 전월 16일 프리셋·사용자 지정 시작일에서 12월 근무가 다음 해 연간 보기에 들어가는 문제를 고쳤습니다. `PayCalculator.DaySummary`의 그날 연장·야간 시간이 시급제에서도 쌓이도록 고쳤습니다(날짜별 문의 근거의 바탕).
+- **검증**: JVM 단위 테스트 __TESTS__ 통과. 릴리스 노트: [docs/releases/v0.3.7.md](docs/releases/v0.3.7.md) · APK `PayCal-0.3.7.apk` / `PayCal-0.3.7.apk.sha256`
+- **실기기 미검증**: 전월 대비 한 줄 줄바꿈, `[날짜 근거 포함]` 칩 토글과 문의 문구 미리보기·복사·공유, 시급 환산 입력칸·출력 줄은 이 빌드 환경(KVM 없음)에서 실행 검증하지 못했습니다.
+
 ## v0.3.6 새 기능
 
 - **연간 급여·세금 누적 요약 (`YearSummary`)**: 급여·통계 `PERIOD TOTALS` 카드에 **[최근 6개월 | 연간] 전환**을 더했습니다. 연간을 고르면 선택한 해(‹ 2026년 › 화살표)의 1월~12월 정산 월을 합산해 총 근무시간·연장/야간/특근/공휴일 시간·세전 합계·**세금/4대보험/추가 차감**·실수령 합계·월평균 실수령·**실제 입금 기록 합계**를 보여 줍니다. 접이식 `연간 상세 보기 (공제 항목별 · 월별 내역)`에 12개월 줄이 있고, `[연간 요약 텍스트 복사]`·`[연간 요약 CSV 복사]` 버튼으로 저장할 수 있습니다.
 - **근무지별 정산 기간 합계 (`SplitPeriodTotals`)** — 자체 벤치마크 발굴: 근무지마다 정산 시작일·프리셋이 다를 때(예: 카페 매월 1일~말일, 편의점 전월 16일~당월 15일) 각 근무지의 기간으로 따로 계산해 합친 이번 정산 월 합계를 접이식으로 보여 줍니다. 기간이 모두 같으면 정산 요약과 1원까지 같습니다.
 - **교차 보안·파서 감사**: `GeminiOcr.redact`가 `my_password=`·`self_token=`·`x-session-id:`·`access-token=` 같은 언더스코어·하이픈 접두 비밀 키도 가리고, 구분자 공백이 줄바꿈을 넘어 다음 줄을 삼키지 않습니다(`token\n= 값`은 그대로). `AppUpdater.parseReleaseJson`은 `"v"`·`"V"`처럼 정규화하면 빈 버전이 되는 태그를 거부합니다.
 - **v0.3.5 코드 버그 수정**: 결근 차감 지급분 한도를 근무지별로 적용해 여러 근무지 중 한 곳만 결근·지급 0이어도 명세서 `지급 합 − 결근 차감 = 세전 합계`가 1원까지 맞도록 고쳤고, `PeriodTotals`·`RecentMonths`가 1900년 경계에서 1900년 12월 근무까지 잡던 중복 계산을 고쳤습니다.
-- **검증**: JVM 단위 테스트 2,576/2,576 통과. 릴리스 노트: [docs/releases/v0.3.6.md](docs/releases/v0.3.6.md) · APK `PayCal-0.3.6.apk` / `PayCal-0.3.6.apk.sha256`
+- **검증**: JVM 단위 테스트 2,576/2,576 통과. 릴리스 노트: [docs/releases/v0.3.7.md](docs/releases/v0.3.7.md) · APK `PayCal-0.3.6.apk` / `PayCal-0.3.6.apk.sha256`
 - **실기기 미검증**: [최근 6개월 | 연간] 전환 칩·해 선택 화살표 터치, 연간 누적 카드·상세 접이식·근무지별 정산 기간 접이식의 360dp 줄바꿈, 연간 요약 텍스트/CSV 클립보드 복사는 이 빌드 환경(KVM 없음)에서 실행 검증하지 못했습니다.
 
 ## v0.3.5 새 기능
@@ -36,7 +45,7 @@ PayCal은 **네이버 캘린더처럼 한눈에 들어오는 월간 달력**에 
 - **공제 방식별 실수령 비교 (`TaxCompare`)** — 자체 벤치마크 발굴: 예상 급여명세서 카드 안 접이식으로 같은 과세 대상 금액의 3.3% 공제·4대보험·공제 없음 실수령을 나란히 비교합니다(`4대보험 실수령이 3.3% 공제보다 64,170원 적습니다 · 공제 없음이 가장 많습니다`).
 - **교차 보안·파서 감사**: `AppUpdater.parseReleaseJson`이 비문자열 `tag_name`·자산 필드와 비불리언 `prerelease`/`draft`(`"true"`·`1`), `1e999` 같은 Infinity 숫자를 거부하고, `Json`·`PayStore`·`BackupValidator`·`AppUpdater`가 `{"a":1 "b":2}`·`{"a":1,}`·`{,}` 같은 잘못된 쉼표 문법을 거부하는지 회귀 테스트로 고정했습니다.
 - **v0.3.4 코드 버그 수정**: `NetTarget`이 10원 절사 계단 때문에 가장 작은 세전을 놓치던 문제와 사용자 상한 대신 10억을 적던 안내, 결근만 있고 지급이 없는 달 명세서의 결근 차감 합계 불일치를 고쳤습니다.
-- **검증**: JVM 단위 테스트 2,548/2,548 통과. 릴리스 노트: [docs/releases/v0.3.6.md](docs/releases/v0.3.6.md) · APK `PayCal-0.3.5.apk` / `PayCal-0.3.5.apk.sha256`
+- **검증**: JVM 단위 테스트 2,548/2,548 통과. 릴리스 노트: [docs/releases/v0.3.7.md](docs/releases/v0.3.7.md) · APK `PayCal-0.3.5.apk` / `PayCal-0.3.5.apk.sha256`
 - **실기기 미검증**: 문의 문구 복사·공유와 공유 시트, 최근 6개월 누적 요약·근무지별 접이식의 360dp 줄바꿈, 공제 방식별 비교 접이식, 지급분 한도 결근 차감 줄의 화면·PNG 렌더링은 이 빌드 환경(KVM 없음)에서 실행 검증하지 못했습니다.
 
 ## v0.3.4 새 기능
@@ -411,8 +420,8 @@ PayCal은 **네이버 캘린더처럼 한눈에 들어오는 월간 달력**에 
 
 ## 다운로드 · 설치
 
-- 릴리스: <https://github.com/WaraGe/PayCal/releases/latest> — `PayCal-0.3.6.apk` 와 `PayCal-0.3.6.apk.sha256`
-- 릴리스 노트: [docs/releases/v0.3.6.md](docs/releases/v0.3.6.md)
+- 릴리스: <https://github.com/WaraGe/PayCal/releases/latest> — `PayCal-0.3.7.apk` 와 `PayCal-0.3.7.apk.sha256`
+- 릴리스 노트: [docs/releases/v0.3.7.md](docs/releases/v0.3.7.md)
 - SHA-256 확인 후 설치하세요. 서명: APK Signature Scheme v3 전용(minSdk 28).
 - 앱 안 `[근무지 · 설정] → 앱 업데이트`에서 새 버전을 확인할 수 있습니다(GitHub `WaraGe/PayCal`, SHA-256 검증 후 설치 화면).
 
@@ -440,7 +449,7 @@ set -a; . /workspace/paycal-keystore/keystore.env; set +a
 apksigner sign --ks "$PAYCAL_KEYSTORE" --ks-type JKS --ks-key-alias "$PAYCAL_KEY_ALIAS" \
   --ks-pass env:PAYCAL_STORE_PASS --key-pass env:PAYCAL_KEY_PASS \
   --v1-signing-enabled false --v2-signing-enabled false --v3-signing-enabled true \
-  --min-sdk-version 28 --out PayCal-0.3.6.apk paycal-unsigned.apk
+  --min-sdk-version 28 --out PayCal-0.3.7.apk paycal-unsigned.apk
 ```
 
 릴리스 키스토어는 저장소 밖 `/workspace/paycal-keystore/`에 있습니다(`*.jks`, `keystore.env` 커밋 금지).

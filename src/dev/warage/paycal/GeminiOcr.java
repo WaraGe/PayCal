@@ -72,20 +72,38 @@ public final class GeminiOcr {
   /**
    * v0.3.3: 따옴표로 감싼 비밀 키-값 — {@code "password":"…"}, {@code "token":"…"}, {@code "cookie":"…"},
    * {@code "session_id":"…"} 같은 서버 오류·진단 글 속 자격 증명 값을 가린다. 값은 닫는 따옴표까지(잘려
-   * 닫히지 않은 값은 문자열 끝까지) 가리고, 이스케이프된 따옴표(\"password\":\"…\") 안에서도 찾는다.
-   * 키 이름과 구두점은 남기고 값만 MASK로 바꾼다.
+   * 닫히지 않은 값은 문자열 끝까지) 가린다. 키 이름과 구두점은 남기고 값만 MASK로 바꾼다.
    * v0.3.6: 키 이름 앞에 언더스코어·하이픈·영숫자가 붙은 이름({@code "my_password"}·{@code "x-session-id"}·
-   * {@code "user_token"})도 가린다. 구분자 공백은 가로 공백([ \\t])만 허용해 줄바꿈을 넘어 다음 줄을 삼키지 않는다.
+   * {@code "user_token"})도 가린다. 구분자 공백은 가로 공백([ \t])만 허용해 줄바꿈을 넘어 다음 줄을 삼키지 않는다.
+   * v0.3.7: 이스케이프된 JSON({@code \"password\":\"…\"})은 별도 패턴 {@link #ESCAPED_SECRET_KEY_VALUE}로 나눴다.
+   * 값 안의 이스케이프된 따옴표({@code "password":"abc\\"def"})를 값의 일부로 읽어야 하는데(예전에는 두 번째 갈래가
+   * 컴파일돼 `\.`(글자 점)가 되어 값이 abc에서 끊기고 뒤쪽이 그대로 노출됐다), 한 패턴에서 둘을 같이 보면
+   * 이스케이프된 JSON의 닫는 따옴표까지 값으로 삼켜 다른 필드까지 가려 버리기 때문이다.
    */
   private static final Pattern SECRET_KEY_VALUE =
       Pattern.compile(
-          "(?i)((?:\\\\*\")(?:[A-Za-z0-9_-]*)(?:password|passwd|pwd|passcode|secret_key|secret-key"
+          "(?i)(\"(?:[A-Za-z0-9_-]*)(?:password|passwd|pwd|passcode|secret_key|secret-key"
               + "|client_secret|client-secret|private_key|private-key|secret"
               + "|access_token|access-token|refresh_token|refresh-token|id_token|id-token|token"
               + "|api_key|apikey|api-key|session_id|sessionid|session-id|cookie|set-cookie"
-              + "|session|authorization)(?:\\\\*\")[ \\t]*:[ \\t]*(?:\\\\*\"))"
-              + "((?:[^\"\\\\]|\\.)*)"
-              + "((?:\\\\*\"|$))");
+              + "|session|authorization)\"[ \\t]*:[ \\t]*\")"
+              + "((?:[^\"\\\\]|\\\\.)*)"
+              + "(\"|$)");
+
+  /**
+   * v0.3.7: 이스케이프된 JSON 안의 따옴표 비밀 키-값 — {@code \"password\":\"p@ssw0rd\"}처럼 따옴표마다
+   * 역슬래시가 붙은 형태(서버 오류 문자열을 한 번 더 JSON 문자열로 감싼 글). 여기서 {@code \"}는 값의 끝이므로
+   * 값 안에서는 역슬래시가 따옴표 앞에 오지 않는 글자만 값으로 읽는다.
+   */
+  private static final Pattern ESCAPED_SECRET_KEY_VALUE =
+      Pattern.compile(
+          "(?i)((?:\\\\+\")(?:[A-Za-z0-9_-]*)(?:password|passwd|pwd|passcode|secret_key|secret-key"
+              + "|client_secret|client-secret|private_key|private-key|secret"
+              + "|access_token|access-token|refresh_token|refresh-token|id_token|id-token|token"
+              + "|api_key|apikey|api-key|session_id|sessionid|session-id|cookie|set-cookie"
+              + "|session|authorization)(?:\\\\+\")[ \\t]*:[ \\t]*(?:\\\\+\"))"
+              + "((?:[^\"\\\\]|\\\\(?!\"))*)"
+              + "((?:\\\\+\"|$))");
 
   /**
    * v0.3.4: 따옴표 없이 접두사로 붙은 비밀 키-값 — {@code access_token=ya29…}, {@code client_secret=GOCSPX-…},
@@ -205,10 +223,16 @@ public final class GeminiOcr {
     return sb.toString();
   }
 
-  /** v0.3.3: SECRET_KEY_VALUE 패턴에 맞는 값 부분만 MASK로 바꾼다. */
+  /** v0.3.3: SECRET_KEY_VALUE·v0.3.7 ESCAPED_SECRET_KEY_VALUE 패턴에 맞는 값 부분만 MASK로 바꾼다. */
   static String redactSecretKeyValues(String text) {
     if (text == null || text.isEmpty()) return "";
-    java.util.regex.Matcher m = SECRET_KEY_VALUE.matcher(text);
+    String out = redactSecretKeyValuesWith(SECRET_KEY_VALUE, text);
+    return redactSecretKeyValuesWith(ESCAPED_SECRET_KEY_VALUE, out);
+  }
+
+  private static String redactSecretKeyValuesWith(Pattern pattern, String text) {
+    if (text == null || text.isEmpty()) return "";
+    java.util.regex.Matcher m = pattern.matcher(text);
     StringBuffer sb = new StringBuffer();
     boolean any = false;
     while (m.find()) {

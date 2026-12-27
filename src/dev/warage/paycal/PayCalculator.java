@@ -204,8 +204,10 @@ public final class PayCalculator {
     public boolean holiday;
     /** v0.2.6: 정직원 기본 시간 안 근무(분) — 월 기본급 포함. */
     public int regularMinutes;
-    /** v0.2.6: 정직원 기본 시간 밖 자동 연장(분) — 1.5배. */
+    /** v0.2.6: 정직원 기본 시간 밖 자동 연장(분) — 1.5배. v0.3.7: 시급제 1일 8시간 초과 연장도 그날 연장으로 더한다. */
     public int overtimeMinutes;
+    /** v0.3.7: 그날의 야간 시간(분) — 근무지 합계 t.nightMinutes와 같은 규칙. */
+    public int nightMinutes;
     /** v0.2.7: 그날의 특근 수당·공휴일 수당(달력·날짜 상세용). */
     public long specialWorkExtra;
     public long holidayExtra;
@@ -689,6 +691,14 @@ public final class PayCalculator {
         if (hasSpecialWorking) ds.specialWork = true;
         ds.regularMinutes += regInToday;
         ds.overtimeMinutes += regOutToday;
+        // v0.3.7: 시급제 1일 8시간 초과 연장(dayOT)도 그날 연장으로 더한다(예전에는 정직원 기본 시간 밖 연장만 쌓여
+        // 시급제는 r.day(d).overtimeMinutes가 늘 0이었다). 야간은 t.nightMinutes와 같은 규칙으로 그날에 더한다.
+        ds.overtimeMinutes += dayOT;
+        if (regMode) {
+          if (w.nightAllowance) ds.nightMinutes += regNightToday;
+        } else if (w.fivePlus && w.nightAllowance) {
+          ds.nightMinutes += nightRaw;
+        }
       }
 
       // 주휴 판정용 주차 누적 + 주 40시간 초과 연장(온전한 월~일 주 전체 기준;
