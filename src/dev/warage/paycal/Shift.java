@@ -184,6 +184,20 @@ public final class Shift {
     return total;
   }
 
+  /** v0.3.2: 한 건의 근무로 기록할 수 있는 최대 길이(분) — 24시간. */
+  public static final int MAX_SPAN_MINUTES = 1440;
+
+  /**
+   * v0.3.2: 출근 시각과 경과한 분으로 종료 시각(자정 기준 누른 분)을 구한다.
+   * 날짜가 바뀌는 장시간 근무(24시간 넘음)를 시각만 비교해 몇 분짜리로 둔갑시키지 않게, 경과 분을
+   * 그대로 더하고 1분~24시간 안으로 자른다. 예: 09:00 출근 · 25시간 경과 → 1980(=익일 09:00, 24시간).
+   */
+  public static int endMinForElapsed(int startMin, long elapsedMinutes) {
+    int st = Math.max(0, Math.min(1439, startMin));
+    long el = Math.max(1L, Math.min(MAX_SPAN_MINUTES, elapsedMinutes));
+    return (int) Math.min(2879L, st + el);
+  }
+
   public Shift copy() {
     Shift s = new Shift();
     s.id = id;

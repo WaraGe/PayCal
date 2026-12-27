@@ -9,7 +9,7 @@
 PayCal은 **네이버 캘린더처럼 한눈에 들어오는 월간 달력**에 근무를 기록하고, 2026·2027 대한민국 최저임금과
 법정공휴일, 근로기준법의 주휴수당·연장·야간·휴일 가산, 3.3%·4대보험 공제를 계산해 예상 실수령액까지 보여 주는 앱입니다.
 
-현재 버전: **v0.3.1** (`versionCode 31`) · 패키지 `dev.warage.paycal` · 라이선스 GPL-3.0-only
+현재 버전: **v0.3.2** (`versionCode 32`) · 패키지 `dev.warage.paycal` · 라이선스 GPL-3.0-only
 
 ## 탭과 섹션
 
@@ -20,12 +20,23 @@ PayCal은 **네이버 캘린더처럼 한눈에 들어오는 월간 달력**에 
 | **스캔** | `SCAN` | 급여명세서·근로계약서 사진 촬영·선택, **EXIF 회전 보정** 뒤 기기 안 OCR(Tesseract 한글+영문)·선택형 Gemini API로 글자 읽기, OCR 확인 창에서 근무 시간을 시간 피커로 고쳐 템플릿 저장, 기기 글자 추출·공유 글자 자동 기입. |
 | **설정** | `WORKPLACES` · `TEMPLATES` · `QUICK CLOCK` · `EXPORT · BACKUP` · `OCR` · `THEME` · `LIQUID GLASS` · `ICON` · `UPDATE` · `ABOUT` | 근무지 관리(색상·시급·휴게·5인 이상·주휴수당·공제·정산 시작일·급여일·식대·월 목표), 근무 템플릿, 출퇴근 타이머, CSV·텍스트·JSON 내보내기와 백업·복원, 본인 Gemini API 키(OCR 카드), 테마, 리퀴드 글래스, 앱 아이콘 5종, 업데이트, 앱 정보. |
 
+## v0.3.2 새 기능
+
+- **주 40시간 / 52시간 누적 진행 바 (`WeeklyLimit`)**: 「급여·통계」에 `이번 주 근무시간 · 52시간 진행` 카드를 더했습니다. 이번 주(월~일) 누적 근무시간을 52시간을 100%로 본 단색 막대(40시간 지점 77%에서 두 칸)와 `40시간` | `52시간` 눈금으로 보여 주고, 40시간을 넘으면 `연장 주의`, 48시간부터 `52시간 근접`, 52시간 이상 `52시간 초과` 배지를 답니다. 자정을 넘긴 근무는 날짜별로 나눠 이번 주에 들어가는 시간만 세고, 주 경계·해 넘김·윤년이 정확합니다. 결근·휴가·삭제된 근무지는 빼고 보관한 근무지는 셉니다.
+- **그만둔 근무지 보관(아카이브) (`Workplace.archived`)**: 설정 → 근무지 관리의 `[보관]`/`[복구]` 버튼. 과거 근무 기록·명세서·입금 이력·정산 계산은 그대로 보존하고, 새 근무 편집 근무지 칩·새 휴무·휴가 기록·반복 패턴 채우기·지금 출근의 선택 목록에서만 숨깁니다. 백업·내용 지문(`backupSignature`)·`BackupValidator`·CSV/JSON 왕복이 그대로 일관됩니다(기본값이면 `archived` 키 생략).
+- **급여 정산 기간(Pay Period) 프리셋 (`PayPeriod`)**: `매월 1일~말일` / `전월 16일~당월 15일`(12월 정산 = 11/16~12/15) / `사용자 지정 시작일(1~28일)`(기존 규칙 그대로). 근무지 편집에서 칩으로 고르고 적용 기간을 미리 보며, 「급여·통계」 제목 아래·「내 예상 급여명세서」·「월별 예상 vs 실제 입금 이력」 카드 맨 위·명세서 텍스트와 PNG 부제에 현재 기간(`11/16 ~ 12/15 · 전월 16일~당월 15일`)을 또렷하게 보여 줍니다.
+- **반복 근무 패턴 한 번에 채우기 (`PatternFill`)**: 날짜 상세의 `반복 패턴 채우기 (요일·기간·휴무)` — 기간(시작일~종료일, 최대 366일)·요일(월~일)·근무지·출퇴근 시각·휴게(템플릿 칩으로 채우기 가능) 또는 정기 휴무를 골라 한 번에 채웁니다. 이미 그 근무지 근무가 있는 날은 기본으로 건너뛰고, `기존 기록 덮어쓰기`를 켜면 그날 그 근무지의 기존 근무만 바꿉니다. 휴무일 출근은 특근으로 표시합니다.
+- **근무 겹침 · 짧은 휴식 점검 (`ScheduleCheck`)** — 자체 벤치마크 발굴: 정산 기간의 근무를 절대 시각으로 펼쳐 자정 넘김까지 정확히 겹침(분)과 11시간 미만 짧은 휴식을 찾아 「급여·통계」 이번 주 카드 아래에 요약합니다.
+- **감사 수정**: 24시간을 넘겨 퇴근한 출근 기록이 몇 분짜리로 둔갑하던 `clockOut`(`Shift.endMinForElapsed`), 명세서 PNG 실수령 줄 금액과 라벨이 겹치거나 최대 높이를 넘어 꼬리말 밖으로 그려지던 문제(`PayslipImage.netLabelMaxWidthDp`·`PayslipRenderer`), `filename`이 만들 수 없는 연도의 파일 이름 통과(`PayslipImage.isSafeFileName`), 식대·결근 차감 값 넘침(`PayCalculator`), 총공제 부호 넘침(`PayslipImage.totalDeduction`), 입금 이력 연도 표기 폭(`26.01`).
+- **검증**: JVM 단위 테스트 2,422/2,422 통과. 릴리스 노트: [docs/releases/v0.3.2.md](docs/releases/v0.3.2.md)
+- **실기기 미검증**: 주 52시간 막대·보관/복구·정산 기간 프리셋·반복 패턴 다이얼로그·근무 점검 안내의 360dp 휴대폰·태블릿 가로 렌더링과 터치, 전월 16일~당월 15일 프리셋의 명세서 PNG 공유·SAF 저장은 이 빌드 환경(KVM 없음)에서 실행 검증하지 못했습니다.
+
 ## v0.3.1 새 기능
 
 - **예상 급여명세서 이미지(PNG) 공유·저장 (`PayslipImage`·`PayslipRenderer`·`PayslipProvider`)**: 「내 예상 급여명세서」 카드에 `명세서 이미지 공유`·`이미지로 저장` 버튼을 더했습니다. 흰 바탕 단색 명세서(지급 내역 → 총지급 → 공제 내역(음수) → 예상 실수령액 → 실제 입금액 비교)를 `Canvas`/`Bitmap`으로 그려 앱 전용 `cache/payslips/PayCal-payslip-YYYY-MM.png`에 두고, 비공개 읽기 전용 `PayslipProvider`가 공유 시트에 임시 읽기 권한(`FLAG_GRANT_READ_URI_PERMISSION`)으로 이 한 파일만 넘깁니다. 저장은 SAF(`ACTION_CREATE_DOCUMENT`)라 저장소 권한을 더하지 않았습니다(권한 2개 그대로). 행·부호·빈 달·음수 차감·말줄임(이모지 경계)·높이 상한·파일 이름은 순수 Java `PayslipImage`가 정하고 JVM 테스트로 고정했습니다.
 - **월별 예상 vs 실제 입금 이력 (`DepositHistory`)**: 「급여·통계」에 최근 12개월 표를 접이식 카드로 더했습니다. 저장된 실제 입금액과 그 달 예상 실수령액(정산 탭과 같은 기간·근무지 필터·추가 지급·차감)을 나란히 보여 주고, 입금 기록이 있는 달만 `일치 / 덜 들어옴 / 더 들어옴` 횟수와 차액 총합·예상/실제 합계를 셉니다. 줄을 누르면 그 정산 월로 이동하고, 백업 JSON·내용 지문(`backupSignature`)·복원 검증과 그대로 일관됩니다.
 - **감사 수정**: `DateTimeInput.parseTime`이 `24:30`·`2430`을 00:30으로 읽던 것을 거부(24시는 정각만)하고, 금액 입력칸(`MoneyInput`)의 19자리 이상 숫자가 0으로 읽혀 **저장된 실제 입금액이 지워지던 문제**를 `Long.MAX_VALUE` 포화로 고쳤습니다. `ShiftSearch` 세전 추정이 평일 특근 수당을 빠뜨리고 공휴일 특근 시간에 공휴일 가산을 이중으로 붙이던 문제, `PayStore.exportCsv`가 삭제된 근무지의 근무를 근무기록에만 남기던 문제와 기간이 반쪽(`toExclusive` null)일 때의 예외도 고쳤습니다.
-- **검증**: JVM 단위 테스트 2,369개 전부 통과. 릴리스 노트: [docs/releases/v0.3.1.md](docs/releases/v0.3.1.md)
+- **검증**: JVM 단위 테스트 2,422개 전부 통과. 릴리스 노트: [docs/releases/v0.3.1.md](docs/releases/v0.3.1.md)
 - **실기기 미검증**: 명세서 PNG 이미지의 실제 렌더링·공유 시트 전달·SAF 저장, 입금 이력 표의 360dp 휴대폰·태블릿 가로 배치는 이 빌드 환경(KVM 없음)에서 실행 검증하지 못했습니다.
 
 ## v0.3.0 새 기능
@@ -35,7 +46,7 @@ PayCal은 **네이버 캘린더처럼 한눈에 들어오는 월간 달력**에 
 - **태블릿 세로 버튼 알약 (`DialogLayout.verticalButtonWidthSpec`·`Views.styledButton`)**: 폭 600dp 이상 화면의 세로 카드·다이얼로그 버튼은 `WRAP_CONTENT` 알약으로, 800dp+ 폭을 가로지르지 않습니다.
 - **열린 다이얼로그 글꼴 실시간 재계산 (`Views.refitTextSizes`·`MainActivity.refitActiveDialogText`)**: 팝업이 열린 채 시스템 글꼴 크기·화면 밀도를 바꾸면 열린 다이얼로그의 모든 글자를 다시 1.25×/1.2× 상한 안에서 다시 칠하고 창 폭·높이 상한도 갱신합니다.
 - **계산 감사**: 월 고정 식대·고정수당을 1억 원 한도로 잘라 `Long.MAX_VALUE`가 합계를 넘치지 않게 하고, 반차와 같은 날 근무처럼 휴가·근무가 겹친 날 `restDays`를 두 번 빼지 않습니다. 공휴일 가산은 실제 근무 시간에만 붙습니다.
-- **검증**: JVM 단위 테스트 2,369개 전부 통과. 릴리스 노트: [docs/releases/v0.3.0.md](docs/releases/v0.3.0.md)
+- **검증**: JVM 단위 테스트 2,422개 전부 통과. 릴리스 노트: [docs/releases/v0.3.0.md](docs/releases/v0.3.0.md)
 - **실기기 미검증**: 태블릿 세로 버튼 알약, 팝업을 연 채 글꼴을 바꿨을 때의 실시간 재계산, 업데이트 다운로드 진행률 표시는 이 빌드 환경(KVM 없음)에서 실행 검증하지 못했습니다.
 
 ## v0.2.9 새 기능
@@ -360,8 +371,8 @@ PayCal은 **네이버 캘린더처럼 한눈에 들어오는 월간 달력**에 
 
 ## 다운로드 · 설치
 
-- 릴리스: <https://github.com/WaraGe/PayCal/releases/latest> — `PayCal-0.3.1.apk` 와 `PayCal-0.3.1.apk.sha256`
-- 릴리스 노트: [docs/releases/v0.3.1.md](docs/releases/v0.3.1.md)
+- 릴리스: <https://github.com/WaraGe/PayCal/releases/latest> — `PayCal-0.3.2.apk` 와 `PayCal-0.3.2.apk.sha256`
+- 릴리스 노트: [docs/releases/v0.3.2.md](docs/releases/v0.3.2.md)
 - SHA-256 확인 후 설치하세요. 서명: APK Signature Scheme v3 전용(minSdk 28).
 - 앱 안 `[근무지 · 설정] → 앱 업데이트`에서 새 버전을 확인할 수 있습니다(GitHub `WaraGe/PayCal`, SHA-256 검증 후 설치 화면).
 
@@ -379,7 +390,7 @@ PayCal은 **네이버 캘린더처럼 한눈에 들어오는 월간 달력**에 
 
 ```bash
 ./build.sh                 # → paycal-unsigned.apk (ANDROID_HOME 또는 /workspace/.cache/toolchain/sdk 사용)
-sh tests/run-tests.sh      # 데스크톱 JVM 단위 테스트 (2,369개 검사)
+sh tests/run-tests.sh      # 데스크톱 JVM 단위 테스트 (2,422개 검사)
 ```
 
 서명(v3 전용):
@@ -389,7 +400,7 @@ set -a; . /workspace/paycal-keystore/keystore.env; set +a
 apksigner sign --ks "$PAYCAL_KEYSTORE" --ks-type JKS --ks-key-alias "$PAYCAL_KEY_ALIAS" \
   --ks-pass env:PAYCAL_STORE_PASS --key-pass env:PAYCAL_KEY_PASS \
   --v1-signing-enabled false --v2-signing-enabled false --v3-signing-enabled true \
-  --min-sdk-version 28 --out PayCal-0.3.1.apk paycal-unsigned.apk
+  --min-sdk-version 28 --out PayCal-0.3.2.apk paycal-unsigned.apk
 ```
 
 릴리스 키스토어는 저장소 밖 `/workspace/paycal-keystore/`에 있습니다(`*.jks`, `keystore.env` 커밋 금지).
@@ -443,7 +454,7 @@ src/dev/warage/paycal/
 res/                       values(-night) colors/styles, vector icons, 5종 mipmap 아이콘
 assets/tessdata/           번들 OCR 언어 데이터 kor·eng (tessdata_fast, Apache-2.0)
 libs/tesseract4android/   Tesseract4Android 4.9.0 classes.jar + arm64-v8a·armeabi-v7a JNI .so
-tests/                     PayCalTest.java + run-tests.sh (2,369개 검사)
+tests/                     PayCalTest.java + run-tests.sh (2,422개 검사)
 tools/make_icons.py        5종 아이콘 생성 스크립트(PIL)
 docs/SOURCES.md            공식 출처·공휴일 표·벤치마크 기록
 docs/OCR_DECISION.md       OCR 결정: v0.1.1 온디바이스 Tesseract 도입 근거·파일 해시·선택형 Gemini API 키 모드

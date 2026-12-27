@@ -81,11 +81,13 @@ public final class DepositHistory {
     public int tone;
     /** 그 달에 근무·지급 기록이 있는지(입금 기록이 없어도 표에 남기는 기준). */
     public boolean hasRecord;
+    /** v0.3.2: 그 달 정산 기간의 짧은 표시 — "11/16 ~ 12/15". */
+    public String periodLabel = "";
 
     /** 짧은 달 이름 — 기준 연도와 같으면 "12월", 다르면 "25.12". */
     public String shortLabel(int anchorYear) {
       if (year == anchorYear) return month + "월";
-      return String.format(java.util.Locale.ROOT, "%02d.%d", Math.floorMod(year, 100), month);
+      return String.format(java.util.Locale.ROOT, "%02d.%02d", Math.floorMod(year, 100), month);
     }
 
     /** "2026년 12월" */
@@ -129,6 +131,8 @@ public final class DepositHistory {
     public int anchorYear;
     public int anchorMonth;
     public int startDay;
+    /** v0.3.2: 정산 기간 프리셋 모드({@link PayPeriod}). */
+    public String periodMode = PayPeriod.MODE_DEFAULT;
     public int months;
     /** 실제 입금액이 있는 달 수(합계에 들어간 달). */
     public int counted;
@@ -146,6 +150,17 @@ public final class DepositHistory {
 
     public boolean hasDepositRecord() {
       return counted > 0;
+    }
+
+    /**
+     * v0.3.2: 지금 보고 있는 정산 월의 기간 한 줄 — 예: "내 정산 기간 · 12월 11/16 ~ 12/15 (전월 16일~당월 15일)".
+     * 입금 기록이 없어도 누구나 보인다.
+     */
+    public String periodLine() {
+      return "내 정산 기간 · " + anchorMonth + "월 " + PayPeriod.compactRange(
+          PayPeriod.rangeFor(anchorYear, anchorMonth, startDay, periodMode)[0],
+          PayPeriod.rangeFor(anchorYear, anchorMonth, startDay, periodMode)[1])
+          + " (" + PayPeriod.describe(startDay, periodMode) + ")";
     }
 
     /** "입금 기록 3개월 · 일치 1 · 덜 들어옴 2 · 더 들어옴 0 · 차액 합계 -18,000원" */
@@ -204,6 +219,17 @@ public final class DepositHistory {
   public static History of(List<Workplace> workplaces, List<Shift> shifts, List<PayAdjustment> adjustments,
       List<Payslip.ActualDeposit> deposits, int startDay, String filterWorkplaceId,
       int anchorYear, int anchorMonth, int monthsCount) {
+    return of(workplaces, shifts, adjustments, deposits, startDay, PayPeriod.MODE_DEFAULT, filterWorkplaceId,
+        anchorYear, anchorMonth, monthsCount);
+  }
+
+  /**
+   * v0.3.2: 정산 기간 프리셋({@code periodMode})을 반영해 최근 monthsCount개월의 예상 vs 실제 입금액 이력을 만든다.
+   * 기본 모드는 기존과 같고, {@link PayPeriod#MODE_PREV16}이면 각 달이 전월 16일~당월 15일 기간으로 계산된다.
+   */
+  public static History of(List<Workplace> workplaces, List<Shift> shifts, List<PayAdjustment> adjustments,
+      List<Payslip.ActualDeposit> deposits, int startDay, String periodMode, String filterWorkplaceId,
+      int anchorYear, int anchorMonth, int monthsCount) {
     History h = new History();
     int n = monthsCount <= 0 ? DEFAULT_MONTHS : Math.max(MIN_MONTHS, Math.min(MAX_MONTHS, monthsCount));
     int ay = Math.max(1900, Math.min(2999, anchorYear));
@@ -211,6 +237,7 @@ public final class DepositHistory {
     h.anchorYear = ay;
     h.anchorMonth = am;
     h.startDay = PayCycle.normalizeStartDay(startDay);
+    h.periodMode = PayPeriod.normalizeMode(periodMode);
     h.months = n;
     String filter = filterWorkplaceId == null || filterWorkplaceId.isEmpty() ? null : filterWorkplaceId;
     LocalDate anchor = LocalDate.of(ay, am, 1);
@@ -219,13 +246,14 @@ public final class DepositHistory {
       LocalDate d = anchor.minusMonths(i);
       String key = PayAdjustment.monthKey(d.getYear(), d.getMonthValue());
       windowKeys.add(key);
-      LocalDate[] range = PayCycle.rangeFor(d.getYear(), d.getMonthValue(), h.startDay);
+      LocalDate[] range = PayPeriod.rangeFor(d.getYear(), d.getMonthValue(), h.startDay, h.periodMode);
       PayCalculator.Result r = PayCalculator.calculate(workplaces, shifts, range[0], range[1], filter,
           adjustments, key);
       Row row = new Row();
       row.year = d.getYear();
       row.month = d.getMonthValue();
       row.monthKey = key;
+      row.periodLabel = PayPeriod.compactRange(range[0], range[1]);
       row.expectedNet = r.net;
       row.hasRecord = r.shiftCount > 0 || r.gross != 0L || r.net != 0L || r.adjustDeduct > 0L
           || r.appliedAdjustments.size() > 0 || r.workedDays > 0;

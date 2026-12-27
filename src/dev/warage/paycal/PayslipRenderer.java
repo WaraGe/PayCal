@@ -107,11 +107,14 @@ public final class PayslipRenderer {
       netAmount.setColor(PayslipImage.COLOR_INK);
       netAmount.setTextSize(17f);
 
+      // v0.3.2: 내용이 최대 높이(1200dp)를 넘으면 비트맵 밖·꼬리말 위로 줄이 그려지지 않도록 남은 높이 안에서만 그린다.
+      final float footTop = PayslipImage.contentHeightDp(rows) - PayslipImage.FOOTER_DP;
       float labelMax = PayslipImage.labelMaxWidthDp();
       float amountMax = PayslipImage.amountMaxWidthDp();
       for (PayslipImage.Row row : rows) {
         if (row == null) continue;
         int h = row.heightDp();
+        if (y + h > footTop) break;
         if (row.dividerAbove()) {
           cv.drawRect(left, y + 4f, right, y + 5f, line);
           y += PayslipImage.DIVIDER_DP;
@@ -127,9 +130,12 @@ public final class PayslipRenderer {
           RectF box = new RectF(left, y + 3f, right, y + h - 3f);
           cv.drawRoundRect(box, 9f, 9f, netBg);
           float ty = textTop(y + 3f, h - 6f, netLabel);
-          drawLabel(cv, row.label, left + 10f, ty, netLabel, labelMax);
+          // v0.3.2: 금액이 넓으면(수천만 원 이상) 라벨 폭을 그만큼 줄여 금액과 겹치지 않게 말줄임한다.
           String amt = PayslipImage.ellipsize(row.amountText(), amountMax, s -> netAmount.measureText(s));
-          cv.drawText(amt, right - 10f - netAmount.measureText(amt), ty, netAmount);
+          float amtW = netAmount.measureText(amt);
+          float netLabelMax = Math.min(labelMax, PayslipImage.netLabelMaxWidthDp(amtW));
+          drawLabel(cv, row.label, left + PayslipImage.NET_PADDING_DP, ty, netLabel, netLabelMax);
+          cv.drawText(amt, right - PayslipImage.NET_PADDING_DP - amtW, ty, netAmount);
         } else {
           Paint lp = row.kind == PayslipImage.KIND_TOTAL ? itemBold : itemPaint;
           float ty = textTop(y, h, lp);
@@ -141,7 +147,6 @@ public final class PayslipRenderer {
       }
 
       // ---- 꼬리말: 구분선 + 안내
-      float footTop = PayslipImage.contentHeightDp(rows) - PayslipImage.FOOTER_DP;
       cv.drawRect(left, footTop, right, footTop + 1f, line);
       Paint foot = textPaint(Typeface.create("sans-serif", Typeface.NORMAL));
       foot.setColor(PayslipImage.COLOR_MUTED);

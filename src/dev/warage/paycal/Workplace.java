@@ -55,6 +55,16 @@ public final class Workplace {
   public String taxMode;
   /** 월급 정산 시작일(1~28). 1이면 달력형(1일~말일). */
   public int payStartDay;
+  /**
+   * v0.3.2: 정산 기간 프리셋 모드 — 빈 문자열(기본: 정산 월 = 기간 시작 달, 기존 규칙) /
+   * {@link PayPeriod#MODE_PREV16}(전월 16일~당월 15일, 정산 월 = 기간 끝 달).
+   */
+  public String payPeriodMode = PayPeriod.MODE_DEFAULT;
+  /**
+   * v0.3.2: 보관(archive) 여부. 기본 false. 그만둔 근무지의 이름·설정만 잠시 숨겨 새 근무 입력·선택
+   * 목록에서 빠지게 하고, 과거 근무 기록·명세서·입금 이력·정산 계산은 그대로 보존한다.
+   */
+  public boolean archived = false;
   /** 급여 지급일(1~31, 0이면 미설정). 달력 요약의 지급일 D-day 배지에 쓴다. */
   public int payDay;
   /** 식대·수당(원/출근일, 비과세로 보고 공제 대상에서 뺀다). 0이면 없음. */
@@ -85,6 +95,8 @@ public final class Workplace {
     this.weeklyAllowance = true;
     this.taxMode = PayRules.TAX_NONE;
     this.payStartDay = 1;
+    this.payPeriodMode = PayPeriod.MODE_DEFAULT;
+    this.archived = false;
     this.payDay = 0;
     this.mealAllowance = 0;
     this.absenceDeduct = 0;
@@ -126,6 +138,8 @@ public final class Workplace {
     w.weeklyAllowance = weeklyAllowance;
     w.taxMode = PayRules.normalizeTaxMode(taxMode);
     w.payStartDay = PayCycle.normalizeStartDay(payStartDay);
+    w.payPeriodMode = PayPeriod.normalizeMode(payPeriodMode);
+    w.archived = archived;
     w.payDay = PayCycle.normalizePayDay(payDay);
     w.mealAllowance = mealAllowance;
     w.absenceDeduct = absenceDeduct;
@@ -141,6 +155,16 @@ public final class Workplace {
   public String statusBadges() {
     return PayRules.taxModeLabel(taxMode) + " · " + (fivePlus ? "5인 이상" : "5인 미만")
         + " · " + (weeklyAllowance ? "주휴 적용" : "주휴 제외");
+  }
+
+  /** v0.3.2: 보관(archive)한 근무지인지. */
+  public boolean isArchived() {
+    return archived;
+  }
+
+  /** v0.3.2: 정산 기간 한 줄 설명 — "매월 1일~말일" / "전월 16일~당월 15일" / "매월 25일~다음 달 24일". */
+  public String payPeriodLabel() {
+    return PayPeriod.describe(payStartDay, payPeriodMode);
   }
 
   /** v0.2.3: 월급제(정규직) 근무지인지 — payType이 월급제이거나, 예전 데이터처럼 payType이 비어 있고 월 기본급이 0보다 크면 월급제. */

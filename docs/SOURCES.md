@@ -679,3 +679,21 @@ WorkersNote https://workersnote.com/alba_note · 하우머치 Google Play https:
   (`PayStore.MAX_ADJUSTMENT_AMOUNT` 1억 원)로 자릅니다. `ShiftSearch`의 특근 수당·공휴일 특근 제외는 v0.2.7 특근·공휴일 규칙
   (`PayRules.SPECIAL_WORK_HOURLY_RATE`·`HOLIDAY_LEGAL`)과 `PayCalculator.calculate`의 날짜별 급여 식을 그대로 맞췄습니다.
   CSV 근무기록은 `PayCalculator`와 같은 등록 근무지 근무만 적습니다(RFC 4180 CSV 인용은 v0.0.4 그대로).
+
+## 29. 주 52시간 진행·근무지 보관·정산 기간 프리셋·반복 패턴·근무 겹침 점검 (v0.3.2)
+
+- **주 40시간·52시간 (`WeeklyLimit`)**: 근로기준법 제53조(연장 근로의 제한 — 1주 40시간 외 12시간 한도,
+  https://www.law.go.kr/법령/근로기준법/제53조)을 화면 표시 기준으로 삼습니다. 주 경계는 월요일 00:00~일요일 24:00이며,
+  자정을 넘긴 근무는 실제 일한 날짜별로 나눠 셉니다. 계산은 앱 내부 순수 Java 규칙이고 외부 데이터 없음.
+- **근무 겹침·짧은 휴식 점검 (`ScheduleCheck`)**: 근로기준법 제59조(연장·야간·휴일 근로의 제한 — 근로자대표와 서면 합의 시
+  11시간 이상 연속 휴식, https://www.law.go.kr/법령/근로기준법/제59조)의 11시간 연속 휴식 기준을 참고한 권고 안내입니다.
+  기능 발굴은 2026 교대·근무 앱 공개 비교(Shift It, Shift Pay & Rota, WorkShift 기능 소개 — 겹치는 근무·짧은 휴식·과로 경고)에서 했고,
+  규칙·문구는 앱 내부에서 정했습니다.
+- **급여 정산 기간 프리셋 (`PayPeriod`)**: `매월 1일~말일` / `전월 16일~당월 15일` / `사용자 지정 시작일(1~28일)`.
+  기존 `PayCycle.rangeFor`(정산 월 = 기간이 시작하는 달)는 그대로 두고, 전월 16일~당월 15일만 정산 월 = 기간이 끝나는 달로 계산합니다.
+  외부 출처 없는 전자세금계산서·급여 실무 관행을 단순화한 앱 내부 규칙입니다.
+- **보관(archive)·`payPeriodMode` 저장**: JSON 백업에 기본값이 아니면 키를 더하는 확장 방식(키가 없으면 기본값)으로, v0.1.0 `Json`·v0.2.2 `backupSignature`·
+  v0.0.4 `BackupValidator` 규칙을 그대로 따릅니다. 외부 서비스·계정 없음.
+- **반복 근무 패턴 (`PatternFill`)**: RRULE의 주간 요일 반복(`FREQ=WEEKLY;BYDAY=…`, RFC 5545 §3.3.10,
+  https://www.rfc-editor.org/rfc/rfc5545#section-3.3.10) 개념을 참고했고, 기간(시작일~종료일, 최대 366일) 안에서 고른 요일에만 채우는 단순 규칙으로 구현했습니다.
+

@@ -9,7 +9,7 @@
 PayCal 像 **Naver 日历一样清晰**的月历上记录班次，并按韩国 2026·2027 年最低工资、法定公休日、《劳动基准法》
 的周休津贴（주휴수당）与加班/夜间/休息日加成、3.3% 或四大保险扣除，计算出预计实发工资。
 
-当前版本：**v0.3.1**（`versionCode 31`）· 包名 `dev.warage.paycal` · 许可证 GPL-3.0-only
+当前版本：**v0.3.2**（`versionCode 32`）· 包名 `dev.warage.paycal` · 许可证 GPL-3.0-only
 
 ## 标签页与分区
 
@@ -20,12 +20,23 @@ PayCal 像 **Naver 日历一样清晰**的月历上记录班次，并按韩国 2
 | **스캔（扫描）** | `SCAN` | 拍摄或选择工资单·劳动合同照片，**EXIF 旋转校正**后端侧 OCR（Tesseract 韩文+英文）·可选 Gemini API，在结果窗口用时间选择器修正工时并保存模板，剪贴板·分享文字自动填写。 |
 | **설정（设置）** | `WORKPLACES` · `TEMPLATES` · `QUICK CLOCK` · `EXPORT · BACKUP` · `OCR` · `THEME` · `LIQUID GLASS` · `ICON` · `UPDATE` · `ABOUT` | 工作单位管理·模板·出退勤计时·CSV/文本/JSON 导出与备份/还原·本人 Gemini API 密钥（OCR 卡）·主题·Liquid Glass·5 种应用图标·更新·应用信息。 |
 
+## v0.3.2 新功能
+
+- **每周 40 / 52 小时进度条 (`WeeklyLimit`)**：在「工资·统计」新增 `本周工作时间 · 52 小时进度` 卡片。以 52 小时为 100% 的纯色进度条（40 小时处 77% 分成两段）和 `40시간` | `52시간` 刻度显示本周（周一至周日）累计工时；超过 40 小时显示 `연장 주의`，48 小时起 `52시간 근접`，52 小时及以上 `52시간 초과` 徽标。跨午夜的班次按日期拆分，只计算落在本周内的分钟数，周界、跨年、闰年都准确；缺勤·休假·已删除工作地不计，已归档工作地仍计入。
+- **归档已离职工作地 (`Workplace.archived`)**：在「设置 → 工作地管理」新增 `[보관]`/`[복구]` 按钮。过去的班次、工资单、入账记录与工资计算完整保留，只在新建班次的工作地选项、新休假/休息记录、批量填充和立即上班中隐藏。备份、内容指纹 (`backupSignature`)、`BackupValidator` 与 CSV/JSON 往返保持一致（默认值时不写 `archived` 键）。
+- **工资结算周期预设 (`PayPeriod`)**：`매월 1일~말일`（每月 1 日至月末）/ `전월 16일~당월 15일`（上月 16 日至当月 15 日，12 月 = 11/16~12/15）/ 自定义起始日 1~28（沿用原规则）。在工作地编辑中一键选择并实时预览，当前周期（`11/16 ~ 12/15`）醒目显示在「工资·统计」标题下、预计工资单与入账历史卡片顶部、工资单文本及 PNG 副标题。
+- **批量填充重复班次模式 (`PatternFill`)**：日期详情的 `반복 패턴 채우기 (요일·기간·휴무)` —— 选择期间（起止日，最长 366 天）、星期（周一至周日）、工作地、上下班时间与休息（可用模板填充）或定期休息，一次填入。该工作地已有班次的日期默认跳过；开启 `기존 기록 덮어쓰기` 时只替换该工作地当天的班次。休息日出勤会标记为特勤。
+- **班次重叠 · 休息过短检查 (`ScheduleCheck`)**（自选基准发掘）：按绝对时间轴（含跨午夜）检查重叠分钟数与不足 11 小时的短休息，并在本周卡片下方汇总。
+- **审计修复**：超过 24 小时的下班打卡不再变成几分钟（`Shift.endMinForElapsed`）；工资单 PNG 实收行金额与标签重叠、超过最大高度画到页脚外（`PayslipImage.netLabelMaxWidthDp`、`PayslipRenderer`）；文件名年份范围（`isSafeFileName`）；餐补·缺勤扣除值溢出（`PayCalculator`）；总扣除符号溢出（`PayslipImage.totalDeduction`）；入账历史年份标签宽度（`26.01`）。
+- **验证**：JVM 单元测试 2,422 项全部通过。发布说明：[docs/releases/v0.3.2.md](docs/releases/v0.3.2.md)
+- **未在真机验证**：52 小时进度条、归档/恢复、结算周期预设、批量填充对话框与班次检查提示在 360dp 手机/平板横屏的实际渲染与触控，以及上月 16 日~当月 15 日预设的工资单 PNG 分享·SAF 保存（本构建环境无 KVM）。
+
 ## v0.3.1 新功能
 
 - **预计工资单图片（PNG）分享·保存（`PayslipImage`·`PayslipRenderer`·`PayslipProvider`）**：「내 예상 급여명세서」卡片新增 `명세서 이미지 공유` 与 `이미지로 저장` 按钮。白底纯色的工资单（支付项目 → 总额 → 扣除项目（负数）→ 预计实发 → 实际到账对比）用 `Canvas`/`Bitmap` 绘制并存入应用私有的 `cache/payslips/PayCal-payslip-YYYY-MM.png`，由不对外导出的只读 `PayslipProvider` 以临时读取授权（`FLAG_GRANT_READ_URI_PERMISSION`）只把该文件交给分享面板。保存使用 SAF（`ACTION_CREATE_DOCUMENT`），不增加存储权限（仍为 2 个权限）。行、符号、空月、负数扣除、省略号（表情符号边界）、高度上限与文件名由纯 Java 的 `PayslipImage` 决定，并用 JVM 测试锁定。
 - **月度预计 vs 实际到账历史（`DepositHistory`）**：在「급여·통계」新增可折叠的最近 12 个月表格，并排显示已保存的实际到账金额与当月预计实发（与结算页相同的期间、工作单位筛选、追加支付·扣除）。合计只统计有到账记录的月份：一致 / 少发 / 多发次数、差额总计、预计与实际合计。点击一行可跳转到该结算月，并与备份 JSON、内容指纹（`backupSignature`）和恢复校验保持一致。
 - **审计修复**：`DateTimeInput.parseTime` 不再把 `24:30`·`2430` 读成 00:30（24 点只接受整点）；`MoneyInput` 把 19 位以上数字饱和为 `Long.MAX_VALUE`，不再读成 0 而**清除已保存的实际到账金额**。`ShiftSearch` 税前估算补上平日特勤津贴并修正公休日特勤时段重复加成；`PayStore.exportCsv` 不再列出已删除工作单位的班次，也不再在期间不完整（`toExclusive` 为 null）时抛异常。
-- **验证**: JVM 单元测试 2,369 项全部通过。发布说明：[docs/releases/v0.3.1.md](docs/releases/v0.3.1.md)
+- **验证**: JVM 单元测试 2,422 项全部通过。发布说明：[docs/releases/v0.3.1.md](docs/releases/v0.3.1.md)
 - **未在真机验证**: 工资单 PNG 实际渲染、分享面板传递、SAF 保存，以及入账历史表在 360dp 手机·横屏平板上的排版未在本构建环境（无 KVM）中运行验证。
 
 ## v0.3.0 新功能
@@ -35,7 +46,7 @@ PayCal 像 **Naver 日历一样清晰**的月历上记录班次，并按韩国 2
 - **平板竖排按钮胶囊（`DialogLayout.verticalButtonWidthSpec` · `Views.styledButton`）**: 宽度 ≥600dp 的屏幕上，竖排卡片与对话框按钮改为 `WRAP_CONTENT` 胶囊，不再横跨 800dp+。
 - **打开中的对话框字体实时重算（`Views.refitTextSizes` · `MainActivity.refitActiveDialogText`）**: 对话框打开时更改系统字体缩放或屏幕密度，会在 1.25×/1.2× 上限内重新计算所有对话框文字，并刷新窗口宽度与高度上限。
 - **计算审计**: 月固定餐补与固定津贴按 1 亿韩元上限截断，`Long.MAX_VALUE` 不会让合计溢出；同一天既有半天假又有出勤时，`restDays` 不再重复扣除。节假日补贴只按实际工作时间计算。
-- **验证**: JVM 单元测试 2,369 项全部通过。发布说明：[docs/releases/v0.3.0.md](docs/releases/v0.3.0.md)
+- **验证**: JVM 单元测试 2,422 项全部通过。发布说明：[docs/releases/v0.3.0.md](docs/releases/v0.3.0.md)
 - **未在真机验证**: 平板竖排按钮胶囊、弹窗打开时更改字体的实时重算、更新下载进度显示未在此构建环境（无 KVM）运行验证。
 
 ## v0.2.9 新功能
@@ -358,8 +369,8 @@ PayCal 像 **Naver 日历一样清晰**的月历上记录班次，并按韩国 2
 
 ## 下载与安装
 
-- Releases：<https://github.com/WaraGe/PayCal/releases/latest> — `PayCal-0.3.1.apk` 与 `PayCal-0.3.1.apk.sha256`
-- 发行说明：[docs/releases/v0.3.1.md](docs/releases/v0.3.1.md)
+- Releases：<https://github.com/WaraGe/PayCal/releases/latest> — `PayCal-0.3.2.apk` 与 `PayCal-0.3.2.apk.sha256`
+- 发行说明：[docs/releases/v0.3.2.md](docs/releases/v0.3.2.md)
 - 安装前请校验 SHA-256。签名：仅 APK Signature Scheme v3（minSdk 28）。
 - 应用内 `[근무지 · 설정] → 앱 업데이트` 检查 GitHub `WaraGe/PayCal`，校验 SHA-256 后才打开安装界面。
 
@@ -376,7 +387,7 @@ PayCal 像 **Naver 日历一样清晰**的月历上记录班次，并按韩国 2
 
 ```bash
 ./build.sh                 # → paycal-unsigned.apk（使用 ANDROID_HOME 或 /workspace/.cache/toolchain/sdk）
-sh tests/run-tests.sh      # 桌面 JVM 单元测试（2,369 项检查）
+sh tests/run-tests.sh      # 桌面 JVM 单元测试（2,422 项检查）
 ```
 
 签名（仅 v3）：
@@ -386,7 +397,7 @@ set -a; . /workspace/paycal-keystore/keystore.env; set +a
 apksigner sign --ks "$PAYCAL_KEYSTORE" --ks-type JKS --ks-key-alias "$PAYCAL_KEY_ALIAS" \
   --ks-pass env:PAYCAL_STORE_PASS --key-pass env:PAYCAL_KEY_PASS \
   --v1-signing-enabled false --v2-signing-enabled false --v3-signing-enabled true \
-  --min-sdk-version 28 --out PayCal-0.3.1.apk paycal-unsigned.apk
+  --min-sdk-version 28 --out PayCal-0.3.2.apk paycal-unsigned.apk
 ```
 
 发布用密钥库位于仓库外 `/workspace/paycal-keystore/`（切勿提交 `*.jks`、`keystore.env`）。
@@ -438,7 +449,7 @@ src/dev/warage/paycal/
 res/                       values(-night) colors/styles、矢量图标、5 套 mipmap 图标
 assets/tessdata/           번들 OCR 언어 데이터 kor·eng (tessdata_fast, Apache-2.0)
 libs/tesseract4android/   Tesseract4Android 4.9.0 classes.jar + arm64-v8a·armeabi-v7a JNI .so
-tests/                     PayCalTest.java + run-tests.sh（2,369 项检查）
+tests/                     PayCalTest.java + run-tests.sh（2,422 项检查）
 tools/make_icons.py        生成 5 种图标（PIL）
 docs/SOURCES.md            官方来源、公休日表、竞品基准
 docs/OCR_DECISION.md       OCR 决定：v0.1.1 采用端侧 Tesseract 的依据、文件哈希、可选 Gemini API 密钥模式

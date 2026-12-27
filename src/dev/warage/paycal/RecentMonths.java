@@ -197,6 +197,12 @@ public final class RecentMonths {
    */
   public static Trend of(List<Workplace> workplaces, List<Shift> shifts, int startDay,
       String filterWorkplaceId, int anchorYear, int anchorMonth, int monthsCount) {
+    return of(workplaces, shifts, startDay, PayPeriod.MODE_DEFAULT, filterWorkplaceId, anchorYear, anchorMonth, monthsCount);
+  }
+
+  /** v0.3.2: 정산 기간 프리셋({@code periodMode})을 반영한 최근 monthsCount개월 추이. */
+  public static Trend of(List<Workplace> workplaces, List<Shift> shifts, int startDay, String periodMode,
+      String filterWorkplaceId, int anchorYear, int anchorMonth, int monthsCount) {
     Trend t = new Trend();
     int n = monthsCount <= 0 ? DEFAULT_MONTHS : Math.max(MIN_MONTHS, Math.min(MAX_MONTHS, monthsCount));
     // v0.2.9: 잘못된 월(0·13 등)·연도로 LocalDate.of가 예외를 던져 급여 탭 전체가 죽지 않게 먼저 보정한다.
@@ -205,6 +211,7 @@ public final class RecentMonths {
     t.anchorYear = ay;
     t.anchorMonth = am;
     t.startDay = PayCycle.normalizeStartDay(startDay);
+    String mode = PayPeriod.normalizeMode(periodMode);
     String filter = filterWorkplaceId == null || filterWorkplaceId.isEmpty() ? null : filterWorkplaceId;
     LocalDate anchor = LocalDate.of(ay, am, 1);
     for (int i = n - 1; i >= 0; i--) {
@@ -212,7 +219,7 @@ public final class RecentMonths {
       Month m = new Month();
       m.year = d.getYear();
       m.month = d.getMonthValue();
-      LocalDate[] range = PayCycle.rangeFor(m.year, m.month, t.startDay);
+      LocalDate[] range = PayPeriod.rangeFor(m.year, m.month, t.startDay, mode);
       m.from = range[0];
       m.toExclusive = range[1];
       PayCalculator.Result r = PayCalculator.calculate(workplaces, shifts, range[0], range[1], filter);

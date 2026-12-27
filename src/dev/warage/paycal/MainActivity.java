@@ -2653,6 +2653,243 @@ public final class MainActivity extends Activity {
     return false;
   }
 
+  /**
+   * v0.3.2: 반복 근무 패턴 한 번에 채우기 — 근무지·채울 내용(근무/정기 휴무)·템플릿·출퇴근 시간·휴게·
+   * 요일(월~일)·기간(시작일~종료일)·기존 기록 덮어쓰기 여부를 고르고 {@link PatternFill#apply}로 채운다.
+   */
+  private void openPatternFillDialog(LocalDate defaultStart) {
+    if (!alive()) return;
+    final List<Workplace> wChoices = selectableWorkplaces(null);
+    if (wChoices.isEmpty()) {
+      toast("보관되지 않은 근무지가 없습니다. [설정]의 근무지 관리에서 [복구]해 주세요");
+      return;
+    }
+    LinearLayout content = new LinearLayout(this);
+    content.setOrientation(LinearLayout.VERTICAL);
+    Views.caption(content, "요일·기간을 고르면 그 날들에 같은 출퇴근 시간(또는 정기 휴무)을 한 번에 채웁니다. 이미 그 근무지 근무가 있는 날은 기본으로 건너뜁니다.");
+
+    content.addView(formLabel("근무지"));
+    final String[] wid = {containsWorkplace(wChoices, activeWorkplaceId) ? activeWorkplaceId : wChoices.get(0).id};
+    final List<TextView> wChips = new ArrayList<>();
+    LinearLayout wRow = chipRow();
+    for (final Workplace w : wChoices) {
+      TextView chip = choiceChip(w.name, w.id.equals(wid[0]), () -> {
+        wid[0] = w.id;
+        for (int i = 0; i < wChips.size(); i++) restyleChip(wChips.get(i), wChoices.get(i).id.equals(wid[0]));
+      });
+      wChips.add(chip);
+      wRow.addView(chip);
+    }
+    content.addView(scrollRow(wRow), new LinearLayout.LayoutParams(-1, -2));
+
+    content.addView(formLabel("채울 내용"));
+    final boolean[] offDay = {false};
+    final LinearLayout modeRow = chipRow();
+    final TextView workChip = choiceChip("근무", true, () -> {});
+    final TextView offChip = choiceChip("정기 휴무", false, () -> {});
+    modeRow.addView(workChip);
+    modeRow.addView(offChip);
+    content.addView(scrollRow(modeRow), new LinearLayout.LayoutParams(-1, -2));
+
+    // ---- 근무 시간(정기 휴무를 고르면 숨김)
+    final LinearLayout timeBox = new LinearLayout(this);
+    timeBox.setOrientation(LinearLayout.VERTICAL);
+    LinearLayout timeRow = new LinearLayout(this);
+    timeRow.setOrientation(LinearLayout.HORIZONTAL);
+    LinearLayout left = new LinearLayout(this);
+    left.setOrientation(LinearLayout.VERTICAL);
+    left.addView(formLabel("출근 시각 (누르면 시/분 선택)"));
+    final Button startEdit = timePickerField("09:00", DateTimeInput.DEFAULT_START_MIN);
+    left.addView(startEdit);
+    LinearLayout right = new LinearLayout(this);
+    right.setOrientation(LinearLayout.VERTICAL);
+    right.addView(formLabel("퇴근 시각 (자정 넘기면 02:00)"));
+    final Button endEdit = timePickerField("15:00", DateTimeInput.DEFAULT_END_MIN);
+    right.addView(endEdit);
+    LinearLayout.LayoutParams half1 = new LinearLayout.LayoutParams(0, -2, 1f);
+    half1.setMargins(0, 0, dp(8), 0);
+    timeRow.addView(left, half1);
+    timeRow.addView(right, new LinearLayout.LayoutParams(0, -2, 1f));
+    timeBox.addView(timeRow);
+    timeBox.addView(formLabel("휴게시간 (분)"));
+    final EditText breakEdit = field("0", String.valueOf(data.workplace(wid[0]) == null ? 0 : data.workplace(wid[0]).breakMinutes), InputType.TYPE_CLASS_NUMBER);
+    timeBox.addView(breakEdit);
+    if (!data.templates.isEmpty()) {
+      timeBox.addView(formLabel("템플릿으로 시간 채우기 (누르면 시각·휴게가 채워집니다)"));
+      LinearLayout tplRow = chipRow();
+      for (final ShiftTemplate t : data.templates) {
+        TextView chip = choiceChip(t.name, false, () -> {
+          setTimePickerValue(startEdit, t.startMin);
+          setTimePickerValue(endEdit, t.endMin);
+          breakEdit.setText(String.valueOf(Math.max(0, t.breakMinutes)));
+        });
+        tplRow.addView(chip);
+      }
+      timeBox.addView(scrollRow(tplRow), new LinearLayout.LayoutParams(-1, -2));
+    }
+    content.addView(timeBox, new LinearLayout.LayoutParams(-1, -2));
+
+    // ---- 요일
+    content.addView(formLabel("반복할 요일"));
+    final boolean[] days = {true, true, true, true, true, false, false}; // 월~금
+    final List<TextView> dayChips = new ArrayList<>();
+    LinearLayout dayRow = chipRow();
+    final Runnable[] refreshPreview = new Runnable[1];
+    for (int i = 0; i < 7; i++) {
+      final int idx = i;
+      TextView chip = choiceChip(WEEKDAY_MON_KO[i], days[i], () -> {
+        days[idx] = !days[idx];
+        restyleChip(dayChips.get(idx), days[idx]);
+        if (refreshPreview[0] != null) refreshPreview[0].run();
+      });
+      dayChips.add(chip);
+      dayRow.addView(chip);
+    }
+    content.addView(scrollRow(dayRow), new LinearLayout.LayoutParams(-1, -2));
+
+    // ---- 기간
+    content.addView(formLabel("기간 (시작일 ~ 종료일 포함)"));
+    LocalDate s0 = defaultStart != null ? defaultStart : LocalDate.now();
+    final Button fromEdit = datePickerField(s0.toString());
+    final Button toEdit = datePickerField(s0.plusDays(27).toString());
+    LinearLayout periodRow = new LinearLayout(this);
+    periodRow.setOrientation(LinearLayout.HORIZONTAL);
+    LinearLayout pLeft = new LinearLayout(this);
+    pLeft.setOrientation(LinearLayout.VERTICAL);
+    pLeft.addView(formLabel("시작일"));
+    pLeft.addView(fromEdit);
+    LinearLayout pRight = new LinearLayout(this);
+    pRight.setOrientation(LinearLayout.VERTICAL);
+    pRight.addView(formLabel("종료일"));
+    pRight.addView(toEdit);
+    LinearLayout.LayoutParams ph1 = new LinearLayout.LayoutParams(0, -2, 1f);
+    ph1.setMargins(0, 0, dp(8), 0);
+    periodRow.addView(pLeft, ph1);
+    periodRow.addView(pRight, new LinearLayout.LayoutParams(0, -2, 1f));
+    content.addView(periodRow);
+    LinearLayout quick = chipRow();
+    quick.addView(choiceChip("+2주", false, () -> {
+      LocalDate f = parseDateInput(fromEdit.getText().toString());
+      if (f != null) setDatePickerValue(toEdit, f.plusDays(13).toString());
+    }));
+    quick.addView(choiceChip("+4주", false, () -> {
+      LocalDate f = parseDateInput(fromEdit.getText().toString());
+      if (f != null) setDatePickerValue(toEdit, f.plusDays(27).toString());
+    }));
+    quick.addView(choiceChip("+8주", false, () -> {
+      LocalDate f = parseDateInput(fromEdit.getText().toString());
+      if (f != null) setDatePickerValue(toEdit, f.plusDays(55).toString());
+    }));
+    quick.addView(choiceChip("이번 달 말일", false, () -> {
+      LocalDate f = parseDateInput(fromEdit.getText().toString());
+      if (f != null) setDatePickerValue(toEdit, f.withDayOfMonth(f.lengthOfMonth()).toString());
+    }));
+    content.addView(scrollRow(quick), new LinearLayout.LayoutParams(-1, -2));
+
+    final boolean[] overwrite = {false};
+    Views.toggleRow(timeBox, "기존 기록 덮어쓰기", "켜면 같은 날 그 근무지의 기존 근무를 지우고 패턴 근무 하나로 바꿉니다(다른 근무지 근무·휴가는 그대로). 끄면 이미 근무가 있는 날은 건너뜁니다.", false,
+        (buttonView, isChecked) -> overwrite[0] = isChecked);
+
+    final TextView preview = textLabel("", Views.CAPTION, R.color.op_primary, true);
+    preview.setLineSpacing(0, 1.15f);
+    LinearLayout.LayoutParams plp = new LinearLayout.LayoutParams(-1, -2);
+    plp.setMargins(dp(2), dp(8), 0, 0);
+    content.addView(preview, plp);
+    refreshPreview[0] = () -> {
+      LocalDate f = parseDateInput(fromEdit.getText().toString());
+      LocalDate t = parseDateInput(toEdit.getText().toString());
+      if (f == null || t == null) {
+        preview.setText("날짜를 2026-12-27 형식으로 입력해 주세요");
+        return;
+      }
+      PatternFill.Plan pv = new PatternFill.Plan();
+      pv.from = f;
+      pv.toInclusive = t;
+      pv.weekdays = days;
+      int n = PatternFill.countDays(pv);
+      if (t.isBefore(f)) preview.setText("종료일이 시작일보다 빠릅니다");
+      else preview.setText("이 기간에 약 " + n + "일 · " + (offDay[0] ? "정기 휴무로 기록" : "출근 " + startEdit.getText() + " ~ " + endEdit.getText()));
+    };
+    fromEdit.addTextChangedListener(watcherOf(() -> { if (refreshPreview[0] != null) refreshPreview[0].run(); }));
+    toEdit.addTextChangedListener(watcherOf(() -> { if (refreshPreview[0] != null) refreshPreview[0].run(); }));
+    startEdit.addTextChangedListener(watcherOf(() -> { if (refreshPreview[0] != null) refreshPreview[0].run(); }));
+    endEdit.addTextChangedListener(watcherOf(() -> { if (refreshPreview[0] != null) refreshPreview[0].run(); }));
+    final Runnable refreshMode = () -> {
+      boolean off = offDay[0];
+      restyleChip(workChip, !off);
+      restyleChip(offChip, off);
+      timeBox.setVisibility(off ? View.GONE : View.VISIBLE);
+      if (refreshPreview[0] != null) refreshPreview[0].run();
+    };
+    workChip.setOnClickListener(v -> {
+      offDay[0] = false;
+      refreshMode.run();
+    });
+    offChip.setOnClickListener(v -> {
+      offDay[0] = true;
+      refreshMode.run();
+    });
+    refreshMode.run();
+
+    showFormDialog("반복 패턴 채우기", content, "채우기", "취소", () -> {
+      LocalDate from = parseDateInput(fromEdit.getText().toString());
+      LocalDate to = parseDateInput(toEdit.getText().toString());
+      if (from == null || to == null) {
+        toast("날짜를 2026-12-27 형식으로 입력해 주세요");
+        return false;
+      }
+      if (to.isBefore(from)) {
+        toast("종료일이 시작일보다 빠릅니다");
+        return false;
+      }
+      boolean anyDay = false;
+      for (boolean d : days) if (d) anyDay = true;
+      if (!anyDay) {
+        toast("반복할 요일을 하나 이상 고르세요");
+        return false;
+      }
+      PatternFill.Plan plan = new PatternFill.Plan();
+      plan.workplaceId = wid[0];
+      plan.weekdays = days.clone();
+      plan.from = from;
+      plan.toInclusive = to;
+      plan.offDay = offDay[0];
+      plan.overwrite = overwrite[0];
+      if (!offDay[0]) {
+        int st = parseTimeInput(startEdit.getText().toString());
+        int en = parseTimeInput(endEdit.getText().toString());
+        if (st < 0 || en < 0) {
+          toast("시각을 09:00 형식으로 입력해 주세요");
+          return false;
+        }
+        if (st == en) {
+          toast("출근과 퇴근 시각이 같습니다. 다르게 입력해 주세요");
+          return false;
+        }
+        if (en < st) en += 1440;
+        int br = Math.max(0, parseIntOr(breakEdit.getText().toString(), 0));
+        if (br >= en - st) {
+          toast("휴게시간이 근무 시간보다 깁니다");
+          return false;
+        }
+        plan.startMin = st;
+        plan.endMin = en;
+        plan.breakMinutes = br;
+      }
+      PatternFill.Outcome out = PatternFill.apply(data, plan);
+      if (out.invalid > 0) {
+        toast("채울 수 없습니다 — 근무지·요일·시간을 확인해 주세요");
+        return false;
+      }
+      saveData();
+      year = from.getYear();
+      month = from.getMonthValue();
+      scrollToTopNext = true;
+      toast(out.summary(offDay[0]));
+      return true;
+    }, null, false);
+  }
+
   /** 템플릿 하나를 고른 요일(월~일)에 1·2·4·8주 반복 등록하는 다이얼로그. */
   private void openWeeklyRepeatDialog() {
     openWeeklyRepeatDialog(null, null, 0, null);
@@ -2800,6 +3037,9 @@ public final class MainActivity extends Activity {
 
   private void clockIn() {
     Workplace w = data.workplace(activeWorkplaceId);
+    // v0.3.2: 보관한 근무지에는 출근 기록을 시작하지 않고 보관하지 않은 첫 근무지를 고른다.
+    if (w != null && w.archived) w = null;
+    if (w == null) w = data.workplace(firstOpenWorkplaceId());
     if (w == null) {
       toast("먼저 근무지를 추가해 주세요");
       return;
@@ -2835,15 +3075,16 @@ public final class MainActivity extends Activity {
     c.setTimeInMillis(at);
     LocalDate day = LocalDate.of(c.get(Calendar.YEAR), c.get(Calendar.MONTH) + 1, c.get(Calendar.DAY_OF_MONTH));
     int startMin = c.get(Calendar.HOUR_OF_DAY) * 60 + c.get(Calendar.MINUTE);
-    Calendar c2 = Calendar.getInstance();
-    c2.setTimeInMillis(now);
-    int endMin = c2.get(Calendar.HOUR_OF_DAY) * 60 + c2.get(Calendar.MINUTE);
-    if (endMin <= startMin) endMin += 1440;
+    // v0.3.2: 날짜가 바뀌는 장시간 출근(24시간 넘음)을 '시각만 비교'하면 몇 분짜리로 둔갑하던 버그 —
+    // 경과 분을 그대로 더해 종료 시각을 구하고 24시간(1440분)으로 자른다.
+    long elapsedMin = (now - at) / 60000L;
+    boolean capped = elapsedMin > Shift.MAX_SPAN_MINUTES;
+    int endMin = Shift.endMinForElapsed(startMin, elapsedMin);
     Shift s = new Shift(PayData.newId("s", data.shiftIds()), w.id, day.toString(), startMin, endMin, w.breakMinutes);
     data.shifts.add(s);
     saveData();
     appPrefs().edit().remove(KEY_CLOCKIN_AT).remove(KEY_CLOCKIN_WORKPLACE).apply();
-    toast(w.name + " " + PayRules.hoursLabel(s.workedMinutes()) + " 근무를 기록했습니다");
+    toast(w.name + " " + PayRules.hoursLabel(s.workedMinutes()) + " 근무를 기록했습니다" + (capped ? " (24시간으로 제한)" : ""));
     render();
   }
 
@@ -3160,6 +3401,11 @@ public final class MainActivity extends Activity {
       dialog.dismiss();
       openWeeklyRepeatDialog();
     });
+    // v0.3.2: 요일 + 기간(시작~종료일) + 기본 출퇴근/정기 휴무 + 덮어쓰기까지 한 번에 채우는 반복 패턴
+    Views.button(buttons, "반복 패턴 채우기 (요일·기간·휴무)", () -> {
+      dialog.dismiss();
+      openPatternFillDialog(date);
+    });
     Views.button(buttons, "지난주 복사 (같은 요일)", () -> {
       dialog.dismiss();
       int copied = ShiftPlanner.copySameWeekdayLastWeek(data, date);
@@ -3228,9 +3474,10 @@ public final class MainActivity extends Activity {
     }
 
     // 2) 새 기록 입력
-    List<Workplace> workplaces = data.workplaces;
+    // v0.3.2: 보관된 근무지는 새 휴무·휴가 기록의 선택 목록에서 숨긴다.
+    List<Workplace> workplaces = selectableWorkplaces(null);
     if (workplaces.isEmpty()) {
-      Views.caption(body, "근무지를 먼저 추가해 주세요.");
+      Views.caption(body, "보관되지 않은 근무지가 없습니다. [설정]의 근무지 관리에서 [복구]해 주세요.");
       return;
     }
     final String[] wid = {activeWorkplaceId};
@@ -3352,13 +3599,19 @@ public final class MainActivity extends Activity {
       toast("먼저 근무지를 추가해 주세요");
       return;
     }
+    // v0.3.2: 보관된 근무지는 새 휴무·휴가 기록의 근무지 선택에서 숨긴다(편집 중인 기존 기록의 근무지는 남김).
+    final List<Workplace> leaveWorkplaces = selectableWorkplaces(isNew ? null : existing.workplaceId);
+    if (leaveWorkplaces.isEmpty()) {
+      toast("보관되지 않은 근무지가 없습니다. [설정]의 근무지 관리에서 [복구]해 주세요");
+      return;
+    }
     final String[] wid = {isNew ? activeWorkplaceId : existing.workplaceId};
-    if (data.workplace(wid[0]) == null) wid[0] = data.workplaces.get(0).id;
+    if (data.workplace(wid[0]) == null || !containsWorkplace(leaveWorkplaces, wid[0])) wid[0] = leaveWorkplaces.get(0).id;
 
     content.addView(formLabel("근무지"));
     final LinearLayout wRow = chipRow();
     final List<TextView> wChips = new ArrayList<>();
-    for (final Workplace w : data.workplaces) {
+    for (final Workplace w : leaveWorkplaces) {
       TextView chip = choiceChip(w.name, w.id.equals(wid[0]), () -> {});
       wChips.add(chip);
       wRow.addView(chip);
@@ -3703,12 +3956,18 @@ public final class MainActivity extends Activity {
       toast("먼저 근무지를 추가해 주세요");
       return;
     }
+    // v0.3.2: 보관(archived)한 근무지는 새 근무의 근무지 선택 목록에서 숨긴다(편집 중인 기존 근무지의 근무지는 남김).
+    final List<Workplace> wChoices = selectableWorkplaces(existing != null ? existing.workplaceId : null);
+    if (wChoices.isEmpty()) {
+      toast("보관되지 않은 근무지가 없습니다. [설정]의 근무지 관리에서 [복구]해 주세요");
+      return;
+    }
     final String[] chosenWid = {existing != null ? existing.workplaceId : activeWorkplaceId};
     if (draft != null) {
       String dw = draft.getString("workplaceId", "");
       if (data.workplace(dw) != null) chosenWid[0] = dw;
     }
-    if (data.workplace(chosenWid[0]) == null) chosenWid[0] = data.workplaces.get(0).id;
+    if (data.workplace(chosenWid[0]) == null || !containsWorkplace(wChoices, chosenWid[0])) chosenWid[0] = wChoices.get(0).id;
 
     LinearLayout content = new LinearLayout(this);
     content.setOrientation(LinearLayout.VERTICAL);
@@ -3745,10 +4004,10 @@ public final class MainActivity extends Activity {
       }
     };
     final List<TextView> wChips = new ArrayList<>();
-    for (final Workplace w : data.workplaces) {
-      TextView chip = choiceChip(w.name, w.id.equals(chosenWid[0]), () -> {
+    for (final Workplace w : wChoices) {
+      TextView chip = choiceChip(w.name + (w.archived ? " (보관)" : ""), w.id.equals(chosenWid[0]), () -> {
         chosenWid[0] = w.id;
-        for (int i = 0; i < wChips.size(); i++) restyleChip(wChips.get(i), data.workplaces.get(i).id.equals(chosenWid[0]));
+        for (int i = 0; i < wChips.size(); i++) restyleChip(wChips.get(i), wChoices.get(i).id.equals(chosenWid[0]));
         activeWorkplaceId = w.id;
         refreshWageHint.run();
       });
@@ -3756,6 +4015,9 @@ public final class MainActivity extends Activity {
       wRow.addView(chip);
     }
     content.addView(scrollRow(wRow), new LinearLayout.LayoutParams(-1, -2));
+    if (wChoices.size() < data.workplaces.size()) {
+      Views.caption(content, "보관된 근무지는 이 목록에 보이지 않습니다. 예전 기록을 고치려면 그 근무를 달력에서 눌러 [수정]하세요.");
+    }
     LinearLayout.LayoutParams whlp = new LinearLayout.LayoutParams(-1, -2);
     whlp.setMargins(dp(2), dp(2), 0, 0);
     content.addView(wageHint, whlp);
@@ -4007,6 +4269,13 @@ public final class MainActivity extends Activity {
     return 1;
   }
 
+  /** v0.3.2: 정산 기간 프리셋 모드 — 필터 근무지, 없으면 첫 근무지 기준(기본 모드는 빈 문자열). */
+  private String payPeriodModeFor(Workplace filterWorkplace) {
+    if (filterWorkplace != null) return PayPeriod.normalizeMode(filterWorkplace.payPeriodMode);
+    for (Workplace w : data.workplaces) if (w != null) return PayPeriod.normalizeMode(w.payPeriodMode);
+    return PayPeriod.MODE_DEFAULT;
+  }
+
   /** v0.2.4: 그 정산 월의 당월 추가 지급·차감(data.adjustments)을 반영해 계산한다. */
   private PayCalculator.Result calcRange(LocalDate from, LocalDate toExclusive, String filter, int anchorYear, int anchorMonth) {
     return PayCalculator.calculate(data.workplaces, data.shifts, from, toExclusive, filter,
@@ -4016,7 +4285,7 @@ public final class MainActivity extends Activity {
   private PayCalculator.Result payResult() {
     Workplace filterW = payFilter == null || payFilter.isEmpty() ? null : data.workplace(payFilter);
     int startDay = payStartDayFor(filterW);
-    LocalDate[] range = PayCycle.rangeFor(payYear, payMonth, startDay);
+    LocalDate[] range = PayPeriod.rangeFor(payYear, payMonth, startDay, payPeriodModeFor(filterW));
     return calcRange(range[0], range[1], payFilter, payYear, payMonth);
   }
 
@@ -4031,10 +4300,11 @@ public final class MainActivity extends Activity {
   private void buildPayPage(LinearLayout page) {
     Workplace filterW = payFilter == null || payFilter.isEmpty() ? null : data.workplace(payFilter);
     int startDay = payStartDayFor(filterW);
-    LocalDate[] range = PayCycle.rangeFor(payYear, payMonth, startDay);
+    String periodMode = payPeriodModeFor(filterW);
+    LocalDate[] range = PayPeriod.rangeFor(payYear, payMonth, startDay, periodMode);
     PayCalculator.Result r = calcRange(range[0], range[1], payFilter, payYear, payMonth);
     LocalDate prevPayMonth = LocalDate.of(payYear, payMonth, 1).minusMonths(1);
-    LocalDate[] prevRange = PayCycle.rangeFor(prevPayMonth.getYear(), prevPayMonth.getMonthValue(), startDay);
+    LocalDate[] prevRange = PayPeriod.rangeFor(prevPayMonth.getYear(), prevPayMonth.getMonthValue(), startDay, periodMode);
     PayCalculator.Result prevR = calcRange(prevRange[0], prevRange[1], payFilter, prevPayMonth.getYear(), prevPayMonth.getMonthValue());
 
     LinearLayout switcher = horizontal();
@@ -4048,12 +4318,17 @@ public final class MainActivity extends Activity {
     switcher.addView(title, new LinearLayout.LayoutParams(0, -2, 1));
     switcher.addView(Views.iconButton(this, R.drawable.op_ic_chevron_right, "다음 정산 월", () -> shiftPayMonth(1)));
     page.addView(switcher, new LinearLayout.LayoutParams(-1, -2));
-    TextView rangeLabel = textLabel("정산 기간 " + PayCycle.rangeLabel(range[0], range[1]) + " · 정산 시작일 " + startDay + "일" + (filterW == null && data.workplaces.size() > 1 ? " (첫 근무지 기준)" : ""),
-        Views.CAPTION, R.color.op_text_secondary, false);
+    // v0.3.2: 현재 적용 기간을 짧은 기간(예: 11/16 ~ 12/15)과 프리셋 이름으로 또렷하게 보여 준다.
+    TextView rangeLabel = textLabel("정산 기간 " + PayPeriod.compactRange(range[0], range[1]) + " · " + PayPeriod.describe(startDay, periodMode)
+        + (filterW == null && data.workplaces.size() > 1 ? " (첫 근무지 기준)" : ""),
+        Views.CAPTION, R.color.op_text, true);
     rangeLabel.setGravity(Gravity.CENTER);
-    page.addView(rangeLabel, new LinearLayout.LayoutParams(-1, -2));
+    rangeLabel.setLineSpacing(0, 1.15f);
+    LinearLayout.LayoutParams rllp = new LinearLayout.LayoutParams(-1, -2);
+    rllp.setMargins(0, dp(2), 0, 0);
+    page.addView(rangeLabel, rllp);
 
-    // 근무지 필터 칩
+    // 근무지 필터 칩 (v0.3.2: 보관 근무지는 이름 옆에 (보관) 표시 — 과거 기록·명세서는 그대로 볼 수 있다)
     LinearLayout fRow = chipRow();
     fRow.addView(choiceChip("전체", payFilter == null || payFilter.isEmpty(), () -> {
       payFilter = "";
@@ -4061,7 +4336,7 @@ public final class MainActivity extends Activity {
       render();
     }));
     for (final Workplace w : data.workplaces) {
-      fRow.addView(choiceChip(w.name, w.id.equals(payFilter), () -> {
+      fRow.addView(choiceChip(w.archived ? w.name + " (보관)" : w.name, w.id.equals(payFilter), () -> {
         payFilter = w.id;
         scrollToTopNext = true;
         render();
@@ -4160,6 +4435,8 @@ public final class MainActivity extends Activity {
     if (r.minWageSpanNotice != null) Views.callout(sum, Views.Tone.INFO, "연도별 최저임금", r.minWageSpanNotice);
     for (String w : r.warnings) Views.callout(sum, Views.Tone.WARNING, "최저임금 확인", w);
     // v0.0.7: 최근 6개월 급여·근무시간 비교와 연간 누적 미니 카드(같은 SUMMARY 구역 안)
+    // v0.3.2: 주 52시간 누적 진행 바·연장 주의 배지 + 근무 겹침·짧은 휴식 점검
+    buildWeekLimitCard(page, payFilter);
     addRecentMonthsCard(page, payYear, payMonth, startDay, payFilter);
     // v0.2.6: 내 예상 급여명세서(실제 입금액 비교 포함) · 휴무·유급휴가 현황
     buildExpectedPayslipCard(page, r);
@@ -4351,9 +4628,129 @@ public final class MainActivity extends Activity {
    * v0.2.6: 「내 예상 급여명세서」 카드 — 급여명세서를 받기 전 예상 금액을 지급/공제 항목으로 나눠 보여 주고,
    * 실제 입금액을 입력하면 차이(일치/덜 들어옴/더 들어옴)를 바로 보여 준다. 명세서 텍스트 복사·공유 버튼 포함.
    */
+  /**
+   * v0.3.2: 이번 주 40시간 / 52시간 누적 진행 카드 — 이번 주(월~일) 누적 근무시간을 52시간 막대와
+   * 40시간 경계 눈금으로 보여 준다. 40시간을 넘으면 연장 주의, 48시간 이상 52시간 근접, 52시간 이상 경고 배지.
+   * 같은 카드 아래에 이 정산 기간의 근무 겹침·짧은 휴식 점검(ScheduleCheck)을 함께 붙인다.
+   */
+  private void buildWeekLimitCard(LinearLayout page, String filter) {
+    WeeklyLimit.WeekProgress wp = WeeklyLimit.of(data.shifts, data.workplaces, LocalDate.now(), filter);
+    section(page, "WEEKLY 40H · 52H", "이번 주 근무시간 · 52시간 진행",
+        "이번 주(월~일) 누적 근무시간입니다. 자정을 넘긴 근무는 날짜별로 나눠 이번 주에 들어가는 시간만 세고, 40시간을 넘으면 연장 주의·52시간(연장 12시간 한도)에 가까우면 경고 배지를 보여 줍니다.");
+    LinearLayout card = Views.card(page);
+    LocalDate today = LocalDate.now();
+    TextView rangeT = textLabel("이번 주 " + wp.rangeLabel() + " · 오늘 " + today.getMonthValue() + "/" + today.getDayOfMonth() + " (" + WEEKDAY_KO[today.getDayOfWeek().getValue() % 7] + ")",
+        Views.CAPTION, R.color.op_text_secondary, true);
+    card.addView(rangeT);
+    TextView head = textLabel(wp.headline(), Views.BODY, R.color.op_text, true);
+    head.setLineSpacing(0, 1.15f);
+    LinearLayout.LayoutParams hlp = new LinearLayout.LayoutParams(-1, -2);
+    hlp.setMargins(0, dp(4), 0, 0);
+    head.setContentDescription(wp.accessibilityLabel());
+    card.addView(head, hlp);
+
+    // 막대: 왼쪽 77%(0~40h) + 오른쪽 23%(40~52h) 두 칸 — 단색 배경에 칸마다 진행률만큼 단색 채움.
+    int p1 = 0, p2 = 0;
+    if (wp.minutes > 0) {
+      p1 = (int) Math.max(0L, Math.min(100L, Math.round(wp.minutes * 100.0 / WeeklyLimit.LIMIT_40)));
+      if (wp.minutes > WeeklyLimit.LIMIT_40) {
+        p2 = (int) Math.max(0L, Math.min(100L, Math.round((wp.minutes - WeeklyLimit.LIMIT_40) * 100.0 / (WeeklyLimit.LIMIT_52 - WeeklyLimit.LIMIT_40))));
+      }
+    }
+    int fill1Color = wp.minutes > WeeklyLimit.LIMIT_40 ? R.color.op_warning : R.color.op_primary;
+    int fill2Color = wp.level >= WeeklyLimit.LEVEL_OVER52 ? R.color.op_danger : (wp.level >= WeeklyLimit.LEVEL_NEAR52 ? R.color.op_warning : R.color.op_warning);
+    LinearLayout bar = new LinearLayout(this);
+    bar.setOrientation(LinearLayout.HORIZONTAL);
+    bar.setBackground(Views.rounded(this, ink(R.color.op_choice_fill), 999));
+    bar.setClipToOutline(true);
+    bar.setContentDescription(wp.accessibilityLabel());
+    LinearLayout.LayoutParams blp = new LinearLayout.LayoutParams(-1, dp(12));
+    blp.setMargins(0, dp(10), 0, 0);
+    card.addView(bar, blp);
+    bar.addView(weekBarSegment(p1, fill1Color), new LinearLayout.LayoutParams(0, -1, WeeklyLimit.WeekProgress.percent40Mark()));
+    bar.addView(weekBarSegment(p2, fill2Color), new LinearLayout.LayoutParams(0, -1, 100 - WeeklyLimit.WeekProgress.percent40Mark()));
+
+    LinearLayout scale = horizontal();
+    LinearLayout.LayoutParams slp = new LinearLayout.LayoutParams(-1, -2);
+    slp.setMargins(0, dp(4), 0, 0);
+    card.addView(scale, slp);
+    TextView s40 = textLabel("40시간", 11, R.color.op_text_secondary, true);
+    s40.setGravity(Gravity.END);
+    TextView s52 = textLabel("52시간", 11, R.color.op_text_secondary, true);
+    s52.setGravity(Gravity.END);
+    scale.addView(s40, new LinearLayout.LayoutParams(0, -2, WeeklyLimit.WeekProgress.percent40Mark()));
+    scale.addView(s52, new LinearLayout.LayoutParams(0, -2, 100 - WeeklyLimit.WeekProgress.percent40Mark()));
+
+    LinearLayout badgeRow = horizontal();
+    badgeRow.setGravity(Gravity.CENTER_VERTICAL);
+    LinearLayout.LayoutParams brlp = new LinearLayout.LayoutParams(-1, -2);
+    brlp.setMargins(0, dp(8), 0, 0);
+    card.addView(badgeRow, brlp);
+    TextView barLbl = textLabel(wp.barLabel() + (wp.workedDays > 0 ? " · " + wp.workedDays + "일" : ""), Views.CAPTION, R.color.op_text_secondary, true);
+    badgeRow.addView(barLbl, new LinearLayout.LayoutParams(0, -2, 1f));
+    if (!wp.badge().isEmpty()) {
+      int fg = wp.level >= WeeklyLimit.LEVEL_NEAR52 ? R.color.op_danger : R.color.op_warning;
+      int bg = wp.level >= WeeklyLimit.LEVEL_NEAR52 ? R.color.op_danger_container : R.color.op_warning_container;
+      TextView badge = tag(wp.badge(), fg, bg);
+      badge.setContentDescription(wp.badge());
+      badgeRow.addView(badge);
+    }
+    Views.caption(card, "근로기준법 제53조: 1주 40시간에 최대 12시간(주 52시간)까지 연장근로. 위 막대는 52시간을 100%로 보고 40시간 지점을 나눠 표시합니다.");
+
+    // ---- v0.3.2 자체 발굴: 이 정산 기간의 근무 겹침 · 짧은 휴식 점검
+    Workplace fw = filter == null || filter.isEmpty() ? null : data.workplace(filter);
+    LocalDate[] range = PayPeriod.rangeFor(payYear, payMonth, payStartDayFor(fw), payPeriodModeFor(fw));
+    ScheduleCheck.Report check = ScheduleCheck.of(data, range[0], range[1], filter);
+    Views.divider(card);
+    TextView checkHead = textLabel("근무 겹침 · 짧은 휴식 점검 (" + PayPeriod.compactRange(range[0], range[1]) + ")", Views.LABEL, R.color.op_text_secondary, true);
+    card.addView(checkHead);
+    if (check.clean()) {
+      TextView okLine = textLabel(check.headline(), Views.CAPTION, R.color.op_text_secondary, false);
+      okLine.setLineSpacing(0, 1.15f);
+      card.addView(okLine);
+    } else {
+      StringBuilder body = new StringBuilder();
+      int shown = 0;
+      for (ScheduleCheck.Issue issue : check.issues) {
+        if (shown >= 3) break;
+        if (body.length() > 0) body.append('\n');
+        body.append("• ").append(issue.summary());
+        shown++;
+      }
+      if (check.issues.size() > shown) body.append("\n• 외 ").append(check.issues.size() - shown).append("건");
+      Views.callout(card, Views.Tone.WARNING, "근무 점검 — " + check.headline(), body.toString());
+    }
+    Views.caption(card, "겹침: 앞 근무가 끝나기 전에 다음 근무가 시작. 짧은 휴식: 근무 사이 휴식이 11시간 미만. 결근·휴가는 점검에서 제외합니다.");
+  }
+
+  /** v0.3.2: 주 52시간 막대의 한 칸 — 트랙 위에 percent(0~100)만큼 단색으로 채운다. */
+  private View weekBarSegment(int percent, int colorRes) {
+    LinearLayout seg = new LinearLayout(this);
+    seg.setOrientation(LinearLayout.HORIZONTAL);
+    int p = Math.max(0, Math.min(100, percent));
+    if (p > 0) {
+      View fill = new View(this);
+      fill.setBackgroundColor(ink(colorRes));
+      seg.addView(fill, new LinearLayout.LayoutParams(0, -1, p));
+    }
+    if (p < 100) seg.addView(new View(this), new LinearLayout.LayoutParams(0, -1, 100 - p));
+    return seg;
+  }
+
   private void buildExpectedPayslipCard(LinearLayout page, final PayCalculator.Result r) {
     section(page, "PAYSLIP", "내 예상 급여명세서", Payslip.CAPTION);
     LinearLayout card = Views.card(page);
+
+    // v0.3.2: 명세서 맨 위에 지금 적용 중인 정산 기간을 또렷하게 — 예: "정산 기간 11/16 ~ 12/15 · 전월 16일~당월 15일"
+    Workplace periodW = payFilter == null || payFilter.isEmpty() ? null : data.workplace(payFilter);
+    TextView periodHead = textLabel("정산 기간 " + PayPeriod.compactRange(r.from, r.toExclusive) + " · " + PayPeriod.describe(payStartDayFor(periodW), payPeriodModeFor(periodW)),
+        Views.BODY, R.color.op_text, true);
+    periodHead.setLineSpacing(0, 1.15f);
+    periodHead.setContentDescription("정산 기간 " + PayPeriod.compactRange(r.from, r.toExclusive));
+    card.addView(periodHead);
+    LinearLayout.LayoutParams phlp = new LinearLayout.LayoutParams(-1, -2);
+    phlp.setMargins(0, dp(2), 0, dp(2));
+    card.addView(textLabel("이 기간에 일한 근무로 " + payYear + "년 " + payMonth + "월 예상 급여를 계산합니다.", Views.CAPTION, R.color.op_text_secondary, false), phlp);
 
     // v0.2.7: 예상 급여명세서 카드에서도 월 기본급·기준을 바로 고칠 수 있게 맨 위에 버튼을 둔다.
     LinearLayout baseEditRow = horizontal();
@@ -4478,7 +4875,7 @@ public final class MainActivity extends Activity {
   private byte[] renderPayslipPng() {
     Workplace filterW = payFilter == null || payFilter.isEmpty() ? null : data.workplace(payFilter);
     int startDay = payStartDayFor(filterW);
-    LocalDate[] range = PayCycle.rangeFor(payYear, payMonth, startDay);
+    LocalDate[] range = PayPeriod.rangeFor(payYear, payMonth, startDay, payPeriodModeFor(filterW));
     PayCalculator.Result r = calcRange(range[0], range[1], payFilter, payYear, payMonth);
     Payslip.ActualDeposit dep = data.deposit(PayAdjustment.monthKey(payYear, payMonth));
     return PayslipRenderer.renderPng(payYear, payMonth, r, dep, PayCycle.rangeLabel(range[0], range[1]), payslipScopeLabel());
@@ -4641,9 +5038,21 @@ public final class MainActivity extends Activity {
     LinearLayout card = Views.card(page);
     Workplace filterW = payFilter == null || payFilter.isEmpty() ? null : data.workplace(payFilter);
     int startDay = payStartDayFor(filterW);
+    String periodMode = payPeriodModeFor(filterW);
     // v0.3.1: 실제 입금액은 data.deposits(백업 JSON·변경 지문·복원 검증과 같은 목록)만 읽는다.
-    final DepositHistory.History h = DepositHistory.of(data.workplaces, data.shifts, data.adjustments,
+    // v0.3.2: 전월 16일~당월 15일 프리셋이면 그 기간(전월 16일~당월 15일)으로 계산한다.
+    final DepositHistory.History h = PayPeriod.isPrev16(periodMode)
+        ? DepositHistory.of(data.workplaces, data.shifts, data.adjustments,
+            data.deposits, startDay, periodMode, payFilter, payYear, payMonth, DepositHistory.DEFAULT_MONTHS)
+        : DepositHistory.of(data.workplaces, data.shifts, data.adjustments,
         data.deposits, startDay, payFilter, payYear, payMonth, DepositHistory.DEFAULT_MONTHS);
+    // v0.3.2: 입금 이력 상단에도 지금 적용 중인 정산 기간을 또렷하게 보여 준다.
+    TextView periodHead = textLabel(h.periodLine(), Views.BODY, R.color.op_text, true);
+    periodHead.setLineSpacing(0, 1.15f);
+    periodHead.setContentDescription(h.periodLine());
+    LinearLayout.LayoutParams phlp = new LinearLayout.LayoutParams(-1, -2);
+    phlp.setMargins(0, 0, 0, dp(6));
+    card.addView(periodHead, phlp);
     if (!h.hasDepositRecord()) {
       TextView hint = textLabel(DepositHistory.EMPTY_HINT, Views.BODY, R.color.op_text_secondary, false);
       hint.setLineSpacing(0, 1.15f);
@@ -5107,7 +5516,7 @@ public final class MainActivity extends Activity {
   private void buildExportCard(LinearLayout page) {
     Workplace filterW = payFilter == null || payFilter.isEmpty() ? null : data.workplace(payFilter);
     int startDay = payStartDayFor(filterW);
-    LocalDate[] range = PayCycle.rangeFor(payYear, payMonth, startDay);
+    LocalDate[] range = PayPeriod.rangeFor(payYear, payMonth, startDay, payPeriodModeFor(filterW));
     PayCalculator.Result r = calcRange(range[0], range[1], payFilter, payYear, payMonth);
     LinearLayout ex = Views.card(page);
     final PayCalculator.Result exportResult = r;
@@ -5220,7 +5629,12 @@ public final class MainActivity extends Activity {
    * 현재 정산 월·정산 시작일·근무지 필터를 그대로 따르며 SUMMARY 구역의 작은 카드로만 붙는다.
    */
   private void addRecentMonthsCard(LinearLayout page, int anchorYear, int anchorMonth, int startDay, String filter) {
-    RecentMonths.Trend trend = RecentMonths.of(data.workplaces, data.shifts, startDay, filter,
+    Workplace filterW = filter == null || filter.isEmpty() ? null : data.workplace(filter);
+    String periodMode = payPeriodModeFor(filterW);
+    RecentMonths.Trend trend = PayPeriod.isPrev16(periodMode)
+        ? RecentMonths.of(data.workplaces, data.shifts, startDay, periodMode, filter,
+            anchorYear, anchorMonth, RecentMonths.DEFAULT_MONTHS)
+        : RecentMonths.of(data.workplaces, data.shifts, startDay, filter,
         anchorYear, anchorMonth, RecentMonths.DEFAULT_MONTHS);
     LinearLayout card = Views.card(page);
     TextView head = textLabel(trend.title(), Views.CAPTION, R.color.op_text_secondary, true);
@@ -6801,7 +7215,8 @@ public final class MainActivity extends Activity {
       LinearLayout.LayoutParams wlp = new LinearLayout.LayoutParams(0, -2, 1f);
       wlp.setMargins(dp(10), 0, dp(0), 0);
       row.addView(words, wlp);
-      words.addView(textLabel(w.name + (w.id.equals(activeWorkplaceId) ? " · 기본" : "") + "  ▸", Views.BODY, R.color.op_text, true));
+      words.addView(textLabel(w.name + (w.id.equals(activeWorkplaceId) ? " · 기본" : "") + (w.archived ? " · 보관됨" : "") + "  ▸", Views.BODY,
+          w.archived ? R.color.op_text_secondary : R.color.op_text, true));
       // v0.2.4: 모드별 한 줄 — 시급제는 시급·주휴, 월급제는 월급제 배지·통상시급(자동/직접).
       String modeLine = w.isSalaried()
           ? w.salaryBadge() + " · 통상시급 " + PayRules.won(PayCalculator.effectiveHourlyWage(w)) + "원" + (w.hourlyWage > 0 ? " (직접)" : " (자동)")
@@ -6809,7 +7224,7 @@ public final class MainActivity extends Activity {
       String line = modeLine
           + " · " + PayRules.taxModeLabel(w.taxMode)
           + " · " + (w.fivePlus ? "5인 이상" : "5인 미만")
-          + " · 정산 " + w.payStartDay + "일~" + (w.payDay > 0 ? " · 지급 " + w.payDay + "일" : "")
+          + " · 정산 " + w.payPeriodLabel() + (w.payDay > 0 ? " · 지급 " + w.payDay + "일" : "")
           + " · 휴게 " + w.breakMinutes + "분"
           + " · 공휴일 " + (PayRules.HOLIDAY_EXTRA_15.equals(PayRules.normalizeHolidayPayMode(w.holidayPayMode)) ? "별도 1.5배" : "법정 기준")
           + (w.monthlyGoal > 0 ? " · 목표 " + PayRules.won(w.monthlyGoal) + "원" : "");
@@ -6823,9 +7238,11 @@ public final class MainActivity extends Activity {
         wl.setLineSpacing(0, 1.12f);
         words.addView(wl);
       }
+      Button archiveBtn = smallButton(w.archived ? "복구" : "보관", false, () -> toggleArchiveWorkplace(w));
+      archiveBtn.setContentDescription(w.name + (w.archived ? " 근무지 복구" : " 근무지 보관"));
       Button edit = smallButton("수정", true, () -> openWorkplaceEditor(w));
       Button del = smallButton("삭제", false, () -> confirmDeleteWorkplace(w));
-      LinearLayout rowActs = actionPair(edit, del);
+      LinearLayout rowActs = actionPair(archiveBtn, edit, del);
       rowActs.setGravity(Gravity.END);
       LinearLayout.LayoutParams ralp = new LinearLayout.LayoutParams(-1, -2);
       ralp.setMargins(0, dp(6), 0, 0);
@@ -6833,7 +7250,51 @@ public final class MainActivity extends Activity {
     }
     LinearLayout actions = Views.actions(card);
     Views.primaryButton(actions, "+ 근무지 추가", () -> openWorkplaceEditor(null));
+    Views.caption(card, "[보관]은 그만둔 근무지의 과거 기록·명세서·입금 이력은 그대로 두고 달력의 새 근무 입력·선택 목록에서만 숨깁니다. [복구]로 언제든 되돌립니다.");
     Views.caption(card, "2026년 최저시급 10,320원(고용노동부고시 제2025-47호) · 2027년 최저시급 10,700원(고용노동부고시 제2026-60호).");
+  }
+
+  /** v0.3.2: 근무지 목록에 그 id가 있는지. */
+  private static boolean containsWorkplace(List<Workplace> list, String id) {
+    if (list == null || id == null) return false;
+    for (Workplace w : list) if (w != null && id.equals(w.id)) return true;
+    return false;
+  }
+
+  /**
+   * v0.3.2: 그만둔 근무지 보관/복구. 보관해도 과거 근무·명세서·입금 이력·정산 계산은 그대로이고,
+   * 달력의 새 근무 편집·휴무 기록·반복 패턴·출퇴근의 근무지 선택 목록에서만 빠진다.
+   */
+  private void toggleArchiveWorkplace(final Workplace w) {
+    if (w == null) return;
+    w.archived = !w.archived;
+    if (w.archived) {
+      if (w.id.equals(activeWorkplaceId)) activeWorkplaceId = firstOpenWorkplaceId();
+      toast("'" + w.name + "' 근무지를 보관했습니다 — 기록·명세서·입금 이력은 그대로 남습니다");
+    } else {
+      toast("'" + w.name + "' 근무지를 복구했습니다");
+    }
+    saveData();
+    render();
+  }
+
+  /** v0.3.2: 보관하지 않은 첫 근무지 id(없으면 ""). 새 근무 입력·출근의 기본 근무지. */
+  private String firstOpenWorkplaceId() {
+    for (Workplace w : data.workplaces) {
+      if (w != null && !w.archived) return w.id;
+    }
+    return "";
+  }
+
+  /** v0.3.2: 새 근무 입력·선택 목록의 근무지 — 보관 근무지는 숨긴다(keepId는 편집 중인 기존 근무지). */
+  private List<Workplace> selectableWorkplaces(String keepId) {
+    List<Workplace> out = new ArrayList<>();
+    for (Workplace w : data.workplaces) {
+      if (w == null) continue;
+      if (w.archived && (keepId == null || !keepId.equals(w.id))) continue;
+      out.add(w);
+    }
+    return out;
   }
 
   private void confirmDeleteWorkplace(final Workplace w) {
@@ -7197,10 +7658,51 @@ public final class MainActivity extends Activity {
     content.addView(scrollRow(taxRow), new LinearLayout.LayoutParams(-1, -2));
     Views.caption(content, "3.3% = 소득세 3% + 지방소득세 0.3% · 4대보험 근로자 부담(2026) = 국민연금 4.75% + 건강보험 3.595% + 장기요양(건강보험료×13.14%) + 고용보험 0.9%.");
 
-    content.addView(formLabel("월급 정산 시작일 (1~28일)"));
-    final EditText startDayEdit = field("1", String.valueOf(isNew ? 1 : existing.payStartDay), InputType.TYPE_CLASS_NUMBER);
-    content.addView(startDayEdit);
-    Views.caption(content, "1이면 1일~말일, 25면 매월 25일~다음 달 24일을 한 정산 기간으로 계산합니다.");
+    // v0.3.2: 정산 기간(Pay Period) 프리셋 — 매월 1일~말일 / 전월 16일~당월 15일 / 사용자 지정 시작일(1~28일)
+    content.addView(formLabel("급여 정산 기간"));
+    final String[] periodPreset = {isNew ? PayPeriod.PRESET_MONTH : PayPeriod.presetOf(existing.payStartDay, existing.payPeriodMode)};
+    final int[] customStartDay = {PayCycle.normalizeStartDay(isNew ? 1 : existing.payStartDay)};
+    final String[] presetKeys = {PayPeriod.PRESET_MONTH, PayPeriod.PRESET_PREV16, PayPeriod.PRESET_CUSTOM};
+    final LinearLayout presetRow = chipRow();
+    final List<TextView> presetChips = new ArrayList<>();
+    final EditText customStartEdit = field("1", String.valueOf(customStartDay[0]), InputType.TYPE_CLASS_NUMBER);
+    final LinearLayout customBox = new LinearLayout(this);
+    customBox.setOrientation(LinearLayout.VERTICAL);
+    customBox.addView(formLabel("매월 며칠부터 정산할까요? (1~28일)"));
+    customBox.addView(customStartEdit);
+    Views.caption(customBox, "25일이면 매월 25일~다음 달 24일을 한 정산 기간으로 계산합니다.");
+    final TextView periodPreview = textLabel("", Views.CAPTION, R.color.op_text_secondary, true);
+    periodPreview.setLineSpacing(0, 1.15f);
+    final Runnable refreshPeriod = () -> {
+      for (int i = 0; i < presetChips.size(); i++) restyleChip(presetChips.get(i), presetKeys[i].equals(periodPreset[0]));
+      boolean custom = PayPeriod.PRESET_CUSTOM.equals(periodPreset[0]);
+      customBox.setVisibility(custom ? View.VISIBLE : View.GONE);
+      int sd = custom ? PayCycle.normalizeStartDay(parseIntOr(customStartEdit.getText().toString(), 1))
+          : PayPeriod.startDayForPreset(periodPreset[0], customStartDay[0]);
+      String md = PayPeriod.modeForPreset(periodPreset[0]);
+      LocalDate[] pv = PayPeriod.rangeFor(payYear, payMonth, sd, md);
+      periodPreview.setText("이번 정산(" + payMonth + "월) → " + PayPeriod.compactRange(pv[0], pv[1]) + " · " + PayPeriod.describe(sd, md));
+    };
+    for (int i = 0; i < presetKeys.length; i++) {
+      final String key = presetKeys[i];
+      TextView chip = choiceChip(PayPeriod.presetLabel(key), key.equals(periodPreset[0]), () -> {
+        if (PayPeriod.PRESET_CUSTOM.equals(periodPreset[0]) && !key.equals(PayPeriod.PRESET_CUSTOM)) {
+          customStartDay[0] = PayCycle.normalizeStartDay(parseIntOr(customStartEdit.getText().toString(), customStartDay[0]));
+        }
+        periodPreset[0] = key;
+        if (PayPeriod.PRESET_CUSTOM.equals(key)) customStartEdit.setText(String.valueOf(customStartDay[0]));
+        refreshPeriod.run();
+      });
+      presetChips.add(chip);
+      presetRow.addView(chip);
+    }
+    content.addView(scrollRow(presetRow), new LinearLayout.LayoutParams(-1, -2));
+    content.addView(customBox, new LinearLayout.LayoutParams(-1, -2));
+    LinearLayout.LayoutParams plp = new LinearLayout.LayoutParams(-1, -2);
+    plp.setMargins(dp(2), dp(6), 0, dp(4));
+    content.addView(periodPreview, plp);
+    customStartEdit.addTextChangedListener(watcherOf(refreshPeriod));
+    refreshPeriod.run();
 
     content.addView(formLabel("급여 지급일 (1~31일, 비우면 미설정)"));
     int initPayDay = isNew ? 0 : existing.payDay;
@@ -7276,7 +7778,11 @@ public final class MainActivity extends Activity {
         return false;
       }
       int br = Math.max(0, Math.min(600, parseIntOr(breakEdit.getText().toString(), 0)));
-      int startDay = PayCycle.normalizeStartDay(parseIntOr(startDayEdit.getText().toString(), 1));
+      String preset = periodPreset[0];
+      int startDay = PayPeriod.PRESET_CUSTOM.equals(preset)
+          ? PayCycle.normalizeStartDay(parseIntOr(customStartEdit.getText().toString(), 1))
+          : PayPeriod.startDayForPreset(preset, customStartDay[0]);
+      String periodMode = PayPeriod.modeForPreset(preset);
       Workplace w = isNew ? new Workplace(PayData.newId("w", data.workplaceIds()), name, color[0], wage) : existing;
       w.name = name;
       w.color = color[0];
@@ -7302,6 +7808,7 @@ public final class MainActivity extends Activity {
       w.weeklyAllowance = weeklyAllowance[0];
       w.taxMode = taxMode[0];
       w.payStartDay = startDay;
+      w.payPeriodMode = periodMode;
       w.payDay = PayCycle.normalizePayDay(parseIntOr(payDayEdit.getText().toString(), 0));
       w.mealAllowance = salaried ? 0 : Math.min(PayStore.MAX_ALLOWANCE, parseMoney(mealEdit.getText().toString()));
       w.absenceDeduct = Math.min(PayStore.MAX_ALLOWANCE, parseMoney(absentEdit.getText().toString()));

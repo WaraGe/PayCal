@@ -9,7 +9,7 @@
 PayCal は **Naver カレンダーのように見やすい月間カレンダー**に勤務を記録し、韓国の 2026・2027 年最低賃金、法定休日、
 労働基準法の週休手当（주휴수당）・時間外・深夜・休日割増、3.3% または四大保険の控除を計算して、推定手取り額まで表示します。
 
-現在のバージョン：**v0.3.1**（`versionCode 31`）· パッケージ `dev.warage.paycal` · ライセンス GPL-3.0-only
+現在のバージョン：**v0.3.2**（`versionCode 32`）· パッケージ `dev.warage.paycal` · ライセンス GPL-3.0-only
 
 ## タブとセクション
 
@@ -20,12 +20,23 @@ PayCal は **Naver カレンダーのように見やすい月間カレンダー*
 | **스캔（スキャン）** | `SCAN` | 급여명세서·근로계약서 사진 촬영·선택, **EXIF 회전 보정**, 단말 내 OCR(Tesseract 한국어+영어)·선택형 Gemini API, 결과 창에서 시간 피커로 근무 시간을 고쳐 템플릿 저장, 클립보드·공유 글자 자동 입력. |
 | **설정（設定）** | `WORKPLACES` · `TEMPLATES` · `QUICK CLOCK` · `EXPORT · BACKUP` · `OCR` · `THEME` · `LIQUID GLASS` · `ICON` · `UPDATE` · `ABOUT` | 근무지 관리·템플릿·출퇴근 타이머·CSV/텍스트/JSON 내보내기와 백업/복원·본인 Gemini API 키(OCR 카드)·테마·리퀴드 글래스·앱 아이콘 5종·업데이트·앱 정보. |
 
+## v0.3.2 の新機能
+
+- **週 40 時間 / 52 時間 累積プログレスバー (`WeeklyLimit`)**：「給与・統計」に `今週の勤務時間 · 52時間の進捗` カードを追加。52 時間を 100% とした単色バー（40 時間の位置 77% で 2 分割）と `40시간` | `52시간` 目盛りで今週（月〜日）の累積勤務時間を表示し、40 時間超で `연장 주의`、48 時間から `52시간 근접`、52 時間以上で `52시간 초과` バッジを付けます。日付をまたぐ勤務は日ごとに分け、今週に入る分だけを数えるので週境界・年またぎ・うるう年も正確です。欠勤・休暇・削除された勤務先は除外し、アーカイブした勤務先は算入します。
+- **退職した勤務先のアーカイブ (`Workplace.archived`)**：設定 → 勤務先管理に `[보관]`/`[복구]` ボタン。過去の勤務記録・明細書・入金履歴・給与計算はそのまま残し、新しい勤務の勤務先選択・新しい休み・休暇の記録・パターン一括入力・今すぐ出勤の選択肢からだけ隠します。バックアップ・内容指紋 (`backupSignature`)・`BackupValidator`・CSV/JSON 往復はそのまま整合します（既定値では `archived` キーを省略）。
+- **給与締め期間プリセット (`PayPeriod`)**：`매월 1일~말일`（毎月 1 日〜末日）/ `전월 16일~당월 15일`（前月 16 日〜当月 15 日、12 月 = 11/16〜12/15）/ 開始日 1〜28 のカスタム（従来の規則）。勤務先編集でチップから選び期間を即時プレビュー。現在の期間（`11/16 ~ 12/15`）を「給与・統計」タイトル下、予想給与明細・入金履歴カードの上部、明細テキストと PNG の副題に表示します。
+- **繰り返し勤務パターンの一括入力 (`PatternFill`)**：日付詳細の `반복 패턴 채우기 (요일·기간·휴무)`。期間（開始日〜終了日、最大 366 日）・曜日（月〜日）・勤務先・出退勤時刻と休憩（テンプレートで入力可）または定期休みを選び、一度に埋めます。同じ勤務先の勤務が既にある日は既定でスキップし、`기존 기록 덮어쓰기` をオンにするとその日のその勤務先の勤務だけ置き換えます。休みの日の出勤は特別勤務として扱います。
+- **勤務の重なり・短い休憩チェック (`ScheduleCheck`)**（自主ベンチマーク発掘）：絶対時刻で並べ（日またぎ対応）、重なり分数と 11 時間未満の休憩を検出して今週カードの下に要約します。
+- **監査修正**：24 時間を超えた退勤記録が数分になる問題（`Shift.endMinForElapsed`）、明細 PNG の実受取行の金額とラベルの重なり・最大高さ超過（`PayslipImage.netLabelMaxWidthDp`・`PayslipRenderer`）、ファイル名の年範囲（`isSafeFileName`）、食事代・欠勤控除の桁あふれ（`PayCalculator`）、総控除の符号あふれ（`PayslipImage.totalDeduction`）、入金履歴の年表記幅（`26.01`）。
+- **検証**：JVM ユニットテスト 2,422 件すべて通過。リリースノート: [docs/releases/v0.3.2.md](docs/releases/v0.3.2.md)
+- **実機未検証**：52 時間バー・アーカイブ/復元・締め期間プリセット・パターン入力ダイアログ・勤務チェック案内の 360dp スマホ／タブレット横画面での描画とタッチ、前月 16 日〜当月 15 日プリセットでの明細 PNG 共有・SAF 保存（このビルド環境は KVM なし）。
+
 ## v0.3.1 の新機能
 
 - **予想給与明細の画像（PNG）共有・保存（`PayslipImage`・`PayslipRenderer`・`PayslipProvider`）**：「내 예상 급여명세서」カードに `명세서 이미지 공유`・`이미지로 저장` ボタンを追加しました。白地単色の明細（支給項目 → 総支給 → 控除項目（負数）→ 予想手取り → 実際の入金額比較）を `Canvas`/`Bitmap` で描いてアプリ専用の `cache/payslips/PayCal-payslip-YYYY-MM.png` に置き、非公開の読み取り専用 `PayslipProvider` が共有シートへ一時的な読み取り許可（`FLAG_GRANT_READ_URI_PERMISSION`）でこの1ファイルだけを渡します。保存は SAF（`ACTION_CREATE_DOCUMENT`）なのでストレージ権限は増えません（権限は2つのまま）。行・符号・空の月・負の控除・省略（絵文字の境界）・高さ上限・ファイル名は純粋 Java の `PayslipImage` が決め、JVM テストで固定しています。
 - **月別 予想 vs 実際の入金額履歴（`DepositHistory`）**：`급여·통계` に直近12か月の折りたたみ表を追加しました。保存済みの実際の入金額とその月の予想手取り（精算タブと同じ期間・勤務先フィルター・追加支給・控除）を並べ、入金記録のある月だけで「一致 / 不足 / 超過」の回数と差額合計・予想/実際の合計を集計します。行を押すとその精算月へ移動し、バックアップ JSON・内容指紋（`backupSignature`）・復元検証とそのまま一致します。
 - **監査修正**：`DateTimeInput.parseTime` が `24:30`・`2430` を 00:30 として読んでいたのを拒否（24時は正時のみ）し、金額入力欄（`MoneyInput`）で19桁以上の数字が 0 と読まれて**保存済みの実際の入金額が消えていた問題**を `Long.MAX_VALUE` 飽和で直しました。`ShiftSearch` の税込前推定が平日の特別勤務手当を落とし公休日の特別勤務時間に公休日加算を二重に付けていた問題、`PayStore.exportCsv` が削除済み勤務先の勤務を勤務記録にだけ残していた問題と期間が片方だけ（`toExclusive` が null）のときの例外も直しました。
-- **検証**: JVM ユニットテスト 2,369 件すべて通過。リリースノート: [docs/releases/v0.3.1.md](docs/releases/v0.3.1.md)
+- **検証**: JVM ユニットテスト 2,422 件すべて通過。リリースノート: [docs/releases/v0.3.1.md](docs/releases/v0.3.1.md)
 - **実機未検証**: 明細 PNG の実際の描画・共有シートへの受け渡し・SAF 保存、入金履歴表の 360dp スマートフォン・横画面タブレットでの配置は、このビルド環境（KVM なし）で実行検証していません。
 
 ## v0.3.0 の新機能
@@ -35,7 +46,7 @@ PayCal は **Naver カレンダーのように見やすい月間カレンダー*
 - **タブレット縦向きボタンのピル化（`DialogLayout.verticalButtonWidthSpec` · `Views.styledButton`）**: 幅 600dp 以上の画面では、縦並びのカード·ダイアログのボタンを `WRAP_CONTENT` のピルにし、800dp 以上に伸びなくなりました。
 - **開いているダイアログのフォント即時再計算（`Views.refitTextSizes` · `MainActivity.refitActiveDialogText`）**: ダイアログを開いたままシステムのフォント倍率·画面密度が変わると、すべてのダイアログ文字を 1.25×/1.2× の上限内で再計算し、ウィンドウ幅と高さ上限も更新します。
 - **計算監査**: 月固定の食事代·固定手当を 1 億ウォン上限でクランプし、`Long.MAX_VALUE` でも合計がオーバーフローしません。半休と出勤が同じ日にある場合、`restDays` を二重に差し引かないようにしました。休日割増は実際の勤務時間にのみ付きます。
-- **検証**: JVM ユニットテスト 2,369 件すべて通過。リリースノート: [docs/releases/v0.3.0.md](docs/releases/v0.3.0.md)
+- **検証**: JVM ユニットテスト 2,422 件すべて通過。リリースノート: [docs/releases/v0.3.0.md](docs/releases/v0.3.0.md)
 - **実機未検証**: タブレットの縦向きボタンピル、ポップアップを開いたままのフォント変更時の再計算、更新ダウンロード進捗の表示は本ビルド環境（KVM なし）で実行検証していません。
 
 ## v0.2.9 の新機能
@@ -358,8 +369,8 @@ PayCal は **Naver カレンダーのように見やすい月間カレンダー*
 
 ## ダウンロードとインストール
 
-- リリース：<https://github.com/WaraGe/PayCal/releases/latest> — `PayCal-0.3.1.apk` と `PayCal-0.3.1.apk.sha256`
-- リリースノート：[docs/releases/v0.3.1.md](docs/releases/v0.3.1.md)
+- リリース：<https://github.com/WaraGe/PayCal/releases/latest> — `PayCal-0.3.2.apk` と `PayCal-0.3.2.apk.sha256`
+- リリースノート：[docs/releases/v0.3.2.md](docs/releases/v0.3.2.md)
 - インストール前に SHA-256 を確認してください。署名：APK Signature Scheme v3 のみ（minSdk 28）。
 - アプリ内 `[근무지 · 설정] → 앱 업데이트` が GitHub `WaraGe/PayCal` を確認し、SHA-256 検証後にのみインストーラーを開きます。
 
@@ -376,7 +387,7 @@ PayCal は **Naver カレンダーのように見やすい月間カレンダー*
 
 ```bash
 ./build.sh                 # → paycal-unsigned.apk（ANDROID_HOME か /workspace/.cache/toolchain/sdk を使用）
-sh tests/run-tests.sh      # デスクトップ JVM 単体テスト（2,369 チェック）
+sh tests/run-tests.sh      # デスクトップ JVM 単体テスト（2,422 チェック）
 ```
 
 署名（v3 のみ）：
@@ -386,7 +397,7 @@ set -a; . /workspace/paycal-keystore/keystore.env; set +a
 apksigner sign --ks "$PAYCAL_KEYSTORE" --ks-type JKS --ks-key-alias "$PAYCAL_KEY_ALIAS" \
   --ks-pass env:PAYCAL_STORE_PASS --key-pass env:PAYCAL_KEY_PASS \
   --v1-signing-enabled false --v2-signing-enabled false --v3-signing-enabled true \
-  --min-sdk-version 28 --out PayCal-0.3.1.apk paycal-unsigned.apk
+  --min-sdk-version 28 --out PayCal-0.3.2.apk paycal-unsigned.apk
 ```
 
 リリース用キーストアはリポジトリ外 `/workspace/paycal-keystore/` にあります（`*.jks`・`keystore.env` はコミット禁止）。
@@ -438,7 +449,7 @@ src/dev/warage/paycal/
 res/                       values(-night) colors/styles、ベクターアイコン、5 種 mipmap アイコン
 assets/tessdata/           번들 OCR 언어 데이터 kor·eng (tessdata_fast, Apache-2.0)
 libs/tesseract4android/   Tesseract4Android 4.9.0 classes.jar + arm64-v8a·armeabi-v7a JNI .so
-tests/                     PayCalTest.java + run-tests.sh（2,369 チェック）
+tests/                     PayCalTest.java + run-tests.sh（2,422 チェック）
 tools/make_icons.py        5 種アイコン生成スクリプト（PIL）
 docs/SOURCES.md            公式出典・休日表・ベンチマーク記録
 docs/OCR_DECISION.md       OCR 決定：v0.1.1 端末内 Tesseract 採用の根拠・ファイルハッシュ・任意 Gemini API キーモード

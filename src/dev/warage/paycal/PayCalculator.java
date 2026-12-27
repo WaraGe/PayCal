@@ -794,9 +794,12 @@ public final class PayCalculator {
       // 식대는 "원/출근일"이므로 같은 날 여러 타임(스플릿 근무)을 일했어도 그날 한 번만 준다.
       // v0.0.3: 근무 건수(mine)가 아니라 실제 출근한 날짜 수(t.workedDays)로 센다.
       int mealDays = t.workedDays;
-      t.mealAllowance = Math.max(0, w.mealAllowance) * mealDays;
+      // v0.3.2: 메모리 안 값이 저장 한도를 넘어도(장난 백업·극단값) 총액이 long을 넘어 음수가 되지 않게 저장 상한으로 자른다.
+      long mealPerDay = Math.max(0L, Math.min(PayStore.MAX_ALLOWANCE, w.mealAllowance));
+      long absentPerDay = Math.max(0L, Math.min(PayStore.MAX_ALLOWANCE, w.absenceDeduct));
+      t.mealAllowance = mealPerDay * mealDays;
       // 결근 차감도 "원/결근일"이라 같은 날 여러 건을 결근 처리해도 날짜당 한 번만 차감한다.
-      t.absenceDeduct = Math.max(0, w.absenceDeduct) * t.absentDays;
+      t.absenceDeduct = absentPerDay * t.absentDays;
 
       // v0.2.4: 항목별 계산식 한 줄(예: "연장 5.0h × 11,962원 × 0.5").
       int eligWeeks = 0;
@@ -810,8 +813,8 @@ public final class PayCalculator {
           : PayFormula.holiday(t.holidayMinutes, t.holidayOverMinutes, wage);
       t.specialWorkFormula = PayFormula.specialWork(t.specialWorkMinutes, wage,
           salaried ? PayRules.SPECIAL_WORK_SALARY_RATE : PayRules.SPECIAL_WORK_HOURLY_RATE);
-      t.mealFormula = PayFormula.meal(Math.max(0, w.mealAllowance), mealDays);
-      t.absenceFormula = PayFormula.absence(t.absentDays, Math.max(0, w.absenceDeduct));
+      t.mealFormula = PayFormula.meal(mealPerDay, mealDays);
+      t.absenceFormula = PayFormula.absence(t.absentDays, absentPerDay);
       t.fixedAllowanceFormula = PayFormula.fixedAllowance(t.fixedAllowance);
       t.fixedMealFormula = PayFormula.fixedMeal(t.fixedMealNonTax);
       t.paidLeaveFormula = salaried ? "" : PayFormula.paidLeave(t.paidLeaveMinutes, wage, "유급휴가");

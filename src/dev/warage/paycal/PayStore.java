@@ -309,6 +309,14 @@ public final class PayStore {
           "holidayPayMode", PayRules.normalizeHolidayPayMode(w.holidayPayMode),
           "annualPaidLeaveDays", LeaveBalance.normalizeAnnualDays(w.annualPaidLeaveDays),
           "memo", cleanText(w.memo)));
+      // v0.3.2: 보관(archived) · 정산 기간 프리셋(payPeriodMode) — 기본값이면 키를 생략해 예전 백업·지문을 그대로 둔다.
+      String periodModeOut = PayPeriod.normalizeMode(w.payPeriodMode);
+      if (w.archived || !periodModeOut.isEmpty()) {
+        wo.setLength(wo.length() - 1);
+        if (w.archived) wo.append(",\"archived\":true");
+        if (!periodModeOut.isEmpty()) wo.append(",\"payPeriodMode\":").append(Json.quote(periodModeOut));
+        wo.append('}');
+      }
       sb.append(wo);
     }
     sb.append("],\"shifts\":[");
@@ -441,6 +449,9 @@ public final class PayStore {
       w.weeklyAllowance = Json.bool(m, "weeklyAllowance", true);
       w.taxMode = PayRules.normalizeTaxMode(Json.str(m, "taxMode", PayRules.TAX_NONE));
       w.payStartDay = PayCycle.normalizeStartDay((int) Math.max(0, Math.min(99, Json.num(m, "payStartDay", 1))));
+      // v0.3.2: 보관 여부·정산 기간 프리셋 — 예전 백업에는 없어 기본값(false · 기본 모드)으로 읽는다.
+      w.archived = Json.bool(m, "archived", false);
+      w.payPeriodMode = PayPeriod.normalizeMode(cleanText(Json.str(m, "payPeriodMode", "")));
       w.payDay = PayCycle.normalizePayDay((int) Math.max(0, Math.min(99, Json.num(m, "payDay", 0))));
       w.mealAllowance = clamp(Json.num(m, "mealAllowance", 0), 0, MAX_ALLOWANCE);
       w.absenceDeduct = clamp(Json.num(m, "absenceDeduct", 0), 0, MAX_ALLOWANCE);

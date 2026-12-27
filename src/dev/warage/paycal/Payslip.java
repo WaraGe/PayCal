@@ -62,6 +62,10 @@ public final class Payslip {
     StringBuilder sb = new StringBuilder();
     sb.append(year).append("년 ").append(month).append("월 예상 급여명세서\n");
     if (r == null) return sb.toString();
+    // v0.3.2: 적용 정산 기간을 명세서 맨 위에 적는다(예: "정산 기간: 2026-11-16 ~ 2026-12-15").
+    if (r.from != null && r.toExclusive != null && r.toExclusive.isAfter(r.from)) {
+      sb.append("정산 기간: ").append(PayCycle.rangeLabel(r.from, r.toExclusive)).append('\n');
+    }
     sb.append("[지급]\n");
     line(sb, "기본급", r.basePay);
     line(sb, "월 고정 수당", r.fixedAllowance);

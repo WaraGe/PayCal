@@ -55,6 +55,10 @@ public final class PayslipImage {
   public static final int AMOUNT_COLUMN_DP = 124;
   /** 금액 칸과 항목 이름 사이 간격(dp). */
   public static final int LABEL_GAP_DP = 8;
+  /** v0.3.2: 실수령 줄 상자 안쪽 좌우 여백(dp) — 라벨은 left+10, 금액은 right-10. */
+  public static final float NET_PADDING_DP = 10f;
+  /** v0.3.2: 실수령 줄 라벨과 금액 사이 최소 간격(dp). */
+  public static final float NET_GAP_DP = 6f;
 
   // ---------------------------------------------------------------- colors (solid, no gradient)
 
@@ -207,7 +211,7 @@ public final class PayslipImage {
         + r.deductions.longTermCare + r.deductions.employment));
     dedRows += addIf(out, "무급휴가·결근 차감", charge(r.absenceDeduct));
     dedRows += addIf(out, "추가 차감 (가불 등)", charge(r.adjustDeduct));
-    out.add(new Row(KIND_TOTAL, "총공제", -Math.max(0L, r.deduction) - Math.max(0L, r.adjustDeduct)));
+    out.add(new Row(KIND_TOTAL, "총공제", totalDeduction(r.deduction, r.adjustDeduct)));
 
     out.add(new Row(KIND_NET, "예상 실수령액", r.net));
 
@@ -217,6 +221,27 @@ public final class PayslipImage {
       out.add(1, new Row(KIND_NOTE, "이 달에는 근무 기록이 없어 예상 급여가 0원입니다", 0L));
     }
     return out;
+  }
+
+  /**
+   * v0.3.2: 총공제(공제 + 추가 차감)의 음수 표시. 둘을 더하다 long을 넘어 지급(+)으로 둔갑하지 않게
+   * 넘침을 막아 —{@code Long.MAX_VALUE}로 잘라 돌려준다. 음수·0 입력은 0으로 본다.
+   */
+  public static long totalDeduction(long deduction, long adjustDeduct) {
+    long a = Math.max(0L, deduction);
+    long b = Math.max(0L, adjustDeduct);
+    if (a > Long.MAX_VALUE - b) return -Long.MAX_VALUE;
+    return -(a + b);
+  }
+
+  /**
+   * v0.3.2: 실수령 줄에서 항목 이름에 쓸 수 있는 최대 폭(dp). 금액 글자가 넓으면(예: 수천만 원)
+   * 그 폭만큼 라벨 자리를 줄여 금액과 겹치지 않게 한다. 최소 0.
+   */
+  public static float netLabelMaxWidthDp(float amountTextWidthDp) {
+    float inner = (WIDTH_DP - 2 * PADDING_DP) - 2 * NET_PADDING_DP - NET_GAP_DP;
+    float budget = inner - Math.max(0f, amountTextWidthDp);
+    return Math.max(0f, Math.min(labelMaxWidthDp(), budget));
   }
 
   private static int addIf(List<Row> out, String label, long amount) {
@@ -353,7 +378,10 @@ public final class PayslipImage {
     return String.format(java.util.Locale.ROOT, "%s%04d-%02d%s", FILE_PREFIX, year, month, FILE_SUFFIX);
   }
 
-  /** PayslipProvider가 제공해도 되는 이름인지 — {@code PayCal-payslip-YYYY-MM.png}(월 01~12)만. */
+  /**
+   * PayslipProvider가 제공해도 되는 이름인지 — {@code PayCal-payslip-YYYY-MM.png}(연 1900~2999, 월 01~12)만.
+   * v0.3.2: {@link #fileName}이 만들 수 없는 연도(0000·9999 등)까지 통과시키던 것을 막았다.
+   */
   public static boolean isSafeFileName(String name) {
     if (name == null || !name.startsWith(FILE_PREFIX) || !name.endsWith(FILE_SUFFIX)) return false;
     String mid = name.substring(FILE_PREFIX.length(), name.length() - FILE_SUFFIX.length());
@@ -363,7 +391,9 @@ public final class PayslipImage {
       char c = mid.charAt(i);
       if (c < '0' || c > '9') return false;
     }
+    int year = 0;
+    for (int i = 0; i < 4; i++) year = year * 10 + (mid.charAt(i) - '0');
     int month = (mid.charAt(5) - '0') * 10 + (mid.charAt(6) - '0');
-    return month >= 1 && month <= 12;
+    return year >= 1900 && year <= 2999 && month >= 1 && month <= 12;
   }
 }

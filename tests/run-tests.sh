@@ -47,6 +47,10 @@ mkdir -p build/test-classes
   src/dev/warage/paycal/RestoreDelta.java \
   src/dev/warage/paycal/BreakRule.java \
   src/dev/warage/paycal/ShiftPlanner.java \
+  src/dev/warage/paycal/PayPeriod.java \
+  src/dev/warage/paycal/WeeklyLimit.java \
+  src/dev/warage/paycal/PatternFill.java \
+  src/dev/warage/paycal/ScheduleCheck.java \
   src/dev/warage/paycal/ScanIntake.java \
   src/dev/warage/paycal/PayCalculator.java \
   src/dev/warage/paycal/CalendarGrid.java \

@@ -10,7 +10,7 @@ PayCal records your shifts on a **monthly calendar as clear as Naver Calendar** 
 minimum wage, statutory public holidays, the Labor Standards Act's weekly holiday allowance (주휴수당) and
 overtime / night / holiday premiums, plus 3.3% or four major insurances, down to your estimated take-home pay.
 
-Current version: **v0.3.1** (`versionCode 31`) · package `dev.warage.paycal` · license GPL-3.0-only
+Current version: **v0.3.2** (`versionCode 32`) · package `dev.warage.paycal` · license GPL-3.0-only
 
 ## Tabs & sections
 
@@ -21,12 +21,23 @@ Current version: **v0.3.1** (`versionCode 31`) · package `dev.warage.paycal` ·
 | **스캔 (Scan)** | `SCAN` | Capture or pick a payslip/contract photo, **EXIF rotation correction**, on-device OCR (Tesseract Korean+English) / optional Gemini API, fix the work time in the result dialog with time pickers and save a template, clipboard / shared-text auto-fill. |
 | **설정 (Settings)** | `WORKPLACES` · `TEMPLATES` · `QUICK CLOCK` · `EXPORT · BACKUP` · `OCR` · `THEME` · `LIQUID GLASS` · `ICON` · `UPDATE` · `ABOUT` | Workplaces (colour · wage · break · 5+ employees · weekly allowance · tax · pay-cycle start · payday · meal · monthly goal), templates, clock-in timer, CSV/text/JSON export & backup/restore, own Gemini API key (OCR card), theme, Liquid Glass, 5 app icons, update, app info. |
 
+## What's new in v0.3.2
+
+- **Weekly 40h / 52h progress bar (`WeeklyLimit`)**: the Pay & Stats tab now has a `This week · 52h progress` card. It shows this week's (Mon–Sun) worked hours on a solid bar scaled to 52h (split at the 40h mark, 77%) with `40시간` | `52시간` ticks and a badge: `연장 주의` over 40h, `52시간 근접` from 48h, `52시간 초과` at/over 52h. Overnight shifts are split across dates so only the minutes inside the week count — week, year and leap-year boundaries are exact. Absent/leave and deleted workplaces are excluded; archived workplaces still count.
+- **Archive retired workplaces (`Workplace.archived`)**: `[보관]`/`[복구]` buttons in Settings → Workplaces. Past shifts, payslips, deposits and pay calculations stay intact; the workplace is hidden only from new-shift workplace chips, new leave/off records, pattern fill and clock-in. Backup, content signature (`backupSignature`), `BackupValidator` and CSV/JSON round trips stay consistent (`archived` is omitted when false).
+- **Pay period presets (`PayPeriod`)**: `매월 1일~말일` (1st–end of month), `전월 16일~당월 15일` (prev 16th–current 15th; December = 11/16–12/15) and custom start day 1–28 (existing rule unchanged). Choose with chips in the workplace editor with a live preview; the current period (`11/16 ~ 12/15`) appears under the Pay & Stats title, at the top of the expected payslip and deposit history cards, and in payslip text/PNG subtitle.
+- **Repeat pattern fill (`PatternFill`)**: `반복 패턴 채우기 (요일·기간·휴무)` from a day's detail — pick period (start–end, up to 366 days), weekdays (Mon–Sun), workplace, start/end time and break (or fill from a template), or regular days off. Days that already have a shift for that workplace are skipped by default; enable overwrite to replace only that workplace's shift on those days. Work on an off day is flagged as special work.
+- **Overlap · short-rest check (`ScheduleCheck`)** — own benchmark find: lays shifts on an absolute timeline (overnight aware) to flag overlaps and rests under 11 hours, summarised under the weekly card.
+- **Audit fixes**: clock-out after more than 24 hours no longer collapses to a few minutes (`Shift.endMinForElapsed`), payslip PNG net-row label/amount overlap and drawing past the max height (`PayslipImage.netLabelMaxWidthDp`, `PayslipRenderer`), impossible year in safe file names, meal/absence-deduction overflow (`PayCalculator`), total-deduction sign overflow (`PayslipImage.totalDeduction`) and deposit-history year label width (`26.01`).
+- **Verification**: all 2,422 JVM unit checks pass. Release notes: [docs/releases/v0.3.2.md](docs/releases/v0.3.2.md)
+- **Not verified on a device**: actual 360dp phone / tablet landscape rendering and touch for the 52h bar, archive/restore, pay-period presets, pattern-fill dialog and schedule-check callout; payslip PNG share/SAF save with the prev-16th preset (no KVM in this build environment).
+
 ## What's new in v0.3.1
 
 - **Payslip image (PNG) share · save (`PayslipImage` · `PayslipRenderer` · `PayslipProvider`)**: the 「내 예상 급여명세서」 card now has `명세서 이미지 공유` and `이미지로 저장` buttons. A solid white payslip (pay items → gross → deductions as negative → estimated net → actual deposit comparison) is drawn with `Canvas`/`Bitmap` into the app-private `cache/payslips/PayCal-payslip-YYYY-MM.png`, and the non-exported read-only `PayslipProvider` hands only that one file to the share sheet with a temporary read grant (`FLAG_GRANT_READ_URI_PERMISSION`). Saving goes through SAF (`ACTION_CREATE_DOCUMENT`), so no storage permission is added (still 2 permissions). Rows, signs, empty months, negative deductions, ellipsis (emoji boundaries), height cap and file names are decided by the pure-Java `PayslipImage` and locked with JVM tests.
 - **Monthly expected vs actual deposit history (`DepositHistory`)**: a collapsible 12-month table in Pay & stats shows each stored actual deposit beside that month's estimated net pay (same period, workplace filter and adjustments as the pay tab). Totals (match / under / over, total difference, expected and actual sums) count only months with a deposit. Tap a row to jump to that pay month; it stays consistent with the backup JSON, content signature (`backupSignature`) and restore validation.
 - **Audit fixes**: `DateTimeInput.parseTime` no longer turns `24:30` / `2430` into 00:30 (24:00 only); `MoneyInput` saturates 19+ digit amounts to `Long.MAX_VALUE` instead of reading them as 0, which used to **erase the saved actual deposit**. `ShiftSearch` estimated gross now includes special-work pay on ordinary days and no longer double-counts holiday premium on special-work hours; `PayStore.exportCsv` no longer lists shifts of deleted workplaces and no longer throws when a period has a null `toExclusive`.
-- **Verification**: all 2,369 JVM unit checks pass. Release notes: [docs/releases/v0.3.1.md](docs/releases/v0.3.1.md)
+- **Verification**: all 2,422 JVM unit checks pass. Release notes: [docs/releases/v0.3.1.md](docs/releases/v0.3.1.md)
 - **Not verified on a device**: the actual PNG rendering, share-sheet delivery and SAF save, and the 360dp phone / landscape tablet layout of the deposit history table were not run on a device (no KVM in this build environment).
 
 ## What's new in v0.3.0
@@ -36,7 +47,7 @@ Current version: **v0.3.1** (`versionCode 31`) · package `dev.warage.paycal` ·
 - **Tablet vertical button pills (`DialogLayout.verticalButtonWidthSpec` · `Views.styledButton`)**: on 600dp+ screens, vertical card and dialog buttons become `WRAP_CONTENT` pills instead of stretching across 800dp+.
 - **Live dialog font refit (`Views.refitTextSizes` · `MainActivity.refitActiveDialogText`)**: changing the system font scale or density while a dialog is open re-applies every dialog text size within the same 1.25×/1.2× caps and refreshes the window width and height cap.
 - **Calculation audit**: monthly fixed meal allowance and fixed allowance are clamped to the 100,000,000 KRW cap so `Long.MAX_VALUE` cannot overflow totals, and a day with both a half-day leave and work is no longer subtracted twice in `restDays`. Holiday premiums apply only to hours actually worked.
-- **Verification**: all 2,369 JVM unit checks pass. Release notes: [docs/releases/v0.3.0.md](docs/releases/v0.3.0.md)
+- **Verification**: all 2,422 JVM unit checks pass. Release notes: [docs/releases/v0.3.0.md](docs/releases/v0.3.0.md)
 - **Not verified on a device**: tablet vertical button pills, the live font refit while a popup is open, and the download progress line were not run on a device (no KVM in this build environment).
 
 ## What's new in v0.2.9
@@ -360,8 +371,8 @@ Current version: **v0.3.1** (`versionCode 31`) · package `dev.warage.paycal` ·
 
 ## Download & install
 
-- Releases: <https://github.com/WaraGe/PayCal/releases/latest> — `PayCal-0.3.1.apk` and `PayCal-0.3.1.apk.sha256`
-- Release notes: [docs/releases/v0.3.1.md](docs/releases/v0.3.1.md)
+- Releases: <https://github.com/WaraGe/PayCal/releases/latest> — `PayCal-0.3.2.apk` and `PayCal-0.3.2.apk.sha256`
+- Release notes: [docs/releases/v0.3.2.md](docs/releases/v0.3.2.md)
 - Verify SHA-256 before installing. Signature: APK Signature Scheme v3 only (minSdk 28).
 - In-app: `[근무지 · 설정] → 앱 업데이트` checks GitHub `WaraGe/PayCal` and verifies SHA-256 before opening the installer.
 
@@ -378,7 +389,7 @@ Requirements: JDK 17, Android SDK platform 35 + build-tools 35.0.0 (`aapt2`, `d8
 
 ```bash
 ./build.sh                 # → paycal-unsigned.apk (uses ANDROID_HOME or /workspace/.cache/toolchain/sdk)
-sh tests/run-tests.sh      # desktop JVM unit tests (2,369 checks)
+sh tests/run-tests.sh      # desktop JVM unit tests (2,422 checks)
 ```
 
 Signing (v3 only):
@@ -388,7 +399,7 @@ set -a; . /workspace/paycal-keystore/keystore.env; set +a
 apksigner sign --ks "$PAYCAL_KEYSTORE" --ks-type JKS --ks-key-alias "$PAYCAL_KEY_ALIAS" \
   --ks-pass env:PAYCAL_STORE_PASS --key-pass env:PAYCAL_KEY_PASS \
   --v1-signing-enabled false --v2-signing-enabled false --v3-signing-enabled true \
-  --min-sdk-version 28 --out PayCal-0.3.1.apk paycal-unsigned.apk
+  --min-sdk-version 28 --out PayCal-0.3.2.apk paycal-unsigned.apk
 ```
 
 The release keystore stays outside the repo at `/workspace/paycal-keystore/` (never commit `*.jks` or `keystore.env`).
@@ -440,7 +451,7 @@ src/dev/warage/paycal/
 res/                       values(-night) colors/styles, vector icons, 5 mipmap icon sets
 assets/tessdata/           번들 OCR 언어 데이터 kor·eng (tessdata_fast, Apache-2.0)
 libs/tesseract4android/   Tesseract4Android 4.9.0 classes.jar + arm64-v8a·armeabi-v7a JNI .so
-tests/                     PayCalTest.java + run-tests.sh (2,369 checks)
+tests/                     PayCalTest.java + run-tests.sh (2,422 checks)
 tools/make_icons.py        generates the 5 icon variants (PIL)
 docs/SOURCES.md            official sources, holiday tables, benchmark notes
 docs/OCR_DECISION.md       OCR decision: why v0.1.1 adopts on-device Tesseract, file hashes, optional Gemini API key mode
