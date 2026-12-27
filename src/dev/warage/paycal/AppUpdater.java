@@ -47,7 +47,7 @@ public final class AppUpdater {
   public static final String RELEASES_DOWNLOAD_BASE =
       "https://github.com/" + REPO + "/releases/download/";
   /** User-Agent sent with every update request. */
-  public static final String USER_AGENT = "PayCal/0.3.5";
+  public static final String USER_AGENT = "PayCal/0.3.6";
   /** Connect/read timeout for the release check. */
   public static final int TIMEOUT_MS = 8000;
   /** Download timeout for the APK (bytes can be slower than the JSON check). */
@@ -460,6 +460,8 @@ public final class AppUpdater {
     String tag = (String) rawTag;
     if (tag.isEmpty()) return null;
     String version = normalizeVersion(tag);
+    // v0.3.6: "v"·"V"·" v "처럼 정규화하고 나면 빈 버전이 되는 태그는 릴리스 버전이 아니다 — 거부한다.
+    if (version.isEmpty()) return null;
     // 선택 문자열(name·body·html_url)은 없음/null이면 빈 문자열, 문자열이 아니면 응답 자체를 거부한다.
     if (!isStringOrNull(map.get("name")) || !isStringOrNull(map.get("body"))
         || !isStringOrNull(map.get("html_url"))) return null;

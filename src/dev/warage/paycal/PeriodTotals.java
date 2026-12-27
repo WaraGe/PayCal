@@ -234,6 +234,10 @@ public final class PeriodTotals {
     Bucket common = null;
     for (int i = 0; i < n; i++) {
       LocalDate d = anchor.minusMonths(i);
+      // v0.3.6: 기준 연도가 1900년 가까우면 거슬러 간 달이 1899년이 된다 — PayPeriod.rangeFor는 연도를 1900으로
+      // 자르므로 그대로 계산하면 1900년의 같은 달을 두 번 세게 된다(예: 1900-02 기준 12개월에서 1900-12 근무가 잡힘).
+      // 1900년 이전 달은 빈 달로 본다.
+      if (d.getYear() < 1900) continue;
       LocalDate[] range = PayPeriod.rangeFor(d.getYear(), d.getMonthValue(), s.startDay, s.periodMode);
       String monthKey = PayAdjustment.monthKey(d.getYear(), d.getMonthValue());
       PayCalculator.Result r = PayCalculator.calculate(workplaces, shifts, range[0], range[1], filter,

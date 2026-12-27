@@ -219,6 +219,12 @@ public final class RecentMonths {
       Month m = new Month();
       m.year = d.getYear();
       m.month = d.getMonthValue();
+      // v0.3.6: 1899년으로 거슬러 간 달은 PayPeriod.rangeFor가 연도를 1900으로 잘라 1900년의 같은 달을 두 번 세게 되므로
+      // 빈 달로 둔다(PeriodTotals와 같은 규칙). 기준 연도가 1900년 가까울 때만 생긴다.
+      if (m.year < 1900) {
+        t.months.add(m);
+        continue;
+      }
       LocalDate[] range = PayPeriod.rangeFor(m.year, m.month, t.startDay, mode);
       m.from = range[0];
       m.toExclusive = range[1];

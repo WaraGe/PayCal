@@ -23,6 +23,8 @@ import java.util.regex.Pattern;
  * <ul>
  *   <li>API 키는 요청 헤더 {@code x-goog-api-key}로만 보낸다(URL·본문·로그에 넣지 않는다).</li>
  *   <li>오류 메시지·응답 글자는 {@link #redact(String, String)}로 키를 지운 뒤 돌려준다.</li>
+ *   <li>v0.3.6: 언더스코어·하이픈 접두 비밀 키({@code my_password=}·{@code x-session-id:}·{@code self_token=})를 가리고,
+ *       구분자 공백이 줄바꿈을 넘어 다음 줄을 삼키지 않는다(가로 공백만 허용).</li>
  *   <li>이 클래스는 키를 저장하지 않는다. 저장은 기기 앱 전용 저장소({@code OcrPrefs})가 맡고,
  *       백업 JSON·앱 정보·업데이트 확인에는 포함되지 않는다.</li>
  * </ul>
@@ -72,12 +74,16 @@ public final class GeminiOcr {
    * {@code "session_id":"…"} 같은 서버 오류·진단 글 속 자격 증명 값을 가린다. 값은 닫는 따옴표까지(잘려
    * 닫히지 않은 값은 문자열 끝까지) 가리고, 이스케이프된 따옴표(\"password\":\"…\") 안에서도 찾는다.
    * 키 이름과 구두점은 남기고 값만 MASK로 바꾼다.
+   * v0.3.6: 키 이름 앞에 언더스코어·하이픈·영숫자가 붙은 이름({@code "my_password"}·{@code "x-session-id"}·
+   * {@code "user_token"})도 가린다. 구분자 공백은 가로 공백([ \\t])만 허용해 줄바꿈을 넘어 다음 줄을 삼키지 않는다.
    */
   private static final Pattern SECRET_KEY_VALUE =
       Pattern.compile(
-          "(?i)((?:\\\\*\")(?:password|passwd|pwd|passcode|secret|client_secret|private_key|token"
-              + "|access_token|refresh_token|id_token|api_key|apikey|api-key|x-api-key|cookie|set-cookie"
-              + "|session|session_id|sessionid|authorization)(?:\\\\*\")\\s*:\\s*(?:\\\\*\"))"
+          "(?i)((?:\\\\*\")(?:[A-Za-z0-9_-]*)(?:password|passwd|pwd|passcode|secret_key|secret-key"
+              + "|client_secret|client-secret|private_key|private-key|secret"
+              + "|access_token|access-token|refresh_token|refresh-token|id_token|id-token|token"
+              + "|api_key|apikey|api-key|session_id|sessionid|session-id|cookie|set-cookie"
+              + "|session|authorization)(?:\\\\*\")[ \\t]*:[ \\t]*(?:\\\\*\"))"
               + "((?:[^\"\\\\]|\\.)*)"
               + "((?:\\\\*\"|$))");
 
@@ -85,13 +91,21 @@ public final class GeminiOcr {
    * v0.3.4: 따옴표 없이 접두사로 붙은 비밀 키-값 — {@code access_token=ya29…}, {@code client_secret=GOCSPX-…},
    * {@code password: …}, {@code Authorization: Bearer …}처럼 쿼리 문자열·폼 본문·로그·curl 명령에 적힌
    * 자격 증명 값을 가린다. 키 이름·구두점·{@code Bearer }는 남기고 값(공백·&·;·,·닫는 괄호·따옴표 전까지)만 MASK로
-   * 바꾼다. 앞에 영문·숫자·_·-가 붙은 이름(예: {@code mytoken=})은 다른 낱말이므로 건드리지 않는다.
+   * 바꾼다.
+   * v0.3.6: 경계를 {@code \b} 대신 영숫자만 막는 lookbehind로 두어 언더스코어·하이픈 접두 이름
+   * ({@code my_password=}, {@code self_token=}, {@code x-session-id:}, {@code x-access-token:})도 가린다.
+   * 영문·숫자가 바로 붙은 다른 낱말({@code mytoken=})은 그대로 둔다. 구분자 공백은 가로 공백([ \\t])만 허용해
+   * {@code token\n= 값}이나 {@code Authorization: Bearer\n값}처럼 줄바꿈을 넘어 다음 줄을 삼키지 않는다.
    */
   private static final Pattern PREFIX_SECRET_VALUE =
       Pattern.compile(
-          "(?i)(?<![A-Za-z0-9_-])((?:access_token|refresh_token|id_token|client_secret|private_key"
-              + "|password|passwd|pwd|passcode|secret|token|session_id|sessionid|cookie|set-cookie|authorization"
-              + "|x-goog-api-key|x-api-key|api_key|apikey|api-key)\\s*[=:]\\s*(?:Bearer\\s+|Basic\\s+)?[\"']?)"
+          "(?i)(?<![A-Za-z0-9])((?:access_token|access-token|refresh_token|refresh-token|id_token|id-token"
+              + "|client_secret|client-secret|private_key|private-key|secret_key|secret-key"
+              + "|password|passwd|pwd|passcode|secret|token|session_id|sessionid|session-id"
+              + "|x-session-id|x-session-token|session-token|csrf_token|csrf-token|x-csrf-token"
+              + "|x-auth-token|x-access-token|x-secret-key|cookie|set-cookie|authorization"
+              + "|x-goog-api-key|x-api-key|api_key|apikey|api-key)"
+              + "[ \\t]*[=:][ \\t]*(?:(?:Bearer|Basic)[ \\t]+)?[\"']?)"
               + "((?:[^\\s&;,)\\]\"'<>])+)");
 
   /** Gemini 호출 결과. ok=false이면 error에 키를 지운 안내 문구가 들어 있다. */

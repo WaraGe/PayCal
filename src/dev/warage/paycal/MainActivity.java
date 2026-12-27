@@ -128,6 +128,10 @@ public final class MainActivity extends Activity {
   private String shiftSearchQuery = "";
   /** v0.3.3: 근무 기록 검색 바로 필터 칩 — 전체/연장/특근/야간/휴무·휴가/메모(회전·재생성에도 유지). */
   private String shiftSearchFilter = ShiftSearch.FILTER_ALL;
+  /** v0.3.6: PERIOD TOTALS 카드 보기 모드 — "recent6"(최근 6개월) / "year"(연간 누적 요약). 회전·재생성에도 유지. */
+  private String periodTotalsView = "recent6";
+  /** v0.3.6: 연간 누적 요약에서 고른 해(0이면 정산 월 연도). */
+  private int yearSummaryYear = 0;
   /** v0.2.7: 설정 탭에서 지금 펼쳐 둔 묶음 id(빈 값 = 모두 접힘). render·테마 전환·회전에도 유지된다. */
   private String expandedSettingsGroup = SettingsGroups.NONE;
   /** v0.0.8: 검색 결과를 카드 안에서만 새로 그리는 컨테이너와 입력칸. */
@@ -261,6 +265,8 @@ public final class MainActivity extends Activity {
       payYear = state.getInt("payYear", payYear);
       payMonth = state.getInt("payMonth", payMonth);
       payFilter = state.getString("payFilter", "");
+      periodTotalsView = normalizePeriodTotalsView(state.getString("periodTotalsView"));
+      yearSummaryYear = Math.max(0, Math.min(YearSummary.MAX_YEAR, state.getInt("yearSummaryYear", 0)));
       expandedSettingsGroup = SettingsGroups.normalize(state.getString("expandedSettingsGroup", ""));
       shiftSearchQuery = state.getString("shiftQuery", "");
       shiftSearchFilter = ShiftSearch.normalizeFilter(state.getString("shiftFilter", ShiftSearch.FILTER_ALL));
@@ -377,6 +383,8 @@ public final class MainActivity extends Activity {
     out.putInt("payYear", payYear);
     out.putInt("payMonth", payMonth);
     out.putString("payFilter", payFilter);
+    out.putString("periodTotalsView", normalizePeriodTotalsView(periodTotalsView));
+    out.putInt("yearSummaryYear", Math.max(0, Math.min(YearSummary.MAX_YEAR, yearSummaryYear)));
     out.putString("expandedSettingsGroup", SettingsGroups.normalize(expandedSettingsGroup));
     // v0.0.8: 회전·재생성에도 근무 기록 검색어를 그대로 되살린다(거대한 붙여넣기로 Bundle이 커지지 않게 상한).
     out.putString("shiftQuery", shiftSearchQuery == null || shiftSearchQuery.length() > 2000 ? "" : shiftSearchQuery);
@@ -5913,16 +5921,102 @@ public final class MainActivity extends Activity {
     Views.caption(card, "정산 기간 기준 · 선택한 근무지 필터 적용. 증감은 직전 달과 비교한 실수령액 차이(+/-)입니다.");
   }
 
+  /** v0.3.6: PERIOD TOTALS 카드 보기 모드 — "recent6"(최근 6개월) / "year"(연간 누적 요약). */
+  private static final String PERIOD_VIEW_RECENT = "recent6";
+  private static final String PERIOD_VIEW_YEAR = "year";
+
+  /** v0.3.6: 알 수 없는 값·null은 최근 6개월 보기로 본다. */
+  private static String normalizePeriodTotalsView(String raw) {
+    return PERIOD_VIEW_YEAR.equals(raw) ? PERIOD_VIEW_YEAR : PERIOD_VIEW_RECENT;
+  }
+
   /**
    * v0.3.5: 최근 6개월 누적 요약(PeriodTotals) — 총 근무시간·연장/야간/특근/공휴일 시간·세전/실수령 합계·월평균을
    * 전체와 근무지별로 보여 준다. 최근 6개월 추이 카드·입금 이력 카드와 겹치지 않게 합계 전용 섹션으로 둔다.
+   * v0.3.6: [최근 6개월 | 연간] 전환 — 연간은 선택한 해의 12개 정산 월을 합산한 YearSummary를 보여 주고,
+   * 근무지마다 정산 기간이 다를 때는 각 근무지의 기간으로 계산한 SplitPeriodTotals를 접이식으로 덧붙인다.
    * 360dp에서 긴 줄은 줄바꿈되도록 한 줄 고정(singleLine)을 쓰지 않는다.
    */
   private void buildPeriodTotalsCard(LinearLayout page, int anchorYear, int anchorMonth, int startDay,
       String periodMode, String filter) {
-    section(page, "PERIOD TOTALS", "최근 6개월 누적 요약",
-        "최근 6개월 정산 기간의 총 근무시간·연장/야간/특근/공휴일 시간·세전/실수령 합계·월평균을 전체와 근무지별로 한눈에 봅니다.");
+    section(page, "PERIOD TOTALS", "기간별 누적 요약",
+        "최근 6개월 합계와 연간 누적(총 근무·연장/야간/특근·세전·세금/4대보험/추가 차감·실수령·실제 입금)을 전환해 봅니다.");
     LinearLayout card = Views.card(page);
+
+    // v0.3.6: [최근 6개월 | 연간] 전환 — 두 내용 상자를 만들어 두고 표시만 바꾼다(선택은 필드에 남아 회전·재생성에도 유지).
+    final boolean startInYear = PERIOD_VIEW_YEAR.equals(normalizePeriodTotalsView(periodTotalsView));
+    final LinearLayout recentBox = new LinearLayout(this);
+    recentBox.setOrientation(LinearLayout.VERTICAL);
+    final LinearLayout yearBox = new LinearLayout(this);
+    yearBox.setOrientation(LinearLayout.VERTICAL);
+    final TextView recentChip = choiceChip("최근 6개월", !startInYear, () -> {});
+    final TextView yearChip = choiceChip("연간", startInYear, () -> {});
+    recentChip.setContentDescription("최근 6개월 누적 요약" + (!startInYear ? " 선택됨" : ""));
+    yearChip.setContentDescription("연간 누적 요약" + (startInYear ? " 선택됨" : ""));
+    LinearLayout toggleRow = chipRow();
+    toggleRow.addView(recentChip);
+    toggleRow.addView(yearChip);
+    LinearLayout.LayoutParams trlp = new LinearLayout.LayoutParams(-1, -2);
+    trlp.setMargins(0, 0, 0, dp(4));
+    card.addView(scrollRow(toggleRow), trlp);
+    card.addView(recentBox, new LinearLayout.LayoutParams(-1, -2));
+    card.addView(yearBox, new LinearLayout.LayoutParams(-1, -2));
+    recentBox.setVisibility(startInYear ? View.GONE : View.VISIBLE);
+    yearBox.setVisibility(startInYear ? View.VISIBLE : View.GONE);
+    final boolean[] yearBuilt = {false};
+    final Runnable buildYearBox = () -> {
+      if (yearBuilt[0]) return;
+      yearBuilt[0] = true;
+      fillYearSummaryCard(yearBox, yearSummaryYear > 0 ? yearSummaryYear : anchorYear, startDay, periodMode, filter, anchorYear);
+    };
+    recentChip.setOnClickListener(v -> {
+      if (PERIOD_VIEW_RECENT.equals(normalizePeriodTotalsView(periodTotalsView))) return;
+      periodTotalsView = PERIOD_VIEW_RECENT;
+      styleChoiceChip(recentChip, true);
+      styleChoiceChip(yearChip, false);
+      recentChip.setContentDescription("최근 6개월 누적 요약 선택됨");
+      yearChip.setContentDescription("연간 누적 요약");
+      recentBox.setVisibility(View.VISIBLE);
+      yearBox.setVisibility(View.GONE);
+    });
+    yearChip.setOnClickListener(v -> {
+      if (PERIOD_VIEW_YEAR.equals(normalizePeriodTotalsView(periodTotalsView))) return;
+      periodTotalsView = PERIOD_VIEW_YEAR;
+      styleChoiceChip(recentChip, false);
+      styleChoiceChip(yearChip, true);
+      recentChip.setContentDescription("최근 6개월 누적 요약");
+      yearChip.setContentDescription("연간 누적 요약 선택됨");
+      buildYearBox.run();
+      recentBox.setVisibility(View.GONE);
+      yearBox.setVisibility(View.VISIBLE);
+    });
+    if (startInYear) buildYearBox.run();
+
+    // 최근 6개월 내용 — 기존 PeriodTotals (전환이 바꾸는 건 이 상자의 표시 여부뿐이다).
+    fillRecentPeriodTotalsCard(recentBox, anchorYear, anchorMonth, startDay, periodMode, filter);
+
+    // v0.3.6: 자체 벤치마크 발굴 — 근무지마다 정산 기간(시작일·프리셋)이 다를 때 각 근무지의 기간으로 따로 계산한 합계.
+    SplitPeriodTotals.Summary split = SplitPeriodTotals.of(data.workplaces, data.shifts, data.adjustments,
+        anchorYear, anchorMonth, filter);
+    if (split.mixedPeriods) {
+      LinearLayout splitBody = Views.disclosure(card, "근무지별 정산 기간으로 나눠 본 합계 (기간이 서로 다름)", "split_period_totals", false);
+      TextView splitHead = textLabel(split.headline(), Views.BODY, R.color.op_text, true);
+      splitHead.setLineSpacing(0, 1.15f);
+      splitHead.setContentDescription(split.headline());
+      splitBody.addView(splitHead);
+      for (SplitPeriodTotals.Row row : split.rows) addSplitPeriodRow(splitBody, row);
+      if (split.common != null) addSplitPeriodRow(splitBody, split.common);
+      Views.caption(splitBody, split.note());
+      Views.caption(splitBody, SplitPeriodTotals.CAPTION);
+    }
+  }
+
+  /**
+   * v0.3.6: PERIOD TOTALS 카드의 최근 6개월 내용(기존 v0.3.5 PeriodTotals) — 내용 상자(card)에 채운다.
+   * 총 근무시간·연장/야간/특근/공휴일 시간·세전/실수령 합계·월평균을 전체와 근무지별로 보여 준다.
+   */
+  private void fillRecentPeriodTotalsCard(LinearLayout card, int anchorYear, int anchorMonth, int startDay,
+      String periodMode, String filter) {
     PeriodTotals.Summary pt = PeriodTotals.of(data.workplaces, data.shifts, data.adjustments, startDay,
         periodMode, filter, anchorYear, anchorMonth, PeriodTotals.DEFAULT_MONTHS);
     TextView head = textLabel(pt.rangeLabel() + " · " + pt.scopeLine(), Views.CAPTION, R.color.op_text_secondary, true);
@@ -5989,6 +6083,146 @@ public final class MainActivity extends Activity {
     TextView extra = textLabel(b.extraHoursLine(), Views.CAPTION, R.color.op_text_secondary, false);
     extra.setLineSpacing(0, 1.15f);
     box.addView(extra);
+  }
+
+  /**
+   * v0.3.6: 연간 누적 요약(YearSummary) — 선택한 해의 1월~12월 정산 월을 합산해 총 근무·연장/야간/특근 시간·
+   * 세전 합계·세금/4대보험/추가 차감·실수령 합계·실제 입금 기록 합계를 보여 준다.
+   * 해 선택 화살표는 자료가 있는 해 범위 안에서만 움직이고, 360dp에서 긴 줄은 줄바꿈되도록 한 줄 고정을 쓰지 않는다.
+   */
+  private void fillYearSummaryCard(final LinearLayout box, int desiredYear, final int startDay,
+      final String periodMode, final String filter, final int anchorYear) {
+    box.removeAllViews();
+    final int[] bounds = YearSummary.availableYears(data.workplaces, data.shifts, data.adjustments, data.deposits,
+        filter, anchorYear);
+    final int year = Math.max(bounds[0], Math.min(bounds[1], YearSummary.normalizeYear(desiredYear)));
+    yearSummaryYear = year;
+
+    // 해 선택 줄: ‹ 2026년 › — 자료가 있는 해 범위 안에서만 움직인다.
+    LinearLayout yearRow = horizontal();
+    yearRow.setGravity(Gravity.CENTER_VERTICAL);
+    final boolean canPrev = year > bounds[0];
+    final boolean canNext = year < bounds[1];
+    ImageButton prev = Views.iconButton(this, R.drawable.op_ic_chevron_left, "이전 해", () -> {
+      if (year > bounds[0]) fillYearSummaryCard(box, year - 1, startDay, periodMode, filter, anchorYear);
+    });
+    prev.setEnabled(canPrev);
+    prev.setAlpha(canPrev ? 1f : 0.3f);
+    ImageButton next = Views.iconButton(this, R.drawable.op_ic_chevron_right, "다음 해", () -> {
+      if (year < bounds[1]) fillYearSummaryCard(box, year + 1, startDay, periodMode, filter, anchorYear);
+    });
+    next.setEnabled(canNext);
+    next.setAlpha(canNext ? 1f : 0.3f);
+    yearRow.addView(prev);
+    TextView yearLabel = textLabel(year + "년", Views.HEADING, R.color.op_text, true);
+    yearLabel.setGravity(Gravity.CENTER);
+    yearLabel.setContentDescription(year + "년 연간 누적 요약 · 이전 해와 다음 해로 이동");
+    yearRow.addView(yearLabel, new LinearLayout.LayoutParams(0, -2, 1f));
+    yearRow.addView(next);
+    box.addView(yearRow);
+
+    final YearSummary.Summary ys = YearSummary.of(data.workplaces, data.shifts, data.adjustments, data.deposits,
+        startDay, periodMode, filter, year);
+    TextView head = textLabel(ys.headline() + " · " + ys.rangeLabel(), Views.CAPTION, R.color.op_text_secondary, true);
+    head.setLineSpacing(0, 1.15f);
+    box.addView(head);
+    if (!ys.hasRecord() && !ys.hasDepositRecord()) {
+      TextView hint = textLabel(YearSummary.EMPTY_HINT, Views.BODY, R.color.op_text_secondary, false);
+      hint.setLineSpacing(0, 1.15f);
+      box.addView(hint);
+      Views.caption(box, YearSummary.CAPTION);
+      return;
+    }
+    TextView hours = textLabel(ys.hoursHeadline(), Views.BODY, R.color.op_text, true);
+    hours.setLineSpacing(0, 1.15f);
+    hours.setContentDescription(ys.hoursHeadline());
+    LinearLayout.LayoutParams hlp = new LinearLayout.LayoutParams(-1, -2);
+    hlp.setMargins(0, dp(6), 0, 0);
+    box.addView(hours, hlp);
+    TextView money = textLabel(ys.moneyHeadline(), Views.BODY, R.color.op_text, true);
+    money.setLineSpacing(0, 1.15f);
+    money.setContentDescription(ys.moneyHeadline());
+    LinearLayout.LayoutParams mlp = new LinearLayout.LayoutParams(-1, -2);
+    mlp.setMargins(0, dp(4), 0, 0);
+    box.addView(money, mlp);
+    TextView dedLine = textLabel(ys.deductionLine(), Views.BODY, R.color.op_text_secondary, false);
+    dedLine.setLineSpacing(0, 1.15f);
+    LinearLayout.LayoutParams dlp = new LinearLayout.LayoutParams(-1, -2);
+    dlp.setMargins(0, dp(4), 0, 0);
+    box.addView(dedLine, dlp);
+    TextView depLine = textLabel(ys.depositLine(), Views.BODY, R.color.op_text_secondary, false);
+    depLine.setLineSpacing(0, 1.15f);
+    LinearLayout.LayoutParams dplp = new LinearLayout.LayoutParams(-1, -2);
+    dplp.setMargins(0, dp(2), 0, 0);
+    box.addView(depLine, dplp);
+
+    LinearLayout r1 = horizontal();
+    LinearLayout.LayoutParams r1p = new LinearLayout.LayoutParams(-1, -2);
+    r1p.setMargins(0, dp(10), 0, 0);
+    box.addView(r1, r1p);
+    r1.addView(statCell("총 근무시간", PayRules.hoursLabel(ys.minutes)), new LinearLayout.LayoutParams(0, -2, 1f));
+    r1.addView(statCell("월평균 실수령", PayRules.won(ys.averageNet()) + "원"), new LinearLayout.LayoutParams(0, -2, 1f));
+    LinearLayout r2 = horizontal();
+    LinearLayout.LayoutParams r2p = new LinearLayout.LayoutParams(-1, -2);
+    r2p.setMargins(0, dp(8), 0, 0);
+    box.addView(r2, r2p);
+    r2.addView(statCell("세전 합계", PayRules.won(ys.gross) + "원"), new LinearLayout.LayoutParams(0, -2, 1f));
+    r2.addView(statCell("실수령 합계", PayRules.won(ys.net) + "원"), new LinearLayout.LayoutParams(0, -2, 1f));
+    LinearLayout r3 = horizontal();
+    LinearLayout.LayoutParams r3p = new LinearLayout.LayoutParams(-1, -2);
+    r3p.setMargins(0, dp(8), 0, 0);
+    box.addView(r3, r3p);
+    r3.addView(statCell("세금", PayRules.won(ys.tax) + "원"), new LinearLayout.LayoutParams(0, -2, 1f));
+    r3.addView(statCell("4대보험", PayRules.won(ys.insurance) + "원"), new LinearLayout.LayoutParams(0, -2, 1f));
+    LinearLayout r4 = horizontal();
+    LinearLayout.LayoutParams r4p = new LinearLayout.LayoutParams(-1, -2);
+    r4p.setMargins(0, dp(8), 0, 0);
+    box.addView(r4, r4p);
+    r4.addView(statCell("추가 차감", PayRules.won(ys.adjustDeduct) + "원"), new LinearLayout.LayoutParams(0, -2, 1f));
+    r4.addView(statCell("실제 입금 합계", ys.hasDepositRecord() ? PayRules.won(ys.actualDeposit) + "원" : "—"), new LinearLayout.LayoutParams(0, -2, 1f));
+
+    // 상세: 공제 항목별 + 월별 12달 (접이식, 기본 닫힘)
+    LinearLayout detailBody = Views.disclosure(box, "연간 상세 보기 (공제 항목별 · 월별 내역)", "year_summary_detail", false);
+    TextView dedDetail = textLabel(ys.deductionDetailLine(), Views.CAPTION, R.color.op_text_secondary, false);
+    dedDetail.setLineSpacing(0, 1.15f);
+    detailBody.addView(dedDetail);
+    if (ys.hasDepositRecord()) {
+      TextView depDetail = textLabel("실제 입금 기록 " + ys.depositMonths + "개월 · 합계 " + PayRules.won(ys.actualDeposit)
+          + "원 · 예상 실수령 합계 " + PayRules.won(ys.depositExpectedNet) + "원과의 차이 "
+          + YearSummary.signedWon(ys.depositDiff), Views.CAPTION, R.color.op_text_secondary, false);
+      depDetail.setLineSpacing(0, 1.15f);
+      detailBody.addView(depDetail);
+    }
+    for (YearSummary.Month m : ys.monthRows) {
+      TextView line = textLabel(m.line(), Views.CAPTION,
+          m.hasRecord || m.hasDeposit ? R.color.op_text_secondary : R.color.op_text_muted, false);
+      line.setLineSpacing(0, 1.15f);
+      detailBody.addView(line);
+    }
+    Views.caption(detailBody, "근무·지급 기록이 없는 달은 빼고 합계합니다. 입금 기록만 있는 달은 입금 합계에만 들어갑니다.");
+
+    // 복사: 기기 안에서만 만들고 버튼을 누를 때만 클립보드로 보낸다(새 권한·자동 전송 없음).
+    LinearLayout copyActions = Views.actions(box);
+    Views.primaryButton(copyActions, "연간 요약 텍스트 복사", () -> {
+      copyToClipboard(ys.text(), "PayCal 연간 요약 " + year + "년");
+      toast(year + "년 연간 요약 텍스트를 복사했습니다");
+    });
+    Views.button(copyActions, "연간 요약 CSV 복사", () -> {
+      copyToClipboard(ys.csv(), "PayCal 연간 요약 " + year + "년 CSV");
+      toast(year + "년 연간 요약 CSV를 복사했습니다");
+    });
+    Views.caption(box, YearSummary.CAPTION);
+  }
+
+  /** v0.3.6: SplitPeriodTotals 근무지 한 칸 — 줄바꿈 허용(한 줄 고정 없음). */
+  private void addSplitPeriodRow(LinearLayout body, SplitPeriodTotals.Row row) {
+    TextView line = textLabel(row.line(), Views.BODY,
+        row.common ? R.color.op_text_secondary : R.color.op_text, true);
+    line.setLineSpacing(0, 1.15f);
+    line.setContentDescription(row.line());
+    LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(-1, -2);
+    lp.setMargins(0, dp(6), 0, 0);
+    body.addView(line, lp);
   }
 
   /**

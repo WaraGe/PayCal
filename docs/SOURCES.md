@@ -787,3 +787,13 @@ WorkersNote https://workersnote.com/alba_note · 하우머치 Google Play https:
   v0.3.4 Golden 금액(연장 20,993·야간 6,998·휴일 25,658 등)에서 쓰는 기존 공제 규칙 그대로이며, v0.3.5에서 이분 탐색 뒤 되짚기로 최소 세전을
   보장합니다. 결근 차감을 지급분까지만 보여 주는 것은 `PayCalculator`가 세전을 0 미만으로 내리지 않는 규칙(`Math.max(0, … - absenceDeduct)`)과
   명세서 합계(지급 합 − 결근 차감 = 세전 합계, 근로기준법 시행령 제27조의2 임금명세서, https://www.law.go.kr/법령/근로기준법시행령)를 맞추기 위함입니다.
+
+
+## 33. 연간 급여·세금 누적 요약·근무지별 정산 기간 합계·비밀 키 마스킹 정밀 감사 (v0.3.6)
+
+- **연간 급여·세금 누적 요약 (`YearSummary`)**: 새 계산 규칙을 만들지 않고 v0.0.1 `PayCalculator.calculate`·v0.3.2 `PayPeriod.rangeFor`·`PayAdjustment`를 그대로 불러 1월~12월 정산 월을 합산합니다. 실제 입금 기록은 v0.3.1 `DepositHistory`와 같은 "그 달 첫 유효 입금 기록, `PayStore.MAX_ADJUSTMENT_AMOUNT` 상한" 규칙을 따릅니다. 금액·시간 문구는 v0.3.5 `PeriodTotals.Bucket`의 `hoursLine`·`extraHoursLine`·`moneyLine`을 재사용하고, CSV 셀 이스케이프·수식 주입 방지는 v0.0.3 `PayStore.csv`(RFC 4180 따옴표, `'` 접두)를 그대로 씁니다. 세금(소득세 3%+지방소득세 0.3%)·4대보험 요율은 기존 `PayCalculator.deductionsFor`(2026 근로자 요율) 그대로입니다.
+- **근무지별 정산 기간 합계 (`SplitPeriodTotals`)** — 자체 벤치마크 발굴: 2026-12-27 `web_search`로 본 알바 급여·근태 앱 소개·리뷰 글에서 Tica 리뷰의 「여러 일을 하다 보면 급여 계산 기간이 조금씩 다른 경우가 있는데 총 급여는 단일 기간으로만 알 수 없어서 제 실제 한 달 급여 계산을 할 수 없다」는 불편을 참고했습니다 — Tica - 알바 급여 계산 및 시간 기록 어플 소개·베스트 리뷰 (https://dinonara.tistory.com/63), 월급·급여 계산기 어플 추천 (https://222nara.tistory.com/148). PayCal은 근무지마다 `payStartDay`·`payPeriodMode`를 저장하고 `PayPeriod.rangeFor(year, month, Workplace)`가 근무지 기준 기간을 돌려주므로, 근무지별로 자기 기간으로 `PayCalculator.calculate`를 불러 합칩니다. 공통 추가 지급·차감의 공제 방식은 `PayCalculator`가 첫 근무지(필터가 있으면 그 근무지) 공제 방식으로 `gTax`에만 공제하는 기존 규칙과 같게 맞췄습니다.
+- **`GeminiOcr.redact` 언더스코어·하이픈 접두 비밀 키**: OWASP Logging Cheat Sheet(자격 증명을 로그에 남기지 않는다, https://cheatsheetseries.owasp.org/cheatsheets/Logging_Cheat_Sheet.html)에 맞춰, `\b`(Java 정규식에서 `_`도 단어 문자라 `my_password=`·`x-session-id:`를 놓친다) 대신 영숫자만 막는 lookbehind `(?<![A-Za-z0-9])`로 바꿨습니다. 영문·숫자가 바로 붙은 다른 낱말(`mytoken=`)은 v0.3.4처럼 그대로 두고, 언더스코어·하이픈으로 이어진 이름(`self_token=`, `access-token=`, `x-session-id:`)은 가립니다. 구분자 공백은 `\s`(줄바꿈 포함) 대신 가로 공백 `[ \t]`만 허용해 `token\n= 값`처럼 줄바꿈을 넘어 다음 줄을 가리지 않습니다.
+- **`AppUpdater.parseReleaseJson` 빈 정규화 버전**: GitHub Releases의 `tag_name`은 문자열 하나로 버전을 나타내며(https://docs.github.com/en/rest/releases/releases), `v`·`V`만 있는 태그는 `normalizeVersion` 뒤 빈 버전이라 릴리스로 받지 않습니다.
+- **결근 차감 지급분 한도(근무지별)**: `PayCalculator`가 근무지마다 `t.gross = Math.max(0, … - t.absenceDeduct)`로 세전을 0에서 자르는 기존 규칙에 맞춰, v0.3.5 `Payslip.effectiveAbsenceDeduct`의 한도를 전체 합이 아니라 근무지별 `WorkplaceTotal`에 적용하도록 고쳤습니다(근로기준법 시행령 제27조의2 임금명세서의 「지급 합 − 결근 차감 = 세전 합계」, https://www.law.go.kr/법령/근로기준법시행령).
+- **1900년 경계**: `PayPeriod.rangeFor`가 연도를 1900~2999로 보정하는 규칙(`LocalDate.of`의 연도 범위, https://docs.oracle.com/javase/8/docs/api/java/time/LocalDate.html) 때문에, 1899년으로 거슬러 간 달은 계산하지 않고 빈 달로 둡니다.

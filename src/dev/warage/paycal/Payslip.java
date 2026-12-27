@@ -60,19 +60,35 @@ public final class Payslip {
    */
   public static long payBeforeAbsence(PayCalculator.Result r) {
     if (r == null) return 0L;
+    return payBeforeAbsence(r.basePay, r.paidLeavePay, r.overtimeExtra, r.nightExtra, r.holidayExtra,
+        r.specialWorkExtra, r.weeklyAllowance, r.mealAllowance, r.fixedAllowance, r.fixedMealNonTax,
+        r.adjustAddTaxable, r.adjustAddNonTax);
+  }
+
+  /** v0.3.6: 근무지 한 곳의 결근 차감 전 지급 합 — PayCalculator의 t.gross 식과 같은 항목이다. */
+  public static long payBeforeAbsence(PayCalculator.WorkplaceTotal t) {
+    if (t == null) return 0L;
+    return payBeforeAbsence(t.basePay, t.paidLeavePay, t.overtimeExtra, t.nightExtra, t.holidayExtra,
+        t.specialWorkExtra, t.weeklyAllowance, t.mealAllowance, t.fixedAllowance, t.fixedMealNonTax,
+        t.adjustAddTaxable, t.adjustAddNonTax);
+  }
+
+  private static long payBeforeAbsence(long basePay, long paidLeavePay, long overtimeExtra, long nightExtra,
+      long holidayExtra, long specialWorkExtra, long weeklyAllowance, long mealAllowance, long fixedAllowance,
+      long fixedMealNonTax, long adjustAddTaxable, long adjustAddNonTax) {
     long sum = 0L;
-    sum = addSaturated(sum, r.basePay);
-    sum = addSaturated(sum, r.paidLeavePay);
-    sum = addSaturated(sum, r.overtimeExtra);
-    sum = addSaturated(sum, r.nightExtra);
-    sum = addSaturated(sum, r.holidayExtra);
-    sum = addSaturated(sum, r.specialWorkExtra);
-    sum = addSaturated(sum, r.weeklyAllowance);
-    sum = addSaturated(sum, r.mealAllowance);
-    sum = addSaturated(sum, r.fixedAllowance);
-    sum = addSaturated(sum, r.fixedMealNonTax);
-    sum = addSaturated(sum, r.adjustAddTaxable);
-    sum = addSaturated(sum, r.adjustAddNonTax);
+    sum = addSaturated(sum, basePay);
+    sum = addSaturated(sum, paidLeavePay);
+    sum = addSaturated(sum, overtimeExtra);
+    sum = addSaturated(sum, nightExtra);
+    sum = addSaturated(sum, holidayExtra);
+    sum = addSaturated(sum, specialWorkExtra);
+    sum = addSaturated(sum, weeklyAllowance);
+    sum = addSaturated(sum, mealAllowance);
+    sum = addSaturated(sum, fixedAllowance);
+    sum = addSaturated(sum, fixedMealNonTax);
+    sum = addSaturated(sum, adjustAddTaxable);
+    sum = addSaturated(sum, adjustAddNonTax);
     return sum;
   }
 
@@ -80,12 +96,31 @@ public final class Payslip {
    * v0.3.5: 명세서에 보여 줄 결근 차감액. PayCalculator는 세전(gross)을 0 미만으로 내리지 않으므로
    * (예: 결근만 있고 지급이 없는 달) 차감이 지급분보다 크면 지급분까지만 반영한다.
    * 이렇게 해야 "지급 합 − 결근 차감 = 세전 합계"가 어떤 달에도 1원까지 맞는다(0이면 명세서 줄을 그리지 않는다).
+   * v0.3.6: 한도는 <b>근무지마다</b> 따로 적용한다 — PayCalculator가 t.gross를 근무지별로 0에서 자르므로,
+   * 전체 합끼리 비교하면(예: A는 지급 82,560·결근 0, B는 지급 0·결근 50,000 → 세전 82,560) B의 결근 차감이
+   * A의 지급으로 되살아나 "지급 합 − 결근 차감 = 세전 합계"가 깨졌다.
    */
   public static long effectiveAbsenceDeduct(PayCalculator.Result r) {
     if (r == null) return 0L;
-    long d = Math.max(0L, r.absenceDeduct);
+    if (r.workplaces == null || r.workplaces.isEmpty()) {
+      long d = Math.max(0L, r.absenceDeduct);
+      if (d <= 0L) return 0L;
+      return Math.min(d, payBeforeAbsence(r));
+    }
+    long sum = 0L;
+    for (PayCalculator.WorkplaceTotal t : r.workplaces) {
+      long e = effectiveAbsenceDeduct(t);
+      if (e > 0L) sum = addSaturated(sum, e);
+    }
+    return sum;
+  }
+
+  /** v0.3.6: 근무지 한 곳의 결근 차감 한도 — 그 근무지 지급 합까지만. */
+  public static long effectiveAbsenceDeduct(PayCalculator.WorkplaceTotal t) {
+    if (t == null) return 0L;
+    long d = Math.max(0L, t.absenceDeduct);
     if (d <= 0L) return 0L;
-    return Math.min(d, payBeforeAbsence(r));
+    return Math.min(d, payBeforeAbsence(t));
   }
 
   /** v0.3.5: 결근 차감이 지급분 한도에 걸려 명세서 금액을 깎았는지. */
