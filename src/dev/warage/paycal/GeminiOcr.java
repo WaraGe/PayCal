@@ -67,6 +67,20 @@ public final class GeminiOcr {
           "(?i)-----BEGIN [A-Z0-9 ]*PRIVATE KEY(?: BLOCK)?-----[\\s\\S]*?"
               + "(?:-----END [A-Z0-9 ]*PRIVATE KEY(?: BLOCK)?-----|$)");
 
+  /**
+   * v0.3.3: 따옴표로 감싼 비밀 키-값 — {@code "password":"…"}, {@code "token":"…"}, {@code "cookie":"…"},
+   * {@code "session_id":"…"} 같은 서버 오류·진단 글 속 자격 증명 값을 가린다. 값은 닫는 따옴표까지(잘려
+   * 닫히지 않은 값은 문자열 끝까지) 가리고, 이스케이프된 따옴표(\"password\":\"…\") 안에서도 찾는다.
+   * 키 이름과 구두점은 남기고 값만 MASK로 바꾼다.
+   */
+  private static final Pattern SECRET_KEY_VALUE =
+      Pattern.compile(
+          "(?i)((?:\\\\*\")(?:password|passwd|pwd|passcode|secret|client_secret|private_key|token"
+              + "|access_token|refresh_token|id_token|api_key|apikey|api-key|x-api-key|cookie|set-cookie"
+              + "|session|session_id|sessionid|authorization)(?:\\\\*\")\\s*:\\s*(?:\\\\*\"))"
+              + "((?:[^\"\\\\]|\\.)*)"
+              + "((?:\\\\*\"|$))");
+
   /** Gemini 호출 결과. ok=false이면 error에 키를 지운 안내 문구가 들어 있다. */
   public static final class Result {
     public final boolean ok;
@@ -134,6 +148,8 @@ public final class GeminiOcr {
     if (text == null) return "";
     // v0.3.0: PEM 비밀 키 블록(잘린 블록 포함)을 가장 먼저 가리고, 짝 없는 서로게이트는 버린다.
     String out = PRIVATE_KEY_BLOCK.matcher(text).replaceAll(MASK);
+    // v0.3.3: 따옴표로 닫힌 비밀 키-값(password·token·cookie·session_id …)의 값을 가린다.
+    out = redactSecretKeyValues(out);
     if (key != null) {
       // v0.2.8: 앞뒤 공백·BOM·제로폭 문자가 섞인 키도 정규화한 값과 함께 원래 모양까지 모두 가린다.
       String k = key.trim();
@@ -143,6 +159,21 @@ public final class GeminiOcr {
     }
     out = AIZA_PATTERN.matcher(out).replaceAll(MASK);
     return Json.stripLoneSurrogates(out);
+  }
+
+  /** v0.3.3: SECRET_KEY_VALUE 패턴에 맞는 값 부분만 MASK로 바꾼다. */
+  static String redactSecretKeyValues(String text) {
+    if (text == null || text.isEmpty()) return "";
+    java.util.regex.Matcher m = SECRET_KEY_VALUE.matcher(text);
+    StringBuffer sb = new StringBuffer();
+    boolean any = false;
+    while (m.find()) {
+      any = true;
+      m.appendReplacement(sb, java.util.regex.Matcher.quoteReplacement(m.group(1) + MASK + m.group(3)));
+    }
+    if (!any) return text;
+    m.appendTail(sb);
+    return sb.toString();
   }
 
   // ---------------------------------------------------------------- request / response

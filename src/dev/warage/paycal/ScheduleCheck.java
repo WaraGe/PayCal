@@ -155,26 +155,28 @@ public final class ScheduleCheck {
     Span maxEnd = null;
     for (Span cur : spans) {
       if (r.issues.size() >= MAX_ISSUES) break;
+      // v0.3.3: 이 정산 기간에 시작하는 근무가 원인인 겹침·짧은 휴식만 보고한다.
+      // 예전에는 기간 뒤 lookahead(2일) 안의 두 근무끼리 겹쳐도 기간 보고서에 들어왔고,
+      // 기간 마지막 날 근무 → 다음 날 첫 근무의 짧은 휴식은 양쪽이 기간 안일 때만 봐서 빠졌다.
+      boolean prevInPeriod = maxEnd != null && maxEnd.shift.day() != null
+          && !maxEnd.shift.day().isBefore(from) && maxEnd.shift.day().isBefore(toExclusive);
       if (maxEnd != null && maxEnd.endAbs > cur.startAbs) {
-        Issue i = new Issue();
-        i.kind = KIND_OVERLAP;
-        i.firstDate = maxEnd.shift.date;
-        i.secondDate = cur.shift.date;
-        i.firstStartMin = maxEnd.shift.startMin;
-        i.secondStartMin = cur.shift.startMin;
-        i.firstLabel = maxEnd.label;
-        i.secondLabel = cur.label;
-        i.overlapMinutes = (int) Math.min(Integer.MAX_VALUE, maxEnd.endAbs - cur.startAbs);
-        r.issues.add(i);
-        r.overlapCount++;
+        if (prevInPeriod) {
+          Issue i = new Issue();
+          i.kind = KIND_OVERLAP;
+          i.firstDate = maxEnd.shift.date;
+          i.secondDate = cur.shift.date;
+          i.firstStartMin = maxEnd.shift.startMin;
+          i.secondStartMin = cur.shift.startMin;
+          i.firstLabel = maxEnd.label;
+          i.secondLabel = cur.label;
+          i.overlapMinutes = (int) Math.min(Integer.MAX_VALUE, maxEnd.endAbs - cur.startAbs);
+          r.issues.add(i);
+          r.overlapCount++;
+        }
       } else if (maxEnd != null) {
         long rest = cur.startAbs - maxEnd.endAbs;
-        // 기간 안에서 시작하는 근무가 기간 안에서 시작하는 다음 근무와의 사이일 때만 센다.
-        LocalDate pd = maxEnd.shift.day();
-        LocalDate cd = cur.shift.day();
-        boolean prevInPeriod = pd != null && !pd.isBefore(from) && pd.isBefore(toExclusive);
-        boolean curInPeriod = cd != null && !cd.isBefore(from) && cd.isBefore(toExclusive);
-        if (prevInPeriod && curInPeriod && rest < MIN_REST_MINUTES) {
+        if (prevInPeriod && rest < MIN_REST_MINUTES) {
           Issue i = new Issue();
           i.kind = KIND_SHORT_REST;
           i.firstDate = maxEnd.shift.date;

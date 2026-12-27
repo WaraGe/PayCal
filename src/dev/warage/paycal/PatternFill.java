@@ -18,7 +18,8 @@ import java.util.Set;
  *   <li>요일(월~일)을 고르고,</li>
  *   <li>근무 시간(시작·종료·휴게) 또는 <b>정기 휴무</b>를 채우며,</li>
  *   <li>그 날에 이미 그 근무지 근무가 있으면 <b>건너뛰거나(기본)</b>, 덮어쓰기를 켜면 기존 근무를 지우고
- *       패턴 근무 하나로 바꾼다(다른 근무지 근무·휴가 기록은 건드리지 않는다).</li>
+ *       패턴 근무 하나로 바꾼다(다른 근무지 근무·휴가 기록은 건드리지 않는다).
+ *       v0.3.3: 휴가(연차·반차·무급휴가)·결근 표시가 있는 근무는 덮어쓰기에서도 지우지 않고 건너뛴다.</li>
  * </ul>
  * 휴무일(정기·추가 휴무)에 근무를 넣으면 근무 편집 창과 같은 규칙으로 특근({@code specialWork})이 된다.
  */
@@ -135,18 +136,26 @@ public final class PatternFill {
     if (!p.offDay) {
       st = Math.max(0, Math.min(1439, p.startMin));
       en = p.endMin;
-      if (en <= 0) {
+      // v0.3.3: Plan의 종료 시각은 1..1439(하루 안의 분)만 받는다. 예전에는 2879까지 받아
+      // 0시 출근·2879 종료처럼 24시간을 넘는(최대 47시간 59분) 근무를 만들 수 있었다.
+      if (en < 1 || en > 1439) {
         out.invalid = 1;
         return out;
       }
-      en = Math.min(2879, en);
       if (en == st) {
         out.invalid = 1;
         return out;
       }
-      if (en < st) en += 1440;
-      if (en > 2879) en = 2879;
+      if (en < st) en += 1440; // 자정 넘김(예: 22:00~02:00)
+      if (en > 2879) {
+        out.invalid = 1;
+        return out;
+      }
       int span = en - st;
+      if (span > Shift.MAX_SPAN_MINUTES) {
+        out.invalid = 1;
+        return out;
+      }
       br = Math.max(0, Math.min(600, p.breakMinutes));
       if (br >= span) {
         out.invalid = 1;
@@ -174,7 +183,8 @@ public final class PatternFill {
       }
       List<Shift> existing = shiftsOn(data, p.workplaceId, iso);
       if (!existing.isEmpty()) {
-        if (!p.overwrite) {
+        // v0.3.3: 휴가·결근 표시 근무는 휴가 기록이므로 덮어쓰기로도 지우지 않고 건너뛴다.
+        if (!p.overwrite || hasProtectedShift(existing)) {
           out.skipped++;
           continue;
         }
@@ -213,6 +223,15 @@ public final class PatternFill {
     for (LeaveEntry e : data.leaves) {
       if (e == null || !e.isRegularOff()) continue;
       if (workplaceId != null && workplaceId.equals(e.workplaceId) && iso.equals(e.date)) return true;
+    }
+    return false;
+  }
+
+  /** v0.3.3: 덮어쓰면 안 되는 근무(결근·휴가 표시)가 섞여 있는지. */
+  private static boolean hasProtectedShift(List<Shift> existing) {
+    if (existing == null) return false;
+    for (Shift s : existing) {
+      if (s != null && (s.absent || s.isLeave())) return true;
     }
     return false;
   }

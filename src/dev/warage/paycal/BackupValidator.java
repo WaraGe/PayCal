@@ -300,7 +300,7 @@ public final class BackupValidator {
       // v0.3.2: 보관(archived)은 true/false만 — 문자열·숫자는 Json.bool이 읽기는 하지만 경고로 알린다.
       Object archivedObj = m.get("archived");
       if (archivedObj != null && !(archivedObj instanceof Boolean)) archivedBad++;
-      if (Json.bool(asMap(m), "archived", false)) archivedCount++;
+      if (Json.archivedFlag(archivedObj)) archivedCount++;
       Object periodModeObj = m.get("payPeriodMode");
       if (periodModeObj != null) {
         String pms = PayStore.cleanText(str(periodModeObj));

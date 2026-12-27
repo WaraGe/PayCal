@@ -47,7 +47,7 @@ public final class AppUpdater {
   public static final String RELEASES_DOWNLOAD_BASE =
       "https://github.com/" + REPO + "/releases/download/";
   /** User-Agent sent with every update request. */
-  public static final String USER_AGENT = "PayCal/0.3.2";
+  public static final String USER_AGENT = "PayCal/0.3.3";
   /** Connect/read timeout for the release check. */
   public static final int TIMEOUT_MS = 8000;
   /** Download timeout for the APK (bytes can be slower than the JSON check). */
@@ -205,9 +205,12 @@ public final class AppUpdater {
     String[] pb = coreB.isEmpty() ? new String[0] : coreB.split("\\.");
     int n = Math.max(pa.length, pb.length);
     for (int i = 0; i < n; i++) {
-      int na = i < pa.length ? leadingInt(pa[i]) : 0;
-      int nb = i < pb.length ? leadingInt(pb[i]) : 0;
-      if (na != nb) return na < nb ? -1 : 1;
+      // v0.3.3: int로 바꾸지 않고 ASCII 숫자 문자열끼리 자릿수로 비교한다.
+      // 예전에는 Integer.parseInt가 넘치면 0을 돌려줘 99999999999999999999.0이 0.3.3보다 오래된 버전으로 둔갑했다.
+      String na = i < pa.length ? leadingAsciiDigits(pa[i]) : "";
+      String nb = i < pb.length ? leadingAsciiDigits(pb[i]) : "";
+      int c = compareNumeric(na, nb);
+      if (c != 0) return c;
     }
     boolean preA = hasPrerelease(va);
     boolean preB = hasPrerelease(vb);
@@ -286,17 +289,34 @@ public final class AppUpdater {
     return dash >= 0 ? noBuild.substring(dash + 1) : "";
   }
 
-  private static int leadingInt(String part) {
+  /**
+   * v0.3.3: 버전 조각의 앞쪽 ASCII 숫자만 뽑는다. v0.1.7부터 전각(０)·아랍어-인도(٠) 숫자는
+   * 숫자로 보지 않으므로 그런 조각은 빈 문자열(=0)이 된다. 길이 제한 없음.
+   */
+  private static String leadingAsciiDigits(String part) {
+    if (part == null) return "";
     int i = 0;
-    // v0.1.7: 버전 숫자는 ASCII 0-9만 인정한다(Character.isDigit는 전각·아랍어 숫자도 받아
-    //   "v０.１.７" 같은 태그가 정식 버전보다 새 버전으로 비교됐다).
     while (i < part.length() && part.charAt(i) >= '0' && part.charAt(i) <= '9') i++;
-    if (i == 0) return 0;
-    try {
-      return Integer.parseInt(part.substring(0, i));
-    } catch (NumberFormatException e) {
-      return 0;
-    }
+    return i == 0 ? "" : part.substring(0, i);
+  }
+
+  /**
+   * v0.3.3: 두 ASCII 숫자 문자열을 int/long 범위와 상관없이 수로 비교한다 — negative/zero/positive.
+   * 앞 0은 무시하고(02 = 2), 숫자가 아닌 글자·전각·아랍어 숫자는 0으로 본다(Int.parse 없이 자릿수 → 사전순).
+   */
+  public static int compareNumeric(String a, String b) {
+    String x = normalizedDigits(leadingAsciiDigits(a));
+    String y = normalizedDigits(leadingAsciiDigits(b));
+    if (x.length() != y.length()) return x.length() < y.length() ? -1 : 1;
+    int c = x.compareTo(y);
+    return c == 0 ? 0 : (c < 0 ? -1 : 1);
+  }
+
+  private static String normalizedDigits(String digits) {
+    int i = 0;
+    while (i < digits.length() - 1 && digits.charAt(i) == '0') i++;
+    String s = digits.substring(i);
+    return s.isEmpty() ? "0" : s;
   }
 
   /** True when the automatic daily check should run now. */
@@ -655,23 +675,50 @@ public final class AppUpdater {
       throw new IllegalArgumentException("unterminated string");
     }
 
+    /**
+     * v0.3.3: RFC 8259 숫자 문법을 엄격히 검사한다(Json.Parser와 같은 규칙) — [ '-' ] ('0' | 1-9 *DIGIT)
+     * [ '.' 1*DIGIT ] [ e/E [+/-] 1*DIGIT ]. 앞 0(01·-01), 끝 점(1.), 앞 점(.5), 숫자 없는 지수(1e·1e+),
+     * 앞 부호(+1)를 거절한다.
+     */
     private Object number() {
       int start = i;
-      while (i < s.length()) {
-        char c = s.charAt(i);
-        if ((c >= '0' && c <= '9') || c == '-' || c == '+' || c == '.' || c == 'e' || c == 'E') i++;
-        else break;
+      if (i < s.length() && s.charAt(i) == '-') i++;
+      if (i >= s.length()) throw new IllegalArgumentException("bad number at " + start);
+      char c = s.charAt(i);
+      if (c == '0') {
+        i++;
+        if (i < s.length() && isAsciiDigit(s.charAt(i))) throw new IllegalArgumentException("leading zero at " + start);
+      } else if (c >= '1' && c <= '9') {
+        i++;
+        while (i < s.length() && isAsciiDigit(s.charAt(i))) i++;
+      } else {
+        throw new IllegalArgumentException("unexpected char at " + i);
       }
-      if (start == i) throw new IllegalArgumentException("unexpected char at " + i);
+      boolean floating = false;
+      if (i < s.length() && s.charAt(i) == '.') {
+        floating = true;
+        i++;
+        if (i >= s.length() || !isAsciiDigit(s.charAt(i))) throw new IllegalArgumentException("bad fraction at " + start);
+        while (i < s.length() && isAsciiDigit(s.charAt(i))) i++;
+      }
+      if (i < s.length() && (s.charAt(i) == 'e' || s.charAt(i) == 'E')) {
+        floating = true;
+        i++;
+        if (i < s.length() && (s.charAt(i) == '+' || s.charAt(i) == '-')) i++;
+        if (i >= s.length() || !isAsciiDigit(s.charAt(i))) throw new IllegalArgumentException("bad exponent at " + start);
+        while (i < s.length() && isAsciiDigit(s.charAt(i))) i++;
+      }
       String n = s.substring(start, i);
       try {
-        if (n.indexOf('.') < 0 && n.indexOf('e') < 0 && n.indexOf('E') < 0) {
-          return Long.valueOf(Long.parseLong(n));
-        }
+        if (!floating) return Long.valueOf(Long.parseLong(n));
         return Double.valueOf(Double.parseDouble(n));
       } catch (NumberFormatException e) {
         throw new IllegalArgumentException("bad number " + n);
       }
+    }
+
+    private static boolean isAsciiDigit(char c) {
+      return c >= '0' && c <= '9';
     }
   }
 

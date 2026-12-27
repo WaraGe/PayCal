@@ -450,7 +450,8 @@ public final class PayStore {
       w.taxMode = PayRules.normalizeTaxMode(Json.str(m, "taxMode", PayRules.TAX_NONE));
       w.payStartDay = PayCycle.normalizeStartDay((int) Math.max(0, Math.min(99, Json.num(m, "payStartDay", 1))));
       // v0.3.2: 보관 여부·정산 기간 프리셋 — 예전 백업에는 없어 기본값(false · 기본 모드)으로 읽는다.
-      w.archived = Json.bool(m, "archived", false);
+      // v0.3.3: archived는 true/false·1만 보관으로 읽는다(BackupValidator 안내와 같은 규칙 — 숫자 2·-1·문자열 "TRUE"는 보관 아님).
+      w.archived = Json.archivedFlag(m.get("archived"));
       w.payPeriodMode = PayPeriod.normalizeMode(cleanText(Json.str(m, "payPeriodMode", "")));
       w.payDay = PayCycle.normalizePayDay((int) Math.max(0, Math.min(99, Json.num(m, "payDay", 0))));
       w.mealAllowance = clamp(Json.num(m, "mealAllowance", 0), 0, MAX_ALLOWANCE);

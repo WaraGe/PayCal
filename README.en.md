@@ -10,7 +10,7 @@ PayCal records your shifts on a **monthly calendar as clear as Naver Calendar** 
 minimum wage, statutory public holidays, the Labor Standards Act's weekly holiday allowance (주휴수당) and
 overtime / night / holiday premiums, plus 3.3% or four major insurances, down to your estimated take-home pay.
 
-Current version: **v0.3.2** (`versionCode 32`) · package `dev.warage.paycal` · license GPL-3.0-only
+Current version: **v0.3.3** (`versionCode 33`) · package `dev.warage.paycal` · license GPL-3.0-only
 
 ## Tabs & sections
 
@@ -20,6 +20,16 @@ Current version: **v0.3.2** (`versionCode 32`) · package `dev.warage.paycal` ·
 | **급여·통계 (Pay & stats)** | `SUMMARY` · `SEARCH` · `BREAKDOWN` · `BY WORKPLACE` · `WEEKLY ALLOWANCE` | Period summary by pay cycle & workplace filter (gross, net, deductions, payday D-day, goal progress bar, stats summary), recent 6-month comparison & yearly totals, shift search (fix straight from `[수정]`), itemised breakdown, per-workplace totals, weekly allowance table & weekly-allowance leak check. |
 | **스캔 (Scan)** | `SCAN` | Capture or pick a payslip/contract photo, **EXIF rotation correction**, on-device OCR (Tesseract Korean+English) / optional Gemini API, fix the work time in the result dialog with time pickers and save a template, clipboard / shared-text auto-fill. |
 | **설정 (Settings)** | `WORKPLACES` · `TEMPLATES` · `QUICK CLOCK` · `EXPORT · BACKUP` · `OCR` · `THEME` · `LIQUID GLASS` · `ICON` · `UPDATE` · `ABOUT` | Workplaces (colour · wage · break · 5+ employees · weekly allowance · tax · pay-cycle start · payday · meal · monthly goal), templates, clock-in timer, CSV/text/JSON export & backup/restore, own Gemini API key (OCR card), theme, Liquid Glass, 5 app icons, update, app info. |
+
+## What's new in v0.3.3
+
+- **Live pay while clocked in (`LivePay`)**: while a "clock in now" record is running, a one-line badge above the calendar shows `Working · 2h 15m · est. ~24,500 KRW`. Hourly jobs use (elapsed − break) × hourly wage; salaried jobs show only the overtime allowance outside the regular start/end window (1.5×, plus 0.5× at night). Midnight crossing, breaks, the 24-hour cap and Long overflow are covered by tests. It refreshes every 30 seconds only while the screen is visible and stops in `onPause` (no new permission, no background service).
+- **Quick filter chips for work records (`ShiftSearch`)**: the Pay & Stats search card now has `All / Overtime / Special / Night / Off & leave / Memo` chips (horizontally scrollable at 360dp). Without typing a query it filters the period and shows one summary line such as `All 9 · 32h · est. gross 206,400 KRW · 5 days · absent 1 · off/leave 2`. `Off & leave` also lists leave/absence shifts and off/leave entries, each with an [Edit] button.
+- **Monthly schedule text share (`ScheduleShare`)** — own benchmark find (inspired by schedule downloads in attendance apps such as Shiftee): a card in Pay & Stats copies/shares the settlement period's work, off days and leaves as a plain-text `[PayCal schedule] ...` with dates, weekdays, times, workplace, hours, overtime/night/special/holiday marks, memos and totals.
+- **Cross-app security & parser audit**: `AppUpdater.compareNumeric` compares version numbers beyond `int` range safely by digit count (full-width and Arabic-Indic digits count as 0); the `Json` and `AppUpdater` JSON parsers enforce RFC 8259 number grammar and reject `01`, `-01`, `1.`, `.5`, `1e`, `+1`; `GeminiOcr.redact` masks quoted secret key-values (`"password":"…"`, `"token":"…"`, `"cookie":"…"`, `"session_id":"…"`) and OpenPGP private key blocks; `SettingsGroups.updateSubtitle` never shows an older cached version as new.
+- **v0.3.2 code fixes**: `PatternFill` overwrite no longer deletes leave/absence shifts and rejects out-of-day end times (25:00); `ScheduleCheck` no longer reports overlaps between two look-ahead shifts and now catches short rest across the period edge; `WeeklyLimit` attributes pre-1970 dates correctly and fixes the 52-hour headline spacing; `archived` accepts only boolean/1 (not 2 or "TRUE"); archived workplaces are hidden from the clock-in timer chips.
+- **Verification**: all 2,465 JVM unit checks pass. Release notes: [docs/releases/v0.3.3.md](docs/releases/v0.3.3.md)
+- **Not verified on device**: the calendar live-pay badge and 30-second refresh, horizontal quick-filter chips and editing off/leave entries, and schedule text copy/share were not run on a device in this build environment (no KVM).
 
 ## What's new in v0.3.2
 
@@ -371,8 +381,8 @@ Current version: **v0.3.2** (`versionCode 32`) · package `dev.warage.paycal` ·
 
 ## Download & install
 
-- Releases: <https://github.com/WaraGe/PayCal/releases/latest> — `PayCal-0.3.2.apk` and `PayCal-0.3.2.apk.sha256`
-- Release notes: [docs/releases/v0.3.2.md](docs/releases/v0.3.2.md)
+- Releases: <https://github.com/WaraGe/PayCal/releases/latest> — `PayCal-0.3.3.apk` and `PayCal-0.3.3.apk.sha256`
+- Release notes: [docs/releases/v0.3.3.md](docs/releases/v0.3.3.md)
 - Verify SHA-256 before installing. Signature: APK Signature Scheme v3 only (minSdk 28).
 - In-app: `[근무지 · 설정] → 앱 업데이트` checks GitHub `WaraGe/PayCal` and verifies SHA-256 before opening the installer.
 
@@ -399,7 +409,7 @@ set -a; . /workspace/paycal-keystore/keystore.env; set +a
 apksigner sign --ks "$PAYCAL_KEYSTORE" --ks-type JKS --ks-key-alias "$PAYCAL_KEY_ALIAS" \
   --ks-pass env:PAYCAL_STORE_PASS --key-pass env:PAYCAL_KEY_PASS \
   --v1-signing-enabled false --v2-signing-enabled false --v3-signing-enabled true \
-  --min-sdk-version 28 --out PayCal-0.3.2.apk paycal-unsigned.apk
+  --min-sdk-version 28 --out PayCal-0.3.3.apk paycal-unsigned.apk
 ```
 
 The release keystore stays outside the repo at `/workspace/paycal-keystore/` (never commit `*.jks` or `keystore.env`).

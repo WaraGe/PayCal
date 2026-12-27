@@ -123,10 +123,11 @@ public final class WeeklyLimit {
             .append(" · 52시간까지 ").append(PayRules.hoursShort(remainingTo52Minutes())).append(" 남음");
       } else if (level == LEVEL_NEAR52) {
         sb.append(" · 52시간까지 ").append(PayRules.hoursShort(remainingTo52Minutes())).append(" 남음");
+      } else if (minutes > LIMIT_52) {
+        sb.append(" · 52시간 초과 ").append(PayRules.hoursShort(over52Minutes())).append(" (주 연장 한도 12시간)");
       } else {
-        sb.append(" · 52시간 ").append(minutes > LIMIT_52 ? "초과 " : "도달 ");
-        if (minutes > LIMIT_52) sb.append(PayRules.hoursShort(over52Minutes()));
-        sb.append(" (주 연장 한도 12시간)");
+        // v0.3.3: 정확히 52시간일 때 "도달  (주 …"처럼 공백이 두 번 들어가던 것을 고쳤다.
+        sb.append(" · 52시간 도달 (주 연장 한도 12시간)");
       }
       return sb.toString();
     }
@@ -182,8 +183,9 @@ public final class WeeklyLimit {
       p.minutes += inWeek;
       p.shiftCount++;
       // 이 주 안에서 실제로 일한 날짜 수(자정 넘김은 걸친 날 모두)
-      long day = Math.max(a, weekStartAbs) / 1440L;
-      long lastDay = (b - 1) / 1440L;
+      // v0.3.3: 1970년 이전 날짜(epochDay 음수)는 / 연산이 0 쪽으로 버려 날짜가 한 칸 밀렸다 — floorDiv로 내림.
+      long day = Math.floorDiv(Math.max(a, weekStartAbs), 1440L);
+      long lastDay = Math.floorDiv(b - 1, 1440L);
       for (long ed = day; ed <= lastDay; ed++) {
         LocalDate ld = LocalDate.ofEpochDay(ed);
         if (!ld.isBefore(p.weekStart) && !ld.isAfter(p.weekEnd)) days.add(ld);

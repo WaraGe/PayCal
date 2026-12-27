@@ -313,6 +313,21 @@ public final class Json {
     return true;
   }
 
+  /**
+   * v0.3.3: 보관(archived) 표시를 읽는 엄격한 규칙 — true/false(불리언), 숫자 1(또는 0), 문자열 "true"/"1"(대소문자 무시)만
+   * true로 본다. 예전에는 숫자 2·-1이나 문자열 "TRUE"도 Json.bool에서 true가 되어 BackupValidator의
+   * "true·1만 보관으로 읽습니다" 안내와 복원 결과가 어긋났다.
+   */
+  public static boolean archivedFlag(Object v) {
+    if (v instanceof Boolean) return (Boolean) v;
+    if (v instanceof Number) return ((Number) v).longValue() == 1L;
+    if (v instanceof String) {
+      String s = ((String) v).replace("\uFEFF", "").trim();
+      return "true".equalsIgnoreCase(s) || "1".equals(s);
+    }
+    return false;
+  }
+
   public static boolean bool(Map<String, Object> m, String key, boolean fallback) {
     if (m == null) return fallback;
     Object v = m.get(key);
@@ -513,22 +528,50 @@ public final class Json {
       throw err("불리언이 아닙니다", pos);
     }
 
+    /**
+     * v0.3.3: RFC 8259 숫자 문법을 엄격히 검사한다 — [ '-' ] ( '0' | 1-9 *DIGIT ) [ '.' 1*DIGIT ] [ e/E [+/-] 1*DIGIT ].
+     * 예전에는 숫자처럼 보이는 글자를 최대한 모아 Double/Long.parseLong에 넘겨, 앞 0(01·-01), 끝 점(1.),
+     * 앞 점(.5), 숫자 없는 지수(1e·1e+), 앞 부호(+1)를 받아들였다.
+     */
     Object readNumber() {
       int start = pos;
-      if (pos < s.length() && (s.charAt(pos) == '-' || s.charAt(pos) == '+')) pos++;
-      while (pos < s.length()) {
-        char c = s.charAt(pos);
-        if ((c >= '0' && c <= '9') || c == '.' || c == 'e' || c == 'E' || c == '+' || c == '-') pos++;
-        else break;
+      if (pos < s.length() && s.charAt(pos) == '-') pos++;
+      if (pos >= s.length()) throw err("숫자가 아닙니다", start);
+      char c = s.charAt(pos);
+      if (c == '0') {
+        pos++;
+        if (pos < s.length() && isAsciiDigit(s.charAt(pos))) throw err("숫자 앞에 0이 올 수 없습니다", start);
+      } else if (c >= '1' && c <= '9') {
+        pos++;
+        while (pos < s.length() && isAsciiDigit(s.charAt(pos))) pos++;
+      } else {
+        throw err("숫자가 아닙니다", start);
       }
-      if (start == pos) throw err("숫자가 아닙니다", pos);
+      boolean floating = false;
+      if (pos < s.length() && s.charAt(pos) == '.') {
+        floating = true;
+        pos++;
+        if (pos >= s.length() || !isAsciiDigit(s.charAt(pos))) throw err("소수점 뒤에 숫자가 필요합니다", start);
+        while (pos < s.length() && isAsciiDigit(s.charAt(pos))) pos++;
+      }
+      if (pos < s.length() && (s.charAt(pos) == 'e' || s.charAt(pos) == 'E')) {
+        floating = true;
+        pos++;
+        if (pos < s.length() && (s.charAt(pos) == '+' || s.charAt(pos) == '-')) pos++;
+        if (pos >= s.length() || !isAsciiDigit(s.charAt(pos))) throw err("지수에 숫자가 필요합니다", start);
+        while (pos < s.length() && isAsciiDigit(s.charAt(pos))) pos++;
+      }
       String num = s.substring(start, pos);
       try {
-        if (num.indexOf('.') < 0 && num.indexOf('e') < 0 && num.indexOf('E') < 0) return Long.parseLong(num);
+        if (!floating) return Long.parseLong(num);
         return Double.parseDouble(num);
       } catch (NumberFormatException e) {
         throw err("잘못된 숫자: " + num, start);
       }
+    }
+
+    private static boolean isAsciiDigit(char c) {
+      return c >= '0' && c <= '9';
     }
   }
 }

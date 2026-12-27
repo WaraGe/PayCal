@@ -126,6 +126,8 @@ public final class MainActivity extends Activity {
   private String activeWorkplaceId = "";
   /** v0.0.8: 급여·통계 탭 근무 기록 검색어(회전·재생성에도 유지). */
   private String shiftSearchQuery = "";
+  /** v0.3.3: 근무 기록 검색 바로 필터 칩 — 전체/연장/특근/야간/휴무·휴가/메모(회전·재생성에도 유지). */
+  private String shiftSearchFilter = ShiftSearch.FILTER_ALL;
   /** v0.2.7: 설정 탭에서 지금 펼쳐 둔 묶음 id(빈 값 = 모두 접힘). render·테마 전환·회전에도 유지된다. */
   private String expandedSettingsGroup = SettingsGroups.NONE;
   /** v0.0.8: 검색 결과를 카드 안에서만 새로 그리는 컨테이너와 입력칸. */
@@ -136,6 +138,8 @@ public final class MainActivity extends Activity {
   private TextView timerClockView;
   private TextView timerPayView;
   private TextView timerStatusView;
+  /** v0.3.3: 달력 탭 한 줄 실시간 수당 배지(출근 중일 때만). */
+  private TextView livePayView;
 
   // 문서 스캔
   private Bitmap scanBitmap;
@@ -259,6 +263,8 @@ public final class MainActivity extends Activity {
       payFilter = state.getString("payFilter", "");
       expandedSettingsGroup = SettingsGroups.normalize(state.getString("expandedSettingsGroup", ""));
       shiftSearchQuery = state.getString("shiftQuery", "");
+      shiftSearchFilter = ShiftSearch.normalizeFilter(state.getString("shiftFilter", ShiftSearch.FILTER_ALL));
+      if (shiftSearchFilter.isEmpty()) shiftSearchFilter = ShiftSearch.FILTER_ALL;
       activeWorkplaceId = state.getString("activeWorkplaceId", "");
       iconNotice = state.getString("iconNotice");
       iconProblem = state.getString("iconProblem");
@@ -374,6 +380,7 @@ public final class MainActivity extends Activity {
     out.putString("expandedSettingsGroup", SettingsGroups.normalize(expandedSettingsGroup));
     // v0.0.8: 회전·재생성에도 근무 기록 검색어를 그대로 되살린다(거대한 붙여넣기로 Bundle이 커지지 않게 상한).
     out.putString("shiftQuery", shiftSearchQuery == null || shiftSearchQuery.length() > 2000 ? "" : shiftSearchQuery);
+    out.putString("shiftFilter", ShiftSearch.normalizeFilter(shiftSearchFilter));
     out.putString("activeWorkplaceId", activeWorkplaceId);
     out.putString("iconNotice", iconNotice);
     out.putString("iconProblem", iconProblem);
@@ -519,6 +526,7 @@ public final class MainActivity extends Activity {
     shiftDraftCapture = null;
     shiftSearchEdit = null;
     shiftSearchResults = null;
+    livePayView = null;
     pendingSharedText = null;
     // v0.0.9: 액티비티가 완전히 끝나는 거면(재생성·회전이 아님) SAF 대기 내보내기 파일(급여 데이터)도 남기지 않는다.
     if (isFinishing()) clearPendingExport();
@@ -817,6 +825,22 @@ public final class MainActivity extends Activity {
     lp.setMargins(0, 0, dp(8), 0);
     t.setLayoutParams(lp);
     return t;
+  }
+
+  /** v0.3.3: 이미 만든 필터 칩의 선택 모양만 바꾼다(검색 카드 안에서 render() 없이). */
+  private void styleChoiceChip(TextView t, boolean selected) {
+    if (t == null) return;
+    t.setTextColor(ink(selected ? R.color.op_on_primary : R.color.op_text));
+    GradientDrawable bg = new GradientDrawable();
+    bg.setCornerRadius(dp(999));
+    if (selected) {
+      bg.setColor(ink(R.color.op_primary));
+      bg.setStroke(dp(1), ink(R.color.op_primary));
+    } else {
+      bg.setColor(ink(R.color.op_choice_fill));
+      bg.setStroke(Math.max(1, dp(1)), ink(R.color.op_choice_stroke));
+    }
+    t.setBackground(new RippleDrawable(ColorStateList.valueOf(0x33000000), bg, null));
   }
 
   private TextView tag(String text, int fgRes, int bgRes) {
@@ -1535,6 +1559,7 @@ public final class MainActivity extends Activity {
     timerClockView = null;
     timerPayView = null;
     timerStatusView = null;
+    livePayView = null;
     updateBusyView = null;
 
     LinearLayout shell = new LinearLayout(this);
@@ -2025,8 +2050,38 @@ public final class MainActivity extends Activity {
     srlp.setMargins(0, 0, 0, dp(2));
     page.addView(summaryRow, srlp);
     if (hasBothPayModes()) page.addView(calendarModeSwitcher());
+    // v0.3.3: 출근 중이면 달력 위에 한 줄 컴팩트 실시간 수당 배지(LivePay) — 누르면 오늘 날짜 상세(퇴근 버튼).
+    buildLivePayStrip(page);
 
     buildCalendarGrid(page, today, monthResult, shownWorkplaces, shownShifts);
+  }
+
+  /**
+   * v0.3.3: 출근 중(clock-in)일 때만 달력 탭 위에 붙는 한 줄 컴팩트 카드.
+   * 예: "근무 중 · 2시간 15분 · 예상 약 24,500원" (월급제는 기본 시간 밖 연장수당만 별도 표기).
+   * 갱신은 화면이 보일 때만 도는 Handler(updateTimerViews, 30초 주기)가 이 TextView만 바꾼다.
+   */
+  private void buildLivePayStrip(LinearLayout page) {
+    long at = clockInAt();
+    if (at <= 0L) return;
+    Workplace w = data.workplace(clockInWorkplace());
+    if (w == null) return;
+    LivePay.State st = LivePay.of(at, System.currentTimeMillis(), w);
+    if (!st.active) return;
+    LinearLayout card = tightCard(page, 14, 8);
+    card.setBackground(LiquidGlassDrawable.card(this));
+    card.setClickable(true);
+    card.setFocusable(true);
+    card.setContentDescription(st.accessibilityLabel() + ", 눌러서 오늘 근무 상세");
+    card.setOnClickListener(v -> showDayDialog(LocalDate.now()));
+    livePayView = textLabel(st.compactLine(), Views.BODY, R.color.op_text, true);
+    livePayView.setSingleLine(true);
+    livePayView.setEllipsize(TextUtils.TruncateAt.END);
+    livePayView.setContentDescription(st.accessibilityLabel());
+    card.addView(livePayView);
+    LinearLayout.LayoutParams lp = (LinearLayout.LayoutParams) card.getLayoutParams();
+    lp.setMargins(0, 0, 0, dp(6));
+    card.setLayoutParams(lp);
   }
 
   /** v0.2.6: 급여 모드 필터 값 정리 — "" / "HOURLY" / "SALARY"만 인정. */
@@ -3091,7 +3146,7 @@ public final class MainActivity extends Activity {
   private void scheduleTimerTick() {
     main.removeCallbacks(timerTick);
     if (!resumed) return;
-    if (clockInAt() > 0L) main.postDelayed(timerTick, 1000);
+    if (clockInAt() > 0L) main.postDelayed(timerTick, LivePay.TICK_MS);
   }
 
   private final Runnable timerTick = new Runnable() {
@@ -3103,20 +3158,35 @@ public final class MainActivity extends Activity {
         return;
       }
       updateTimerViews();
-      if (resumed && clockInAt() > 0L) main.postDelayed(this, 1000);
+      // v0.3.3: 화면이 보일 때만(resumed) 30초 주기로 갱신 — onPause에서 removeCallbacks(timerTick)로 멈춘다.
+      if (resumed && clockInAt() > 0L) main.postDelayed(this, LivePay.TICK_MS);
     }
   };
 
+  /**
+   * v0.3.3: 진행 중 출근의 타이머·실시간 수당(LivePay)을 갱신한다. 표시가 분 단위라 30초 주기로 충분하고,
+   * onPause에서 timerTick을 지우므로 앱이 뒤로 가면 멈춘다(새 권한·백그라운드 서비스 없음).
+   */
   private void updateTimerViews() {
     long at = clockInAt();
     if (at <= 0L) return;
-    long elapsedMin = Math.max(0L, (System.currentTimeMillis() - at) / 60000L);
     Workplace w = data.workplace(clockInWorkplace());
+    LivePay.State st = LivePay.of(at, System.currentTimeMillis(), w);
+    if (!st.active) return;
     if (timerClockView != null) {
-      timerClockView.setText(PayRules.hoursLabel((int) elapsedMin) + " 경과");
+      timerClockView.setText(PayRules.hoursLabel(st.workedMinutes) + " 경과" + (st.capped ? " · 24시간 상한" : ""));
     }
-    if (timerPayView != null && w != null) {
-      timerPayView.setText("예상 " + PayRules.won(Math.round(elapsedMin * (w.hourlyWage / 60.0))) + "원 (시급 " + PayRules.won(w.hourlyWage) + "원 기준)");
+    if (timerPayView != null) {
+      if (st.salaried) {
+        timerPayView.setText(st.payEstimate > 0 ? "연장수당 약 " + PayRules.won(st.payEstimate) + "원"
+            : (st.hasRegularWindow ? "기본 시간 내 (연장 0원)" : "월급제 · 기본급 포함"));
+      } else {
+        timerPayView.setText("예상 약 " + PayRules.won(st.payEstimate) + "원");
+      }
+    }
+    if (livePayView != null) {
+      livePayView.setText(st.compactLine());
+      livePayView.setContentDescription(st.accessibilityLabel());
     }
   }
 
@@ -4445,7 +4515,10 @@ public final class MainActivity extends Activity {
     buildLeaveSummaryCard(page, r);
 
     // v0.0.8: 현재 정산 월 근무 기록 빠른 검색(근무지·메모·날짜) — 검색어는 회전·재생성에도 유지된다.
+    // v0.3.3: 검색 카드에 빠른 필터 칩(전체/연장/특근/야간/휴무·휴가/메모) 추가.
     buildShiftSearchSection(page, range[0], range[1]);
+    // v0.3.3: 자체 벤치마크 발굴 — 이 정산 기간의 월간 근무표를 텍스트로 복사·공유.
+    buildScheduleShareCard(page, range[0], range[1]);
 
     // ---- 항목별 상세 (v0.2.4: 항목마다 계산식 한 줄 포함)
     section(page, "BREAKDOWN", "항목별 상세", "기본급·가산 수당·공제를 항목별로 나눠 계산식과 함께 보여 줍니다.");
@@ -5681,13 +5754,62 @@ public final class MainActivity extends Activity {
   }
 
   /**
+   * v0.3.3: 월간 근무표 텍스트 공유 카드 — 자체 벤치마크 발굴(ScheduleShare).
+   * 정산 기간의 근무·휴무·휴가를 한 장짜리 근무표 글로 복사하거나 다른 앱으로 공유한다.
+   */
+  private void buildScheduleShareCard(LinearLayout page, final LocalDate from, final LocalDate toExclusive) {
+    section(page, "SCHEDULE SHARE", "월간 근무표 텍스트 공유",
+        "이 정산 기간의 근무·휴무·휴가를 한 장짜리 텍스트 근무표로 복사하거나 메신저로 공유합니다. 특근·야간·연장·공휴일·메모도 짧게 붙습니다.");
+    LinearLayout card = Views.card(page);
+    final String text = ScheduleShare.text(data, from, toExclusive, payFilter);
+    String preview = text.length() > 400 ? text.substring(0, 400) + "…" : text;
+    TextView previewView = textLabel(preview, Views.CAPTION, R.color.op_text_secondary, false);
+    previewView.setLineSpacing(0, 1.15f);
+    card.addView(previewView);
+    LinearLayout row = Views.actions(card);
+    Views.button(row, "근무표 복사", () -> {
+      copyToClipboard(text, "PayCal 근무표");
+      toast("월간 근무표를 복사했습니다");
+    });
+    Views.button(row, "근무표 공유", () -> shareText("PayCal 근무표", text));
+    Views.caption(card, "근무 기록이나 휴무·휴가를 바꾸면 이 근무표도 바로 갱신됩니다.");
+  }
+
+  /**
    * v0.0.8: 근무 기록 빠른 검색 카드. 검색어는 shiftSearchQuery에 담아 인스턴스 상태에 저장하고,
    * 결과는 입력할 때마다 이 카드 안에서만 새로 그린다(화면 전체를 다시 그리지 않아 입력칸 포커스가 유지된다).
    */
   private void buildShiftSearchSection(LinearLayout page, final LocalDate from, final LocalDate toExclusive) {
-    section(page, "SEARCH", "근무 기록 검색",
-        "이 정산 기간(" + PayCycle.rangeLabel(from, toExclusive) + ")의 근무를 근무지 이름·메모·날짜로 찾습니다. 낱말을 여러 개 넣으면 모두 들어 있는 근무만 찾습니다.");
+    section(page, "SEARCH", "근무 기록 검색 · 빠른 필터",
+        "이 정산 기간(" + PayCycle.rangeLabel(from, toExclusive) + ")의 근무를 근무지 이름·메모·날짜로 찾거나, 전체·연장·특근·야간·휴무·휴가·메모 칩으로 바로 걸러 봅니다. 결과 합계(건수·시간·세전 추정액)를 한 줄로 보여 줍니다.");
     LinearLayout card = Views.card(page);
+    // v0.3.3: 빠른 필터 칩 — 360dp에서도 가로 스크롤 안전(scrollRow + chipRow). 선택은 회전·재생성에도 유지.
+    if (ShiftSearch.normalizeFilter(shiftSearchFilter).isEmpty()) shiftSearchFilter = ShiftSearch.FILTER_ALL;
+    LinearLayout filterChips = chipRow();
+    final String[] chipKeys = new String[ShiftSearch.filterCount()];
+    final TextView[] chipViews = new TextView[ShiftSearch.filterCount()];
+    for (int i = 0; i < ShiftSearch.filterCount(); i++) {
+      final String key = ShiftSearch.filterKeyAt(i);
+      final String label = ShiftSearch.filterLabelAt(i);
+      TextView chip = choiceChip(label, key.equals(shiftSearchFilter), () -> {
+        if (key.equals(shiftSearchFilter)) return;
+        shiftSearchFilter = key;
+        for (int k = 0; k < chipViews.length; k++) {
+          if (chipViews[k] == null) continue;
+          boolean on = chipKeys[k].equals(shiftSearchFilter);
+          styleChoiceChip(chipViews[k], on);
+          chipViews[k].setContentDescription(ShiftSearch.filterLabelAt(k) + " 필터" + (on ? " 선택됨" : ""));
+        }
+        refreshShiftSearchResults(from, toExclusive);
+      });
+      chipKeys[i] = key;
+      chipViews[i] = chip;
+      chip.setContentDescription(label + " 필터" + (key.equals(shiftSearchFilter) ? " 선택됨" : ""));
+      filterChips.addView(chip);
+    }
+    LinearLayout.LayoutParams fclp = new LinearLayout.LayoutParams(-1, -2);
+    fclp.setMargins(0, 0, 0, dp(4));
+    card.addView(scrollRow(filterChips), fclp);
     shiftSearchEdit = field("근무지 이름·메모·날짜 (예: 카페, 대타, 12-10)", shiftSearchQuery, InputType.TYPE_CLASS_TEXT);
     shiftSearchEdit.setContentDescription("정산 기간 근무 기록 검색어");
     card.addView(shiftSearchEdit);
@@ -5711,11 +5833,11 @@ public final class MainActivity extends Activity {
     refreshShiftSearchResults(from, toExclusive);
   }
 
-  /** v0.0.8: 검색 결과를 카드 안에서 다시 그린다. 결과를 누르면 그 날짜 상세(수정·삭제)가 열린다. */
+  /** v0.0.8: 검색·빠른 필터 결과를 카드 안에서 다시 그린다. 결과를 누르면 그 날짜 상세(수정·삭제)가 열린다. */
   private void refreshShiftSearchResults(LocalDate from, LocalDate toExclusive) {
     if (shiftSearchResults == null) return;
     shiftSearchResults.removeAllViews();
-    ShiftSearch.Result res = ShiftSearch.search(data, from, toExclusive, payFilter, shiftSearchQuery);
+    ShiftSearch.Result res = ShiftSearch.search(data, from, toExclusive, payFilter, shiftSearchQuery, shiftSearchFilter);
     if (res.hasHits()) {
       // v0.0.9: 결과 합계(건수·시간·세전 추정액)를 한 줄 배지로 보여 주고, 기준·최저임금 참고 캡션을 붙인다.
       TextView badge = tag(res.summary(), R.color.op_text, R.color.op_choice_fill);
@@ -5730,7 +5852,7 @@ public final class MainActivity extends Activity {
       shiftSearchResults.addView(note, nlp);
     } else {
       TextView msg = textLabel(res.message(), Views.CAPTION,
-          R.color.op_text_secondary, res.hasQuery());
+          R.color.op_text_secondary, res.isActive());
       msg.setLineSpacing(0, 1.15f);
       shiftSearchResults.addView(msg);
     }
@@ -5765,6 +5887,39 @@ public final class MainActivity extends Activity {
       row.setClickable(true);
       row.setFocusable(true);
       row.setOnClickListener(v -> showDayDialog(hit.date));
+      shiftSearchResults.addView(row);
+    }
+    // v0.3.3: '전체'·'휴무·휴가' 필터에서 함께 모은 휴무·휴가 기록(LeaveEntry) — [수정]으로 바로 고친다.
+    for (final ShiftSearch.LeaveHit lh : res.leaveHits) {
+      LinearLayout row = horizontal();
+      row.setBackground(Views.rounded(this, ink(R.color.op_surface_high), 12));
+      row.setPadding(dp(10), dp(8), dp(10), dp(8));
+      LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(-1, -2);
+      lp.setMargins(0, dp(3), 0, dp(3));
+      row.setLayoutParams(lp);
+      int color = lh.workplace == null ? ink(R.color.op_text_muted) : Workplace.Colors.colorOf(lh.workplace.color);
+      row.addView(colorBar(color, 4, 30), new LinearLayout.LayoutParams(dp(4), dp(30)));
+      LinearLayout words = new LinearLayout(this);
+      words.setOrientation(LinearLayout.VERTICAL);
+      LinearLayout.LayoutParams wlp = new LinearLayout.LayoutParams(0, -2, 1f);
+      wlp.setMargins(dp(10), 0, dp(6), 0);
+      row.addView(words, wlp);
+      TextView name = textLabel(lh.workplaceName(), Views.BODY, R.color.op_text, true);
+      name.setSingleLine(true);
+      name.setEllipsize(TextUtils.TruncateAt.END);
+      words.addView(name);
+      TextView line = textLabel(lh.line(), Views.CAPTION, R.color.op_text_secondary, false);
+      line.setLineSpacing(0, 1.15f);
+      words.addView(line);
+      Button editLeave = smallButton("수정", true, () -> openLeaveEntryEditor(lh.leave, lh.date, "leave"));
+      editLeave.setContentDescription(lh.workplaceName() + " " + lh.line() + " 수정");
+      LinearLayout.LayoutParams elp = new LinearLayout.LayoutParams(-2, -2);
+      elp.setMargins(dp(8), 0, 0, 0);
+      row.addView(editLeave, elp);
+      row.setContentDescription(lh.accessibilityLabel());
+      row.setClickable(true);
+      row.setFocusable(true);
+      row.setOnClickListener(v -> showDayDialog(lh.date));
       shiftSearchResults.addView(row);
     }
   }
@@ -8011,7 +8166,8 @@ public final class MainActivity extends Activity {
     LinearLayout card = Views.card(page);
     Views.cardHeader(card, "CLOCK", "출퇴근 타이머", "출근할 근무지를 고르고 [지금 출근]을 누르세요. 퇴근을 누르면 오늘 근무로 저장됩니다.");
     LinearLayout row = chipRow();
-    for (final Workplace w : data.workplaces) {
+    // v0.3.3: 보관(archived)한 근무지는 출퇴근 근무지 선택 칩에서도 숨긴다(clockIn의 선택 목록과 같은 규칙).
+    for (final Workplace w : selectableWorkplaces(null)) {
       row.addView(choiceChip(w.name, w.id.equals(activeWorkplaceId), () -> {
         if (clockInAt() > 0L) {
           toast("출근 중에는 근무지를 바꿀 수 없습니다");

@@ -9,7 +9,7 @@
 PayCal 像 **Naver 日历一样清晰**的月历上记录班次，并按韩国 2026·2027 年最低工资、法定公休日、《劳动基准法》
 的周休津贴（주휴수당）与加班/夜间/休息日加成、3.3% 或四大保险扣除，计算出预计实发工资。
 
-当前版本：**v0.3.2**（`versionCode 32`）· 包名 `dev.warage.paycal` · 许可证 GPL-3.0-only
+当前版本：**v0.3.3**（`versionCode 33`）· 包名 `dev.warage.paycal` · 许可证 GPL-3.0-only
 
 ## 标签页与分区
 
@@ -19,6 +19,16 @@ PayCal 像 **Naver 日历一样清晰**的月历上记录班次，并按韩国 2
 | **급여·통계（工资·统计）** | `SUMMARY` · `SEARCH` · `BREAKDOWN` · `BY WORKPLACE` · `WEEKLY ALLOWANCE` | 按结算月与工作单位筛选的结算摘要（税前·预计实发·扣除·发薪日 D-day·目标进度条·统计摘要）、最近6个月比较与年度累计、工时记录搜索（`[수정]` 直接修改）、逐项明细、按工作单位汇总、每周周休津贴表与周休漏损检查。 |
 | **스캔（扫描）** | `SCAN` | 拍摄或选择工资单·劳动合同照片，**EXIF 旋转校正**后端侧 OCR（Tesseract 韩文+英文）·可选 Gemini API，在结果窗口用时间选择器修正工时并保存模板，剪贴板·分享文字自动填写。 |
 | **설정（设置）** | `WORKPLACES` · `TEMPLATES` · `QUICK CLOCK` · `EXPORT · BACKUP` · `OCR` · `THEME` · `LIQUID GLASS` · `ICON` · `UPDATE` · `ABOUT` | 工作单位管理·模板·出退勤计时·CSV/文本/JSON 导出与备份/还原·本人 Gemini API 密钥（OCR 卡）·主题·Liquid Glass·5 种应用图标·更新·应用信息。 |
+
+## v0.3.3 新功能
+
+- **上班中实时工资（`LivePay`）**：点击「现在上班」后，日历上方显示一行徽章 `工作中 · 2小时15分 · 预计约24,500韩元`。时薪制按（经过时间 − 休息）× 时薪计算；月薪制只单独显示基本上下班时间之外的加班津贴（1.5 倍 + 夜间 0.5 倍）。跨午夜、休息时间、24 小时上限与 Long 溢出安全均由测试固定；只在应用可见时每 30 秒刷新，并在 `onPause` 停止（不新增权限、无后台服务）。
+- **工作记录快速筛选芯片（`ShiftSearch`）**：工资·统计页的搜索卡片新增 `全部 / 加班 / 特勤 / 夜间 / 休息·休假 / 备注` 芯片（360dp 可横向滚动）。不输入关键词也能筛选该期间记录，并用一行显示 `全部 9件 · 32小时 · 税前预计 206,400韩元 · 5天 · 缺勤 1件 · 休息·休假 2件` 的合计。`休息·休假` 同时包含休假·缺勤班次与休息·休假记录，可直接点 [修改]。
+- **月工作排班文本分享（`ScheduleShare`）** — 自主对标改进（参考 Shiftee 等考勤应用的排班表下载）：工资·统计页新增卡片，可把结算期间的上班、休息、休假复制或分享为 `[PayCal 排班表] ...` 纯文本，包含日期、星期、时间、工作地、工时、加班/夜间/特勤/公休日标注、备注与合计。
+- **交叉安全与解析审计**：`AppUpdater.compareNumeric` 按位数比较超出 `int` 范围的版本号（全角与阿拉伯数字视为 0）；`Json` 与 `AppUpdater` 的 JSON 解析器严格执行 RFC 8259 数字语法，拒绝 `01`、`-01`、`1.`、`.5`、`1e`、`+1`；`GeminiOcr.redact` 遮盖带引号的机密键值（`"password":"…"`、`"token":"…"`、`"cookie":"…"`、`"session_id":"…"`）与 OpenPGP 私钥块；`SettingsGroups.updateSubtitle` 不再把较旧的缓存版本提示为新版本。
+- **v0.3.2 代码修复**：`PatternFill` 覆盖不再删除年假·缺勤记录的班次并拒绝超出一天的结束时间（25:00）；`ScheduleCheck` 不再报告期间之后 lookahead 两个班次的重复，并能发现跨期间的过短休息；`WeeklyLimit` 修正 1970 年以前日期归属与 52 小时文案空格；`archived` 只把布尔值·1 视为归档；上班计时芯片不再显示已归档工作地。
+- **验证**：JVM 单元测试 2,465/2,465 全部通过。发布说明：[docs/releases/v0.3.3.md](docs/releases/v0.3.3.md)
+- **未在真机验证**：日历实时工资徽章与 30 秒刷新、快速筛选芯片横向滚动与休息·休假记录修改、排班文本复制与分享，在本构建环境（无 KVM）中未做实机运行验证。
 
 ## v0.3.2 新功能
 
@@ -369,8 +379,8 @@ PayCal 像 **Naver 日历一样清晰**的月历上记录班次，并按韩国 2
 
 ## 下载与安装
 
-- Releases：<https://github.com/WaraGe/PayCal/releases/latest> — `PayCal-0.3.2.apk` 与 `PayCal-0.3.2.apk.sha256`
-- 发行说明：[docs/releases/v0.3.2.md](docs/releases/v0.3.2.md)
+- Releases：<https://github.com/WaraGe/PayCal/releases/latest> — `PayCal-0.3.3.apk` 与 `PayCal-0.3.3.apk.sha256`
+- 发行说明：[docs/releases/v0.3.3.md](docs/releases/v0.3.3.md)
 - 安装前请校验 SHA-256。签名：仅 APK Signature Scheme v3（minSdk 28）。
 - 应用内 `[근무지 · 설정] → 앱 업데이트` 检查 GitHub `WaraGe/PayCal`，校验 SHA-256 后才打开安装界面。
 
@@ -397,7 +407,7 @@ set -a; . /workspace/paycal-keystore/keystore.env; set +a
 apksigner sign --ks "$PAYCAL_KEYSTORE" --ks-type JKS --ks-key-alias "$PAYCAL_KEY_ALIAS" \
   --ks-pass env:PAYCAL_STORE_PASS --key-pass env:PAYCAL_KEY_PASS \
   --v1-signing-enabled false --v2-signing-enabled false --v3-signing-enabled true \
-  --min-sdk-version 28 --out PayCal-0.3.2.apk paycal-unsigned.apk
+  --min-sdk-version 28 --out PayCal-0.3.3.apk paycal-unsigned.apk
 ```
 
 发布用密钥库位于仓库外 `/workspace/paycal-keystore/`（切勿提交 `*.jks`、`keystore.env`）。

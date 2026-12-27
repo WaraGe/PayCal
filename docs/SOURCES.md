@@ -697,3 +697,32 @@ WorkersNote https://workersnote.com/alba_note · 하우머치 Google Play https:
 - **반복 근무 패턴 (`PatternFill`)**: RRULE의 주간 요일 반복(`FREQ=WEEKLY;BYDAY=…`, RFC 5545 §3.3.10,
   https://www.rfc-editor.org/rfc/rfc5545#section-3.3.10) 개념을 참고했고, 기간(시작일~종료일, 최대 366일) 안에서 고른 요일에만 채우는 단순 규칙으로 구현했습니다.
 
+## 30. 실시간 수당·빠른 필터·월간 근무표 공유·교차 보안 감사 (v0.3.3)
+
+- **출근 중 실시간 수당 (`LivePay`)**: 경과 분 = 지금 시각 − 출근 시각(음수·뒤로 간 시계 0, 24시간 상한 1440분, `Long` 뺄셈 넘침 포화),
+  휴게는 경과 안에서만 빼며 시급제는 (경과 − 휴게) × 시급·60 반올림, 월급제는 v0.2.6 `RegularHours.split`(기본 출근·퇴근 시간 창 밖
+  연장 1.5배 + 야간 연장 0.5배)의 같은 식을 그대로 씁니다. 갱신은 Android `Handler.postDelayed`(30초)로만 하고
+  Activity가 화면에서 사라질 때(`onPause`) 콜백을 제거합니다 — 새 권한·백그라운드 서비스 없음
+  (https://developer.android.com/guide/components/activities/activity-lifecycle#onpause).
+- **근무 기록 빠른 필터 (`ShiftSearch`)**: 필터 정의는 앱 내부 규칙입니다 — 전체 / 연장(시급제 1일 8시간 초과, 월급제 기본 시간 밖) /
+  특근(`specialWork`) / 야간(22:00~06:00 `Shift.rawNightMinutes`) / 휴무·휴가(휴가·결근 근무 + `LeaveEntry`) / 메모. 합계의 세전 추정액은
+  v0.0.9·v0.2.9·v0.3.1 `ShiftSearch.estimateDayGross` 식을 그대로 씁니다.
+- **월간 근무표 텍스트 공유 (`ScheduleShare`)** — 자체 벤치마크 발굴: 2026-12-27 `web_search`로 확인한 국내 근태·급여 앱 소개에서
+  "근무표 다운로드"·"급여명세서 발송"·"월 근태 마감"이 반복적으로 나오는 기능이라는 점을 참고했습니다 —
+  시프티 근태관리 사용 후기·주요 기능 (https://reviewinsight.blog/2025/02/06/%EC%8B%9C%ED%94%84%ED%8B%B0-%EA%B7%BC%ED%83%9C%EA%B4%80%EB%A6%AC-%EC%86%94%EB%A3%A8%EC%85%98-%EC%82%AC%EC%9A%A9-%ED%9B%84%EA%B8%B0-%EB%B0%8F-%EC%A3%BC%EC%9A%94-%EA%B8%B0%EB%8A%A5/),
+  시프티 알바 근태관리 앱 선택 가이드 (https://shiftee.io/ko/blog/article/part-timer-attendance-management-and-payroll-guide),
+  알바 관리프로그램 비교 — 주휴·4대보험 경계 (https://impactflow.kr/post/part-time-staff-management-program-comparison).
+  그중 급여 계산기가 아닌 "메신저로 바로 보내는 근무표 글"만 작은 실용 기능으로 채택했습니다(규칙·문구는 앱 내부에서 정함).
+- **RFC 8259 숫자 문법**: JSON number = [ minus ] int [ frac ] [ exp ], int = zero / ( digit1-9 *DIGIT ), frac = "." 1*DIGIT,
+  exp = ("e"/"E") [ "+"/"-" ] 1*DIGIT (https://www.rfc-editor.org/rfc/rfc8259#section-6). `Json`·`AppUpdater` 두 파서가 같은 규칙으로
+  `01`·`-01`·`1.`·`.5`·`1e`·`+1`을 거부합니다.
+- **버전 숫자 안전 비교 (`AppUpdater.compareNumeric`)**: SemVer 2.0.0 §11.4.2 "numeric identifiers are compared numerically"
+  (https://semver.org/#spec-item-11)의 숫자 식별자 비교를 `int` 범위와 무관하게 앞 0 제거·자릿수·사전순으로 구현했고,
+  전각·아랍어-인도 숫자는 v0.1.7 규칙대로 ASCII 숫자로 보지 않습니다.
+- **비밀 키-값 가림 (`GeminiOcr.redact`)**: 로그·오류 문구에 자격 증명을 남기지 않는다는 OWASP Logging Cheat Sheet 권고
+  (https://cheatsheetseries.owasp.org/cheatsheets/Logging_Cheat_Sheet.html)에 맞춰 따옴표로 감싼 password·token·cookie·session_id 등
+  키-값의 값을 `••••`로 가립니다. OpenPGP 개인키 블록 머리말 `-----BEGIN PGP PRIVATE KEY BLOCK-----`은 OpenPGP 메시지 형식
+  (RFC 4880 §6.2 Armor Headers, https://www.rfc-editor.org/rfc/rfc4880#section-6.2)을 따릅니다.
+- **업데이트 요약 (`SettingsGroups.updateSubtitle`)**: 캐시된 최신 버전이 현재 설치 버전보다 오래되면(직접 새 버전 설치 등)
+  v0.2.8부터 쓰는 `AppUpdater.isNewer` 비교로 "최신"을 보여 주도록 회귀 테스트를 고정했습니다.
+
