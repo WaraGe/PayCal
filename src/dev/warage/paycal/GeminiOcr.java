@@ -124,8 +124,11 @@ public final class GeminiOcr {
     if (text == null) return "";
     String out = text;
     if (key != null) {
+      // v0.2.8: 앞뒤 공백·BOM·제로폭 문자가 섞인 키도 정규화한 값과 함께 원래 모양까지 모두 가린다.
       String k = key.trim();
       if (!k.isEmpty()) out = out.replace(k, MASK);
+      String norm = normalizeKey(key);
+      if (norm != null && !norm.isEmpty()) out = out.replace(norm, MASK);
     }
     return AIZA_PATTERN.matcher(out).replaceAll(MASK);
   }
@@ -236,7 +239,10 @@ public final class GeminiOcr {
   static Result recognizeAt(String endpoint, String apiKey, String base64Jpeg, String mimeType) {
     String problem = keyProblem(apiKey);
     if (problem != null) return new Result(false, "", problem, 0);
-    String key = apiKey.trim();
+    // v0.2.8: keyProblem은 BOM·제로폭 문자를 걷어 낸 키를 검사하는데 헤더에는 trim한 원문을 보내
+    // 보이지 않는 문자가 키에 섞여 들어갔다(401 원인). 저장 때와 같이 정규화한 키를 쓴다.
+    String normalized = normalizeKey(apiKey);
+    String key = normalized == null ? apiKey.trim() : normalized;
     byte[] payload;
     try {
       payload = buildRequestBody(base64Jpeg, mimeType).getBytes(StandardCharsets.UTF_8);
@@ -332,6 +338,9 @@ public final class GeminiOcr {
     // v0.1.6: 유니코드 줄바꿈(U+2028·U+2029)도 공백으로 뭉개 한 줄 안내를 유지한다.
     String one = s.replaceAll("[\\s\\u2028\\u2029]+", " ").trim();
     if (one.length() <= max) return one;
-    return one.substring(0, Math.max(1, max - 1)).trim() + "…";
+    // v0.2.8: 이모지(서로게이트 쌍)의 반쪽에서 자르지 않는다.
+    int cut = Math.max(1, max - 1);
+    if (cut > 0 && cut <= one.length() && Character.isHighSurrogate(one.charAt(cut - 1))) cut--;
+    return one.substring(0, Math.max(0, cut)).trim() + "…";
   }
 }

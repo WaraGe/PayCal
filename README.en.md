@@ -10,7 +10,7 @@ PayCal records your shifts on a **monthly calendar as clear as Naver Calendar** 
 minimum wage, statutory public holidays, the Labor Standards Act's weekly holiday allowance (주휴수당) and
 overtime / night / holiday premiums, plus 3.3% or four major insurances, down to your estimated take-home pay.
 
-Current version: **v0.2.7** (`versionCode 27`) · package `dev.warage.paycal` · license GPL-3.0-only
+Current version: **v0.2.8** (`versionCode 28`) · package `dev.warage.paycal` · license GPL-3.0-only
 
 ## Tabs & sections
 
@@ -20,6 +20,15 @@ Current version: **v0.2.7** (`versionCode 27`) · package `dev.warage.paycal` ·
 | **급여·통계 (Pay & stats)** | `SUMMARY` · `SEARCH` · `BREAKDOWN` · `BY WORKPLACE` · `WEEKLY ALLOWANCE` | Period summary by pay cycle & workplace filter (gross, net, deductions, payday D-day, goal progress bar, stats summary), recent 6-month comparison & yearly totals, shift search (fix straight from `[수정]`), itemised breakdown, per-workplace totals, weekly allowance table & weekly-allowance leak check. |
 | **스캔 (Scan)** | `SCAN` | Capture or pick a payslip/contract photo, **EXIF rotation correction**, on-device OCR (Tesseract Korean+English) / optional Gemini API, fix the work time in the result dialog with time pickers and save a template, clipboard / shared-text auto-fill. |
 | **설정 (Settings)** | `WORKPLACES` · `TEMPLATES` · `QUICK CLOCK` · `EXPORT · BACKUP` · `OCR` · `THEME` · `LIQUID GLASS` · `ICON` · `UPDATE` · `ABOUT` | Workplaces (colour · wage · break · 5+ employees · weekly allowance · tax · pay-cycle start · payday · meal · monthly goal), templates, clock-in timer, CSV/text/JSON export & backup/restore, own Gemini API key (OCR card), theme, Liquid Glass, 5 app icons, update, app info. |
+
+## What's new in v0.2.8
+
+- **Button sizing (`Views.styledButton`·`DialogLayout`)**: action buttons are now 14sp, 40dp tall, 16dp/8dp padding with an 8dp gap (was 15sp, 50dp, 20/12dp). List `[수정]`/`[삭제]` compact capsules (13sp, 34dp) stay as they were. Text fields and date/time picker fields are 14sp, choice chips 38dp/12·6dp, settings group titles 14sp.
+- **Update popup & all dialogs typography (`DialogLayout.TITLE_SP`·`BODY_SP`·`PADDING_DP`)**: titles 20 → 17sp, body 15 → 14sp, inner padding 28/24/22 → 20dp, and the release summary in the update popup 700 → 560 characters (`UpdatePopup.SUMMARY_CHARS`). The scrollable body now gets about 367dp on a 360×640dp phone and about 330dp on a 960×540dp landscape tablet, fixing the oversized text that clipped the popup body.
+- **Small UI fixes**: the date picker `[오늘]` button is a centred compact pill instead of a full-width bar. Turning off `기본 출퇴근 시간 사용` in the workplace editor now hides the label and the start/end time row too. In the shift editor a salaried workplace shows `월급제 · 기본급 N원 · 통상시급 N원` instead of `시급 0원` with the minimum-wage warning.
+- **Security · logic fixes**: `GeminiOcr.recognizeAt` normalizes keys containing BOM/zero-width characters before sending `x-goog-api-key`; `redact` also masks the normalized key. `AppUpdater.summarizeBody` and `GeminiOcr.snippet` never cut an emoji (surrogate pair) in half. `SettingsGroups.updateSubtitle` compares versions (`AppUpdater.isNewer`) instead of strings, so a side-loaded newer version or a pre-release shows `최신`. `BackupValidator` now checks the `leaves` and `deposits` arrays, their dates, kinds, workplace references, months, duplicates and amount cap, and adds them to warnings and the summary. `Payslip.ActualDeposit` clamps immediately to the backup cap (100,000,000 KRW). `ScanProvider.query` uses `sanitizeProjection`. `UpdateCenter` also records an unexpected error as the last failed check so it retries in 15 minutes.
+- **Verification**: all JVM unit tests pass. Release notes: [docs/releases/v0.2.8.md](docs/releases/v0.2.8.md)
+- **Not verified on a device**: button heights, popup text and scroll position at 360dp and on a landscape tablet, the date-picker `[오늘]` pill, and the base-hours toggle hiding were not run on a device (no KVM in this build environment).
 
 ## What's new in v0.2.7
 
@@ -323,8 +332,8 @@ Current version: **v0.2.7** (`versionCode 27`) · package `dev.warage.paycal` ·
 
 ## Download & install
 
-- Releases: <https://github.com/WaraGe/PayCal/releases/latest> — `PayCal-0.2.7.apk` and `PayCal-0.2.7.apk.sha256`
-- Release notes: [docs/releases/v0.2.7.md](docs/releases/v0.2.7.md)
+- Releases: <https://github.com/WaraGe/PayCal/releases/latest> — `PayCal-0.2.8.apk` and `PayCal-0.2.8.apk.sha256`
+- Release notes: [docs/releases/v0.2.8.md](docs/releases/v0.2.8.md)
 - Verify SHA-256 before installing. Signature: APK Signature Scheme v3 only (minSdk 28).
 - In-app: `[근무지 · 설정] → 앱 업데이트` checks GitHub `WaraGe/PayCal` and verifies SHA-256 before opening the installer.
 
@@ -341,7 +350,7 @@ Requirements: JDK 17, Android SDK platform 35 + build-tools 35.0.0 (`aapt2`, `d8
 
 ```bash
 ./build.sh                 # → paycal-unsigned.apk (uses ANDROID_HOME or /workspace/.cache/toolchain/sdk)
-sh tests/run-tests.sh      # desktop JVM unit tests (1,999 checks)
+sh tests/run-tests.sh      # desktop JVM unit tests (2,235 checks)
 ```
 
 Signing (v3 only):
@@ -351,7 +360,7 @@ set -a; . /workspace/paycal-keystore/keystore.env; set +a
 apksigner sign --ks "$PAYCAL_KEYSTORE" --ks-type JKS --ks-key-alias "$PAYCAL_KEY_ALIAS" \
   --ks-pass env:PAYCAL_STORE_PASS --key-pass env:PAYCAL_KEY_PASS \
   --v1-signing-enabled false --v2-signing-enabled false --v3-signing-enabled true \
-  --min-sdk-version 28 --out PayCal-0.2.7.apk paycal-unsigned.apk
+  --min-sdk-version 28 --out PayCal-0.2.8.apk paycal-unsigned.apk
 ```
 
 The release keystore stays outside the repo at `/workspace/paycal-keystore/` (never commit `*.jks` or `keystore.env`).
@@ -403,7 +412,7 @@ src/dev/warage/paycal/
 res/                       values(-night) colors/styles, vector icons, 5 mipmap icon sets
 assets/tessdata/           번들 OCR 언어 데이터 kor·eng (tessdata_fast, Apache-2.0)
 libs/tesseract4android/   Tesseract4Android 4.9.0 classes.jar + arm64-v8a·armeabi-v7a JNI .so
-tests/                     PayCalTest.java + run-tests.sh (1,999 checks)
+tests/                     PayCalTest.java + run-tests.sh (2,235 checks)
 tools/make_icons.py        generates the 5 icon variants (PIL)
 docs/SOURCES.md            official sources, holiday tables, benchmark notes
 docs/OCR_DECISION.md       OCR decision: why v0.1.1 adopts on-device Tesseract, file hashes, optional Gemini API key mode

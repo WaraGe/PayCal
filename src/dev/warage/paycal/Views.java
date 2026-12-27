@@ -38,8 +38,8 @@ import android.widget.TextView;
 final class Views {
   private Views() {}
 
-  /** Type scale, in sp. */
-  static final int DISPLAY = 26, TITLE = 20, HEADING = 17, BODY = 15, CAPTION = 13, LABEL = 12;
+  /** Type scale, in sp. v0.2.8: body 15 → 14sp so cards and dialogs stay crisp on 360dp. */
+  static final int DISPLAY = 26, TITLE = 20, HEADING = 17, BODY = 14, CAPTION = 13, LABEL = 12;
 
   private static final int READABLE_WIDTH = 960;
 
@@ -325,7 +325,9 @@ final class Views {
     Button b = new Button(c);
     b.setText(title);
     b.setAllCaps(false);
-    b.setTextSize(BODY);
+    // v0.2.8: 동작 버튼 14sp · 높이 40dp · 좌우 16dp/위아래 8dp — 기존 15sp·50dp·20/12dp는
+    // 좁은 화면에서 지나치게 컸다. 버튼 사이 간격은 양쪽 여백 합 8dp로 맞춘다.
+    b.setTextSize(DialogLayout.BUTTON_SP);
     b.setTypeface(medium());
     b.setTextColor(textColor);
     b.setStateListAnimator(null);
@@ -335,17 +337,20 @@ final class Views {
             ColorStateList.valueOf((textColor & 0x00ffffff) | 0x33000000),
             rounded(c, fill, 16),
             null));
-    b.setMinHeight(dp(c, 50));
-    b.setMinimumHeight(dp(c, 50));
-    b.setPadding(dp(c, 20), dp(c, 12), dp(c, 20), dp(c, 12));
+    b.setMinHeight(dp(c, DialogLayout.BUTTON_HEIGHT_DP));
+    b.setMinimumHeight(dp(c, DialogLayout.BUTTON_HEIGHT_DP));
+    b.setPadding(dp(c, DialogLayout.BUTTON_PAD_H_DP), dp(c, DialogLayout.BUTTON_PAD_V_DP),
+        dp(c, DialogLayout.BUTTON_PAD_H_DP), dp(c, DialogLayout.BUTTON_PAD_V_DP));
+    b.setIncludeFontPadding(false);
     b.setOnClickListener(v -> action.run());
+    int gap = DialogLayout.BUTTON_GAP_DP / 2;
     LinearLayout.LayoutParams p;
     if (l.getOrientation() == LinearLayout.HORIZONTAL) {
       p = new LinearLayout.LayoutParams(0, -2, 1);
-      p.setMargins(0, dp(c, 5), dp(c, 8), dp(c, 5));
+      p.setMargins(0, dp(c, gap), dp(c, DialogLayout.BUTTON_GAP_DP), dp(c, gap));
     } else {
       p = new LinearLayout.LayoutParams(-1, -2);
-      p.setMargins(0, dp(c, 5), 0, dp(c, 5));
+      p.setMargins(0, dp(c, gap), 0, dp(c, gap));
     }
     l.addView(b, p);
     return b;
@@ -933,8 +938,8 @@ final class Views {
     if (actionLabel != null && action != null && box.getChildCount() > 1) {
       LinearLayout words = (LinearLayout) box.getChildAt(1);
       Button b = button(words, actionLabel, action);
-      b.setMinHeight(dp(parent.getContext(), 40));
-      b.setMinimumHeight(dp(parent.getContext(), 40));
+      b.setMinHeight(dp(parent.getContext(), DialogLayout.BUTTON_HEIGHT_DP));
+      b.setMinimumHeight(dp(parent.getContext(), DialogLayout.BUTTON_HEIGHT_DP));
     }
     return box;
   }

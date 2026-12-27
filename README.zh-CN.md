@@ -9,7 +9,7 @@
 PayCal 像 **Naver 日历一样清晰**的月历上记录班次，并按韩国 2026·2027 年最低工资、法定公休日、《劳动基准法》
 的周休津贴（주휴수당）与加班/夜间/休息日加成、3.3% 或四大保险扣除，计算出预计实发工资。
 
-当前版本：**v0.2.7**（`versionCode 27`）· 包名 `dev.warage.paycal` · 许可证 GPL-3.0-only
+当前版本：**v0.2.8**（`versionCode 28`）· 包名 `dev.warage.paycal` · 许可证 GPL-3.0-only
 
 ## 标签页与分区
 
@@ -19,6 +19,15 @@ PayCal 像 **Naver 日历一样清晰**的月历上记录班次，并按韩国 2
 | **급여·통계（工资·统计）** | `SUMMARY` · `SEARCH` · `BREAKDOWN` · `BY WORKPLACE` · `WEEKLY ALLOWANCE` | 按结算月与工作单位筛选的结算摘要（税前·预计实发·扣除·发薪日 D-day·目标进度条·统计摘要）、最近6个月比较与年度累计、工时记录搜索（`[수정]` 直接修改）、逐项明细、按工作单位汇总、每周周休津贴表与周休漏损检查。 |
 | **스캔（扫描）** | `SCAN` | 拍摄或选择工资单·劳动合同照片，**EXIF 旋转校正**后端侧 OCR（Tesseract 韩文+英文）·可选 Gemini API，在结果窗口用时间选择器修正工时并保存模板，剪贴板·分享文字自动填写。 |
 | **설정（设置）** | `WORKPLACES` · `TEMPLATES` · `QUICK CLOCK` · `EXPORT · BACKUP` · `OCR` · `THEME` · `LIQUID GLASS` · `ICON` · `UPDATE` · `ABOUT` | 工作单位管理·模板·出退勤计时·CSV/文本/JSON 导出与备份/还原·本人 Gemini API 密钥（OCR 卡）·主题·Liquid Glass·5 种应用图标·更新·应用信息。 |
+
+## v0.2.8 新功能
+
+- **按钮尺寸整理（`Views.styledButton`·`DialogLayout`）**：操作按钮改为 14sp、高 40dp、左右 16dp/上下 8dp、按钮间距 8dp（原 15sp、50dp、20/12dp）。列表里的 `[수정]`/`[삭제]` 紧凑胶囊（13sp、34dp）保持不变。输入框与日期/时间选择字段 14sp，选择标签 38dp、12/6dp，设置分组标题 14sp。
+- **更新弹窗与所有对话框文字大小（`DialogLayout.TITLE_SP`·`BODY_SP`·`PADDING_DP`）**：标题 20 → 17sp，正文 15 → 14sp，内边距 28/24/22 → 20dp，更新弹窗的更新摘要 700 → 560 字（`UpdatePopup.SUMMARY_CHARS`）。在 360×640dp 手机上正文滚动区约 367dp，在 960×540dp 横屏平板上约 330dp，修复了文字过大导致弹窗正文被截断的问题。
+- **小型 UI 修复**：日期选择器的 `[오늘]` 按钮不再占满整行，而是居中的小胶囊。在工作场所编辑中关闭 `기본 출퇴근 시간 사용` 时，标题和起止时间行也一起隐藏。月薪制工作场所在班次编辑中显示 `월급제 · 기본급 N원 · 통상시급 N원`，不再显示 `시급 0원` 和最低工资警告。
+- **安全 · 逻辑修复**：`GeminiOcr.recognizeAt` 在发送 `x-goog-api-key` 前会规范化含 BOM/零宽字符的密钥，`redact` 也会遮蔽规范化后的密钥。`AppUpdater.summarizeBody`、`GeminiOcr.snippet` 不再从表情符号（代理对）中间截断。`SettingsGroups.updateSubtitle` 改为比较版本（`AppUpdater.isNewer`），本机安装的更高版本或预发布版显示 `최신`。`BackupValidator` 检查 `leaves`、`deposits` 数组及其日期、种类、工作场所引用、归属月、重复和金额上限，并写入警告与摘要。`Payslip.ActualDeposit` 立即按备份上限（100,000,000 韩元）截断。`ScanProvider.query` 使用 `sanitizeProjection`。`UpdateCenter` 也会把意外错误记录为上次检查失败，15 分钟后重试。
+- **验证**：JVM 单元测试全部通过。发布说明：[docs/releases/v0.2.8.md](docs/releases/v0.2.8.md)
+- **未在真机验证**：360dp 与横屏平板上的按钮高度、弹窗文字与滚动位置，日期选择器 `[오늘]` 胶囊，以及基本上下班时间开关的隐藏效果未在本构建环境（无 KVM）中运行验证。
 
 ## v0.2.7 新功能
 
@@ -321,8 +330,8 @@ PayCal 像 **Naver 日历一样清晰**的月历上记录班次，并按韩国 2
 
 ## 下载与安装
 
-- Releases：<https://github.com/WaraGe/PayCal/releases/latest> — `PayCal-0.2.7.apk` 与 `PayCal-0.2.7.apk.sha256`
-- 发行说明：[docs/releases/v0.2.7.md](docs/releases/v0.2.7.md)
+- Releases：<https://github.com/WaraGe/PayCal/releases/latest> — `PayCal-0.2.8.apk` 与 `PayCal-0.2.8.apk.sha256`
+- 发行说明：[docs/releases/v0.2.8.md](docs/releases/v0.2.8.md)
 - 安装前请校验 SHA-256。签名：仅 APK Signature Scheme v3（minSdk 28）。
 - 应用内 `[근무지 · 설정] → 앱 업데이트` 检查 GitHub `WaraGe/PayCal`，校验 SHA-256 后才打开安装界面。
 
@@ -339,7 +348,7 @@ PayCal 像 **Naver 日历一样清晰**的月历上记录班次，并按韩国 2
 
 ```bash
 ./build.sh                 # → paycal-unsigned.apk（使用 ANDROID_HOME 或 /workspace/.cache/toolchain/sdk）
-sh tests/run-tests.sh      # 桌面 JVM 单元测试（1,999 项检查）
+sh tests/run-tests.sh      # 桌面 JVM 单元测试（2,235 项检查）
 ```
 
 签名（仅 v3）：
@@ -349,7 +358,7 @@ set -a; . /workspace/paycal-keystore/keystore.env; set +a
 apksigner sign --ks "$PAYCAL_KEYSTORE" --ks-type JKS --ks-key-alias "$PAYCAL_KEY_ALIAS" \
   --ks-pass env:PAYCAL_STORE_PASS --key-pass env:PAYCAL_KEY_PASS \
   --v1-signing-enabled false --v2-signing-enabled false --v3-signing-enabled true \
-  --min-sdk-version 28 --out PayCal-0.2.7.apk paycal-unsigned.apk
+  --min-sdk-version 28 --out PayCal-0.2.8.apk paycal-unsigned.apk
 ```
 
 发布用密钥库位于仓库外 `/workspace/paycal-keystore/`（切勿提交 `*.jks`、`keystore.env`）。
@@ -401,7 +410,7 @@ src/dev/warage/paycal/
 res/                       values(-night) colors/styles、矢量图标、5 套 mipmap 图标
 assets/tessdata/           번들 OCR 언어 데이터 kor·eng (tessdata_fast, Apache-2.0)
 libs/tesseract4android/   Tesseract4Android 4.9.0 classes.jar + arm64-v8a·armeabi-v7a JNI .so
-tests/                     PayCalTest.java + run-tests.sh（1,999 项检查）
+tests/                     PayCalTest.java + run-tests.sh（2,235 项检查）
 tools/make_icons.py        生成 5 种图标（PIL）
 docs/SOURCES.md            官方来源、公休日表、竞品基准
 docs/OCR_DECISION.md       OCR 决定：v0.1.1 采用端侧 Tesseract 的依据、文件哈希、可选 Gemini API 密钥模式

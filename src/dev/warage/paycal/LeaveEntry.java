@@ -51,11 +51,16 @@ public final class LeaveEntry {
     this.kind = normalizeKind(kind);
   }
 
+  /** v0.2.8: 저장할 수 있는 알려진 종류인지(정확히 KINDS 중 하나). */
+  public static boolean isKnownKind(String raw) {
+    if (raw == null) return false;
+    for (String k : KINDS) if (k.equals(raw)) return true;
+    return false;
+  }
+
   /** 알려진 종류만 인정한다. 그 밖은 정기 휴무. */
   public static String normalizeKind(String raw) {
-    if (raw != null) {
-      for (String k : KINDS) if (k.equals(raw)) return k;
-    }
+    if (isKnownKind(raw)) return raw;
     return KIND_REGULAR;
   }
 

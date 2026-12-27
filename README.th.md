@@ -10,7 +10,7 @@ PayCal บันทึกกะการทำงานบน **ปฏิทิ�
 วันหยุดราชการตามกฎหมาย เงินชดเชยวันหยุดรายสัปดาห์ (주휴수당) และค่าล่วงเวลา/กลางคืน/วันหยุดตามกฎหมายแรงงาน
 รวมทั้งหัก 3.3% หรือประกันสังคม 4 ประเภท จนถึงเงินสุทธิโดยประมาณ
 
-เวอร์ชันปัจจุบัน: **v0.2.7** (`versionCode 27`) · แพ็กเกจ `dev.warage.paycal` · สัญญาอนุญาต GPL-3.0-only
+เวอร์ชันปัจจุบัน: **v0.2.8** (`versionCode 28`) · แพ็กเกจ `dev.warage.paycal` · สัญญาอนุญาต GPL-3.0-only
 
 ## แท็บและส่วนต่างๆ
 
@@ -20,6 +20,15 @@ PayCal บันทึกกะการทำงานบน **ปฏิทิ�
 | **급여·통계 (ค่าจ้าง·สถิติ)** | `SUMMARY` · `SEARCH` · `BREAKDOWN` · `BY WORKPLACE` · `WEEKLY ALLOWANCE` | สรุปรอบบัญชีตามเดือน/ตัวกรองสถานที่ทำงาน (ยอดก่อนหัก·เงินสุทธิ·ยอดหัก·วันจ่ายเงิน D-day·แถบเป้าหมาย·สรุปสถิติ), เปรียบเทียบ 6 เดือนล่าสุด·สะสมรายปี, ค้นหากะ (`[수정]` แก้ทันที), รายละเอียดรายการ, สรุปตามสถานที่ทำงาน, ตารางเงินชดเชยวันหยุดรายสัปดาห์·ตรวจการรั่วไหล. |
 | **สแกน (스캔)** | `SCAN` | ถ่าย/เลือกภาพสลิปเงินเดือน·สัญญาจ้าง, **แก้การหมุน EXIF**, OCR ในอุปกรณ์ (Tesseract เกาหลี+อังกฤษ)·Gemini API แบบเลือกได้, แก้เวลางานในหน้าต่างผลลัพธ์ด้วยตัวเลือกเวลาและบันทึกเป็นเทมเพลต, กรอกอัตโนมัติจากคลิปบอร์ด·ข้อความที่แชร์. |
 | **ตั้งค่า (설정)** | `WORKPLACES` · `TEMPLATES` · `QUICK CLOCK` · `EXPORT · BACKUP` · `OCR` · `THEME` · `LIQUID GLASS` · `ICON` · `UPDATE` · `ABOUT` | จัดการสถานที่ทำงาน·เทมเพลต·จับเวลาเข้า/ออกงาน·ส่งออก/สำรอง CSV·ข้อความ·JSON·คีย์ Gemini API ของตัวเอง (การ์ด OCR)·ธีม·Liquid Glass·ไอคอนแอป 5 แบบ·อัปเดต·ข้อมูลแอป. |
+
+## ฟีเจอร์ใหม่ใน v0.2.8
+
+- **ปรับขนาดปุ่ม (`Views.styledButton`·`DialogLayout`)**: ปุ่มการทำงานเป็น 14sp สูง 40dp เว้นระยะซ้ายขวา 16dp/บนล่าง 8dp และช่องว่างระหว่างปุ่ม 8dp (เดิม 15sp สูง 50dp เว้น 20/12dp) ปุ่มแคปซูล `[수정]`/`[삭제]` ในรายการ (13sp สูง 34dp) คงเดิม ช่องกรอกและช่องตัวเลือกวันที่/เวลา 14sp ชิปเลือก 38dp เว้น 12/6dp หัวข้อกลุ่มการตั้งค่า 14sp
+- **ขนาดตัวอักษรในป๊อปอัปอัปเดตและไดอะล็อกทั้งหมด (`DialogLayout.TITLE_SP`·`BODY_SP`·`PADDING_DP`)**: หัวเรื่อง 20 → 17sp เนื้อหา 15 → 14sp ขอบใน 28/24/22 → 20dp และสรุปบันทึกการเผยแพร่ในป๊อปอัปอัปเดต 700 → 560 ตัวอักษร (`UpdatePopup.SUMMARY_CHARS`) พื้นที่เลื่อนเนื้อหาจึงมีประมาณ 367dp บนมือถือ 360×640dp และประมาณ 330dp บนแท็บเล็ตแนวนอน 960×540dp แก้ปัญหาตัวอักษรใหญ่เกินจนเนื้อหาถูกตัด
+- **แก้ปัญหา UI เล็กน้อย**: ปุ่ม `[오늘]` ในตัวเลือกวันที่เป็นแคปซูลเล็กอยู่กึ่งกลางแทนแถบเต็มความกว้าง การปิด `기본 출퇴근 시간 사용` ในหน้าแก้ไขสถานที่ทำงานซ่อนหัวข้อและแถวเวลาเข้า/ออกด้วย และการแก้ไขกะของสถานที่ทำงานแบบเงินเดือนแสดง `월급제 · 기본급 N원 · 통상시급 N원` แทน `시급 0원` กับคำเตือนค่าจ้างขั้นต่ำ
+- **แก้ความปลอดภัย · ตรรกะ**: `GeminiOcr.recognizeAt` ปรับคีย์ที่มี BOM/อักขระความกว้างศูนย์ให้เป็นรูปแบบมาตรฐานก่อนส่งใน `x-goog-api-key` และ `redact` ปกปิดคีย์ที่ปรับแล้วด้วย `AppUpdater.summarizeBody`·`GeminiOcr.snippet` ไม่ตัดอีโมจิ (คู่ surrogate) ครึ่งตัว `SettingsGroups.updateSubtitle` เปรียบเทียบเวอร์ชัน (`AppUpdater.isNewer`) แทนการเทียบข้อความ เวอร์ชันที่ติดตั้งใหม่กว่าเองหรือ prerelease จึงแสดง `최신` `BackupValidator` ตรวจอาร์เรย์ `leaves`·`deposits` วันที่ ชนิด การอ้างอิงสถานที่ทำงาน เดือนซ้ำ และเพดานจำนวนเงิน แล้วใส่ในคำเตือนและสรุป `Payslip.ActualDeposit` จำกัดจำนวนทันทีตามเพดานสำรอง (100,000,000 วอน) `ScanProvider.query` ใช้ `sanitizeProjection` และ `UpdateCenter` บันทึกข้อผิดพลาดไม่คาดคิดเป็นการตรวจล่าสุดที่ล้มเหลวเพื่อลองใหม่ใน 15 นาที
+- **ตรวจสอบ**: ผ่าน unittest บน JVM ทั้งหมด บันทึกเผยแพร่: [docs/releases/v0.2.8.md](docs/releases/v0.2.8.md)
+- **ยังไม่ได้ทดสอบบนเครื่องจริง**: ความสูงปุ่ม ขนาดตัวอักษรป๊อปอัปและตำแหน่งเลื่อนที่ 360dp และแท็บเล็ตแนวนอน แคปซูล `[오늘]` และการซ่อนเมื่อปิดสวิตช์เวลาพื้นฐาน ยังไม่ได้ทดสอบในสภาพแวดล้อมบิลด์นี้ (ไม่มี KVM)
 
 ## ฟีเจอร์ใหม่ใน v0.2.7
 
@@ -322,8 +331,8 @@ PayCal บันทึกกะการทำงานบน **ปฏิทิ�
 
 ## ดาวน์โหลดและติดตั้ง
 
-- Releases: <https://github.com/WaraGe/PayCal/releases/latest> — `PayCal-0.2.7.apk` และ `PayCal-0.2.7.apk.sha256`
-- บันทึกการเปลี่ยนแปลง: [docs/releases/v0.2.7.md](docs/releases/v0.2.7.md)
+- Releases: <https://github.com/WaraGe/PayCal/releases/latest> — `PayCal-0.2.8.apk` และ `PayCal-0.2.8.apk.sha256`
+- บันทึกการเปลี่ยนแปลง: [docs/releases/v0.2.8.md](docs/releases/v0.2.8.md)
 - ตรวจสอบ SHA-256 ก่อนติดตั้ง. ลายเซ็น: APK Signature Scheme v3 เท่านั้น (minSdk 28)
 - ในแอป `[근무지 · 설정] → 앱 업데이트` ตรวจสอบ GitHub `WaraGe/PayCal` และเปิดหน้าติดตั้งหลังตรวจ SHA-256 ผ่านแล้วเท่านั้น
 
@@ -340,7 +349,7 @@ PayCal บันทึกกะการทำงานบน **ปฏิทิ�
 
 ```bash
 ./build.sh                 # → paycal-unsigned.apk (ใช้ ANDROID_HOME หรือ /workspace/.cache/toolchain/sdk)
-sh tests/run-tests.sh      # การทดสอบหน่วย JVM บนเดสก์ท็อป (1,999 การตรวจ)
+sh tests/run-tests.sh      # การทดสอบหน่วย JVM บนเดสก์ท็อป (2,235 การตรวจ)
 ```
 
 ลงลายเซ็น (v3 เท่านั้น):
@@ -350,7 +359,7 @@ set -a; . /workspace/paycal-keystore/keystore.env; set +a
 apksigner sign --ks "$PAYCAL_KEYSTORE" --ks-type JKS --ks-key-alias "$PAYCAL_KEY_ALIAS" \
   --ks-pass env:PAYCAL_STORE_PASS --key-pass env:PAYCAL_KEY_PASS \
   --v1-signing-enabled false --v2-signing-enabled false --v3-signing-enabled true \
-  --min-sdk-version 28 --out PayCal-0.2.7.apk paycal-unsigned.apk
+  --min-sdk-version 28 --out PayCal-0.2.8.apk paycal-unsigned.apk
 ```
 
 คีย์สโตร์สำหรับรีลีสอยู่นอกรีโปที่ `/workspace/paycal-keystore/` (ห้ามคอมมิต `*.jks` หรือ `keystore.env`)
@@ -402,7 +411,7 @@ src/dev/warage/paycal/
 res/                       values(-night) colors/styles, ไอคอนเวกเตอร์, ชุดไอคอน mipmap 5 ชุด
 assets/tessdata/           번들 OCR 언어 데이터 kor·eng (tessdata_fast, Apache-2.0)
 libs/tesseract4android/   Tesseract4Android 4.9.0 classes.jar + arm64-v8a·armeabi-v7a JNI .so
-tests/                     PayCalTest.java + run-tests.sh (1,999 การตรวจ)
+tests/                     PayCalTest.java + run-tests.sh (2,235 การตรวจ)
 tools/make_icons.py        สคริปต์สร้างไอคอน 5 แบบ (PIL)
 docs/SOURCES.md            แหล่งที่มาทางการ ตารางวันหยุด บันทึกการเทียบคู่แข่ง
 docs/OCR_DECISION.md       การตัดสินใจ OCR: เหตุผลที่ v0.1.1 ใช้ Tesseract ในอุปกรณ์ · แฮชไฟล์ · โหมดคีย์ Gemini API แบบเลือกเอง

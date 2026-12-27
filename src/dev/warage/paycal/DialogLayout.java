@@ -14,6 +14,50 @@ public final class DialogLayout {
   /** 다이얼로그 상자의 최소 높이(dp). */
   public static final int MIN_BOX_DP = 240;
 
+  // ---------------------------------------------------------------- v0.2.8 typography / button budget
+  // 모든 다이얼로그(업데이트 팝업 포함)와 동작 버튼의 글자·높이 예산. 360dp 좁은 화면과
+  // 960×540dp 짧은 가로 태블릿에서도 본문이 화면 밖으로 밀리거나 잘리지 않게 작게 유지한다.
+
+  /** 다이얼로그 제목 글자(sp) — 기존 20sp(View.TITLE)에서 17sp로. */
+  public static final int TITLE_SP = 17;
+  /** 다이얼로그 본문 글자(sp) — 14sp. */
+  public static final int BODY_SP = 14;
+  /** 동작 버튼·다이얼로그 버튼 글자(sp) — 14sp. */
+  public static final int BUTTON_SP = 14;
+  /** 다이얼로그 안쪽 여백(dp) — 기존 22~28dp에서 20dp로. */
+  public static final int PADDING_DP = 20;
+  /** 기본 동작 버튼(Views.button/primaryButton/dangerButton)의 최소 높이(dp) — 기존 50dp에서 40dp로. */
+  public static final int BUTTON_HEIGHT_DP = 40;
+  /** 기본 동작 버튼 좌우/위아래 여백(dp). */
+  public static final int BUTTON_PAD_H_DP = 16;
+  public static final int BUTTON_PAD_V_DP = 8;
+  /** 나란히·세로로 놓인 동작 버튼 사이의 간격(dp). */
+  public static final int BUTTON_GAP_DP = 8;
+  /** 목록 동작 버튼(compactActionButton) 높이(dp). */
+  public static final int COMPACT_BUTTON_HEIGHT_DP = 34;
+  /** 선택 칩(choiceChip) 최소 높이(dp) — 기존 42dp에서 38dp로. */
+  public static final int CHIP_HEIGHT_DP = 38;
+
+  /** 버튼 글자(sp)가 동작 버튼 예산(13~14sp) 안인지. */
+  public static boolean fitsButtonText(float sp) {
+    return sp >= 12f && sp <= BUTTON_SP;
+  }
+
+  /** 다이얼로그 제목(sp)이 예산(16~17sp) 안인지. */
+  public static boolean fitsDialogTitle(float sp) {
+    return sp >= 15f && sp <= TITLE_SP;
+  }
+
+  /** 다이얼로그 본문(sp)이 예산(13~14sp) 안인지. */
+  public static boolean fitsDialogBody(float sp) {
+    return sp >= 12f && sp <= BODY_SP;
+  }
+
+  /** 동작 버튼 높이(dp)가 34~40dp 예산 안인지. */
+  public static boolean fitsButtonHeight(int dp) {
+    return dp >= COMPACT_BUTTON_HEIGHT_DP && dp <= BUTTON_HEIGHT_DP;
+  }
+
   private DialogLayout() {}
 
   /** 화면 높이(px)의 85% 상한과 최소 240dp 중 큰 값(px) — FormDialogBox에 넘기는 maxHeightPx. */

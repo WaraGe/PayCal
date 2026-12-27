@@ -15,6 +15,13 @@ public final class UpdatePopup {
   public static final String KEY_ENABLED = "popup_on_launch";
 
   /**
+   * v0.2.8: 업데이트 팝업 본문에 보여 줄 릴리스 노트 요약의 최대 글자 수.
+   * 14sp 본문·20dp 여백 기준으로 360×640dp 휴대폰과 960×540dp 가로 태블릿 모두에서
+   * 제목·버튼을 뺀 스크롤 영역 안에 핵심 항목이 거의 다 들어오도록 700자에서 줄였다.
+   */
+  public static final int SUMMARY_CHARS = 560;
+
+  /**
    * Short duplicate-protection cooldown: a second launch (or an Activity recreation) within this
    * window does not fire another check/popup, so a quick close-and-reopen never nags twice.
    */

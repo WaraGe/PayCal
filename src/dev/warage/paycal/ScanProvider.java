@@ -98,10 +98,8 @@ public final class ScanProvider extends ContentProvider {
   public Cursor query(Uri uri, String[] projection, String selection, String[] selectionArgs, String sortOrder) {
     File f = resolve(getContext(), uri);
     if (f == null) return null;
-    String[] cols = projection;
-    if (cols == null || cols.length == 0 || "".equals(cols[0])) {
-      cols = new String[] {OpenableColumns.DISPLAY_NAME, OpenableColumns.SIZE};
-    }
+    // v0.2.8: UpdateProvider와 같이 빈 열 이름·null 열을 걸러 MatrixCursor가 죽지 않게 한다.
+    String[] cols = AppUpdater.sanitizeProjection(projection);
     MatrixCursor cursor = new MatrixCursor(cols, 1);
     Object[] row = new Object[cols.length];
     for (int i = 0; i < cols.length; i++) {

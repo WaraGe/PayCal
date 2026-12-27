@@ -586,3 +586,21 @@ WorkersNote https://workersnote.com/alba_note · 하우머치 Google Play https:
   (`BackupStamp`)·업데이트 확인 결과(`UpdateCenter`)에서 실시간으로 만듭니다.
 - **컴팩트 동작 버튼 (`compactActionButton`·`actionPair`)**: 13sp·34dp 높이·캡슐(999)·1dp 테두리·8dp 간격으로, Material 3 터치 영역
   지침(48dp)보다 작은 시각 크기를 아래 줄 배치와 간격으로 보완하는 앱 내부 규칙입니다.
+
+
+## 25. 버튼·다이얼로그 글자 크기 예산·Gemini 키 정규화·백업 검증 확장 (v0.2.8)
+
+- **버튼·다이얼로그 크기 예산 (`DialogLayout`·`Views`)**: Material Design 3 접근성 지침의 최소 터치 영역(48dp,
+  `https://m3.material.io/foundations/accessible-design/accessibility-basics`)과 Android TextView 글자 크기 단위(sp,
+  `https://developer.android.com/guide/topics/resources/more-resources#Dimension`)를 참고해, PayCal은 48dp 접근성 높이는
+  입력칸·목록 행에만 두고 동작 버튼은 **14sp·40dp**(시각 크기)와 8dp 간격으로 줄였습니다. 다이얼로그 제목 17sp·본문 14sp·여백 20dp,
+  업데이트 릴리스 요약 560자, `CappedScrollView` 최소 72dp 규칙은 기존 23절(`DialogLayout`·`CappedScrollView`)을 그대로 따릅니다.
+  외부 라이브러리·권한 추가 없음.
+- **Gemini API 키 헤더 (`GeminiOcr.recognizeAt`·`redact`)**: Google Gemini API 공식 문서의 키 전달 방식(`x-goog-api-key` 헤더,
+  `https://ai.google.dev/gemini-api/docs/api-key`)을 따르며, 저장(`OcrPrefs.saveGeminiKey`)과 호출(`recognizeAt`) 모두
+  `normalizeKey`(BOM·제로폭 문자 제거)로 같은 키를 씁니다. 오류 문구에서 키를 가리는 `redact`도 정규화 키와 원문 키를 함께 가립니다.
+- **백업 검증 (`BackupValidator`)**: v0.2.6에서 추가된 `leaves`(휴무·휴가)·`deposits`(월별 실제 입금액) 배열까지 `PayStore.decode`와
+  같은 규칙으로 사전 검증합니다(§23의 다이얼로그 높이 예산·휴무·휴가 기록, §24의 특근·공휴일 급여와 같은 자체 데이터 규칙).
+  비절단(서로게이트 쌍) 규칙은 유니코드 UTF-16 대리 쌍(`https://www.unicode.org/glossary/#surrogate_pair`)을 따릅니다.
+- **업데이트 문구 (`SettingsGroups.updateSubtitle`)**: 시맨틱 버전 비교(`AppUpdater.isNewer`)로 프리릴리스·직접 설치 버전을
+  잘못 안내하지 않습니다. 외부 출처 없이 앱 내부 규칙입니다.

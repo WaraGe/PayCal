@@ -1,5 +1,30 @@
 # PayCal — Changelog
 
+## v0.2.8 — 2026-12-27
+
+`versionCode 28`. **버튼·업데이트 팝업 글자 크기 감사**(동작 버튼 14sp·40dp, 다이얼로그 제목 17sp·본문 14sp·여백 20dp, 업데이트 요약 560자)와 그동안 남아 있던 로직·보안 버그를 고쳤습니다. 하단 탭 4개·권한 2개·단색 배경·불투명 다이얼로그는 그대로이며 기존 데이터·백업은 100% 하위 호환됩니다.
+
+### 버튼·다이얼로그 글자 크기
+- **`DialogLayout` 타이포그래피 예산**: `TITLE_SP 17`, `BODY_SP 14`, `BUTTON_SP 14`, `PADDING_DP 20`, `BUTTON_HEIGHT_DP 40`, `BUTTON_PAD_H_DP 16`, `BUTTON_PAD_V_DP 8`, `BUTTON_GAP_DP 8`, `COMPACT_BUTTON_HEIGHT_DP 34`, `CHIP_HEIGHT_DP 38`과 판정 함수(`fitsButtonText`·`fitsDialogTitle`·`fitsDialogBody`·`fitsButtonHeight`).
+- **`Views.styledButton`**: 동작 버튼 15sp·50dp·20/12dp → **14sp·40dp·16/8dp**, 버튼 사이 간격 8dp, `includeFontPadding=false`. `Views.BODY` 15 → 14sp. 목록 `[수정]`/`[삭제]` 캡슐(13sp·34dp)은 그대로.
+- **입력칸·칩·설정**: `field`·`pickerField` 15 → 14sp(높이 48dp 유지), `choiceChip` 42 → **38dp**·여백 12/6dp, 설정 묶음 제목 15 → 14sp.
+- **업데이트 팝업·모든 다이얼로그**: `showGlassDialog`·`showFormDialog`·`pickerShell`·`openMonthPicker`·`showDayDialog`·날짜 피커 제목 20 → **17sp**, 본문 15 → **14sp**, 여백 28/24/22 → **20dp**. 업데이트 팝업 요약 `700 → 560자`(`UpdatePopup.SUMMARY_CHARS`), 연속 공백 정리. 360×640dp 휴대폰 스크롤 영역 367dp, 960×540dp 가로 태블릿 330dp(계산 예산).
+- **작은 UI 버그**: 날짜 피커 `[오늘]` 버튼을 꽉 찬 가로 → 가운데 작은 알약(WRAP_CONTENT). 근무지 편집에서 `기본 출퇴근 시간 사용` OFF 때 제목·시각 줄 전체를 숨김(빈 라벨 제거). 월급제 근무 편집 안내를 `시급 0원` 대신 `월급제 · 기본급 N원 · 통상시급 N원`으로.
+
+### 보안·로직 수정
+- **`GeminiOcr.recognizeAt`**: BOM·제로폭 문자가 섞인 키를 `normalizeKey`로 정리해 `x-goog-api-key` 헤더에 보냄(예전에는 `trim()` 원문 → 보이지 않는 문자 포함). `redact`도 정규화 키를 가림.
+- **비절단**: `AppUpdater.summarizeBody`·`GeminiOcr.snippet`이 이모지(서로게이트 쌍) 반쪽에서 자르지 않음.
+- **`SettingsGroups.updateSubtitle`**: 문자열 비교 대신 버전 비교(`AppUpdater.isNewer`) — 직접 설치한 새 버전·프리릴리스를 `최신`으로 표시.
+- **`BackupValidator`**: `leaves`·`deposits` 배열 종류/항목/날짜/종류/근무지/귀속 월/중복 id·월/금액 상한 검사와 경고·요약(`droppedLeaves`·`droppedDeposits`·`duplicateDeposits`·`depositCount`), `PayStore.decode`와 같은 규칙.
+- **`Payslip.ActualDeposit`**: 금액을 백업 상한(`MAX_ADJUSTMENT_AMOUNT` 100,000,000원)으로 즉시 클램프. **`LeaveEntry.isKnownKind`** 추가.
+- **`ScanProvider.query`**: `AppUpdater.sanitizeProjection`으로 빈 열 이름·null 열 정리. **`UpdateCenter`**: 예기치 않은 `Throwable`도 마지막 확인 실패로 기록해 15분 뒤 재시도.
+
+### 저장·검증
+- JVM 단위 테스트 **2,235/2,235 통과**(`sh tests/run-tests.sh`), v0.2.8 신규 검사 21개 + 기존 v0.0.1~v0.2.7 회귀.
+- 매니페스트 `versionCode 28` / `versionName 0.2.8`, `AppUpdater.USER_AGENT` `PayCal/0.2.8`, `AppFacts.FEATURE_SUMMARY`, `docs/releases/v0.2.8.md`, 6개 언어 README v0.2.8 절.
+- 릴리스 자산 `PayCal-0.2.8.apk` (**9,814,809 bytes**, SHA-256 `60abeeee5613cf40d03dd32cdf777eab6eaf8b5726b4aa0331427244d648017a`)·`PayCal-0.2.8.apk.sha256` (GitHub Releases `Latest`).
+- 기존 `/workspace/paycal-keystore/` 재사용, APK Signature Scheme v3 전용. 실기기 미검증: 360dp·가로 태블릿에서의 버튼 높이·팝업 글자·스크롤 위치, 날짜 피커 `[오늘]` 알약, 기본 출퇴근 시간 토글 숨김.
+
 ## v0.2.7 — 2026-12-27
 
 `versionCode 27`. 사용자가 직접 잡아 준 버그를 한 번에 고치고, **컴팩트 [수정]/[삭제] 캡슐 버튼 · 접이식 5묶음 설정 · 급여·통계 [기본급·기준 수정] · 정직원 공휴일 급여(법정/추가수당형) · 특근 수당**을 담았습니다. 하단 탭 4개·권한 2개·단색 배경·불투명 다이얼로그는 그대로이며 기존 데이터·백업은 100% 하위 호환됩니다.

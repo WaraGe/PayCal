@@ -22,7 +22,9 @@ public final class Payslip {
 
     public ActualDeposit(String month, long amount) {
       this.month = PayAdjustment.normalizeMonth(month);
-      this.amount = Math.max(0L, amount);
+      // v0.2.8: 백업 저장 때 잘리는 상한(PayStore.MAX_ADJUSTMENT_AMOUNT)과 같은 값으로 바로 맞춰
+      // 기기 안 값과 백업·재시동 뒤 값이 어긋나지 않게 한다.
+      this.amount = Math.max(0L, Math.min(PayStore.MAX_ADJUSTMENT_AMOUNT, amount));
     }
 
     public ActualDeposit copy() {

@@ -77,6 +77,14 @@ public final class BackupValidator {
     public int adjustmentCount;
     /** v0.2.6: 복원된 휴무·휴가 기록 수. */
     public int leaveCount;
+    /** v0.2.8: 복원된 월별 실제 입금액 기록 수. */
+    public int depositCount;
+    /** v0.2.8: 날짜가 잘못되어 복원에서 빠진 휴무·휴가 수. */
+    public int droppedLeaves;
+    /** v0.2.8: 귀속 월이 잘못되어 복원에서 빠진 입금액 수. */
+    public int droppedDeposits;
+    /** v0.2.8: 같은 달이 중복되어 첫 기록만 남긴 입금액 수. */
+    public int duplicateDeposits;
     public int droppedShifts;
     /** v0.0.6: 배열 안에 객체가 아니어서 건너뜈 항목 수. */
     public int droppedItems;
@@ -107,12 +115,15 @@ public final class BackupValidator {
           .append("건 · 템플릿 ").append(PayRules.won(templateCount)).append("개");
       if (adjustmentCount > 0) sb.append(" · 추가 지급·차감 ").append(PayRules.won(adjustmentCount)).append("건");
       if (leaveCount > 0) sb.append(" · 휴무·휴가 ").append(PayRules.won(leaveCount)).append("건");
+      if (depositCount > 0) sb.append(" · 입금액 ").append(PayRules.won(depositCount)).append("건");
       // v0.0.9: 최상위 exportedAt(있으면)을 읽기 쉬운 시각으로 보여 준다. 예전 v1 백업(날짜만·없음)도 그대로 동작한다.
       String exportedLabel = PayStore.exportedAtLabel(exportedAt);
       if (!exportedLabel.isEmpty()) sb.append("\n내보낸 시각: ").append(exportedLabel);
       List<String> skipped = new ArrayList<>();
       if (droppedItems > 0) skipped.add("객체가 아닌 항목 " + PayRules.won(droppedItems) + "개");
       if (droppedShifts > 0) skipped.add("날짜가 잘못된 근무 " + PayRules.won(droppedShifts) + "건");
+      if (droppedLeaves > 0) skipped.add("날짜가 잘못된 휴무·휴가 " + PayRules.won(droppedLeaves) + "건");
+      if (droppedDeposits > 0) skipped.add("귀속 월이 잘못된 입금액 " + PayRules.won(droppedDeposits) + "건");
       if (!skipped.isEmpty()) sb.append("\n건너뜀: ").append(join(skipped, ", "));
       List<String> fixed = new ArrayList<>();
       if (bomRemoved) fixed.add("앞쪽 UTF-8 BOM 제거");
@@ -123,6 +134,7 @@ public final class BackupValidator {
       if (!fixed.isEmpty()) sb.append("\n보정: ").append(join(fixed, ", "));
       List<String> notes = new ArrayList<>();
       if (unknownWorkplaceRefs > 0) notes.add("등록되지 않은 근무지를 가리키는 근무 " + PayRules.won(unknownWorkplaceRefs) + "건");
+      if (duplicateDeposits > 0) notes.add("같은 달 중복 입금액 " + PayRules.won(duplicateDeposits) + "건은 첫 기록만 유지");
       if (defaultsAdded) notes.add("기본 근무지·기본 템플릿 추가");
       if (!notes.isEmpty()) sb.append("\n참고: ").append(join(notes, ", "));
       if (skipped.isEmpty() && fixed.isEmpty() && notes.isEmpty()) sb.append("\n건너뛴 항목이나 보정한 값이 없습니다.");
@@ -232,7 +244,7 @@ public final class BackupValidator {
     if (exportedObj instanceof String) res.exportedAt = ((String) exportedObj).trim();
 
     // ---- 배열 종류 확인
-    for (String key : new String[] {"workplaces", "shifts", "templates", "adjustments"}) {
+    for (String key : new String[] {"workplaces", "shifts", "templates", "adjustments", "leaves", "deposits"}) {
       if (root.containsKey(key) && !(root.get(key) instanceof List)) {
         res.errors.add("'" + key + "' 항목이 배열이 아닙니다. 백업 파일이 손상되었습니다.");
         return res;
@@ -243,6 +255,8 @@ public final class BackupValidator {
     List<Object> sl = Json.list(root, "shifts");
     List<Object> tl = Json.list(root, "templates");
     List<Object> al = Json.list(root, "adjustments");
+    List<Object> ll = Json.list(root, "leaves");
+    List<Object> dl = Json.list(root, "deposits");
 
     // ---- 구조·참조·중복·범위 경고
     int badW = 0;
@@ -389,10 +403,70 @@ public final class BackupValidator {
       if (!wid.isEmpty() && !workplaceIds.contains(wid)) unknownAdjustWorkplace++;
     }
 
+    // v0.2.8: 휴무·휴가 기록(leaves) 점검 — PayStore.decode와 같은 규칙(cleanText 뒤 날짜·종류·근무지).
+    Set<String> seenL = new HashSet<>();
+    int badL = 0, dupL = 0, leaveBadDate = 0, leaveKindBad = 0, unknownLeaveWorkplace = 0;
+    for (Object o : ll) {
+      if (!(o instanceof Map)) {
+        badL++;
+        continue;
+      }
+      Map<?, ?> m = (Map<?, ?>) o;
+      String rawId = str(m.get("id"));
+      String rawWid = str(m.get("workplaceId"));
+      String rawDate = str(m.get("date"));
+      String rawKind = str(m.get("kind"));
+      String rawReason = str(m.get("reason"));
+      String rawMemo = str(m.get("memo"));
+      String id = PayStore.cleanText(rawId);
+      unsafeChars += PayStore.unsafeCharCount(rawId) + PayStore.unsafeCharCount(rawWid)
+          + PayStore.unsafeCharCount(rawDate) + PayStore.unsafeCharCount(rawKind)
+          + PayStore.unsafeCharCount(rawReason) + PayStore.unsafeCharCount(rawMemo);
+      String kind = PayStore.cleanText(rawKind);
+      if (!kind.isEmpty() && !LeaveEntry.isKnownKind(kind)) leaveKindBad++;
+      String d = PayStore.cleanText(rawDate);
+      if (parseDate(d) == null) {
+        leaveBadDate++;
+        continue;
+      }
+      // 날짜가 잘못돼 버리는 항목은 PayStore.decode처럼 id를 소비하지 않는다.
+      if (!id.isEmpty() && !seenL.add(id)) dupL++;
+      String wid = PayStore.cleanText(rawWid);
+      if (!wid.isEmpty() && !workplaceIds.contains(wid)) unknownLeaveWorkplace++;
+    }
+
+    // v0.2.8: 월별 실제 입금액(deposits) 점검 — 잘못된 귀속 월은 빠지고, 같은 달은 첫 기록만 남긴다.
+    Set<String> seenDep = new HashSet<>();
+    int badD = 0, depositMonthBad = 0, depositAmountOut = 0, dupDeposit = 0;
+    for (Object o : dl) {
+      if (!(o instanceof Map)) {
+        badD++;
+        continue;
+      }
+      Map<?, ?> m = (Map<?, ?>) o;
+      String rawMonth = str(m.get("month"));
+      unsafeChars += PayStore.unsafeCharCount(rawMonth);
+      String month = PayAdjustment.normalizeMonth(PayStore.cleanText(rawMonth));
+      if (month.isEmpty()) {
+        depositMonthBad++;
+        continue;
+      }
+      if (!seenDep.add(month)) dupDeposit++;
+      if (outOfRange(Json.num(asMap(m), "amount", 0), 0, PayStore.MAX_ADJUSTMENT_AMOUNT)) depositAmountOut++;
+    }
+
     if (badW > 0) res.warnings.add("workplaces 항목 중 " + badW + "개가 객체가 아니라서 건너뜁니다.");
     if (badS > 0) res.warnings.add("shifts 항목 중 " + badS + "개가 객체가 아니라서 건너뜁니다.");
     if (badT > 0) res.warnings.add("templates 항목 중 " + badT + "개가 객체가 아니라서 건너뜁니다.");
     if (badA > 0) res.warnings.add("adjustments 항목 중 " + badA + "개가 객체가 아니라서 건너뜁니다.");
+    if (badL > 0) res.warnings.add("leaves 항목 중 " + badL + "개가 객체가 아니라서 건너뜁니다.");
+    if (badD > 0) res.warnings.add("deposits 항목 중 " + badD + "개가 객체가 아니라서 건너뜁니다.");
+    if (leaveBadDate > 0) res.warnings.add("날짜(yyyy-MM-dd)가 없거나 잘못된 휴무·휴가 " + leaveBadDate + "건은 복원에서 빠집니다.");
+    if (leaveKindBad > 0) res.warnings.add("알 수 없는 휴무·휴가 종류(kind) " + leaveKindBad + "건은 정기 휴무로 읽습니다.");
+    if (unknownLeaveWorkplace > 0) res.warnings.add("등록되지 않은 근무지를 가리키는 휴무·휴가 " + unknownLeaveWorkplace + "건은 어느 근무지에도 반영되지 않습니다.");
+    if (dupL > 0) res.warnings.add("같은 id의 휴무·휴가가 " + dupL + "건 있습니다. 첫 기록만 id를 유지하고 나머지는 새 id로 바꿉니다.");
+    if (depositMonthBad > 0) res.warnings.add("귀속 월(yyyy-MM)이 없거나 잘못된 입금액 " + depositMonthBad + "건은 복원에서 빠집니다.");
+    if (dupDeposit > 0) res.warnings.add("같은 달의 입금액이 " + dupDeposit + "번 있습니다. 첫 기록만 남깁니다.");
     if (adjustMonthBad > 0) res.warnings.add("귀속 월(yyyy-MM)이 없거나 잘못된 추가 지급·차감 " + adjustMonthBad + "건은 복원에서 빠집니다.");
     if (unknownAdjustWorkplace > 0) res.warnings.add("등록되지 않은 근무지를 가리키는 추가 지급·차감 " + unknownAdjustWorkplace
         + "건은 어느 정산에도 반영되지 않습니다.");
@@ -421,6 +495,7 @@ public final class BackupValidator {
     if (offDaysOut > 0) rangeNotes.add("한 달 고정 휴무일 " + offDaysOut + "건(0~" + PayStore.MAX_MONTHLY_OFF_DAYS + "일)");
     if (fixedOut > 0) rangeNotes.add("월 고정 수당·식대 " + fixedOut + "건(최대 " + PayRules.won(PayStore.MAX_FIXED_ALLOWANCE) + "원)");
     if (adjustAmountOut > 0) rangeNotes.add("추가 지급·차감 금액 " + adjustAmountOut + "건(최대 " + PayRules.won(PayStore.MAX_ADJUSTMENT_AMOUNT) + "원)");
+    if (depositAmountOut > 0) rangeNotes.add("실제 입금액 " + depositAmountOut + "건(최대 " + PayRules.won(PayStore.MAX_ADJUSTMENT_AMOUNT) + "원)");
     if (!rangeNotes.isEmpty()) {
       res.warnings.add("허용 범위를 벗어난 숫자를 보정합니다: " + join(rangeNotes, ", ") + ".");
     }
@@ -443,14 +518,18 @@ public final class BackupValidator {
     res.templateCount = res.data.templates.size();
     res.adjustmentCount = res.data.adjustments.size();
     res.leaveCount = res.data.leaves.size();
+    res.depositCount = res.data.deposits.size();
     res.droppedShifts = badDates;
-    res.droppedItems = badW + badS + badT + badA;
-    res.renamedIds = dupW + dupS + dupT + dupA;
+    res.droppedLeaves = leaveBadDate;
+    res.droppedDeposits = depositMonthBad;
+    res.duplicateDeposits = dupDeposit;
+    res.droppedItems = badW + badS + badT + badA + badL + badD;
+    res.renamedIds = dupW + dupS + dupT + dupA + dupL;
     res.cleanedChars = unsafeChars;
     res.adjustedTimes = shiftTimeOut + templateTimeOut + regTimeOut;
     res.holidayModeBad = holidayModeBad;
     res.clampedNumbers = wageOut + breakOut + startDayOut + payDayOut + allowOut + goalOut + salaryOut + offDaysOut
-        + fixedOut + adjustAmountOut + leaveDaysOut;
+        + fixedOut + adjustAmountOut + leaveDaysOut + depositAmountOut;
     res.unknownWorkplaceRefs = unknownWorkplace;
     res.defaultsAdded = wl.isEmpty() || tl.isEmpty();
     res.ok = res.errors.isEmpty();

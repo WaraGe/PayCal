@@ -108,13 +108,15 @@ public final class SettingsGroups {
   /**
    * 업데이트·앱 정보 묶음 요약: 현재가 최신이면 "v0.2.7 · 최신", 확인 전이면 "v0.2.7 · 확인 전",
    * 새 버전이 있으면 "v0.2.7 · 새 버전 v0.2.8".
+   * v0.2.8: 단순 문자열 비교 대신 버전 비교를 써서, 직접 설치한 새 버전이 캐시된 옛 버전보다
+   * 높거나 프리릴리스(0.2.8-beta)만 있을 때 "새 버전"으로 잘못 안내하지 않는다.
    */
   public static String updateSubtitle(String currentVersion, String latestVersion) {
     String cur = cleanVersion(currentVersion);
     if (cur.isEmpty()) return "버전 정보 없음";
     String latest = cleanVersion(latestVersion);
     if (latest.isEmpty()) return "v" + cur + " · 확인 전";
-    if (!latest.equals(cur)) return "v" + cur + " · 새 버전 v" + latest;
+    if (AppUpdater.isNewer(cur, latest)) return "v" + cur + " · 새 버전 v" + latest;
     return "v" + cur + " · 최신";
   }
 

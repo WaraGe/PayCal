@@ -768,8 +768,9 @@ public final class MainActivity extends Activity {
       bg.setStroke(Math.max(1, dp(1)), ink(R.color.op_choice_stroke));
     }
     t.setBackground(new RippleDrawable(ColorStateList.valueOf(0x33000000), bg, null));
-    t.setPadding(dp(14), dp(9), dp(14), dp(9));
-    t.setMinHeight(dp(42));
+    // v0.2.8: 칩 높이 42 → 38dp, 여백 14/9 → 12/6dp — 줄 높이를 잡아먹지 않는 알약 크기.
+    t.setPadding(dp(12), dp(6), dp(12), dp(6));
+    t.setMinHeight(dp(DialogLayout.CHIP_HEIGHT_DP));
     t.setGravity(Gravity.CENTER);
     t.setSingleLine(true);
     t.setClickable(true);
@@ -874,7 +875,7 @@ public final class MainActivity extends Activity {
     EditText e = new EditText(this);
     e.setHint(hint);
     e.setText(value == null ? "" : value);
-    e.setTextSize(15);
+    e.setTextSize(DialogLayout.BODY_SP);
     e.setTextColor(ink(R.color.op_text));
     e.setHintTextColor(ink(R.color.op_text_muted));
     e.setBackground(Views.rounded(this, ink(R.color.op_choice_fill), 12));
@@ -914,7 +915,7 @@ public final class MainActivity extends Activity {
   private Button pickerField(int iconRes) {
     Button b = new Button(this);
     b.setAllCaps(false);
-    b.setTextSize(15);
+    b.setTextSize(DialogLayout.BODY_SP);
     b.setTypeface(Views.medium());
     b.setTextColor(ink(R.color.op_text));
     GradientDrawable bg = Views.rounded(this, ink(R.color.op_choice_fill), 12);
@@ -1000,7 +1001,7 @@ public final class MainActivity extends Activity {
       }));
       TextView title = new TextView(this);
       title.setText(shown[0] + "년 " + shown[1] + "월");
-      title.setTextSize(Views.HEADING);
+      title.setTextSize(DialogLayout.TITLE_SP);
       title.setTypeface(Views.medium());
       title.setTextColor(ink(R.color.op_text));
       title.setGravity(Gravity.CENTER);
@@ -1089,7 +1090,9 @@ public final class MainActivity extends Activity {
         renderMonth[0].run();
       });
       todayBtn.setContentDescription("오늘 날짜 선택");
-      quick.addView(todayBtn, new LinearLayout.LayoutParams(0, -2, 1f));
+      // v0.2.8: 꽉 찬 가로 버튼 대신 가운데 작은 [오늘] 알약.
+      quick.setGravity(Gravity.CENTER);
+      quick.addView(todayBtn, new LinearLayout.LayoutParams(LinearLayout.LayoutParams.WRAP_CONTENT, LinearLayout.LayoutParams.WRAP_CONTENT));
       LinearLayout.LayoutParams qlp = new LinearLayout.LayoutParams(-1, -2);
       qlp.setMargins(0, dp(8), 0, 0);
       content.addView(quick, qlp);
@@ -1183,12 +1186,12 @@ public final class MainActivity extends Activity {
     FormDialogBox box = new FormDialogBox(this, formDialogMaxHeightPx());
     box.setOrientation(LinearLayout.VERTICAL);
     box.setBackground(LiquidGlassDrawable.dialog(this));
-    int pad = dp(22);
+    int pad = dp(DialogLayout.PADDING_DP);
     box.setPadding(pad, pad, pad, pad);
 
     TextView t = new TextView(this);
     t.setText(title);
-    t.setTextSize(Views.TITLE);
+    t.setTextSize(DialogLayout.TITLE_SP);
     t.setTypeface(Views.medium());
     t.setTextColor(ink(R.color.op_text));
     box.addView(t);
@@ -1731,12 +1734,12 @@ public final class MainActivity extends Activity {
     FormDialogBox box = new FormDialogBox(this, formDialogMaxHeightPx());
     box.setOrientation(LinearLayout.VERTICAL);
     box.setBackground(LiquidGlassDrawable.dialog(this));
-    int pad = dp(22);
+    int pad = dp(DialogLayout.PADDING_DP);
     box.setPadding(pad, pad, pad, pad);
 
     TextView t = new TextView(this);
     t.setText("연도 · 월 선택");
-    t.setTextSize(Views.TITLE);
+    t.setTextSize(DialogLayout.TITLE_SP);
     t.setTypeface(Views.medium());
     t.setTextColor(ink(R.color.op_text));
     box.addView(t);
@@ -2834,7 +2837,7 @@ public final class MainActivity extends Activity {
     FormDialogBox box = new FormDialogBox(this, formDialogMaxHeightPx());
     box.setOrientation(LinearLayout.VERTICAL);
     box.setBackground(LiquidGlassDrawable.dialog(this));
-    int pad = dp(24);
+    int pad = dp(DialogLayout.PADDING_DP);
     box.setPadding(pad, pad, pad, pad);
 
     String[] wd = {"월", "화", "수", "목", "금", "토", "일"};
@@ -2842,7 +2845,7 @@ public final class MainActivity extends Activity {
     String titleText = date.getMonthValue() + "월 " + date.getDayOfMonth() + "일 (" + wd[date.getDayOfWeek().getValue() - 1] + ")";
     TextView title = new TextView(this);
     title.setText(titleText);
-    title.setTextSize(Views.TITLE);
+    title.setTextSize(DialogLayout.TITLE_SP);
     title.setTypeface(Views.medium());
     title.setTextColor(ink(date.getDayOfWeek().getValue() == 7 || h != null ? R.color.cal_sunday : R.color.op_text));
     box.addView(title);
@@ -3473,12 +3476,14 @@ public final class MainActivity extends Activity {
     FormDialogBox box = new FormDialogBox(this, formDialogMaxHeightPx());
     box.setOrientation(LinearLayout.VERTICAL);
     box.setBackground(LiquidGlassDrawable.dialog(this));
-    int pad = dp(28);
+    int pad = dp(DialogLayout.PADDING_DP);
     box.setPadding(pad, pad, pad, pad);
 
     TextView t = new TextView(this);
     t.setText(title);
-    t.setTextSize(Views.TITLE);
+    // v0.2.8: 업데이트 팝업 제목 20 → 17sp, 본문 15 → 14sp, 여백 28 → 20dp —
+    // 360dp 휴대폰과 960×540dp 가로 태블릿에서 글자가 커서 본문이 잘리던 문제를 고친다.
+    t.setTextSize(DialogLayout.TITLE_SP);
     t.setTypeface(Views.medium());
     t.setTextColor(ink(R.color.op_text));
     box.addView(t);
@@ -3487,7 +3492,7 @@ public final class MainActivity extends Activity {
     content.setOrientation(LinearLayout.VERTICAL);
     TextView m = new TextView(this);
     m.setText(message == null ? "" : message);
-    m.setTextSize(Views.BODY);
+    m.setTextSize(DialogLayout.BODY_SP);
     m.setTextColor(ink(R.color.op_text_secondary));
     m.setLineSpacing(0f, 1.18f);
     m.setMinHeight(dp(20));
@@ -3536,12 +3541,12 @@ public final class MainActivity extends Activity {
     FormDialogBox box = new FormDialogBox(this, formDialogMaxHeightPx());
     box.setOrientation(LinearLayout.VERTICAL);
     box.setBackground(LiquidGlassDrawable.dialog(this));
-    int pad = dp(22);
+    int pad = dp(DialogLayout.PADDING_DP);
     box.setPadding(pad, pad, pad, pad);
 
     TextView t = new TextView(this);
     t.setText(title);
-    t.setTextSize(Views.TITLE);
+    t.setTextSize(DialogLayout.TITLE_SP);
     t.setTypeface(Views.medium());
     t.setTextColor(ink(R.color.op_text));
     box.addView(t);
@@ -3642,6 +3647,15 @@ public final class MainActivity extends Activity {
       Workplace cw = data.workplace(chosenWid[0]);
       if (cw == null) {
         wageHint.setText("");
+        return;
+      }
+      // v0.2.8: 월급제(정직원) 근무지에 시급 0원·최저시급 안내를 보여 주던 문제를 고쳤다 —
+      // 월 기본급과 통상시급을 보여 주고 최저시급 비교는 시급제에만 한다.
+      if (cw.isSalaried()) {
+        long ordinary = PayCalculator.effectiveHourlyWage(cw);
+        wageHint.setText("월급제 · 기본급 " + PayRules.won(cw.baseSalary) + "원"
+            + (ordinary > 0 ? " · 통상시급 " + PayRules.won(ordinary) + "원" : ""));
+        wageHint.setTextColor(ink(R.color.op_text_secondary));
         return;
       }
       int y = year;
@@ -6116,7 +6130,7 @@ public final class MainActivity extends Activity {
     row.setBackground(new RippleDrawable(ColorStateList.valueOf(ink(R.color.op_outline)), null, Views.rounded(this, 0xffffffff, 12)));
     TextView tv = new TextView(this);
     tv.setText(title);
-    tv.setTextSize(15);
+    tv.setTextSize(Views.BODY);
     tv.setTypeface(Views.medium());
     tv.setTextColor(ink(R.color.op_text));
     tv.setSingleLine(true);
@@ -6667,6 +6681,8 @@ public final class MainActivity extends Activity {
 
     // ---- v0.2.6: 기본 출퇴근 시간(예: 16:00~22:00) — 범위 밖 근무는 자동 연장 1.5배
     salarySection.addView(formLabel("기본 출퇴근 시간 (예: 16:00~22:00)"));
+    // v0.2.8: 「기본 출퇴근 시간 사용」을 끄면 제목과 시각 버튼 줄도 함께 숨겨 빈 라벨만 남지 않게 한다.
+    final View regTitle = salarySection.getChildAt(salarySection.getChildCount() - 1);
     final boolean[] regEnabled = {isNew || RegularHours.isSet(existing.regularStartMin, existing.regularEndMin)};
     int initRegStart = isNew || !RegularHours.isSet(existing.regularStartMin, existing.regularEndMin) ? 16 * 60 : existing.regularStartMin;
     int initRegEnd = isNew || !RegularHours.isSet(existing.regularStartMin, existing.regularEndMin) ? 22 * 60 : existing.regularEndMin;
@@ -6774,6 +6790,8 @@ public final class MainActivity extends Activity {
       int re = parseClockMinutes(regEndBtn.getText().toString(), -1);
       regStartBtn.setVisibility(regEnabled[0] ? View.VISIBLE : View.GONE);
       regEndBtn.setVisibility(regEnabled[0] ? View.VISIBLE : View.GONE);
+      regTitle.setVisibility(regEnabled[0] ? View.VISIBLE : View.GONE);
+      regRow.setVisibility(regEnabled[0] ? View.VISIBLE : View.GONE);
       if (regEnabled[0] && RegularHours.isSet(rs, re)) {
         long base = parseMoney(salaryEdit.getText().toString());
         long allow = parseMoney(allowEdit.getText().toString());
@@ -7460,7 +7478,7 @@ public final class MainActivity extends Activity {
     String cur = "v" + UpdateCenter.currentVersion(this);
     String newer = "v" + release.version;
     String msg = "현재 " + cur + " → 새 버전 " + newer + "이 있습니다.";
-    String summary = AppUpdater.summarizeBody(release.body, 700);
+    String summary = AppUpdater.summarizeBody(release.body, UpdatePopup.SUMMARY_CHARS);
     if (!summary.isEmpty()) msg = msg + "\n\n" + summary;
     showGlassDialog("업데이트 " + newer, msg, "업데이트", "나중에",
         () -> startUpdateDownload(release), () -> UpdateCenter.snoozeVersion(this, release.version), false);

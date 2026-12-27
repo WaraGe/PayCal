@@ -9,7 +9,7 @@
 PayCal 讓你在 **像 Naver 日曆一樣一目瞭然的月曆**上記錄班表，並依韓國 2026·2027 年最低工資、法定公休日、
 《勞動基準法》的週休津貼（주휴수당）與加班/夜間/休假加班加成、3.3% 或四大保險扣除，計算出預估實領金額。
 
-目前版本：**v0.2.7**（`versionCode 27`）· 套件 `dev.warage.paycal` · 授權 GPL-3.0-only
+目前版本：**v0.2.8**（`versionCode 28`）· 套件 `dev.warage.paycal` · 授權 GPL-3.0-only
 
 ## 分頁與區塊
 
@@ -19,6 +19,15 @@ PayCal 讓你在 **像 Naver 日曆一樣一目瞭然的月曆**上記錄班表�
 | **급여·통계（薪資·統計）** | `SUMMARY` · `SEARCH` · `BREAKDOWN` · `BY WORKPLACE` · `WEEKLY ALLOWANCE` | 依結算月與工作地點篩選的結算摘要（稅前·預估實領·扣除·發薪日 D-day·目標進度條·統計摘要）、最近6個月比較與年度累計、工時紀錄搜尋（`[수정]` 直接修改）、逐項明細、各地點彙總、每週週休津貼表與週休漏損檢查。 |
 | **스캔（掃描）** | `SCAN` | 拍攝或選擇薪資單·勞動契約照片，**EXIF 旋轉校正**後裝置端 OCR（Tesseract 韓文+英文）·可選 Gemini API，在結果視窗用時間選擇器修正工時並儲存範本，剪貼簿·分享文字自動填入。 |
 | **설정（設定）** | `WORKPLACES` · `TEMPLATES` · `QUICK CLOCK` · `EXPORT · BACKUP` · `OCR` · `THEME` · `LIQUID GLASS` · `ICON` · `UPDATE` · `ABOUT` | 工作地點管理·範本·出退勤計時·CSV/文字/JSON 匯出與備份/還原·本人 Gemini API 金鑰（OCR 卡）·主題·Liquid Glass·5 種應用圖示·更新·應用資訊。 |
+
+## v0.2.8 新功能
+
+- **按鈕尺寸整理（`Views.styledButton`·`DialogLayout`）**：動作按鈕改為 14sp、高 40dp、左右 16dp/上下 8dp、按鈕間距 8dp（原 15sp、50dp、20/12dp）。列表裡的 `[수정]`/`[삭제]` 精簡膠囊（13sp、34dp）維持不變。輸入框與日期/時間選擇欄位 14sp，選擇標籤 38dp、12/6dp，設定分組標題 14sp。
+- **更新彈窗與所有對話框文字大小（`DialogLayout.TITLE_SP`·`BODY_SP`·`PADDING_DP`）**：標題 20 → 17sp，內文 15 → 14sp，內距 28/24/22 → 20dp，更新彈窗的更新摘要 700 → 560 字（`UpdatePopup.SUMMARY_CHARS`）。在 360×640dp 手機上內文捲動區約 367dp，在 960×540dp 橫向平板上約 330dp，修正文字過大導致彈窗內文被截斷的問題。
+- **小型 UI 修正**：日期選擇器的 `[오늘]` 按鈕不再佔滿整列，改為置中的小膠囊。在工作場所編輯中關閉 `기본 출퇴근 시간 사용` 時，標題與起訖時間列也一起隱藏。月薪制工作場所在班次編輯中顯示 `월급제 · 기본급 N원 · 통상시급 N원`，不再顯示 `시급 0원` 與最低工資警告。
+- **安全 · 邏輯修正**：`GeminiOcr.recognizeAt` 在傳送 `x-goog-api-key` 前會正規化含 BOM/零寬字元的金鑰，`redact` 也會遮蔽正規化後的金鑰。`AppUpdater.summarizeBody`、`GeminiOcr.snippet` 不再從表情符號（代理對）中間截斷。`SettingsGroups.updateSubtitle` 改為比較版本（`AppUpdater.isNewer`），本機安裝的較新版本或預發版顯示 `최신`。`BackupValidator` 檢查 `leaves`、`deposits` 陣列及其日期、種類、工作場所參照、歸屬月、重複與金額上限，並寫入警告與摘要。`Payslip.ActualDeposit` 立即依備份上限（100,000,000 韓元）截斷。`ScanProvider.query` 使用 `sanitizeProjection`。`UpdateCenter` 也會把意外錯誤記錄為上次檢查失敗，15 分鐘後重試。
+- **驗證**：JVM 單元測試全部通過。發布說明：[docs/releases/v0.2.8.md](docs/releases/v0.2.8.md)
+- **未在實機驗證**：360dp 與橫向平板上的按鈕高度、彈窗文字與捲動位置，日期選擇器 `[오늘]` 膠囊，以及基本上下班時間開關的隱藏效果未在本建置環境（無 KVM）中執行驗證。
 
 ## v0.2.7 新功能
 
@@ -321,8 +330,8 @@ PayCal 讓你在 **像 Naver 日曆一樣一目瞭然的月曆**上記錄班表�
 
 ## 下載與安裝
 
-- Releases：<https://github.com/WaraGe/PayCal/releases/latest> — `PayCal-0.2.7.apk` 與 `PayCal-0.2.7.apk.sha256`
-- 版本說明：[docs/releases/v0.2.7.md](docs/releases/v0.2.7.md)
+- Releases：<https://github.com/WaraGe/PayCal/releases/latest> — `PayCal-0.2.8.apk` 與 `PayCal-0.2.8.apk.sha256`
+- 版本說明：[docs/releases/v0.2.8.md](docs/releases/v0.2.8.md)
 - 安裝前請驗證 SHA-256。簽章：僅 APK Signature Scheme v3（minSdk 28）。
 - 應用程式內 `[근무지 · 설정] → 앱 업데이트` 會檢查 GitHub `WaraGe/PayCal`，驗證 SHA-256 後才開啟安裝畫面。
 
@@ -339,7 +348,7 @@ PayCal 讓你在 **像 Naver 日曆一樣一目瞭然的月曆**上記錄班表�
 
 ```bash
 ./build.sh                 # → paycal-unsigned.apk（使用 ANDROID_HOME 或 /workspace/.cache/toolchain/sdk）
-sh tests/run-tests.sh      # 桌面 JVM 單元測試（1,999 項檢查）
+sh tests/run-tests.sh      # 桌面 JVM 單元測試（2,235 項檢查）
 ```
 
 簽章（僅 v3）：
@@ -349,7 +358,7 @@ set -a; . /workspace/paycal-keystore/keystore.env; set +a
 apksigner sign --ks "$PAYCAL_KEYSTORE" --ks-type JKS --ks-key-alias "$PAYCAL_KEY_ALIAS" \
   --ks-pass env:PAYCAL_STORE_PASS --key-pass env:PAYCAL_KEY_PASS \
   --v1-signing-enabled false --v2-signing-enabled false --v3-signing-enabled true \
-  --min-sdk-version 28 --out PayCal-0.2.7.apk paycal-unsigned.apk
+  --min-sdk-version 28 --out PayCal-0.2.8.apk paycal-unsigned.apk
 ```
 
 發布用金鑰庫位於儲存庫外 `/workspace/paycal-keystore/`（切勿提交 `*.jks`、`keystore.env`）。
@@ -401,7 +410,7 @@ src/dev/warage/paycal/
 res/                       values(-night) colors/styles、向量圖示、5 套 mipmap 圖示
 assets/tessdata/           번들 OCR 언어 데이터 kor·eng (tessdata_fast, Apache-2.0)
 libs/tesseract4android/   Tesseract4Android 4.9.0 classes.jar + arm64-v8a·armeabi-v7a JNI .so
-tests/                     PayCalTest.java + run-tests.sh（1,999 項檢查）
+tests/                     PayCalTest.java + run-tests.sh（2,235 項檢查）
 tools/make_icons.py        產生 5 種圖示（PIL）
 docs/SOURCES.md            官方來源、公休日表、競品基準
 docs/OCR_DECISION.md       OCR 決定：v0.1.1 採用裝置端 Tesseract 的依據、檔案雜湊、可選 Gemini API 金鑰模式

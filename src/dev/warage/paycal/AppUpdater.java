@@ -47,7 +47,7 @@ public final class AppUpdater {
   public static final String RELEASES_DOWNLOAD_BASE =
       "https://github.com/" + REPO + "/releases/download/";
   /** User-Agent sent with every update request. */
-  public static final String USER_AGENT = "PayCal/0.2.7";
+  public static final String USER_AGENT = "PayCal/0.2.8";
   /** Connect/read timeout for the release check. */
   public static final int TIMEOUT_MS = 8000;
   /** Download timeout for the APK (bytes can be slower than the JSON check). */
@@ -2217,6 +2217,8 @@ public final class AppUpdater {
       while (line.startsWith("#")) line = line.substring(1).trim();
       if (line.startsWith("- ") || line.startsWith("* ")) line = "• " + line.substring(2).trim();
       line = line.replace("**", "").replace("`", "").replace("__", "");
+      // v0.2.8: 마크다운 표 정렬용으로 늘어진 공백을 한 칸으로 줄여 팝업에서 줄이 과하게 길어지지 않게 한다.
+      line = line.replaceAll("[ \\t]{2,}", " ").trim();
       if (line.isEmpty()) continue;
       if (sb.length() > 0) sb.append('\n');
       sb.append(line);
@@ -2224,7 +2226,10 @@ public final class AppUpdater {
     }
     String out = sb.toString();
     if (maxChars > 0 && out.length() > maxChars) {
-      out = out.substring(0, Math.max(0, maxChars - 1)).trim() + "…";
+      // v0.2.8: 글자를 자르는 자리가 이모지(서로게이트 쌍)의 반쪽이면 한 글자 덜어 깨진 글자를 만들지 않는다.
+      int cut = Math.max(0, maxChars - 1);
+      if (cut > 0 && Character.isHighSurrogate(out.charAt(cut - 1))) cut--;
+      out = out.substring(0, cut).trim() + "…";
     }
     return out;
   }
