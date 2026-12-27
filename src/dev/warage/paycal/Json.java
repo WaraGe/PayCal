@@ -118,6 +118,52 @@ public final class Json {
     return true;
   }
 
+  /**
+   * v0.3.0: 짝 없는 서로게이트(반쪽 이모지 — 예: 잘린 {@code \\uD83D} 이스케이프)를 버린다.
+   * 정상적인 서로게이트 쌍(이모지)은 그대로 둔다. 요약·안내 문구를 자르기 전에 불러
+   * 깨진 글자가 화면·공유 글에 남지 않게 한다. 문자열이 이미 올바르면 같은 객체를 돌려준다.
+   */
+  public static String stripLoneSurrogates(String s) {
+    if (s == null) return "";
+    boolean clean = true;
+    for (int i = 0; i < s.length(); i++) {
+      char c = s.charAt(i);
+      if (Character.isHighSurrogate(c)) {
+        if (i + 1 < s.length() && Character.isLowSurrogate(s.charAt(i + 1))) {
+          i++;
+          continue;
+        }
+        clean = false;
+        break;
+      }
+      if (Character.isLowSurrogate(c)) {
+        clean = false;
+        break;
+      }
+    }
+    if (clean) return s;
+    StringBuilder sb = new StringBuilder(s.length());
+    for (int i = 0; i < s.length(); ) {
+      char c = s.charAt(i);
+      if (Character.isHighSurrogate(c)) {
+        if (i + 1 < s.length() && Character.isLowSurrogate(s.charAt(i + 1))) {
+          sb.append(c).append(s.charAt(i + 1));
+          i += 2;
+        } else {
+          i++;
+        }
+        continue;
+      }
+      if (Character.isLowSurrogate(c)) {
+        i++;
+        continue;
+      }
+      sb.append(c);
+      i++;
+    }
+    return sb.toString();
+  }
+
 
   /**
    * v0.0.4: JSON 문법 오류. 몇 번째 줄·칸에서 무엇이 잘못됐는지 함께 담는다(백업 복원 사전 검증 안내용).

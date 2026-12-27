@@ -1,5 +1,36 @@
 # PayCal — Changelog
 
+## v0.3.0 — 2026-12-27
+
+`versionCode 30`. **NextStop v0.1.13 · PadGuard v0.1.12 · PadRemote v0.1.11의 교차 감사에서 나온 가장 강한 수정을 PayCal에 이식**하고, 그동안의 실사용 피드백(큰 버튼·열린 팝업 글꼴)에 맞춰 **태블릿 세로 버튼 알약 · 열린 다이얼로그 글꼴 배율 실시간 재계산 · 업데이트 다운로드 진행률**을 넣었습니다. 하단 탭 4개·권한 2개·단색 배경·불투명 다이얼로그는 그대로이며 기존 데이터·백업은 100% 하위 호환됩니다.
+
+### 파서·보안·진단 강화
+- **`AppUpdater` JSON 파서 (RFC 8259)**: 문자열 안의 **날것 제어 문자(U+0000..U+001F)** — 이스케이프 없는 LF·CR·TAB·NUL·U+001F — 를 이제 거절합니다(`control char in string`). 예전에는 JSON 문자열에 그대로 넣었습니다. `\uXXXX` 이스케이프는 `Json.isHex4`로 **영문·숫자 4자리 ASCII hex만** 허용(부호 `+/-`·전각 숫자·모자란 자리 거절)을 회귀 테스트로 고정했습니다. DEL(U+007F)은 C0 제어 문자가 아니라 허용됩니다.
+- **`UpdateProvider`·`ScanProvider` 열 이름 정리 (`AppUpdater.isBlankColumn`)**: `String.trim()`이 지우지 못하는 보이지 않는 공백·문자만 있는 열 이름 — NBSP `U+00A0`, 전각 공백 `U+3000`, BOM `U+FEFF`, 너비 0 문자 `U+200B–U+200D`·`U+2060` — 도 빈 열 이름으로 보고 버립니다(남는 열이 없으면 `[_display_name, _size]`). MatrixCursor에 보이지 않는 이름의 열이 들어가 호출부가 깨지던 문제를 막습니다.
+- **`GeminiOcr.redact` PEM 개인키 블록 가림 (`PRIVATE_KEY_BLOCK`)**: `-----BEGIN [RSA|EC|OPENSSH|ENCRYPTED] PRIVATE KEY-----` 와 `-----BEGIN PGP PRIVATE KEY BLOCK-----`부터 짝이 맞는 `-----END …-----`까지(끝 줄이 잘린 블록은 문자열 끝까지) 통째로 `••••` 하나로 가립니다. 키 치환·AIza 패턴보다 먼저 적용합니다.
+- **짝 없는 서로게이트 정리 (`Json.stripLoneSurrogates`)**: `AppUpdater.summarizeBody`·`GeminiOcr.redact`·`GeminiOcr.snippet`이 잘라내기 전에 잘린 `\uD83D` 같은 반쪽 이모지를 먼저 버려 깨진 글자가 팝업·오류 문구에 남지 않습니다. 정상 이모지(서로게이트 쌍)는 그대로 둡니다.
+
+### 업데이트 다운로드 진행률 (`UpdateProgress`·`AppUpdater.downloadBytes`)
+- **`UpdateProgress` (순수 Java)**: `percent(done, total)`은 `done * 100`이 long을 넘지 않게 실수 비율로 계산(예: `Long.MAX_VALUE - 1 / Long.MAX_VALUE` = 99%)하고, 받은 양은 전체를 넘지 않게 잘라 보여 줍니다(`format(9,000,000, 5,000,000)` → `100% · 4.8 / 4.8 MB`). `format`·`unknown`·`busyLine`·`shouldEmit` 제공.
+- **진행 콜백**: `AppUpdater.downloadBytes(url, ProgressListener)`가 `Content-Length` 기준으로 받은 양·전체 크기를 알립니다. `shouldEmit`이 퍼센트가 바뀔 때·최소 150ms 간격으로 제한하되, **마지막 100%(`done >= total`) 콜백은 제한 시간과 상관없이 절대 버리지 않습니다**. `UpdateCenter.downloadAndVerify`에 5번째 인자 오버로드를 추가하고, UPDATE 카드 진행 줄이 화면을 다시 그리지 않고 글자만 `업데이트 내려받는 중… 42% · 0.9 / 2.1 MB`로 바뀝니다(`updateBusyView`).
+
+### UI 크기·실시간 설정
+- **태블릿 세로 버튼 알약 (`DialogLayout.verticalButtonWidthSpec`·`Views.styledButton`)**: 넓은 화면(≥600dp)의 세로 카드·다이얼로그 버튼은 `WRAP_CONTENT` 알약으로 묶어 버튼 하나가 800dp+ 폭을 가로지르지 않습니다. 폰(360dp)의 전체 폭 버튼과 가로 줄의 균등 weight 버튼은 그대로입니다.
+- **열려 있는 다이얼로그 글꼴 실시간 재계산 (`Views.refitTextSizes`·`MainActivity.refitActiveDialogText`)**: `fontScale`·`density`도 manifest `configChanges`라 Activity가 재생성되지 않습니다. `Views.textSize`가 TextView에 `(sp, 상한)`을 `R.id.tag_text_spec` 태그로 기억해 두고, `onConfigurationChanged`에서 글꼴 배율·밀도가 바뀐 것을 감지하면 열린 다이얼로그(activeDialog·pickerDialog)의 모든 글자(제목·본문·버튼·입력칸·캡션)를 **다시 1.25×/1.2× 상한 안에서** 다시 칠하고 창 폭과 `FormDialogBox` 높이 상한도 새 화면에 맞춥니다. v0.2.9까지는 팝업이 열린 채 글꼴을 바꾸면 페이지는 다시 그려지는데 팝업 글자만 옛 px 크기로 남았습니다.
+- **앱 정보 요약 (`AppFacts.FEATURE_SUMMARY`)**: v0.3.0 항목(태블릿 세로 버튼 알약·열린 팝업 글꼴 실시간 재계산·다운로드 진행률)을 기존 요약에 이어 붙였습니다.
+
+### 계산·저장 감사
+- **월 고정 식대·고정수당 극단값 (`PayCalculator`)**: `fixedMealNonTax`·`fixedAllowance`를 `PayStore.MAX_FIXED_ALLOWANCE`(1억 원)로 바로 잘라 `Long.MAX_VALUE`가 `gross`·`taxable` 합계를 넘침으로 음수로 돌리지 않습니다(`PayStore.decode`·`BackupValidator`와 같은 한도 — 음수는 0원). 초과 식대는 20만 원까지 비과세·나머지 과세가 그대로입니다.
+- **휴가와 근무가 겹친 날 (`restDays`)**: 반차(4h)와 같은 날 근무처럼 유급 휴가와 실제 근무가 한 날짜에 함께 있으면 그날을 근무일과 휴가일로 두 번 빼 `restDays`가 1일 적게 나오던 문제를 고쳤습니다. 이제 휴가만 있는 날(`leaveOnlyDays`)만 휴가일로 빼서 고정 휴무 참고치가 정확합니다.
+- **공휴일 급여 방식 + 휴가 겹침 검증**: 공휴일(`legal`/`extra_15`)에 같은 날 유급 휴가와 근무가 함께 있을 때 공휴일 가산이 실제 근무 시간에만 붙고(휴가 시간 제외), 휴가만 있는 공휴일은 가산 0원임을 `extra_15`·`legal`·시급제 반차 조합으로 테스트에 고정했습니다.
+- **`GeminiOcr.maskKey`**: 짧은 키·비ASCII(한글) 키는 아무 글자도 드러내지 않고 빈 문자열을 돌려줍니다(정상 키는 끝 4자리만).
+
+### 저장·검증
+- JVM 단위 테스트 **2,313/2,313 통과**(`sh tests/run-tests.sh`), v0.3.0 신규 검사 45개(`v030Audit`): RFC 8259 날것 제어 문자·`\uXXXX` 엄격 4자리 hex, `isBlankColumn`·보이지 않는 열 이름 13종, `GeminiOcr.redact` PEM 6종·잘린 블록·서로게이트·`snippet` 절단, `Json.stripLoneSurrogates`, `maskKey` 짧은/한글 키, `UpdateProgress` overflow·클램프·`shouldEmit` 마지막 100% 보장, `downloadBytes(url, listener)` 실제 HTTP 진행 콜백(단조 증가·마지막 100%), `verticalButtonWidthSpec`, `Views.refitTextSizes`·`onConfigurationChanged`·`refitActiveDialogText` 소스 계약, 식대·고정수당 `Long.MAX_VALUE`/음수, `BackupValidator` 같은 한도 경고, 공휴일+휴가+근무 4조합, `restDays` 30일.
+- 매니페스트 `versionCode 30` / `versionName 0.3.0`, `AppUpdater.USER_AGENT` `PayCal/0.3.0`, `AppFacts.FEATURE_SUMMARY`, `docs/releases/v0.3.0.md`, `docs/SOURCES.md` 27절, 6개 언어 README v0.3.0 절.
+- 릴리스 자산 `PayCal-0.3.0.apk` (**9,823,001 bytes**, SHA-256 `011a813683a3ae99abc0f503c7b1d9e23f839b82a118a65c83bd09ebaf65bb73`) · `PayCal-0.3.0.apk.sha256` (GitHub Releases `Latest`).
+- 기존 `/workspace/paycal-keystore/` 재사용, APK Signature Scheme v3 전용. 실기기 미검증: 태블릿 세로 버튼 알약, 팝업을 연 채 글꼴 크기를 바꿨을 때의 실시간 재계산, 업데이트 다운로드 진행률 표시.
+
 ## v0.2.9 — 2026-12-27
 
 `versionCode 29`. **시스템 글꼴 배율 상한**과 **가로 태블릿 버튼 폭 420dp 상한**, **달력 칸 세로 예산(6 화면 × 4 글꼴 배율)**을 넣고, 업데이트 팝업 요약을 화면·글꼴에 맞춰 계산하며 마크다운 표 구분줄·수평선을 지웁니다. 그 밖에 심층 감사에서 찾은 로직·보안 문제를 고쳤습니다. 하단 탭 4개·권한 2개·단색 배경·불투명 다이얼로그는 그대로이며 기존 데이터·백업은 100% 하위 호환됩니다.

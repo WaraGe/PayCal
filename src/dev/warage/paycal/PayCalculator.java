@@ -529,6 +529,8 @@ public final class PayCalculator {
       // v0.2.7: 공휴일 급여 방식 — 법정 기준(기본) / 추가수당형(빨간날 별도 1.5배).
       final String holidayMode = PayRules.normalizeHolidayPayMode(w.holidayPayMode);
       final boolean holidayExtraMode = salaried && PayRules.HOLIDAY_EXTRA_15.equals(holidayMode);
+      // v0.3.0: 휴가만 있고 근무가 없는 날 수 — 고정 휴무 참고치(restDays)에서 근무일과 겹치지 않게 센다.
+      int leaveOnlyDays = 0;
 
       for (LocalDate d : dates) {
         List<Shift> dayShifts = byDay.get(d);
@@ -574,6 +576,9 @@ public final class PayCalculator {
         t.absentCount += absent;
         if (absent > 0) t.absentDays++;
         if (hasLeave) t.leaveDays++;
+        // v0.3.0: 같은 날에 유급 휴가와 실제 근무가 함께 있으면 그 날은 '근무한 날'이다 —
+        // 고정 휴무 참고치(restDays = 달력일 − 근무일 − 휴가일)에서 두 번 깎지 않도록 휴가만 있는 날만 따로 센다.
+        if (hasLeave && worked == 0) leaveOnlyDays++;
         if (hasSpecial) t.specialWorkDays++;
         t.paidLeaveMinutes += paidLeaveMin;
         t.minutes += worked;
@@ -739,8 +744,10 @@ public final class PayCalculator {
       t.baseSalary = salaried ? w.baseSalary : 0;
       t.monthlyOffDays = salaried ? PayRules.normalizeOffDays(w.monthlyOffDays) : 0;
       // v0.2.4: 월 고정 과세 수당·월 고정 식대(월 200,000원까지 비과세, 초과분은 과세).
-      t.fixedAllowance = salaried ? Math.max(0L, w.fixedAllowance) : 0L;
-      t.fixedMealNonTax = salaried ? Math.max(0L, w.fixedMealNonTax) : 0L;
+      // v0.3.0: 저장 한도(PayStore.MAX_FIXED_ALLOWANCE = 1억 원)로 바로 잘라 극단값(Long.MAX_VALUE)이
+      // 합계(gross·taxable)를 long 넘침으로 음수로 돌리지 않게 한다(PayStore.decode·BackupValidator와 같은 한도).
+      t.fixedAllowance = salaried ? Math.max(0L, Math.min(PayStore.MAX_FIXED_ALLOWANCE, w.fixedAllowance)) : 0L;
+      t.fixedMealNonTax = salaried ? Math.max(0L, Math.min(PayStore.MAX_FIXED_ALLOWANCE, w.fixedMealNonTax)) : 0L;
       t.fixedMealNonTaxFree = PayRules.mealNonTaxFree(t.fixedMealNonTax);
       t.fixedMealTaxable = PayRules.mealTaxableExcess(t.fixedMealNonTax);
       if (salaried) t.hourlyWage = wage;
@@ -821,9 +828,10 @@ public final class PayCalculator {
       if (t.paidLeavePay > 0 && !t.paidLeaveFormula.isEmpty()) fPaidLeave.add(t.paidLeaveFormula);
 
       // v0.2.4: 월급제 고정 휴무 참고치 — 달력 일수 - 근무일수 - 휴가일수 = 쉰 날, 고정 휴무일 대비 초과 근무.
+      // v0.3.0: 휴가와 근무가 겹친 날은 근무일로만 세고(휴가만 있는 날 leaveOnlyDays) 두 번 빼지 않는다.
       if (salaried) {
         t.calendarDays = calDays;
-        t.restDays = Math.max(0, calDays - t.workedDays - t.leaveDays);
+        t.restDays = Math.max(0, calDays - t.workedDays - leaveOnlyDays);
         t.excessOffDays = t.monthlyOffDays > 0 ? Math.max(0, t.monthlyOffDays - t.restDays) : 0;
       }
 

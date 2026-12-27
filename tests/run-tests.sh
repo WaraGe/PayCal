@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # SPDX-License-Identifier: GPL-3.0-only
-# PayCal v0.0.3 — desktop JVM unit tests (pure-Java core, no Android imports).
+# PayCal v0.3.0 — desktop JVM unit tests (pure-Java core, no Android imports).
 set -eu
 
 ROOT=$(cd "$(dirname "$0")/.." && pwd)
@@ -24,6 +24,7 @@ mkdir -p build/test-classes
   src/dev/warage/paycal/FontScale.java \
   src/dev/warage/paycal/IconChoice.java \
   src/dev/warage/paycal/UpdatePopup.java \
+  src/dev/warage/paycal/UpdateProgress.java \
   src/dev/warage/paycal/AppFacts.java \
   src/dev/warage/paycal/AppUpdater.java \
   src/dev/warage/paycal/Lang.java \

@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- SPDX-License-Identifier: GPL-3.0-only -->
+<!-- PayCal v0.3.0: Views.textSize가 TextView에 남기는 (sp, 상한) 기록을 찾는 태그 키. -->
+<resources>
+  <item name="tag_text_spec" type="id"/>
+</resources>

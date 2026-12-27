@@ -629,3 +629,32 @@ WorkersNote https://workersnote.com/alba_note · 하우머치 Google Play https:
 - **로직·보안 수정 (`PayStore`·`PayRules`·`ShiftSearch`·`RecentMonths`·`DocumentParser`·`AppUpdater`)**: 백업 복원의
   long→int 캐스트 넘침 방지, `Long.MIN_VALUE` 표시, 꺼진 야간 가산 미적용, 잘못된 월·시각 방어, http/https 외 리다이렉트 거절은
   모두 순수 Java 규칙으로 기존 §23~§25의 백업·계산 규칙을 그대로 따릅니다. 외부 출처·권한 추가 없음.
+
+## 27. 교차 감사 보안·파서·진행률·태블릿 버튼·실시간 글꼴 재계산 (v0.3.0)
+
+- **JSON 제어 문자·유니코드 이스케이프 (`AppUpdater.string`)**: RFC 8259 §7의 "문자열 안에는 이스케이프되지 않은
+  제어 문자 U+0000..U+001F를 넣을 수 없다" 규칙(`https://www.rfc-editor.org/rfc/rfc8259#section-7`)을 GitHub 릴리스 JSON
+  파서에도 그대로 적용했습니다. `\uXXXX`는 4자리 ASCII 16진수만 인정하는 것도 같은 절의 문법입니다.
+  백업 JSON 파서(`Json`)는 v0.1.5부터 같은 규칙을 씁니다.
+- **보이지 않는 열 이름 (`AppUpdater.isBlankColumn`)**: Android `MatrixCursor`의 열 이름(`https://developer.android.com/reference/android/database/MatrixCursor`)
+  요구사항에 맞춰 NBSP(U+00A0)·전각 공백(U+3000)·BOM(U+FEFF)·너비 0 문자(U+200B–U+200D·U+2060)만 있는 이름도 빈 이름으로
+  처리합니다(Unicode `Character.isWhitespace`/`isSpaceChar` 기준). 외부 라이브러리·권한 추가 없음.
+- **PEM 개인키 블록 가림 (`GeminiOcr.PRIVATE_KEY_BLOCK`)**: RFC 7468의 PEM 표기(`-----BEGIN … PRIVATE KEY-----`,
+  `-----END … PRIVATE KEY-----`, `https://www.rfc-editor.org/rfc/rfc7468`)와 OpenPGP ASCII armor의
+  `-----BEGIN PGP PRIVATE KEY BLOCK-----`(`https://www.rfc-editor.org/rfc/rfc4880#section-6`)를 한 구역으로 보고
+  `••••`로 가립니다. 끝이 잘린 블록은 문자열 끝까지 가립니다. 짝 없는 UTF-16 서로게이트 제거는 Unicode 대리 쌍
+  정의(`https://www.unicode.org/glossary/#surrogate_pair`)를 따릅니다.
+- **업데이트 진행률 (`UpdateProgress`)**: `Content-Length`(RFC 9110 §8.6, `https://www.rfc-editor.org/rfc/rfc9110#section-8.6`)로
+  전체 크기를 알 때만 퍼센트를 보여 주고, `done * 100` long 넘침을 실수 비율로 피하며, 마지막 100% 콜백을
+  제한 시간과 상관없이 반드시 보냅니다. 외부 출처 없이 앱 내부 규칙입니다.
+- **태블릿 세로 버튼 알약 (`DialogLayout.verticalButtonWidthSpec`)**: Material 3 반응형 창 크기 지침의 좁은 단일 열 관행을 참고해
+  폭 600dp 이상 화면에서는 세로 버튼을 `WRAP_CONTENT` 알약으로, 폰에서는 `MATCH_PARENT` 전체 폭으로 둡니다
+  (`https://m3.material.io/foundations/layout/applying-layout/window-size-classes`). 권한 추가 없음.
+- **열린 다이얼로그 글꼴 실시간 재계산 (`Views.refitTextSizes`·`MainActivity.refitActiveDialogText`)**: `Configuration.fontScale`·
+  `DisplayMetrics.density` 변경 시 Activity를 다시 만들지 않고(`android:configChanges`의 `fontScale|density`,
+  `https://developer.android.com/guide/topics/manifest/activity-element#config`) 열린 다이얼로그의 TextView에
+  `R.id.tag_text_spec` 태그로 기억한 `(sp, 상한)`을 v0.2.9의 `FontScale` 상한(1.25×/1.2×) 그대로 다시 적용합니다.
+- **계산 감사 (`PayCalculator`)**: 월 고정 식대는 소득세법 시행령 제12조(월 20만 원 비과세 한도)와 `PayStore.MAX_FIXED_ALLOWANCE`
+  한도(1억 원)를, 공휴일 가산은 v0.2.7의 `holidayPayMode` 규칙을 그대로 따릅니다. 휴가와 근무가 겹친 날은 고정 휴무 참고치
+  계산에서 한 번만 뺍니다.
+

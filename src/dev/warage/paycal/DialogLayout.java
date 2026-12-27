@@ -43,6 +43,22 @@ public final class DialogLayout {
     return sp >= 12f && sp <= BUTTON_SP;
   }
 
+  // ---------------------------------------------------------------- v0.3.0 tablet pill width
+
+  /** ViewGroup.LayoutParams.WRAP_CONTENT(-2) — 태블릿의 세로 카드·다이얼로그 버튼은 내용 폭 알약. */
+  public static final int WIDTH_WRAP_CONTENT = -2;
+  /** ViewGroup.LayoutParams.MATCH_PARENT(-1) — 폰의 세로 버튼은 누르기 좋은 전체 폭. */
+  public static final int WIDTH_MATCH_PARENT = -1;
+
+  /**
+   * v0.3.0: 세로 카드·다이얼로그에 놓는 기본 버튼({@code Views.styledButton})의 LayoutParams.width.
+   * 넓은 화면(≥{@link NarrowLayout#WIDE_MIN_DP}dp, 태블릿)은 컴팩트 알약(WRAP_CONTENT)으로 묶어
+   * 버튼 하나가 카드·다이얼로그 폭(800dp+)을 가로지르지 않게 하고, 폰에서는 전체 폭을 유지한다.
+   */
+  public static int verticalButtonWidthSpec(boolean wide) {
+    return wide ? WIDTH_WRAP_CONTENT : WIDTH_MATCH_PARENT;
+  }
+
   /** 다이얼로그 제목(sp)이 예산(16~17sp) 안인지. */
   public static boolean fitsDialogTitle(float sp) {
     return sp >= 15f && sp <= TITLE_SP;

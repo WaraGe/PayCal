@@ -9,7 +9,7 @@
 PayCal은 **네이버 캘린더처럼 한눈에 들어오는 월간 달력**에 근무를 기록하고, 2026·2027 대한민국 최저임금과
 법정공휴일, 근로기준법의 주휴수당·연장·야간·휴일 가산, 3.3%·4대보험 공제를 계산해 예상 실수령액까지 보여 주는 앱입니다.
 
-현재 버전: **v0.2.9** (`versionCode 29`) · 패키지 `dev.warage.paycal` · 라이선스 GPL-3.0-only
+현재 버전: **v0.3.0** (`versionCode 30`) · 패키지 `dev.warage.paycal` · 라이선스 GPL-3.0-only
 
 ## 탭과 섹션
 
@@ -19,6 +19,16 @@ PayCal은 **네이버 캘린더처럼 한눈에 들어오는 월간 달력**에 
 | **급여·통계** | `SUMMARY` · `SEARCH` · `BREAKDOWN` · `BY WORKPLACE` · `WEEKLY ALLOWANCE` | 정산 월·근무지 필터 기준 정산 요약(세전·예상 실수령액·공제액·급여일 D-day·월 목표 진행률 막대·통계 요약), 최근 6개월 비교·연간 누적, 근무 기록 검색(`[수정]` 바로 수정), 항목별 상세, 근무지별 집계, 주차별 주휴수당 표와 주휴 누수 점검. |
 | **스캔** | `SCAN` | 급여명세서·근로계약서 사진 촬영·선택, **EXIF 회전 보정** 뒤 기기 안 OCR(Tesseract 한글+영문)·선택형 Gemini API로 글자 읽기, OCR 확인 창에서 근무 시간을 시간 피커로 고쳐 템플릿 저장, 기기 글자 추출·공유 글자 자동 기입. |
 | **설정** | `WORKPLACES` · `TEMPLATES` · `QUICK CLOCK` · `EXPORT · BACKUP` · `OCR` · `THEME` · `LIQUID GLASS` · `ICON` · `UPDATE` · `ABOUT` | 근무지 관리(색상·시급·휴게·5인 이상·주휴수당·공제·정산 시작일·급여일·식대·월 목표), 근무 템플릿, 출퇴근 타이머, CSV·텍스트·JSON 내보내기와 백업·복원, 본인 Gemini API 키(OCR 카드), 테마, 리퀴드 글래스, 앱 아이콘 5종, 업데이트, 앱 정보. |
+
+## v0.3.0 새 기능
+
+- **JSON 파서·보안 감사 (NextStop·PadGuard·PadRemote 교차 이식)**: `AppUpdater` JSON 파서가 문자열 안의 이스케이프되지 않은 제어 문자(`U+0000..U+001F`)를 RFC 8259대로 거절하고, `\uXXXX`는 4자리 ASCII hex만 인정합니다. `AppUpdater.isBlankColumn`이 NBSP·전각 공백·BOM·너비 0 문자만 있는 열 이름을 버리고, `GeminiOcr.redact`가 `PRIVATE_KEY_BLOCK`(PEM·PGP 개인키 블록, 잘린 블록 포함)을 `••••`로 가립니다. 요약·오류 문구를 자르기 전에 짝 없는 서로게이트를 버립니다(`Json.stripLoneSurrogates`).
+- **업데이트 다운로드 진행률 (`UpdateProgress`·`AppUpdater.downloadBytes`)**: `Content-Length` 기준으로 받은 양을 `업데이트 내려받는 중… 42% · 0.9 / 2.1 MB`처럼 보여 줍니다. `done * 100` overflow를 피하고, 받은 양을 전체로 자르며, 마지막 100% 콜백은 절대 버리지 않습니다.
+- **태블릿 세로 버튼 알약 (`DialogLayout.verticalButtonWidthSpec`·`Views.styledButton`)**: 폭 600dp 이상 화면의 세로 카드·다이얼로그 버튼은 `WRAP_CONTENT` 알약으로, 800dp+ 폭을 가로지르지 않습니다.
+- **열린 다이얼로그 글꼴 실시간 재계산 (`Views.refitTextSizes`·`MainActivity.refitActiveDialogText`)**: 팝업이 열린 채 시스템 글꼴 크기·화면 밀도를 바꾸면 열린 다이얼로그의 모든 글자를 다시 1.25×/1.2× 상한 안에서 다시 칠하고 창 폭·높이 상한도 갱신합니다.
+- **계산 감사**: 월 고정 식대·고정수당을 1억 원 한도로 잘라 `Long.MAX_VALUE`가 합계를 넘치지 않게 하고, 반차와 같은 날 근무처럼 휴가·근무가 겹친 날 `restDays`를 두 번 빼지 않습니다. 공휴일 가산은 실제 근무 시간에만 붙습니다.
+- **검증**: JVM 단위 테스트 2,313개 전부 통과. 릴리스 노트: [docs/releases/v0.3.0.md](docs/releases/v0.3.0.md)
+- **실기기 미검증**: 태블릿 세로 버튼 알약, 팝업을 연 채 글꼴을 바꿨을 때의 실시간 재계산, 업데이트 다운로드 진행률 표시는 이 빌드 환경(KVM 없음)에서 실행 검증하지 못했습니다.
 
 ## v0.2.9 새 기능
 
@@ -342,8 +352,8 @@ PayCal은 **네이버 캘린더처럼 한눈에 들어오는 월간 달력**에 
 
 ## 다운로드 · 설치
 
-- 릴리스: <https://github.com/WaraGe/PayCal/releases/latest> — `PayCal-0.2.9.apk` 와 `PayCal-0.2.9.apk.sha256`
-- 릴리스 노트: [docs/releases/v0.2.9.md](docs/releases/v0.2.9.md)
+- 릴리스: <https://github.com/WaraGe/PayCal/releases/latest> — `PayCal-0.3.0.apk` 와 `PayCal-0.3.0.apk.sha256`
+- 릴리스 노트: [docs/releases/v0.3.0.md](docs/releases/v0.3.0.md)
 - SHA-256 확인 후 설치하세요. 서명: APK Signature Scheme v3 전용(minSdk 28).
 - 앱 안 `[근무지 · 설정] → 앱 업데이트`에서 새 버전을 확인할 수 있습니다(GitHub `WaraGe/PayCal`, SHA-256 검증 후 설치 화면).
 
@@ -361,7 +371,7 @@ PayCal은 **네이버 캘린더처럼 한눈에 들어오는 월간 달력**에 
 
 ```bash
 ./build.sh                 # → paycal-unsigned.apk (ANDROID_HOME 또는 /workspace/.cache/toolchain/sdk 사용)
-sh tests/run-tests.sh      # 데스크톱 JVM 단위 테스트 (2,268개 검사)
+sh tests/run-tests.sh      # 데스크톱 JVM 단위 테스트 (2,313개 검사)
 ```
 
 서명(v3 전용):
@@ -371,7 +381,7 @@ set -a; . /workspace/paycal-keystore/keystore.env; set +a
 apksigner sign --ks "$PAYCAL_KEYSTORE" --ks-type JKS --ks-key-alias "$PAYCAL_KEY_ALIAS" \
   --ks-pass env:PAYCAL_STORE_PASS --key-pass env:PAYCAL_KEY_PASS \
   --v1-signing-enabled false --v2-signing-enabled false --v3-signing-enabled true \
-  --min-sdk-version 28 --out PayCal-0.2.9.apk paycal-unsigned.apk
+  --min-sdk-version 28 --out PayCal-0.3.0.apk paycal-unsigned.apk
 ```
 
 릴리스 키스토어는 저장소 밖 `/workspace/paycal-keystore/`에 있습니다(`*.jks`, `keystore.env` 커밋 금지).
@@ -425,7 +435,7 @@ src/dev/warage/paycal/
 res/                       values(-night) colors/styles, vector icons, 5종 mipmap 아이콘
 assets/tessdata/           번들 OCR 언어 데이터 kor·eng (tessdata_fast, Apache-2.0)
 libs/tesseract4android/   Tesseract4Android 4.9.0 classes.jar + arm64-v8a·armeabi-v7a JNI .so
-tests/                     PayCalTest.java + run-tests.sh (2,268개 검사)
+tests/                     PayCalTest.java + run-tests.sh (2,313개 검사)
 tools/make_icons.py        5종 아이콘 생성 스크립트(PIL)
 docs/SOURCES.md            공식 출처·공휴일 표·벤치마크 기록
 docs/OCR_DECISION.md       OCR 결정: v0.1.1 온디바이스 Tesseract 도입 근거·파일 해시·선택형 Gemini API 키 모드

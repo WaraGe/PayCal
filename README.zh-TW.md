@@ -9,7 +9,7 @@
 PayCal 讓你在 **像 Naver 日曆一樣一目瞭然的月曆**上記錄班表，並依韓國 2026·2027 年最低工資、法定公休日、
 《勞動基準法》的週休津貼（주휴수당）與加班/夜間/休假加班加成、3.3% 或四大保險扣除，計算出預估實領金額。
 
-目前版本：**v0.2.9**（`versionCode 29`）· 套件 `dev.warage.paycal` · 授權 GPL-3.0-only
+目前版本：**v0.3.0**（`versionCode 30`）· 套件 `dev.warage.paycal` · 授權 GPL-3.0-only
 
 ## 分頁與區塊
 
@@ -19,6 +19,16 @@ PayCal 讓你在 **像 Naver 日曆一樣一目瞭然的月曆**上記錄班表�
 | **급여·통계（薪資·統計）** | `SUMMARY` · `SEARCH` · `BREAKDOWN` · `BY WORKPLACE` · `WEEKLY ALLOWANCE` | 依結算月與工作地點篩選的結算摘要（稅前·預估實領·扣除·發薪日 D-day·目標進度條·統計摘要）、最近6個月比較與年度累計、工時紀錄搜尋（`[수정]` 直接修改）、逐項明細、各地點彙總、每週週休津貼表與週休漏損檢查。 |
 | **스캔（掃描）** | `SCAN` | 拍攝或選擇薪資單·勞動契約照片，**EXIF 旋轉校正**後裝置端 OCR（Tesseract 韓文+英文）·可選 Gemini API，在結果視窗用時間選擇器修正工時並儲存範本，剪貼簿·分享文字自動填入。 |
 | **설정（設定）** | `WORKPLACES` · `TEMPLATES` · `QUICK CLOCK` · `EXPORT · BACKUP` · `OCR` · `THEME` · `LIQUID GLASS` · `ICON` · `UPDATE` · `ABOUT` | 工作地點管理·範本·出退勤計時·CSV/文字/JSON 匯出與備份/還原·本人 Gemini API 金鑰（OCR 卡）·主題·Liquid Glass·5 種應用圖示·更新·應用資訊。 |
+
+## v0.3.0 新功能
+
+- **解析器·安全稽核（從 NextStop · PadGuard · PadRemote 交叉移植）**: `AppUpdater` JSON 解析器依 RFC 8259 拒絕字串內未轉義的控制字元（`U+0000..U+001F`），`\uXXXX` 只接受 4 位 ASCII 十六進位。`AppUpdater.isBlankColumn` 丟棄僅由 NBSP、全形空白、BOM 或零寬字元組成的欄位名；`GeminiOcr.redact` 將 `PRIVATE_KEY_BLOCK`（PEM/PGP 私密金鑰區塊，含被截斷的區塊）遮蔽為 `••••`。摘要與錯誤片段截斷前先移除未配對的代理項（`Json.stripLoneSurrogates`）。
+- **更新下載進度（`UpdateProgress` · `AppUpdater.downloadBytes`）**: 依 `Content-Length` 在 UPDATE 卡片顯示 `업데이트 내려받는 중… 42% · 0.9 / 2.1 MB`；百分比計算避免 `done * 100` 溢位，收到的位元組不超過總大小，最後一次 100% 回呼絕不丟棄。
+- **平板直排按鈕膠囊（`DialogLayout.verticalButtonWidthSpec` · `Views.styledButton`）**: 寬度 ≥600dp 的螢幕上，直排卡片與對話框按鈕改為 `WRAP_CONTENT` 膠囊，不再橫跨 800dp+。
+- **開啟中的對話框字型即時重算（`Views.refitTextSizes` · `MainActivity.refitActiveDialogText`）**: 對話框開啟時變更系統字型縮放或螢幕密度，會在 1.25×/1.2× 上限內重新計算所有對話框文字，並重新整理視窗寬度與高度上限。
+- **計算稽核**: 月固定餐費與固定津貼以 1 億韓元上限截斷，`Long.MAX_VALUE` 不會讓合計溢位；同一天既有半天假又有出勤時，`restDays` 不再重複扣除。假日加給只按實際工作時間計算。
+- **驗證**: JVM 單元測試 2,313 項全部通過。發布說明：[docs/releases/v0.3.0.md](docs/releases/v0.3.0.md)
+- **未在真機驗證**: 平板直排按鈕膠囊、開啟彈窗時變更字型的即時重算、更新下載進度顯示未在此建置環境（無 KVM）執行驗證。
 
 ## v0.2.9 新功能
 
@@ -340,8 +350,8 @@ PayCal 讓你在 **像 Naver 日曆一樣一目瞭然的月曆**上記錄班表�
 
 ## 下載與安裝
 
-- Releases：<https://github.com/WaraGe/PayCal/releases/latest> — `PayCal-0.2.9.apk` 與 `PayCal-0.2.9.apk.sha256`
-- 版本說明：[docs/releases/v0.2.9.md](docs/releases/v0.2.9.md)
+- Releases：<https://github.com/WaraGe/PayCal/releases/latest> — `PayCal-0.3.0.apk` 與 `PayCal-0.3.0.apk.sha256`
+- 版本說明：[docs/releases/v0.3.0.md](docs/releases/v0.3.0.md)
 - 安裝前請驗證 SHA-256。簽章：僅 APK Signature Scheme v3（minSdk 28）。
 - 應用程式內 `[근무지 · 설정] → 앱 업데이트` 會檢查 GitHub `WaraGe/PayCal`，驗證 SHA-256 後才開啟安裝畫面。
 
@@ -358,7 +368,7 @@ PayCal 讓你在 **像 Naver 日曆一樣一目瞭然的月曆**上記錄班表�
 
 ```bash
 ./build.sh                 # → paycal-unsigned.apk（使用 ANDROID_HOME 或 /workspace/.cache/toolchain/sdk）
-sh tests/run-tests.sh      # 桌面 JVM 單元測試（2,268 項檢查）
+sh tests/run-tests.sh      # 桌面 JVM 單元測試（2,313 項檢查）
 ```
 
 簽章（僅 v3）：
@@ -368,7 +378,7 @@ set -a; . /workspace/paycal-keystore/keystore.env; set +a
 apksigner sign --ks "$PAYCAL_KEYSTORE" --ks-type JKS --ks-key-alias "$PAYCAL_KEY_ALIAS" \
   --ks-pass env:PAYCAL_STORE_PASS --key-pass env:PAYCAL_KEY_PASS \
   --v1-signing-enabled false --v2-signing-enabled false --v3-signing-enabled true \
-  --min-sdk-version 28 --out PayCal-0.2.9.apk paycal-unsigned.apk
+  --min-sdk-version 28 --out PayCal-0.3.0.apk paycal-unsigned.apk
 ```
 
 發布用金鑰庫位於儲存庫外 `/workspace/paycal-keystore/`（切勿提交 `*.jks`、`keystore.env`）。
@@ -420,7 +430,7 @@ src/dev/warage/paycal/
 res/                       values(-night) colors/styles、向量圖示、5 套 mipmap 圖示
 assets/tessdata/           번들 OCR 언어 데이터 kor·eng (tessdata_fast, Apache-2.0)
 libs/tesseract4android/   Tesseract4Android 4.9.0 classes.jar + arm64-v8a·armeabi-v7a JNI .so
-tests/                     PayCalTest.java + run-tests.sh（2,268 項檢查）
+tests/                     PayCalTest.java + run-tests.sh（2,313 項檢查）
 tools/make_icons.py        產生 5 種圖示（PIL）
 docs/SOURCES.md            官方來源、公休日表、競品基準
 docs/OCR_DECISION.md       OCR 決定：v0.1.1 採用裝置端 Tesseract 的依據、檔案雜湊、可選 Gemini API 金鑰模式

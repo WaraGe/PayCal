@@ -133,6 +133,8 @@ public final class PayCalTest {
     v028Audit();
     System.out.println("== v0.2.9 — 글꼴 배율 상한·가로 버튼 420dp·달력 칸 예산 6화면×4배율·업데이트 요약·심층 감사 회귀");
     v029Audit();
+    System.out.println("== v0.3.0 — RFC 8259 제어문자·개인키 가림·서로게이트·UpdateProgress·보이지 않는 열·태블릿 알약·열린 팝업 글꼴 재계산·leave 겹침·식대 상한 감사");
+    v030Audit();
     System.out.println("== IconChoice / manifest / AppUpdater");
     iconsManifestUpdater();
 
@@ -1627,7 +1629,7 @@ public final class PayCalTest {
     ok("실패 후 14분 → 안 함", !UpdatePopup.shouldCheckOnLaunch(true, t0, false, t0 + 14 * 60_000L));
     ok("실패 후 15분 → 재시도", UpdatePopup.shouldCheckOnLaunch(true, t0, false, t0 + AppUpdater.FAILED_RETRY_MS));
     ok("팝업 꺼짐 → 언제나 자동 확인 안 함", !UpdatePopup.shouldCheckOnLaunch(false, 0L, true, t0));
-    eq("User-Agent 0.2.6", "PayCal/0.2.9", AppUpdater.USER_AGENT);
+    eq("User-Agent 0.2.6", "PayCal/0.3.0", AppUpdater.USER_AGENT);
 
     // ---- WCAG 대비 (라이트·다크 핵심 글자/배경 쌍 ≥ 4.5:1)
     ok("contrastRatio(흰색, 검정) ≈ 21", Math.abs(Palette.contrastRatio(0xFFFFFFFF, 0xFF000000) - 21.0) < 0.01);
@@ -1740,8 +1742,8 @@ public final class PayCalTest {
         && manifest.contains(".LauncherLight") && manifest.contains(".LauncherCalendar") && manifest.contains(".LauncherLedger"));
     ok("manifest classic enabled, others disabled", manifest.contains("android:name=\".LauncherClassic\"\n        android:targetActivity=\".MainActivity\"\n        android:enabled=\"true\"")
         && manifest.contains("android:name=\".LauncherCalendar\"\n        android:targetActivity=\".MainActivity\"\n        android:enabled=\"false\""));
-    ok("package dev.warage.paycal / versionName 0.2.9 / versionCode 29", manifest.contains("package=\"dev.warage.paycal\"")
-        && manifest.contains("android:versionName=\"0.2.9\"") && manifest.contains("android:versionCode=\"29\""));
+    ok("package dev.warage.paycal / versionName 0.3.0 / versionCode 30", manifest.contains("package=\"dev.warage.paycal\"")
+        && manifest.contains("android:versionName=\"0.3.0\"") && manifest.contains("android:versionCode=\"30\""));
     ok("manifest text/plain SEND filter for shared document text", manifest.contains("<action android:name=\"android.intent.action.SEND\"/>")
         && manifest.contains("<data android:mimeType=\"text/plain\"/>"));
     ok("minSdk 28 / targetSdk 35", manifest.contains("android:minSdkVersion=\"28\"") && manifest.contains("android:targetSdkVersion=\"35\""));
@@ -2328,7 +2330,7 @@ public final class PayCalTest {
     }
     ok("6개 언어 README 모두 v0.0.4 + 상호 링크", allV4);
     ok("CHANGELOG v0.0.4·릴리스 노트 존재", read("CHANGELOG.md").contains("## v0.0.4") && read("docs/releases/v0.0.4.md").contains("versionCode 4"));
-    ok("AppUpdater.USER_AGENT 0.2.6", AppUpdater.USER_AGENT.equals("PayCal/0.2.9"));
+    ok("AppUpdater.USER_AGENT 0.2.6", AppUpdater.USER_AGENT.equals("PayCal/0.3.0"));
     ok("run-tests.sh: v0.0.4 새 클래스 포함", read("tests/run-tests.sh").contains("BackupValidator.java") && read("tests/run-tests.sh").contains("PayStats.java"));
   }
 
@@ -2818,16 +2820,16 @@ public final class PayCalTest {
     boolean allV5 = true, links5 = true;
     for (String r : readmes5) {
       String body = read(r);
-      if (!body.contains("v0.2.9") || !body.contains("versionCode 29") || !body.contains("PayCal-0.2.9.apk") || !body.contains("docs/releases/v0.2.2.md")) allV5 = false;
+      if (!body.contains("v0.3.0") || !body.contains("versionCode 30") || !body.contains("PayCal-0.3.0.apk") || !body.contains("docs/releases/v0.2.2.md")) allV5 = false;
       for (String other : readmes5) if (!r.equals(other) && !body.contains("](" + other + ")")) links5 = false;
     }
-    ok("6개 언어 README 모두 v0.1.6·versionCode 29·APK·릴리스 노트 링크", allV5);
+    ok("6개 언어 README 모두 v0.1.6·versionCode 30·APK·릴리스 노트 링크", allV5);
     ok("6개 언어 README 상호 링크 유지", links5);
     ok("CHANGELOG·v0.0.7 릴리스 노트", read("CHANGELOG.md").contains("## v0.0.7") && read("CHANGELOG.md").contains("## v0.0.6")
         && read("docs/releases/v0.0.7.md").contains("versionCode 7") && read("docs/releases/v0.0.6.md").contains("versionCode 6"));
     ok("run-tests.sh: WeeklyAudit 포함", read("tests/run-tests.sh").contains("WeeklyAudit.java"));
-    ok("manifest versionCode 29 / versionName 0.2.9", read("AndroidManifest.xml").contains("android:versionCode=\"29\"")
-        && read("AndroidManifest.xml").contains("android:versionName=\"0.2.9\""));
+    ok("manifest versionCode 30 / versionName 0.3.0", read("AndroidManifest.xml").contains("android:versionCode=\"30\"")
+        && read("AndroidManifest.xml").contains("android:versionName=\"0.3.0\""));
   }
 
   // ---------------------------------------------------------------- N. v0.0.6 features & audit
@@ -3777,22 +3779,22 @@ public final class PayCalTest {
     int headingCount0 = -1;
     for (int i = 0; i < readmes7.length; i++) {
       String body = read(readmes7[i]);
-      if (body.isEmpty() || !body.contains("v0.2.9") || !body.contains("versionCode 29") || !body.contains("PayCal-0.2.9.apk")
+      if (body.isEmpty() || !body.contains("v0.3.0") || !body.contains("versionCode 30") || !body.contains("PayCal-0.3.0.apk")
           || !body.contains("docs/releases/v0.2.2.md") || !body.contains("https://github.com/WaraGe/PayCal/releases/latest")) all7 = false;
       int hc = countOccurrences(body, "\n## ");
       if (headingCount0 < 0) headingCount0 = hc;
       else if (hc != headingCount0) sameShape = false;
       for (String other : readmes7) if (!readmes7[i].equals(other) && !body.contains("](" + other + ")")) links7 = false;
     }
-    ok("6개 언어 README: v0.1.6·versionCode 29·APK·릴리스 노트·releases/latest 링크", all7);
+    ok("6개 언어 README: v0.1.6·versionCode 30·APK·릴리스 노트·releases/latest 링크", all7);
     ok("6개 언어 README: 상호 전환 링크(각 5개 다른 언어)", links7);
     ok("6개 언어 README: 같은 수의 ## 절 구조(" + headingCount0 + "개)", sameShape && headingCount0 >= 14);
     ok("README.md: 제목 아래 6개 언어 전환 링크 줄", read("README.md").contains("한국어 | [English](README.en.md) | [简体中文](README.zh-CN.md) | [繁體中文](README.zh-TW.md) | [日本語](README.ja.md) | [ไทย](README.th.md)"));
     ok("CHANGELOG v0.0.8·docs/releases/v0.0.8.md·run-tests.sh RecentMonths·USER_AGENT 0.2.6", read("CHANGELOG.md").contains("## v0.0.8")
         && read("docs/releases/v0.0.8.md").contains("versionCode 8") && read("tests/run-tests.sh").contains("RecentMonths.java")
-        && AppUpdater.USER_AGENT.equals("PayCal/0.2.9") && validatorSrc.contains("class Result"));
-    ok("manifest: versionCode 29 / versionName 0.2.9 / 권한 정확히 2개", read("AndroidManifest.xml").contains("android:versionCode=\"29\"")
-        && read("AndroidManifest.xml").contains("android:versionName=\"0.2.9\"")
+        && AppUpdater.USER_AGENT.equals("PayCal/0.3.0") && validatorSrc.contains("class Result"));
+    ok("manifest: versionCode 30 / versionName 0.3.0 / 권한 정확히 2개", read("AndroidManifest.xml").contains("android:versionCode=\"30\"")
+        && read("AndroidManifest.xml").contains("android:versionName=\"0.3.0\"")
         && read("AndroidManifest.xml").contains("android.permission.INTERNET") && read("AndroidManifest.xml").contains("android.permission.REQUEST_INSTALL_PACKAGES")
         && countOccurrences(read("AndroidManifest.xml"), "<uses-permission ") == 2);
   }
@@ -4256,23 +4258,23 @@ public final class PayCalTest {
     int hc8 = -1;
     for (int i = 0; i < readmes8.length; i++) {
       String body = read(readmes8[i]);
-      if (body.isEmpty() || !body.contains("v0.2.9") || !body.contains("versionCode 29") || !body.contains("PayCal-0.2.9.apk")
+      if (body.isEmpty() || !body.contains("v0.3.0") || !body.contains("versionCode 30") || !body.contains("PayCal-0.3.0.apk")
           || !body.contains("docs/releases/v0.2.2.md") || !body.contains("https://github.com/WaraGe/PayCal/releases/latest")) all8 = false;
       int hc = countOccurrences(body, "\n## ");
       if (hc8 < 0) hc8 = hc;
       else if (hc != hc8) shape8 = false;
       for (String other : readmes8) if (!readmes8[i].equals(other) && !body.contains("](" + other + ")")) links8 = false;
     }
-    ok("6개 언어 README: v0.1.6·versionCode 29·PayCal-0.1.6.apk·릴리스 노트·releases/latest", all8);
+    ok("6개 언어 README: v0.1.6·versionCode 30·PayCal-0.1.6.apk·릴리스 노트·releases/latest", all8);
     ok("6개 언어 README: 상호 전환 링크(각 5개 다른 언어)", links8);
     ok("6개 언어 README: 같은 수의 ## 절 구조(" + hc8 + "개)", shape8 && hc8 >= 14);
     ok("README.md: 제목 아래 6개 언어 전환 링크 줄 유지", read("README.md").contains("한국어 | [English](README.en.md) | [简体中文](README.zh-CN.md) | [繁體中文](README.zh-TW.md) | [日本語](README.ja.md) | [ไทย](README.th.md)"));
     ok("CHANGELOG v0.0.9·docs/releases/v0.0.9.md·run-tests.sh ShiftSearch·USER_AGENT 0.2.6", read("CHANGELOG.md").contains("## v0.0.9")
         && read("CHANGELOG.md").contains("## v0.0.8") && read("docs/releases/v0.0.9.md").contains("versionCode 9")
         && read("docs/releases/v0.0.8.md").contains("versionCode 8") && read("tests/run-tests.sh").contains("ShiftSearch.java")
-        && AppUpdater.USER_AGENT.equals("PayCal/0.2.9"));
-    ok("manifest: versionCode 29 / versionName 0.2.9 / 권한 정확히 2개", read("AndroidManifest.xml").contains("android:versionCode=\"29\"")
-        && read("AndroidManifest.xml").contains("android:versionName=\"0.2.9\"")
+        && AppUpdater.USER_AGENT.equals("PayCal/0.3.0"));
+    ok("manifest: versionCode 30 / versionName 0.3.0 / 권한 정확히 2개", read("AndroidManifest.xml").contains("android:versionCode=\"30\"")
+        && read("AndroidManifest.xml").contains("android:versionName=\"0.3.0\"")
         && read("AndroidManifest.xml").contains("android.permission.INTERNET") && read("AndroidManifest.xml").contains("android.permission.REQUEST_INSTALL_PACKAGES")
         && countOccurrences(read("AndroidManifest.xml"), "<uses-permission ") == 2);
   }
@@ -4716,7 +4718,7 @@ public final class PayCalTest {
     int hc9 = -1;
     for (int i = 0; i < readmes9.length; i++) {
       String body = read(readmes9[i]);
-      if (body.isEmpty() || !body.contains("v0.2.9") || !body.contains("versionCode 29") || !body.contains("PayCal-0.2.9.apk")
+      if (body.isEmpty() || !body.contains("v0.3.0") || !body.contains("versionCode 30") || !body.contains("PayCal-0.3.0.apk")
           || !body.contains("docs/releases/v0.2.2.md") || !body.contains("https://github.com/WaraGe/PayCal/releases/latest")
           || !Pattern.compile("(?m)^## .*v0\\.1\\.3").matcher(body).find()) all9 = false;
       int hc = countOccurrences(body, "\n## ");
@@ -4724,13 +4726,13 @@ public final class PayCalTest {
       else if (hc != hc9) shape9 = false;
       for (String other : readmes9) if (!readmes9[i].equals(other) && !body.contains("](" + other + ")")) links9 = false;
     }
-    ok("6개 언어 README: v0.1.6 절·versionCode 29·PayCal-0.1.6.apk·릴리스 노트·releases/latest", all9);
+    ok("6개 언어 README: v0.1.6 절·versionCode 30·PayCal-0.1.6.apk·릴리스 노트·releases/latest", all9);
     ok("6개 언어 README: 상호 전환 링크(각 5개)·같은 ## 절 구조(" + hc9 + "개)", links9 && shape9 && hc9 >= 15);
     ok("README.md: 6개 언어 전환 링크 줄·검색 결과 합계·exportedAt·앱 정보 유지", read("README.md").contains("한국어 | [English](README.en.md) | [简体中文](README.zh-CN.md) | [繁體中文](README.zh-TW.md) | [日本語](README.ja.md) | [ไทย](README.th.md)")
         && read("README.md").contains("검색 결과 합계") && read("README.md").contains("exportedAt") && read("README.md").contains("앱 정보"));
     ok("CHANGELOG·docs/releases/v0.0.9.md·run-tests.sh SingleFlight·USER_AGENT 0.2.6", read("CHANGELOG.md").contains("## v0.0.9")
         && read("docs/releases/v0.0.9.md").contains("versionCode 9") && read("tests/run-tests.sh").contains("SingleFlight.java")
-        && AppUpdater.USER_AGENT.equals("PayCal/0.2.9") && read("docs/releases/v0.0.9.md").contains("PayCal-0.0.9.apk"));
+        && AppUpdater.USER_AGENT.equals("PayCal/0.3.0") && read("docs/releases/v0.0.9.md").contains("PayCal-0.0.9.apk"));
   }
 
   // ---------------------------------------------------------------- R. v0.1.0 features & final audit
@@ -5048,7 +5050,7 @@ public final class PayCalTest {
     int hc10 = -1;
     for (int i = 0; i < readmes10.length; i++) {
       String body = read(readmes10[i]);
-      if (body.isEmpty() || !body.contains("v0.2.9") || !body.contains("versionCode 29") || !body.contains("PayCal-0.2.9.apk")
+      if (body.isEmpty() || !body.contains("v0.3.0") || !body.contains("versionCode 30") || !body.contains("PayCal-0.3.0.apk")
           || !body.contains("docs/releases/v0.2.2.md") || !body.contains("https://github.com/WaraGe/PayCal/releases/latest")
           || !Pattern.compile("(?m)^## .*v0\\.1\\.3").matcher(body).find()) all10 = false;
       int hc = countOccurrences(body, "\n## ");
@@ -5056,16 +5058,16 @@ public final class PayCalTest {
       else if (hc != hc10) shape10 = false;
       for (String other : readmes10) if (!readmes10[i].equals(other) && !body.contains("](" + other + ")")) links10 = false;
     }
-    ok("6개 언어 README: v0.1.6 절·versionCode 29·PayCal-0.1.6.apk·릴리스 노트·releases/latest", all10);
+    ok("6개 언어 README: v0.1.6 절·versionCode 30·PayCal-0.1.6.apk·릴리스 노트·releases/latest", all10);
     ok("6개 언어 README: 상호 전환 링크(각 5개)·같은 ## 절 구조(" + hc10 + "개)", links10 && shape10 && hc10 >= 16);
     ok("README.md: 6개 언어 전환 링크 줄·앱 정보·v0.1.6 표기", read("README.md").contains("한국어 | [English](README.en.md) | [简体中文](README.zh-CN.md) | [繁體中文](README.zh-TW.md) | [日本語](README.ja.md) | [ไทย](README.th.md)")
         && read("README.md").contains("앱 정보") && read("README.md").contains("v0.2.1"));
     ok("CHANGELOG v0.1.0·docs/releases/v0.1.0.md·run-tests.sh AppFacts·USER_AGENT 0.2.6",
         read("CHANGELOG.md").contains("## v0.1.0") && read("docs/releases/v0.1.0.md").contains("versionCode 10")
             && read("docs/releases/v0.1.0.md").contains("PayCal-0.1.0.apk") && read("tests/run-tests.sh").contains("AppFacts.java")
-            && AppUpdater.USER_AGENT.equals("PayCal/0.2.9") && storeSrc.contains("exportedAtLabel") && validatorSrc.contains("class Result"));
-    ok("manifest: versionCode 29 / versionName 0.2.9 / 권한 정확히 2개",
-        manifest.contains("android:versionCode=\"29\"") && manifest.contains("android:versionName=\"0.2.9\"")
+            && AppUpdater.USER_AGENT.equals("PayCal/0.3.0") && storeSrc.contains("exportedAtLabel") && validatorSrc.contains("class Result"));
+    ok("manifest: versionCode 30 / versionName 0.3.0 / 권한 정확히 2개",
+        manifest.contains("android:versionCode=\"30\"") && manifest.contains("android:versionName=\"0.3.0\"")
             && manifest.contains("android.permission.INTERNET") && manifest.contains("android.permission.REQUEST_INSTALL_PACKAGES")
             && countOccurrences(manifest, "<uses-permission ") == 2);
   }
@@ -5283,9 +5285,9 @@ public final class PayCalTest {
             && geminiSrc.contains("CONNECT_TIMEOUT_MS") && geminiSrc.contains("READ_TIMEOUT_MS") && !geminiSrc.contains("key="));
 
     // ---- [6] 버전·문서
-    ok("버전: versionCode 29 / versionName 0.2.9 · USER_AGENT PayCal/0.2.9 · 권한 2개(추가 없음)",
-        manifest.contains("android:versionCode=\"29\"") && manifest.contains("android:versionName=\"0.2.9\"")
-            && AppFacts.versionLabel("0.2.9").equals("v0.2.9") && AppUpdater.USER_AGENT.equals("PayCal/0.2.9")
+    ok("버전: versionCode 30 / versionName 0.3.0 · USER_AGENT PayCal/0.3.0 · 권한 2개(추가 없음)",
+        manifest.contains("android:versionCode=\"30\"") && manifest.contains("android:versionName=\"0.3.0\"")
+            && AppFacts.versionLabel("0.3.0").equals("v0.3.0") && AppUpdater.USER_AGENT.equals("PayCal/0.3.0")
             && countOccurrences(manifest, "<uses-permission ") == 2 && manifest.contains("android.permission.INTERNET")
             && manifest.contains("android.permission.REQUEST_INSTALL_PACKAGES"));
     ok("AppFacts: INTERNET 용도에 선택형 Gemini API OCR 추가(권한 수 2개 유지)",
@@ -5296,7 +5298,7 @@ public final class PayCalTest {
     int hc11 = -1;
     for (int i = 0; i < readmes11.length; i++) {
       String readmeBody = read(readmes11[i]);
-      if (readmeBody.isEmpty() || !readmeBody.contains("v0.2.9") || !readmeBody.contains("versionCode 29") || !readmeBody.contains("PayCal-0.2.9.apk")
+      if (readmeBody.isEmpty() || !readmeBody.contains("v0.3.0") || !readmeBody.contains("versionCode 30") || !readmeBody.contains("PayCal-0.3.0.apk")
           || !readmeBody.contains("docs/releases/v0.2.2.md") || !readmeBody.contains("https://github.com/WaraGe/PayCal/releases/latest")
           || !Pattern.compile("(?m)^## .*v0\\.1\\.3").matcher(readmeBody).find()
           || !readmeBody.contains("Tesseract") || !readmeBody.contains("Gemini")) all11 = false;
@@ -5305,7 +5307,7 @@ public final class PayCalTest {
       else if (hc != hc11) shape11 = false;
       for (String other : readmes11) if (!readmes11[i].equals(other) && !readmeBody.contains("](" + other + ")")) links11 = false;
     }
-    ok("6개 언어 README: v0.1.6 절·versionCode 29·PayCal-0.1.6.apk·릴리스 노트·Tesseract·Gemini 안내", all11);
+    ok("6개 언어 README: v0.1.6 절·versionCode 30·PayCal-0.1.6.apk·릴리스 노트·Tesseract·Gemini 안내", all11);
     ok("6개 언어 README: 상호 전환 링크(각 5개)·같은 ## 절 구조(" + hc11 + "개)", links11 && shape11 && hc11 >= 16);
     ok("README.md: 6개 언어 전환 링크 줄 유지", read("README.md").contains("한국어 | [English](README.en.md) | [简体中文](README.zh-CN.md) | [繁體中文](README.zh-TW.md) | [日本語](README.ja.md) | [ไทย](README.th.md)"));
     ok("CHANGELOG v0.1.1 · docs/releases/v0.1.1.md · docs/OCR_DECISION.md 갱신 · THIRD_PARTY_NOTICES · run-tests.sh 신규 클래스",
@@ -5475,9 +5477,9 @@ public final class PayCalTest {
             && Palette.contrastRatio(dc.get("op_choice_stroke"), dc.get("op_choice_fill")) >= 3.0);
 
     // ---- [5] 버전·문서·테스트 실행기
-    ok("버전: versionCode 29 / versionName 0.2.9 · USER_AGENT PayCal/0.2.9 · 권한 2개 그대로",
-        manifest.contains("android:versionCode=\"29\"") && manifest.contains("android:versionName=\"0.2.9\"")
-            && AppFacts.versionLabel("0.2.9").equals("v0.2.9") && AppUpdater.USER_AGENT.equals("PayCal/0.2.9")
+    ok("버전: versionCode 30 / versionName 0.3.0 · USER_AGENT PayCal/0.3.0 · 권한 2개 그대로",
+        manifest.contains("android:versionCode=\"30\"") && manifest.contains("android:versionName=\"0.3.0\"")
+            && AppFacts.versionLabel("0.3.0").equals("v0.3.0") && AppUpdater.USER_AGENT.equals("PayCal/0.3.0")
             && countOccurrences(manifest, "<uses-permission ") == 2 && manifest.contains("android.permission.INTERNET")
             && manifest.contains("android.permission.REQUEST_INSTALL_PACKAGES"));
     ok("run-tests.sh: DateTimeInput.java 컴파일 포함", read("tests/run-tests.sh").contains("DateTimeInput.java"));
@@ -5491,7 +5493,7 @@ public final class PayCalTest {
     int hc12 = -1;
     for (int i = 0; i < readmes12.length; i++) {
       String body = read(readmes12[i]);
-      if (body.isEmpty() || !body.contains("v0.2.9") || !body.contains("versionCode 29") || !body.contains("PayCal-0.2.9.apk")
+      if (body.isEmpty() || !body.contains("v0.3.0") || !body.contains("versionCode 30") || !body.contains("PayCal-0.3.0.apk")
           || !body.contains("docs/releases/v0.2.2.md") || !body.contains("https://github.com/WaraGe/PayCal/releases/latest")
           || !Pattern.compile("(?m)^## .*v0\\.1\\.3").matcher(body).find()
           || !body.contains("DateTimeInput") || !body.contains("DatePickerDialog") || !body.contains("TimePickerDialog")) all12 = false;
@@ -5500,7 +5502,7 @@ public final class PayCalTest {
       else if (hc != hc12) shape12 = false;
       for (String other : readmes12) if (!readmes12[i].equals(other) && !body.contains("](" + other + ")")) links12 = false;
     }
-    ok("6개 언어 README: v0.1.6 절·versionCode 29·PayCal-0.1.6.apk·릴리스 노트·DateTimeInput·달력/스피너 안내", all12);
+    ok("6개 언어 README: v0.1.6 절·versionCode 30·PayCal-0.1.6.apk·릴리스 노트·DateTimeInput·달력/스피너 안내", all12);
     ok("6개 언어 README: 상호 전환 링크(각 5개)·같은 ## 절 구조(" + hc12 + "개)", links12 && shape12 && hc12 >= 17);
     ok("README.md v0.1.2 절: 버튼형 달력·시간 스피너·[수정] 버튼·수정 저장·실기기 미검증 안내",
         read("README.md").contains("v0.1.2 새 기능") && read("README.md").contains("DatePickerDialog") && read("README.md").contains("TimePickerDialog")
@@ -5722,9 +5724,9 @@ public final class PayCalTest {
         && confirmSrc.contains("if (scanEn < scanSt) scanEn += 1440;") && !confirmSrc.contains("\"문서 \" + p.timeLabel()"));
 
     // ---- [8] 버전·문서·릴리스 준비
-    ok("버전: versionCode 29 / versionName 0.2.9 · USER_AGENT PayCal/0.2.9 · 권한 2개 그대로",
-        manifest.contains("android:versionCode=\"29\"") && manifest.contains("android:versionName=\"0.2.9\"")
-        && AppFacts.versionLabel("0.2.9").equals("v0.2.9") && AppUpdater.USER_AGENT.equals("PayCal/0.2.9")
+    ok("버전: versionCode 30 / versionName 0.3.0 · USER_AGENT PayCal/0.3.0 · 권한 2개 그대로",
+        manifest.contains("android:versionCode=\"30\"") && manifest.contains("android:versionName=\"0.3.0\"")
+        && AppFacts.versionLabel("0.3.0").equals("v0.3.0") && AppUpdater.USER_AGENT.equals("PayCal/0.3.0")
         && countOccurrences(manifest, "<uses-permission ") == 2 && manifest.contains("android.permission.INTERNET")
         && manifest.contains("android.permission.REQUEST_INSTALL_PACKAGES"));
     ok("run-tests.sh: PhotoOrientation.java 컴파일 포함 · v0.1.3 테스트 실행", read("tests/run-tests.sh").contains("PhotoOrientation.java"));
@@ -6126,9 +6128,9 @@ public final class PayCalTest {
             && NarrowLayout.dayDialogInnerWidthDp(360) == 280f);
 
     // ---- [6] 버전·문서·릴리스 준비·절대 규칙
-    ok("버전: versionCode 29 / versionName 0.2.9 · USER_AGENT PayCal/0.2.9 · 권한 2개 그대로",
-        manifest.contains("android:versionCode=\"29\"") && manifest.contains("android:versionName=\"0.2.9\"")
-            && AppFacts.versionLabel("0.2.9").equals("v0.2.9") && AppUpdater.USER_AGENT.equals("PayCal/0.2.9")
+    ok("버전: versionCode 30 / versionName 0.3.0 · USER_AGENT PayCal/0.3.0 · 권한 2개 그대로",
+        manifest.contains("android:versionCode=\"30\"") && manifest.contains("android:versionName=\"0.3.0\"")
+            && AppFacts.versionLabel("0.3.0").equals("v0.3.0") && AppUpdater.USER_AGENT.equals("PayCal/0.3.0")
             && countOccurrences(manifest, "<uses-permission ") == 2 && manifest.contains("android.permission.INTERNET")
             && manifest.contains("android.permission.REQUEST_INSTALL_PACKAGES"));
     ok("run-tests.sh: SafePrefs.java 컴파일 포함 · v0.1.4 테스트 실행", read("tests/run-tests.sh").contains("SafePrefs.java"));
@@ -6521,9 +6523,9 @@ public final class PayCalTest {
         (56 * 3 + 6 * 2) <= (int) NarrowLayout.dayDialogInnerWidthDp(360));
 
     // ---- [5] 절대 규칙·버전·문서
-    ok("버전: versionCode 29 / versionName 0.2.9 · USER_AGENT PayCal/0.2.9 · 권한 2개 그대로",
-        manifest.contains("android:versionCode=\"29\"") && manifest.contains("android:versionName=\"0.2.9\"")
-            && AppFacts.versionLabel("0.2.9").equals("v0.2.9") && AppUpdater.USER_AGENT.equals("PayCal/0.2.9")
+    ok("버전: versionCode 30 / versionName 0.3.0 · USER_AGENT PayCal/0.3.0 · 권한 2개 그대로",
+        manifest.contains("android:versionCode=\"30\"") && manifest.contains("android:versionName=\"0.3.0\"")
+            && AppFacts.versionLabel("0.3.0").equals("v0.3.0") && AppUpdater.USER_AGENT.equals("PayCal/0.3.0")
             && countOccurrences(manifest, "<uses-permission ") == 2 && manifest.contains("android.permission.INTERNET")
             && manifest.contains("android.permission.REQUEST_INSTALL_PACKAGES"));
     ok("CHANGELOG v0.1.5 · docs/releases/v0.1.5.md · 이전 v0.1.4 기록 유지",
@@ -7062,9 +7064,9 @@ public final class PayCalTest {
             && read("res/values-night/colors.xml").contains("op_warning_container"));
 
     // ---- [8] 버전·문서·릴리스 준비 (v0.1.6)
-    ok("버전: versionCode 29 / versionName 0.2.9 · USER_AGENT PayCal/0.2.9 · 권한 2개 그대로",
-        manifest.contains("android:versionCode=\"29\"") && manifest.contains("android:versionName=\"0.2.9\"")
-            && AppFacts.versionLabel("0.2.9").equals("v0.2.9") && AppUpdater.USER_AGENT.equals("PayCal/0.2.9")
+    ok("버전: versionCode 30 / versionName 0.3.0 · USER_AGENT PayCal/0.3.0 · 권한 2개 그대로",
+        manifest.contains("android:versionCode=\"30\"") && manifest.contains("android:versionName=\"0.3.0\"")
+            && AppFacts.versionLabel("0.3.0").equals("v0.3.0") && AppUpdater.USER_AGENT.equals("PayCal/0.3.0")
             && countOccurrences(manifest, "<uses-permission ") == 2 && manifest.contains("android.permission.INTERNET")
             && manifest.contains("android.permission.REQUEST_INSTALL_PACKAGES"));
     ok("CHANGELOG v0.1.6 · docs/releases/v0.1.6.md · 이전 v0.1.5 기록 유지",
@@ -7320,9 +7322,9 @@ public final class PayCalTest {
         !stampSrc.contains("import android.") && read("tests/run-tests.sh").contains("BackupStamp.java"));
 
     // ---- [7] 버전·문서·릴리스 준비 (v0.1.7)
-    ok("버전: versionCode 29 / versionName 0.2.9 · USER_AGENT PayCal/0.2.9 · 권한 2개 그대로",
-        manifest.contains("android:versionCode=\"29\"") && manifest.contains("android:versionName=\"0.2.9\"")
-            && AppFacts.versionLabel("0.2.9").equals("v0.2.9") && AppUpdater.USER_AGENT.equals("PayCal/0.2.9")
+    ok("버전: versionCode 30 / versionName 0.3.0 · USER_AGENT PayCal/0.3.0 · 권한 2개 그대로",
+        manifest.contains("android:versionCode=\"30\"") && manifest.contains("android:versionName=\"0.3.0\"")
+            && AppFacts.versionLabel("0.3.0").equals("v0.3.0") && AppUpdater.USER_AGENT.equals("PayCal/0.3.0")
             && countOccurrences(manifest, "<uses-permission ") == 2 && manifest.contains("android.permission.INTERNET")
             && manifest.contains("android.permission.REQUEST_INSTALL_PACKAGES")
             && Palette.LIGHT_BG == 0xFFF5F6F8 && Palette.DARK_BG == 0xFF0E1014 && GlassOpacity.DIALOG_PERCENT == 0
@@ -7342,10 +7344,10 @@ public final class PayCalTest {
     boolean all17 = true;
     for (String r : readmes17) {
       String body = read(r);
-      if (body.isEmpty() || !body.contains("v0.2.9") || !body.contains("versionCode 29") || !body.contains("PayCal-0.2.9.apk")
+      if (body.isEmpty() || !body.contains("v0.3.0") || !body.contains("versionCode 30") || !body.contains("PayCal-0.3.0.apk")
           || !body.contains("docs/releases/v0.2.2.md") || !body.contains("https://github.com/WaraGe/PayCal/releases/latest")) all17 = false;
     }
-    ok("6개 언어 README: v0.2.0 절·versionCode 29·PayCal-0.2.0.apk·릴리스 노트·releases/latest", all17);
+    ok("6개 언어 README: v0.2.0 절·versionCode 30·PayCal-0.2.0.apk·릴리스 노트·releases/latest", all17);
   }
 
   private static void v018BackupStalledCanonicalScanStampAudit() {
@@ -7572,9 +7574,9 @@ public final class PayCalTest {
             && stampSrc.contains("if (c < '0' || c > '9') return false;"));
 
     // ---- [8] 버전·문서·릴리스 준비 (v0.1.8)
-    ok("버전: versionCode 29 / versionName 0.2.9 · USER_AGENT PayCal/0.2.9 · 권한 2개 그대로",
-        manifest.contains("android:versionCode=\"29\"") && manifest.contains("android:versionName=\"0.2.9\"")
-            && AppFacts.versionLabel("0.2.9").equals("v0.2.9") && AppUpdater.USER_AGENT.equals("PayCal/0.2.9")
+    ok("버전: versionCode 30 / versionName 0.3.0 · USER_AGENT PayCal/0.3.0 · 권한 2개 그대로",
+        manifest.contains("android:versionCode=\"30\"") && manifest.contains("android:versionName=\"0.3.0\"")
+            && AppFacts.versionLabel("0.3.0").equals("v0.3.0") && AppUpdater.USER_AGENT.equals("PayCal/0.3.0")
             && countOccurrences(manifest, "<uses-permission ") == 2 && manifest.contains("android.permission.INTERNET")
             && manifest.contains("android.permission.REQUEST_INSTALL_PACKAGES")
             && Palette.LIGHT_BG == 0xFFF5F6F8 && Palette.DARK_BG == 0xFF0E1014 && GlassOpacity.DIALOG_PERCENT == 0
@@ -7594,10 +7596,10 @@ public final class PayCalTest {
     boolean all18 = true;
     for (String r : readmes18) {
       String body = read(r);
-      if (body.isEmpty() || !body.contains("v0.2.9") || !body.contains("versionCode 29") || !body.contains("PayCal-0.2.9.apk")
+      if (body.isEmpty() || !body.contains("v0.3.0") || !body.contains("versionCode 30") || !body.contains("PayCal-0.3.0.apk")
           || !body.contains("docs/releases/v0.2.2.md") || !body.contains("https://github.com/WaraGe/PayCal/releases/latest")) all18 = false;
     }
-    ok("6개 언어 README: v0.1.8 절·versionCode 29·PayCal-0.1.8.apk·릴리스 노트·releases/latest", all18);
+    ok("6개 언어 README: v0.1.8 절·versionCode 30·PayCal-0.1.8.apk·릴리스 노트·releases/latest", all18);
   }
 
   private static void v019BackupChangeHintRelTokensDirGuardAudit() {
@@ -7858,9 +7860,9 @@ public final class PayCalTest {
             && mainSrc.contains("private View buildDayCell(final CalendarGrid.Cell cell, NarrowLayout.CalendarCellFit fit, int maxChips)"));
 
     // ---- [7] 버전·문서·릴리스 준비 (v0.1.9)
-    ok("버전: versionCode 29 / versionName 0.2.9 · USER_AGENT PayCal/0.2.9 · 권한 2개 · 절대 규칙(단색 배경·불투명 다이얼로그·아이콘 5종) 그대로",
-        manifest.contains("android:versionCode=\"29\"") && manifest.contains("android:versionName=\"0.2.9\"")
-            && AppFacts.versionLabel("0.2.9").equals("v0.2.9") && AppUpdater.USER_AGENT.equals("PayCal/0.2.9")
+    ok("버전: versionCode 30 / versionName 0.3.0 · USER_AGENT PayCal/0.3.0 · 권한 2개 · 절대 규칙(단색 배경·불투명 다이얼로그·아이콘 5종) 그대로",
+        manifest.contains("android:versionCode=\"30\"") && manifest.contains("android:versionName=\"0.3.0\"")
+            && AppFacts.versionLabel("0.3.0").equals("v0.3.0") && AppUpdater.USER_AGENT.equals("PayCal/0.3.0")
             && countOccurrences(manifest, "<uses-permission ") == 2 && manifest.contains("android.permission.INTERNET")
             && manifest.contains("android.permission.REQUEST_INSTALL_PACKAGES")
             && Palette.LIGHT_BG == 0xFFF5F6F8 && Palette.DARK_BG == 0xFF0E1014 && GlassOpacity.DIALOG_PERCENT == 0
@@ -7880,10 +7882,10 @@ public final class PayCalTest {
     boolean all19 = true;
     for (String r : readmes19) {
       String body = read(r);
-      if (body.isEmpty() || !body.contains("v0.2.9") || !body.contains("versionCode 29") || !body.contains("PayCal-0.2.9.apk")
+      if (body.isEmpty() || !body.contains("v0.3.0") || !body.contains("versionCode 30") || !body.contains("PayCal-0.3.0.apk")
           || !body.contains("docs/releases/v0.2.2.md") || !body.contains("https://github.com/WaraGe/PayCal/releases/latest")) all19 = false;
     }
-    ok("6개 언어 README: v0.2.0 절·versionCode 29·PayCal-0.2.0.apk·릴리스 노트·releases/latest", all19);
+    ok("6개 언어 README: v0.2.0 절·versionCode 30·PayCal-0.2.0.apk·릴리스 노트·releases/latest", all19);
   }
 
   /**
@@ -8132,9 +8134,9 @@ public final class PayCalTest {
             && parserSrc.contains("static String truncate(String rawText)"));
 
     // ---- [7] 버전·문서·릴리스 준비 (v0.2.0)
-    ok("버전: versionCode 29 / versionName 0.2.9 · USER_AGENT PayCal/0.2.9 · 권한 2개 · 절대 규칙(단색 배경·불투명 다이얼로그·아이콘 5종) 그대로",
-        manifest.contains("android:versionCode=\"29\"") && manifest.contains("android:versionName=\"0.2.9\"")
-            && AppFacts.versionLabel("0.2.9").equals("v0.2.9") && AppUpdater.USER_AGENT.equals("PayCal/0.2.9")
+    ok("버전: versionCode 30 / versionName 0.3.0 · USER_AGENT PayCal/0.3.0 · 권한 2개 · 절대 규칙(단색 배경·불투명 다이얼로그·아이콘 5종) 그대로",
+        manifest.contains("android:versionCode=\"30\"") && manifest.contains("android:versionName=\"0.3.0\"")
+            && AppFacts.versionLabel("0.3.0").equals("v0.3.0") && AppUpdater.USER_AGENT.equals("PayCal/0.3.0")
             && countOccurrences(manifest, "<uses-permission ") == 2 && manifest.contains("android.permission.INTERNET")
             && manifest.contains("android.permission.REQUEST_INSTALL_PACKAGES")
             && Palette.LIGHT_BG == 0xFFF5F6F8 && Palette.DARK_BG == 0xFF0E1014 && GlassOpacity.DIALOG_PERCENT == 0
@@ -8154,10 +8156,10 @@ public final class PayCalTest {
     boolean all20 = true;
     for (String r : readmes20) {
       String body = read(r);
-      if (body.isEmpty() || !body.contains("v0.2.9") || !body.contains("versionCode 29") || !body.contains("PayCal-0.2.9.apk")
+      if (body.isEmpty() || !body.contains("v0.3.0") || !body.contains("versionCode 30") || !body.contains("PayCal-0.3.0.apk")
           || !body.contains("docs/releases/v0.2.2.md") || !body.contains("https://github.com/WaraGe/PayCal/releases/latest")) all20 = false;
     }
-    ok("6개 언어 README: v0.2.1 절·versionCode 29·PayCal-0.2.1.apk·릴리스 노트·releases/latest", all20);
+    ok("6개 언어 README: v0.2.1 절·versionCode 30·PayCal-0.2.1.apk·릴리스 노트·releases/latest", all20);
   }
 
   // ---------------------------------------------------------------- v0.2.1
@@ -8448,9 +8450,9 @@ public final class PayCalTest {
             && manifest.contains("android.permission.INTERNET") && manifest.contains("android.permission.REQUEST_INSTALL_PACKAGES"));
 
     // ---- [9] 버전·문서·릴리스 준비 (v0.2.1)
-    ok("v0.2.1 버전: versionCode 29 / versionName 0.2.9 · USER_AGENT PayCal/0.2.9",
-        manifest.contains("android:versionCode=\"29\"") && manifest.contains("android:versionName=\"0.2.9\"")
-            && AppFacts.versionLabel("0.2.9").equals("v0.2.9") && AppUpdater.USER_AGENT.equals("PayCal/0.2.9"));
+    ok("v0.2.1 버전: versionCode 30 / versionName 0.3.0 · USER_AGENT PayCal/0.3.0",
+        manifest.contains("android:versionCode=\"30\"") && manifest.contains("android:versionName=\"0.3.0\"")
+            && AppFacts.versionLabel("0.3.0").equals("v0.3.0") && AppUpdater.USER_AGENT.equals("PayCal/0.3.0"));
     String rel21 = read("docs/releases/v0.2.1.md");
     ok("v0.2.1 CHANGELOG·docs/releases/v0.2.1.md·이전 v0.2.0 기록 유지",
         read("CHANGELOG.md").contains("## v0.2.1") && read("CHANGELOG.md").contains("## v0.2.0")
@@ -8466,10 +8468,10 @@ public final class PayCalTest {
     boolean all21 = true;
     for (String r : readmes21) {
       String body = read(r);
-      if (body.isEmpty() || !body.contains("v0.2.9") || !body.contains("versionCode 29") || !body.contains("PayCal-0.2.9.apk")
+      if (body.isEmpty() || !body.contains("v0.3.0") || !body.contains("versionCode 30") || !body.contains("PayCal-0.3.0.apk")
           || !body.contains("docs/releases/v0.2.2.md") || !body.contains("https://github.com/WaraGe/PayCal/releases/latest")) all21 = false;
     }
-    ok("v0.2.2 6개 언어 README: v0.2.2 절·versionCode 29·PayCal-0.2.2.apk·릴리스 노트·releases/latest", all21);
+    ok("v0.2.2 6개 언어 README: v0.2.2 절·versionCode 30·PayCal-0.2.2.apk·릴리스 노트·releases/latest", all21);
   }
 
   // ---------------------------------------------------------------- v0.2.2
@@ -8846,9 +8848,9 @@ public final class PayCalTest {
             && Palette.contrastRatio(dark22.get("op_text_secondary"), dark22.get("op_background")) >= 4.5);
 
     // ---- [5] 버전·문서·릴리스 준비(v0.2.2)·절대 규칙
-    ok("v0.2.2 버전: versionCode 29 / versionName 0.2.9 · USER_AGENT PayCal/0.2.9 · 권한 2개 그대로",
-        manifest.contains("android:versionCode=\"29\"") && manifest.contains("android:versionName=\"0.2.9\"")
-            && AppFacts.versionLabel("0.2.9").equals("v0.2.9") && AppUpdater.USER_AGENT.equals("PayCal/0.2.9")
+    ok("v0.2.2 버전: versionCode 30 / versionName 0.3.0 · USER_AGENT PayCal/0.3.0 · 권한 2개 그대로",
+        manifest.contains("android:versionCode=\"30\"") && manifest.contains("android:versionName=\"0.3.0\"")
+            && AppFacts.versionLabel("0.3.0").equals("v0.3.0") && AppUpdater.USER_AGENT.equals("PayCal/0.3.0")
             && countOccurrences(manifest, "<uses-permission ") == 2
             && manifest.contains("android.permission.INTERNET") && manifest.contains("android.permission.REQUEST_INSTALL_PACKAGES"));
     String rel22 = read("docs/releases/v0.2.2.md");
@@ -8867,10 +8869,10 @@ public final class PayCalTest {
     boolean all22 = true;
     for (String r : readmes22) {
       String body = read(r);
-      if (body.isEmpty() || !body.contains("v0.2.9") || !body.contains("versionCode 29") || !body.contains("PayCal-0.2.9.apk")
+      if (body.isEmpty() || !body.contains("v0.3.0") || !body.contains("versionCode 30") || !body.contains("PayCal-0.3.0.apk")
           || !body.contains("docs/releases/v0.2.2.md") || !body.contains("https://github.com/WaraGe/PayCal/releases/latest")) all22 = false;
     }
-    ok("v0.2.2 6개 언어 README: v0.2.2 절·versionCode 29·PayCal-0.2.2.apk·릴리스 노트·releases/latest", all22);
+    ok("v0.2.2 6개 언어 README: v0.2.2 절·versionCode 30·PayCal-0.2.2.apk·릴리스 노트·releases/latest", all22);
     ok("v0.2.2 절대 규칙: 단색 배경 #F5F6F8/#0E1014 · 불투명 다이얼로그 DIALOG_PERCENT=0 · 아이콘 5종",
         Palette.LIGHT_BG == 0xFFF5F6F8 && Palette.DARK_BG == 0xFF0E1014 && GlassOpacity.DIALOG_PERCENT == 0
             && IconChoice.options().size() == 5);
@@ -9158,9 +9160,9 @@ public final class PayCalTest {
             && mainSrc.contains("t.salaryMode"));
 
     // ---- [6] 버전·문서·릴리스 준비(v0.2.3)·절대 규칙
-    ok("v0.2.3 버전: versionCode 29 / versionName 0.2.9 · USER_AGENT PayCal/0.2.9 · AppFacts 정규직 월급제 · 권한 2개 그대로",
-        manifest.contains("android:versionCode=\"29\"") && manifest.contains("android:versionName=\"0.2.9\"")
-            && AppFacts.versionLabel("0.2.9").equals("v0.2.9") && AppUpdater.USER_AGENT.equals("PayCal/0.2.9")
+    ok("v0.2.3 버전: versionCode 30 / versionName 0.3.0 · USER_AGENT PayCal/0.3.0 · AppFacts 정규직 월급제 · 권한 2개 그대로",
+        manifest.contains("android:versionCode=\"30\"") && manifest.contains("android:versionName=\"0.3.0\"")
+            && AppFacts.versionLabel("0.3.0").equals("v0.3.0") && AppUpdater.USER_AGENT.equals("PayCal/0.3.0")
             && AppFacts.featureSummary().contains("정규직 월급제")
             && countOccurrences(manifest, "<uses-permission ") == 2
             && manifest.contains("android.permission.INTERNET") && manifest.contains("android.permission.REQUEST_INSTALL_PACKAGES"));
@@ -9811,9 +9813,9 @@ public final class PayCalTest {
             && mix24.baseFormula.contains(" + ") && mix24.baseFormula.contains("근무 8.0h × 10,320원"));
 
     // ---- [11] 버전·문서·릴리스 준비(v0.2.4)·절대 규칙
-    ok("v0.2.4 버전: versionCode 29 / versionName 0.2.9 · USER_AGENT PayCal/0.2.9 · AppFacts 요약(시급·월급 모드 분리·추가 지급·차감·연차) · 권한 2개 그대로",
-        manifest.contains("android:versionCode=\"29\"") && manifest.contains("android:versionName=\"0.2.9\"")
-            && AppFacts.versionLabel("0.2.9").equals("v0.2.9") && AppUpdater.USER_AGENT.equals("PayCal/0.2.9")
+    ok("v0.2.4 버전: versionCode 30 / versionName 0.3.0 · USER_AGENT PayCal/0.3.0 · AppFacts 요약(시급·월급 모드 분리·추가 지급·차감·연차) · 권한 2개 그대로",
+        manifest.contains("android:versionCode=\"30\"") && manifest.contains("android:versionName=\"0.3.0\"")
+            && AppFacts.versionLabel("0.3.0").equals("v0.3.0") && AppUpdater.USER_AGENT.equals("PayCal/0.3.0")
             && AppFacts.featureSummary().contains("시급·월급 모드 분리") && AppFacts.featureSummary().contains("추가 지급·차감")
             && AppFacts.featureSummary().contains("정규직 월급제")
             && countOccurrences(manifest, "<uses-permission ") == 2
@@ -9843,11 +9845,11 @@ public final class PayCalTest {
     boolean all24 = true;
     for (String r : readmes24) {
       String body = read(r);
-      if (body.isEmpty() || !body.contains("v0.2.9") || !body.contains("versionCode 29") || !body.contains("PayCal-0.2.9.apk")
-          || !body.contains("docs/releases/v0.2.9.md") || !body.contains("https://github.com/WaraGe/PayCal/releases/latest")
+      if (body.isEmpty() || !body.contains("v0.3.0") || !body.contains("versionCode 30") || !body.contains("PayCal-0.3.0.apk")
+          || !body.contains("docs/releases/v0.3.0.md") || !body.contains("https://github.com/WaraGe/PayCal/releases/latest")
           || !body.contains("payType") || !body.contains("PayAdjustment")) all24 = false;
     }
-    ok("v0.2.4 6개 언어 README: v0.2.4 절·versionCode 29·PayCal-0.2.7.apk·릴리스 노트·releases/latest·payType·PayAdjustment", all24);
+    ok("v0.2.4 6개 언어 README: v0.2.4 절·versionCode 30·PayCal-0.2.7.apk·릴리스 노트·releases/latest·payType·PayAdjustment", all24);
     ok("v0.2.4 절대 규칙: 단색 배경 #F5F6F8/#0E1014 · 불투명 다이얼로그 DIALOG_PERCENT=0 · 아이콘 5종 · 플랫폼 피커 0건",
         Palette.LIGHT_BG == 0xFFF5F6F8 && Palette.DARK_BG == 0xFF0E1014 && GlassOpacity.DIALOG_PERCENT == 0
             && IconChoice.options().size() == 5 && !mainSrc.contains("DatePickerDialog") && !mainSrc.contains("TimePickerDialog")
@@ -10327,9 +10329,9 @@ public final class PayCalTest {
             && storeSrc.contains("IdAllocator idsL = new IdAllocator(\"lv\")"));
 
     // ---- [8] 버전·문서·릴리스 준비(v0.2.7)·절대 규칙
-    ok("v0.2.7 버전: versionCode 29 / versionName 0.2.9 / v0.2.7 · USER_AGENT PayCal/0.2.9 · AppFacts 요약(자동 연장 1.5배·예상 급여명세서·휴무·휴가) · 권한 2개 그대로",
-        manifest.contains("android:versionCode=\"29\"") && manifest.contains("android:versionName=\"0.2.9\"")
-            && AppFacts.versionLabel("0.2.9").equals("v0.2.9") && AppUpdater.USER_AGENT.equals("PayCal/0.2.9")
+    ok("v0.2.7 버전: versionCode 30 / versionName 0.3.0 / v0.2.7 · USER_AGENT PayCal/0.3.0 · AppFacts 요약(자동 연장 1.5배·예상 급여명세서·휴무·휴가) · 권한 2개 그대로",
+        manifest.contains("android:versionCode=\"30\"") && manifest.contains("android:versionName=\"0.3.0\"")
+            && AppFacts.versionLabel("0.3.0").equals("v0.3.0") && AppUpdater.USER_AGENT.equals("PayCal/0.3.0")
             && AppFacts.featureSummary().contains("정규직 월급제")
             && AppFacts.featureSummary().contains("자동 연장 1.5배")
             && AppFacts.featureSummary().contains("예상 급여명세서")
@@ -10394,11 +10396,11 @@ public final class PayCalTest {
             && SettingsGroups.displaySubtitle("system").equals("자동 · 한국어") && SettingsGroups.displaySubtitle("dark").equals("다크 · 한국어")
             && SettingsGroups.displaySubtitle("light").equals("라이트 · 한국어") && SettingsGroups.displaySubtitle("bogus").equals("다크 · 한국어"));
     long backupAt = java.time.LocalDateTime.of(2026, 12, 26, 15, 40).atZone(java.time.ZoneId.of("Asia/Seoul")).toInstant().toEpochMilli();
-    ok("v0.2.7 SettingsGroups 백업 요약: '최근 백업 12/26' · 없음/깨짐은 '최근 백업 없음' · 업데이트 요약 'v0.2.7 · 최신'/'확인 전'/'새 버전 v0.2.9'",
+    ok("v0.2.7 SettingsGroups 백업 요약: '최근 백업 12/26' · 없음/깨짐은 '최근 백업 없음' · 업데이트 요약 'v0.2.7 · 최신'/'확인 전'/'새 버전 v0.3.0'",
         SettingsGroups.backupSubtitle(BackupStamp.encode(backupAt, 2, 10, 2), java.time.ZoneId.of("Asia/Seoul")).equals("최근 백업 12/26")
             && SettingsGroups.backupSubtitle(null).equals("최근 백업 없음") && SettingsGroups.backupSubtitle("garbage").equals("최근 백업 없음")
             && SettingsGroups.updateSubtitle("0.2.7", "0.2.7").equals("v0.2.7 · 최신") && SettingsGroups.updateSubtitle("0.2.7", "").equals("v0.2.7 · 확인 전")
-            && SettingsGroups.updateSubtitle("0.2.7", "0.2.9").equals("v0.2.7 · 새 버전 v0.2.9") && SettingsGroups.updateSubtitle("", "0.2.7").equals("버전 정보 없음"));
+            && SettingsGroups.updateSubtitle("0.2.7", "0.3.0").equals("v0.2.7 · 새 버전 v0.3.0") && SettingsGroups.updateSubtitle("", "0.2.7").equals("버전 정보 없음"));
     ok("v0.2.7 설정 화면 연결: expandedSettingsGroup 필드(NONE 기본)·상태 저장/복원·row 56dp·헤어라인·셰브론·토글 시 render",
         mainSrc.contains("private String expandedSettingsGroup = SettingsGroups.NONE;")
             && mainSrc.contains("out.putString(\"expandedSettingsGroup\", SettingsGroups.normalize(expandedSettingsGroup));")
@@ -10745,9 +10747,9 @@ public final class PayCalTest {
             && dDepDec.deposit("2026-12") != null && dDepDec.deposit("2026-12").amount == 1_837_300L);
 
     // ---- [8] 버전·절대 규칙
-    ok("v0.2.7 버전: versionCode 29 / versionName 0.2.9 / USER_AGENT PayCal/0.2.9 · AppFacts 요약(공휴일 급여·특근 수당) · 권한 2개 그대로 · 단색 배경·불투명 다이얼로그·아이콘 5종·플랫폼 피커 0건",
-        manifest.contains("android:versionCode=\"29\"") && manifest.contains("android:versionName=\"0.2.9\"")
-            && AppFacts.versionLabel("0.2.9").equals("v0.2.9") && AppUpdater.USER_AGENT.equals("PayCal/0.2.9")
+    ok("v0.2.7 버전: versionCode 30 / versionName 0.3.0 / USER_AGENT PayCal/0.3.0 · AppFacts 요약(공휴일 급여·특근 수당) · 권한 2개 그대로 · 단색 배경·불투명 다이얼로그·아이콘 5종·플랫폼 피커 0건",
+        manifest.contains("android:versionCode=\"30\"") && manifest.contains("android:versionName=\"0.3.0\"")
+            && AppFacts.versionLabel("0.3.0").equals("v0.3.0") && AppUpdater.USER_AGENT.equals("PayCal/0.3.0")
             && AppFacts.featureSummary().contains("공휴일 급여") && AppFacts.featureSummary().contains("특근 수당")
             && countOccurrences(manifest, "<uses-permission ") == 2 && manifest.contains("android.permission.INTERNET")
             && manifest.contains("android.permission.REQUEST_INSTALL_PACKAGES")
@@ -10763,7 +10765,7 @@ public final class PayCalTest {
 
 
   /**
-   * v0.2.9 — 버튼·업데이트 팝업 글자 크기 감사(동작 버튼 40dp·14sp, 다이얼로그 제목 17sp·본문 14sp·여백 20dp),
+   * v0.3.0 — 버튼·업데이트 팝업 글자 크기 감사(동작 버튼 40dp·14sp, 다이얼로그 제목 17sp·본문 14sp·여백 20dp),
    * Gemini 키 정규화 헤더·이모지 절단·설정 업데이트 문구·백업 검증(leaves/deposits)·입금액 상한·ScanProvider 열 정리.
    */
   private static void v028Audit() {
@@ -10787,7 +10789,7 @@ public final class PayCalTest {
             && !DialogLayout.fitsDialogBody(15f) && DialogLayout.fitsDialogBody(14f) && DialogLayout.fitsDialogBody(13f)
             && !DialogLayout.fitsButtonHeight(50) && !DialogLayout.fitsButtonHeight(41) && DialogLayout.fitsButtonHeight(40)
             && DialogLayout.fitsButtonHeight(34) && !DialogLayout.fitsButtonHeight(33));
-    ok("v0.2.8 다이얼로그 높이 예산(360×640dp 휴대폰): 상한 85%=544dp · 스크롤 밖 177dp → 스크롤 367dp(요약 예산은 v0.2.9부터 화면·글꼴 배율로 계산, 휴대폰 320자·태블릿 480자)",
+    ok("v0.2.8 다이얼로그 높이 예산(360×640dp 휴대폰): 상한 85%=544dp · 스크롤 밖 177dp → 스크롤 367dp(요약 예산은 v0.3.0부터 화면·글꼴 배율로 계산, 휴대폰 320자·태블릿 480자)",
         DialogLayout.boxHeightPx(640, 1f) == 544 && DialogLayout.scrollMaxPx(544, 177, 72) == 367
             && DialogLayout.visibleScrollPx(UpdatePopup.PHONE_SUMMARY_CHARS, 367) == UpdatePopup.PHONE_SUMMARY_CHARS
             && UpdatePopup.SUMMARY_CHARS == UpdatePopup.PHONE_SUMMARY_CHARS
@@ -10828,7 +10830,7 @@ public final class PayCalTest {
             && mainSrc.contains("t.setMinHeight(dp(DialogLayout.CHIP_HEIGHT_DP));")
             && mainSrc.contains("TextView tv = new TextView(this);\n    tv.setText(title);\n    Views.pageText(tv, Views.BODY);")
             && mainSrc.contains("Views.controlText(b, 13);") && mainSrc.contains("b.setMinHeight(dp(34));"));
-    ok("v0.2.8 날짜 피커 [오늘] 버튼: 꽉 찬 가로(weight 1) 대신 WRAP_CONTENT 가운데 · 업데이트 팝업 요약은 v0.2.9부터 화면·글꼴 배율로 계산(UpdatePopup.summaryChars)",
+    ok("v0.2.8 날짜 피커 [오늘] 버튼: 꽉 찬 가로(weight 1) 대신 WRAP_CONTENT 가운데 · 업데이트 팝업 요약은 v0.3.0부터 화면·글꼴 배율로 계산(UpdatePopup.summaryChars)",
         mainSrc.contains("quick.setGravity(Gravity.CENTER);")
             && mainSrc.contains("quick.addView(todayBtn, new LinearLayout.LayoutParams(LinearLayout.LayoutParams.WRAP_CONTENT, LinearLayout.LayoutParams.WRAP_CONTENT));")
             && !mainSrc.contains("quick.addView(todayBtn, new LinearLayout.LayoutParams(0, -2, 1f));")
@@ -10871,10 +10873,10 @@ public final class PayCalTest {
     GeminiOcr.Result emojiErr = GeminiOcr.parseResponse(400, "{\"error\":{\"message\":\"" + emojiMsg + "\"}}");
     ok("v0.2.8 GeminiOcr.parseResponse 오류 설명(160자 절단)도 이모지 반쪽을 자르지 않는다",
         !hasLoneSurrogate(emojiErr.error) && emojiErr.error.contains("…"));
-    ok("v0.2.8 SettingsGroups.updateSubtitle: 버전 비교 사용 — 현재가 더 높으면(0.2.8 > 0.2.7) '최신' · 프리릴리스(0.2.8-beta)도 '최신' · 새 버전(0.2.9)만 '새 버전'",
+    ok("v0.2.8 SettingsGroups.updateSubtitle: 버전 비교 사용 — 현재가 더 높으면(0.2.8 > 0.2.7) '최신' · 프리릴리스(0.2.8-beta)도 '최신' · 새 버전(0.3.0)만 '새 버전'",
         SettingsGroups.updateSubtitle("0.2.8", "0.2.7").equals("v0.2.8 · 최신")
             && SettingsGroups.updateSubtitle("0.2.8", "0.2.8-beta").equals("v0.2.8 · 최신")
-            && SettingsGroups.updateSubtitle("0.2.8", "0.2.9").equals("v0.2.8 · 새 버전 v0.2.9")
+            && SettingsGroups.updateSubtitle("0.2.8", "0.3.0").equals("v0.2.8 · 새 버전 v0.3.0")
             && SettingsGroups.updateSubtitle("v0.2.8", "v0.3.0").equals("v0.2.8 · 새 버전 v0.3.0"));
     ok("v0.2.8 Payslip.ActualDeposit: 금액을 백업 상한(PayStore.MAX_ADJUSTMENT_AMOUNT=100,000,000)으로 바로 맞춤 · 음수 0 · 월 정규화 유지",
         new Payslip.ActualDeposit("2026-12", 999_999_999_999L).amount == PayStore.MAX_ADJUSTMENT_AMOUNT
@@ -10940,15 +10942,15 @@ public final class PayCalTest {
             && updateCenterSrc.contains(".putBoolean(KEY_LAST_OK, false)\n                    .putString(KEY_LAST_ERROR, error)"));
 
     // ---- [5] 버전·문서
-    ok("v0.2.8 버전: versionCode 29 / versionName 0.2.9 / USER_AGENT PayCal/0.2.9 · AppFacts 요약(버튼 40dp·팝업 글자 17/14sp·글꼴 배율 상한) · 권한 2개·단색 배경·불투명 다이얼로그·5종 아이콘 그대로",
-        manifest.contains("android:versionCode=\"29\"") && manifest.contains("android:versionName=\"0.2.9\"")
-            && AppUpdater.USER_AGENT.equals("PayCal/0.2.9")
+    ok("v0.2.8 버전: versionCode 30 / versionName 0.3.0 / USER_AGENT PayCal/0.3.0 · AppFacts 요약(버튼 40dp·팝업 글자 17/14sp·글꼴 배율 상한) · 권한 2개·단색 배경·불투명 다이얼로그·5종 아이콘 그대로",
+        manifest.contains("android:versionCode=\"30\"") && manifest.contains("android:versionName=\"0.3.0\"")
+            && AppUpdater.USER_AGENT.equals("PayCal/0.3.0")
             && AppFacts.featureSummary().contains("버튼 40dp") && AppFacts.featureSummary().contains("팝업 글자 17/14sp")
             && AppFacts.featureSummary().contains("글꼴 배율 상한")
             && countOccurrences(manifest, "<uses-permission ") == 2
             && Palette.LIGHT_BG == 0xFFF5F6F8 && Palette.DARK_BG == 0xFF0E1014 && GlassOpacity.DIALOG_PERCENT == 0
             && IconChoice.options().size() == 5 && !mainSrc.contains("DatePickerDialog") && !mainSrc.contains("TimePickerDialog"));
-    ok("v0.2.8 CHANGELOG·docs/releases/v0.2.8.md·docs/SOURCES.md 25절·README.md v0.2.8 절·6개 언어 README(v0.2.9·versionCode 29·PayCal-0.2.9.apk·docs/releases/v0.2.9.md·releases/latest) · 절대 규칙 유지",
+    ok("v0.2.8 CHANGELOG·docs/releases/v0.2.8.md·docs/SOURCES.md 25절·README.md v0.2.8 절·6개 언어 README(v0.3.0·versionCode 30·PayCal-0.3.0.apk·docs/releases/v0.3.0.md·releases/latest) · 절대 규칙 유지",
         read("CHANGELOG.md").contains("## v0.2.8")
             && read("docs/releases/v0.2.8.md").contains("versionCode 28")
             && read("docs/releases/v0.2.8.md").contains("PayCal-0.2.8.apk")
@@ -11258,9 +11260,9 @@ public final class PayCalTest {
             && PayRules.crossYearMinWageNotice(roll[0], roll[1]).contains("2026년") && PayRules.crossYearMinWageNotice(roll[0], roll[1]).contains("2027년"));
 
     // ---- [8] 버전·문서
-    ok("v0.2.9 버전: versionCode 29 / versionName 0.2.9 · USER_AGENT PayCal/0.2.9 · AppFacts 요약(글꼴 배율 상한 1.25×·가로 버튼 폭 420dp) · 권한 2개·단색 배경·불투명 다이얼로그·구 피커 없음 그대로",
-        manifest.contains("android:versionCode=\"29\"") && manifest.contains("android:versionName=\"0.2.9\"")
-            && AppUpdater.USER_AGENT.equals("PayCal/0.2.9")
+    ok("v0.3.0 버전: versionCode 30 / versionName 0.3.0 · USER_AGENT PayCal/0.3.0 · AppFacts 요약(글꼴 배율 상한 1.25×·가로 버튼 폭 420dp) · 권한 2개·단색 배경·불투명 다이얼로그·구 피커 없음 그대로",
+        manifest.contains("android:versionCode=\"30\"") && manifest.contains("android:versionName=\"0.3.0\"")
+            && AppUpdater.USER_AGENT.equals("PayCal/0.3.0")
             && AppFacts.featureSummary().contains("글꼴 배율 상한 1.25×") && AppFacts.featureSummary().contains("가로 버튼 폭 420dp")
             && countOccurrences(manifest, "<uses-permission ") == 2
             && Palette.LIGHT_BG == 0xFFF5F6F8 && Palette.DARK_BG == 0xFF0E1014 && GlassOpacity.DIALOG_PERCENT == 0
@@ -11276,12 +11278,372 @@ public final class PayCalTest {
             && allReadmes029());
   }
 
+  /**
+   * v0.3.0 — 마이너 도약·교차 감사: AppUpdater JSON 날것 제어 문자 거부(RFC 8259)·uXXXX 엄격 4자리 hex,
+   * UpdateProvider/ScanProvider 보이지 않는 열 이름(isBlankColumn), GeminiOcr.redact PEM 개인키 블록 가림·서로게이트 제거,
+   * UpdateProgress 진행률 계산(overflow·클램프·마지막 100% 콜백 보장), 태블릿 세로 버튼 알약(verticalButtonWidthSpec),
+   * 열려 있는 다이얼로그 글꼴 배율 실시간 재계산(refitActiveDialogText), 휴가·근무 겹친 날 restDays·식대·고정수당 상한.
+   */
+  private static void v030Audit() {
+    String mainSrc = read("src/dev/warage/paycal/MainActivity.java");
+    String viewsSrc = read("src/dev/warage/paycal/Views.java");
+    String updaterSrc = read("src/dev/warage/paycal/AppUpdater.java");
+    String geminiSrc = read("src/dev/warage/paycal/GeminiOcr.java");
+    String jsonSrc = read("src/dev/warage/paycal/Json.java");
+    String centerSrc = read("src/dev/warage/paycal/UpdateCenter.java");
+    String manifest = read("AndroidManifest.xml");
+    String changelog = read("CHANGELOG.md");
+    String rel = read("docs/releases/v0.3.0.md");
+
+    // ---- [1] AppUpdater JSON 파서: RFC 8259 날것 제어 문자 거부 + uXXXX 4자리 ASCII hex
+    AppUpdater.ReleaseInfo good = AppUpdater.parseReleaseJson(
+        "{\"tag_name\":\"v0.3.0\",\"body\":\"a\\nb\\tc\\u0041\",\"assets\":[]}");
+    ok("v0.3.0 AppUpdater JSON: 이스케이프된 \\n · \\t · \\u0041은 실제 제어문자·A로 그대로 해석된다",
+        good != null && "a\nb\tcA".equals(good.body) && "0.3.0".equals(good.version));
+    ok("v0.3.0 AppUpdater JSON: 문자열 안의 날것 LF·CR·TAB·NUL·U+001F는 거절(parseReleaseJson → null)",
+        AppUpdater.parseReleaseJson("{\"tag_name\":\"v0.3.0\",\"body\":\"a\nb\"}") == null
+            && AppUpdater.parseReleaseJson("{\"tag_name\":\"v0.3.0\",\"body\":\"a\rb\"}") == null
+            && AppUpdater.parseReleaseJson("{\"tag_name\":\"v0.3.0\",\"body\":\"a\tb\"}") == null
+            && AppUpdater.parseReleaseJson("{\"tag_name\":\"v0.3.0\",\"body\":\"a" + (char) 0 + "b\"}") == null
+            && AppUpdater.parseReleaseJson("{\"tag_name\":\"v0.3.0\",\"body\":\"a" + (char) 0x1f + "b\"}") == null);
+    ok("v0.3.0 AppUpdater JSON: 키 이름 안의 날것 제어 문자도 거절 · DEL(U+007F)은 C0가 아니라 허용",
+        AppUpdater.parseReleaseJson("{\"tag" + (char) 0x01 + "name\":\"v0.3.0\"}") == null
+            && AppUpdater.parseReleaseJson("{\"tag_name\":\"v0.3.0\",\"body\":\"a" + (char) 0x7f + "b\"}") != null);
+    ok("v0.3.0 AppUpdater JSON \\uXXXX: 4자리 ASCII hex만 허용 — 부호(+/-)·전각 숫자·모자란 자리는 거절",
+        AppUpdater.parseReleaseJson("{\"tag_name\":\"v0.3.0\",\"body\":\"\\u+041\"}") == null
+            && AppUpdater.parseReleaseJson("{\"tag_name\":\"v0.3.0\",\"body\":\"\\u-001\"}") == null
+            && AppUpdater.parseReleaseJson("{\"tag_name\":\"v0.3.0\",\"body\":\"\\u00４1\"}") == null
+            && AppUpdater.parseReleaseJson("{\"tag_name\":\"v0.3.0\",\"body\":\"\\u041\"}") == null
+            && AppUpdater.parseReleaseJson("{\"tag_name\":\"v0.3.0\",\"body\":\"\\u0041\"}") != null);
+    ok("v0.3.0 AppUpdater JSON 파서 소스: control char in string 거부와 Json.isHex4 사용",
+        updaterSrc.contains("if (c < 0x20) throw new IllegalArgumentException(\"control char in string\");")
+            && updaterSrc.contains("if (!Json.isHex4(s, i)) throw new IllegalArgumentException(\"bad \\\\u escape\");"));
+
+    // ---- [2] UpdateProvider / ScanProvider projection: 보이지 않는 열 이름 제거
+    String[] p1 = AppUpdater.sanitizeProjection(new String[] {
+        null, "", "   ", "\u00A0", "\u3000", "\uFEFF", "\u200B", "\u200C", "\u200D", "\u2060", "_display_name", "_data", " \t "
+    });
+    ok("v0.3.0 sanitizeProjection: null·빈 문자열·ASCII/NBSP/전각 공백·BOM·제로폭 이름은 버리고 실제 열만 순서대로 남긴다",
+        p1.length == 2 && "_display_name".equals(p1[0]) && "_data".equals(p1[1]));
+    String[] p2 = AppUpdater.sanitizeProjection(new String[] {"", "\u00A0", "\u3000", "\u200D"});
+    ok("v0.3.0 sanitizeProjection: 보이지 않는 이름만 있으면 [_display_name, _size]로 대체 · null은 매번 새 배열",
+        p2.length == 2 && "_display_name".equals(p2[0]) && "_size".equals(p2[1])
+            && AppUpdater.sanitizeProjection(null) != AppUpdater.sanitizeProjection(null));
+    ok("v0.3.0 isBlankColumn: 보이지 않는 문자 이름은 true, 실제 열 이름은 false",
+        AppUpdater.isBlankColumn(null) && AppUpdater.isBlankColumn("\u2060") && AppUpdater.isBlankColumn("\u3000")
+            && AppUpdater.isBlankColumn("\uFEFF") && !AppUpdater.isBlankColumn("_size") && !AppUpdater.isBlankColumn(" _size "));
+    ok("v0.3.0 UpdateProvider·ScanProvider 모두 sanitizeProjection 사용 · 담당 소스에 isBlankColumn 포함",
+        read("src/dev/warage/paycal/UpdateProvider.java").contains("AppUpdater.sanitizeProjection(projection)")
+            && read("src/dev/warage/paycal/ScanProvider.java").contains("AppUpdater.sanitizeProjection(projection)")
+            && updaterSrc.contains("static boolean isBlankColumn(String col)".replace("static", "public static"))
+            && updaterSrc.contains("if (isBlankColumn(col)) continue;"));
+
+    // ---- [3] 진단·요약 가림: PEM 개인키 블록 + 서로게이트
+    String pem = "-----BEGIN PRIVATE KEY-----\nMIIEvQIBADANBgkqhkiG9w0BAQEFAASC\n-----END PRIVATE KEY-----";
+    eq("v0.3.0 GeminiOcr.redact: PEM PRIVATE KEY 블록 전체를 MASK 하나로 가림(앞뒤 글자 유지)",
+        "키 " + GeminiOcr.MASK + " 끝", GeminiOcr.redact("키 " + pem + " 끝", null));
+    ok("v0.3.0 GeminiOcr.redact: OPENSSH·RSA·EC·ENCRYPTED·PGP PRIVATE KEY BLOCK 모두 가림",
+        GeminiOcr.MASK.equals(GeminiOcr.redact("-----BEGIN OPENSSH PRIVATE KEY-----\nb3BlbnNzaC1rZXktdjEAAAAA\n-----END OPENSSH PRIVATE KEY-----", null))
+            && GeminiOcr.MASK.equals(GeminiOcr.redact("-----BEGIN RSA PRIVATE KEY-----\nMIIEpAIBAAKCAQEA\n-----END RSA PRIVATE KEY-----", null))
+            && GeminiOcr.MASK.equals(GeminiOcr.redact("-----BEGIN EC PRIVATE KEY-----\nAAAA\n-----END EC PRIVATE KEY-----", null))
+            && GeminiOcr.MASK.equals(GeminiOcr.redact("-----BEGIN ENCRYPTED PRIVATE KEY-----\nAAAA\n-----END ENCRYPTED PRIVATE KEY-----", null))
+            && GeminiOcr.MASK.equals(GeminiOcr.redact("-----BEGIN PGP PRIVATE KEY BLOCK-----\nAAAA\n-----END PGP PRIVATE KEY BLOCK-----", null)));
+    ok("v0.3.0 GeminiOcr.redact: 끝이 잘린 개인키 블록(BEGIN만)은 문자열 끝까지 가림 · 헤더 한 줄만 있어도 가림",
+        ("앞 " + GeminiOcr.MASK).equals(GeminiOcr.redact("앞 -----BEGIN PRIVATE KEY-----\nMIIEvQIBADANBgkqhkiG9w0BAQEFAASC", null))
+            && GeminiOcr.MASK.equals(GeminiOcr.redact("-----BEGIN PRIVATE KEY-----", null)));
+    ok("v0.3.0 GeminiOcr.redact: 소문자 마커도 가림 · PEM 마커 없는 평범한 글은 그대로",
+        GeminiOcr.MASK.equals(GeminiOcr.redact("-----begin openssh private key-----\nabc", null))
+            && "기기: OPPO Pad Mini".equals(GeminiOcr.redact("기기: OPPO Pad Mini", null))
+            && "privacy key note".equals(GeminiOcr.redact("privacy key note", null)));
+    ok("v0.3.0 GeminiOcr.redact: 짝 없는 서로게이트(반쪽 이모지)를 버리고 키·AIza 형태는 계속 가림",
+        !hasLoneSurrogate(GeminiOcr.redact("a" + (char) 0xD83D + "b", null))
+            && GeminiOcr.redact("a" + (char) 0xD83D + "b", null).equals("ab")
+            && !GeminiOcr.redact("key abcdefgh12 end", "abcdefgh12").contains("abcdefgh12")
+            && !GeminiOcr.redact("AIza" + "SyA1234567890abcdef", null).contains("AIza"));
+    ok("v0.3.0 GeminiOcr.redact 소스: PRIVATE_KEY_BLOCK을 키 치환보다 먼저, 마지막에 stripLoneSurrogates",
+        geminiSrc.contains("private static final Pattern PRIVATE_KEY_BLOCK")
+            && geminiSrc.contains("String out = PRIVATE_KEY_BLOCK.matcher(text).replaceAll(MASK);")
+            && geminiSrc.contains("return Json.stripLoneSurrogates(out);"));
+    GeminiOcr.Result pemErr = GeminiOcr.parseResponse(400,
+        "{\"error\":{\"message\":\"bad key: -----BEGIN PRIVATE KEY-----\\nMIIEvQ\\n-----END PRIVATE KEY-----\"}}");
+    ok("v0.3.0 GeminiOcr 오류 경로: parseResponse가 붙인 개인키 블록은 recognizeAt이 거치는 redact에서 가려져 error에 남지 않는다",
+        !pemErr.ok && !GeminiOcr.redact(pemErr.error, null).contains("MIIEvQ")
+            && !GeminiOcr.redact(pemErr.error, null).contains("BEGIN PRIVATE KEY")
+            && GeminiOcr.redact(pemErr.error, null).contains(GeminiOcr.MASK)
+            && geminiSrc.contains("return new Result(r.ok, redact(r.text, key), redact(r.error, key), r.status);"));
+    String snapCut = repeat("a", 158) + (char) 0xD83D + "tail";
+    GeminiOcr.Result loneErr = GeminiOcr.parseResponse(400, "{\"error\":{\"message\":\"" + snapCut + "\"}}");
+    ok("v0.3.0 GeminiOcr.snippet: 절단 전에 짝 없는 서로게이트를 버려 오류 문구가 올바른 UTF-16이 된다",
+        !hasLoneSurrogate(loneErr.error) && loneErr.error.contains("…"));
+    String loneBody = "제목 " + (char) 0xD83D + " 끝";
+    ok("v0.3.0 AppUpdater.summarizeBody: 짝 없는 서로게이트를 버린 요약 · 이모지 경계 절단 유지",
+        !hasLoneSurrogate(AppUpdater.summarizeBody(loneBody, 200))
+            && AppUpdater.summarizeBody(loneBody, 200).equals("제목  끝")
+            && !hasLoneSurrogate(AppUpdater.summarizeBody(repeat("🚇", 30), 20))
+            && AppUpdater.summarizeBody(repeat("🚇", 30), 20).equals(repeat("🚇", 9) + "…"));
+    ok("v0.3.0 Json.stripLoneSurrogates: null은 \"\" · 올바른 문자열은 같은 객체 · 반쪽은 제거하고 이모지 쌍은 유지",
+        "".equals(Json.stripLoneSurrogates(null))
+            && "정상 😀 값".equals(Json.stripLoneSurrogates("정상 😀 값"))
+            && "정상 😀 값" == Json.stripLoneSurrogates("정상 😀 값")
+            && "ab".equals(Json.stripLoneSurrogates("a" + (char) 0xD83D + "b"))
+            && "ab😀".equals(Json.stripLoneSurrogates("a" + (char) 0xDC00 + "b" + "😀"))
+            && jsonSrc.contains("public static String stripLoneSurrogates(String s)"));
+    ok("v0.3.0 GeminiOcr.maskKey: 짧은 키·비ASCII 키는 아무 글자도 드러내지 않고 빈 문자열 · 정상 키는 끝 4자리만",
+        GeminiOcr.maskKey("short").isEmpty() && GeminiOcr.maskKey("한글키한글키한글").isEmpty()
+            && GeminiOcr.maskKey(null).isEmpty() && GeminiOcr.maskKey("abcdefgh").equals("••••efgh"));
+
+    // ---- [4] UpdateProgress: Long overflow·클램프·마지막 100% 콜백 보장
+    eq("v0.3.0 UpdateProgress.percent(Long.MAX_VALUE - 1, Long.MAX_VALUE) = 99 (done*100 넘침 없음)",
+        99, UpdateProgress.percent(Long.MAX_VALUE - 1, Long.MAX_VALUE));
+    ok("v0.3.0 UpdateProgress.percent: 극단값·0·음수 전체 크기·전체 초과 클램프",
+        UpdateProgress.percent(Long.MAX_VALUE, Long.MAX_VALUE) == 100
+            && UpdateProgress.percent(Long.MAX_VALUE / 2, Long.MAX_VALUE) >= 49
+            && UpdateProgress.percent(Long.MAX_VALUE / 2, Long.MAX_VALUE) <= 50
+            && UpdateProgress.percent(0L, Long.MAX_VALUE) == 0
+            && UpdateProgress.percent(5L, 0L) == -1 && UpdateProgress.percent(5L, -10L) == -1
+            && UpdateProgress.percent(-5L, 100L) == 0 && UpdateProgress.percent(9L, 3L) == 100
+            && UpdateProgress.percent(1, 3) == 33 && UpdateProgress.percent(3, 3) == 100);
+    ok("v0.3.0 UpdateProgress.format: 받은 양이 전체를 넘어도 total로 잘라 보여 주고(100% · 4.8 / 4.8 MB), 전체를 모르면 빈 문자열",
+        UpdateProgress.format(9_000_000L, 5_000_000L).startsWith("100% · ")
+            && UpdateProgress.format(9_000_000L, 5_000_000L).contains("4.8 / 4.8 MB")
+            && !UpdateProgress.format(9_000_000L, 5_000_000L).contains("8.6")
+            && UpdateProgress.format(1000L, 0L).isEmpty()
+            && UpdateProgress.format(Long.MAX_VALUE - 1, Long.MAX_VALUE).startsWith("99% · ")
+            && UpdateProgress.unknown(1048576L).equals("1.0 MB 수신 · 전체 크기 확인 중")
+            && UpdateProgress.megabytes(-5L).equals("0.0")
+            && UpdateProgress.busyLine(1_048_576L, 2_097_152L).startsWith("업데이트 내려받는 중… 50% · 1.0 / 2.0 MB")
+            && UpdateProgress.busyLine(1_048_576L, 0L).contains("전체 크기 확인 중"));
+    ok("v0.3.0 UpdateProgress.shouldEmit: 마지막 done>=total(100%)은 제한 시간과 상관없이 항상 보낸다",
+        UpdateProgress.shouldEmit(100L, 100L, 99, 0L, 150L)
+            && UpdateProgress.shouldEmit(120L, 100L, 50, 1L, 150L)
+            && UpdateProgress.shouldEmit(100L, 100L, 100, 0L, 9999L));
+    ok("v0.3.0 UpdateProgress.shouldEmit: 첫 콜백은 보내고, 같은 퍼센트는 줄이고, 바뀐 퍼센트는 간격이 지났을 때 보낸다 · 전체를 모르면 간격마다",
+        UpdateProgress.shouldEmit(10L, 1000L, -1, 0L, 150L)
+            && !UpdateProgress.shouldEmit(11L, 1000L, 1, 20L, 150L)
+            && UpdateProgress.shouldEmit(250L, 1000L, 1, 160L, 150L)
+            && !UpdateProgress.shouldEmit(12L, 1000L, 1, 160L, 150L)
+            && UpdateProgress.shouldEmit(500L, 0L, 1, 160L, 150L)
+            && !UpdateProgress.shouldEmit(500L, 0L, 1, 50L, 150L)
+            && UpdateProgress.shouldEmit(500L, 0L, -1, 0L, 150L));
+    String bigBody = repeat("a", 64 * 1024);
+    Map<String, String[]> routes = new HashMap<>();
+    routes.put("/PayCal-0.3.0.apk", new String[] {"200 OK", "", bigBody});
+    MiniHttp apkHttp = MiniHttp.start(routes);
+    final List<Long> dones = new ArrayList<>();
+    final List<Long> totals = new ArrayList<>();
+    try {
+      byte[] got = AppUpdater.downloadBytes(apkHttp.url("/PayCal-0.3.0.apk"), (bytesRead, totalBytes) -> {
+        dones.add(bytesRead);
+        totals.add(totalBytes);
+      });
+      long lastDone = dones.isEmpty() ? -1L : dones.get(dones.size() - 1);
+      long lastTotal = totals.isEmpty() ? -1L : totals.get(totals.size() - 1);
+      boolean monotonic = true;
+      long prev = -1L;
+      for (long d : dones) {
+        if (d < prev || d > bigBody.length()) monotonic = false;
+        prev = d;
+      }
+      ok("v0.3.0 AppUpdater.downloadBytes(진행 콜백): 마지막 콜백은 done == total == 65536 · percent 100 · 받은 양은 단조 증가하고 전체를 넘지 않는다",
+          got != null && got.length == bigBody.length() && !dones.isEmpty() && monotonic
+              && lastDone == bigBody.length() && lastTotal == bigBody.length()
+              && UpdateProgress.percent(lastDone, lastTotal) == 100
+              && dones.size() <= 3);
+    } finally {
+      apkHttp.close();
+    }
+    ok("v0.3.0 진행 콜백 배선: UpdateCenter가 downloadBytes(apk.url, progress)로 넘기고 MainActivity가 UpdateProgress.busyLine·updateBusyView.setText로 기존 화면 글자만 바꾼다",
+        centerSrc.contains("AppUpdater.downloadBytes(apk.url, progress)")
+            && centerSrc.contains("static void downloadAndVerify(\n      final Context c,\n      final AppUpdater.ReleaseInfo release,\n      final String version,\n      final DownloadCallback cb,\n      final AppUpdater.ProgressListener progress)")
+            && mainSrc.contains("UpdateProgress.busyLine(done, total)")
+            && mainSrc.contains("if (updateBusyView != null) updateBusyView.setText(line);")
+            && mainSrc.contains("updateBusyView = bt;"));
+
+    // ---- [5] 태블릿 세로 버튼 알약 + 열린 다이얼로그 글꼴 실시간 재계산
+    ok("v0.3.0 DialogLayout.verticalButtonWidthSpec: 태블릿(wide)은 WRAP_CONTENT(-2), 폰은 MATCH_PARENT(-1)",
+        DialogLayout.verticalButtonWidthSpec(true) == -2 && DialogLayout.verticalButtonWidthSpec(false) == -1
+            && DialogLayout.WIDTH_WRAP_CONTENT == -2 && DialogLayout.WIDTH_MATCH_PARENT == -1
+            && DialogLayout.verticalButtonWidthSpec(960 >= NarrowLayout.WIDE_MIN_DP) == -2
+            && DialogLayout.verticalButtonWidthSpec(360 >= NarrowLayout.WIDE_MIN_DP) == -1);
+    ok("v0.3.0 Views.styledButton 세로 버튼: DialogLayout.verticalButtonWidthSpec(wide(c)) — 800dp+ 카드·팝업에서 늘어나지 않는 알약 · 가로 줄의 균등 weight는 유지",
+        viewsSrc.contains("p = new LinearLayout.LayoutParams(DialogLayout.verticalButtonWidthSpec(wide(c)), -2);")
+            && viewsSrc.contains("p = new LinearLayout.LayoutParams(0, -2, 1);\n      p.setMargins(0, dp(c, gap), dp(c, DialogLayout.BUTTON_GAP_DP), dp(c, gap));"));
+    ok("v0.3.0 Views.textSize: (sp, 상한)을 R.id.tag_text_spec 태그로 기억하고 refitTextSizes가 같은 상한으로 다시 칠한다 · res/values/ids.xml에 태그 id 선언",
+        viewsSrc.contains("t.setTag(R.id.tag_text_spec, new float[] {sp, maxScale});")
+            && viewsSrc.contains("static void refitTextSizes(View root)")
+            && viewsSrc.contains("textSize(t, spec[0], spec[1]);")
+            && read("res/values/ids.xml").contains("name=\"tag_text_spec\" type=\"id\""));
+    ok("v0.3.0 manifest는 fontScale·density를 configChanges로 유지(재생성 없이 실시간 재계산 경로가 동작)",
+        manifest.contains("android:configChanges=\"uiMode|orientation|screenSize|screenLayout|smallestScreenSize|keyboardHidden|fontScale|density|locale|layoutDirection\""));
+    String cfg = mainSrc.substring(Math.max(0, mainSrc.indexOf("public void onConfigurationChanged(Configuration newConfig)")),
+        Math.max(0, mainSrc.indexOf("private void refitActiveDialogText()")));
+    ok("v0.3.0 onConfigurationChanged: fontScale·density 변화를 감지해 render()와 창 폭 갱신 뒤 refitActiveDialogText()로 열린 다이얼로그 글자를 다시 계산한다",
+        cfg.contains("float scaleNow = newConfig == null ? lastFontScale : newConfig.fontScale;")
+            && cfg.contains("float densityNow = getResources().getDisplayMetrics().density;")
+            && cfg.contains("boolean textMetricsChanged = Math.abs(scaleNow - lastFontScale) > 0.001f")
+            && cfg.contains("|| Math.abs(densityNow - lastDensity) > 0.001f;")
+            && cfg.contains("if (textMetricsChanged) refitActiveDialogText();")
+            && cfg.indexOf("render();") >= 0 && cfg.indexOf("render();") < cfg.indexOf("if (textMetricsChanged) refitActiveDialogText();")
+            && cfg.indexOf("updateActiveDialogWidth();") < cfg.indexOf("if (textMetricsChanged) refitActiveDialogText();"));
+    String refit = mainSrc.substring(Math.max(0, mainSrc.indexOf("private void refitActiveDialogText()")),
+        Math.max(0, mainSrc.indexOf("private void rethemeOpenDialog()")));
+    ok("v0.3.0 refitActiveDialogText: activeDialog·pickerDialog 창을 돌며 Views.refitTextSizes(로 상한 유지 재계산하고 applyDialogWindowWidth로 FormDialogBox 높이 상한도 갱신",
+        refit.contains("new Dialog[] {activeDialog, pickerDialog}")
+            && refit.contains("Views.refitTextSizes(w.getDecorView());")
+            && refit.contains("applyDialogWindowWidth(w);")
+            && refit.contains("catch (RuntimeException ignored)"));
+    ok("v0.3.0 lastFontScale·lastDensity는 onCreate에서 현재 configuration으로 초기화 · refit 상한은 FontScale 그대로(1.25× 다이얼로그·1.2× 컨트롤)",
+        mainSrc.contains("lastFontScale = getResources().getConfiguration().fontScale;\n    lastDensity = getResources().getDisplayMetrics().density;")
+            && Math.abs(FontScale.effectiveSp(17f, 2.0f, FontScale.DIALOG_MAX) - 21.25f) < 0.001f
+            && Math.abs(FontScale.effectiveSp(14f, 2.0f, FontScale.CONTROL_MAX) - 16.8f) < 0.001f);
+
+    // ---- [6] PayCalculator·PayStore·BackupValidator: 식대·고정수당 극단값 + 휴가·근무 겹침 + 공휴일
+    PayData mealData = new PayData();
+    Workplace mealW = new Workplace("m1", "정직원 식대", 0, 0);
+    mealW.payType = PayRules.PAY_SALARY;
+    mealW.baseSalary = 1_900_000L;
+    mealW.regularStartMin = 16 * 60;
+    mealW.regularEndMin = 22 * 60;
+    mealW.monthlyOffDays = 6;
+    mealW.fixedMealNonTax = Long.MAX_VALUE;
+    mealW.fixedAllowance = Long.MAX_VALUE;
+    mealW.fivePlus = true;
+    mealData.workplaces.add(mealW);
+    mealData.shifts.add(new Shift("ms1", "m1", "2026-12-10", 16 * 60, 22 * 60, 0));
+    PayCalculator.Result rm = PayCalculator.calculate(mealData.workplaces, mealData.shifts, LocalDate.of(2026, 12, 1), LocalDate.of(2027, 1, 1));
+    PayCalculator.WorkplaceTotal tm = rm.workplace("m1");
+    ok("v0.3.0 PayCalculator 식대·고정수당 극단값(Long.MAX_VALUE): 저장 한도(MAX_FIXED_ALLOWANCE = 1억 원)로 잘려 gross·net·taxable 모두 0 이상 · 초과 식대만 과세",
+        tm != null && tm.fixedMealNonTax == PayStore.MAX_FIXED_ALLOWANCE && tm.fixedAllowance == PayStore.MAX_FIXED_ALLOWANCE
+            && tm.fixedMealNonTaxFree == 200_000L && tm.fixedMealTaxable == PayStore.MAX_FIXED_ALLOWANCE - 200_000L
+            && tm.gross >= 0L && tm.net >= 0L && tm.taxable >= 0L
+            && tm.gross == 1_900_000L + tm.fixedAllowance + tm.fixedMealNonTax);
+    mealW.fixedMealNonTax = -5000L;
+    mealW.fixedAllowance = -7000L;
+    PayCalculator.Result rneg = PayCalculator.calculate(mealData.workplaces, mealData.shifts, LocalDate.of(2026, 12, 1), LocalDate.of(2027, 1, 1));
+    PayCalculator.WorkplaceTotal tneg = rneg.workplace("m1");
+    ok("v0.3.0 PayCalculator 음수 식대·고정수당: 0원으로 클램프(기본급만 남는다)",
+        tneg != null && tneg.fixedMealNonTax == 0L && tneg.fixedAllowance == 0L && tneg.gross == 1_900_000L);
+    ok("v0.3.0 BackupValidator도 같은 한도로 경고: 음수·1억 초과 fixedMealNonTax/fixedAllowance는 범위 경고",
+        BackupValidator.validate("{\"schema\":\"paycal.v1\",\"workplaces\":[{\"id\":\"w1\",\"name\":\"카페\",\"payType\":\"salary\",\"baseSalary\":1900000,"
+            + "\"fixedMealNonTax\":-5,\"fixedAllowance\":200000000}],\"shifts\":[],\"templates\":[]}").clampedNumbers >= 2);
+
+    // 공휴일(2026-12-25 성탄절) + 유급 휴가 + 실제 근무가 같은 날 겹치는 경우
+    PayData holLeave = new PayData();
+    Workplace hw = new Workplace("h1", "정직원 공휴일", 0, 0);
+    hw.payType = PayRules.PAY_SALARY;
+    hw.baseSalary = 1_900_000L;
+    hw.regularStartMin = 16 * 60;
+    hw.regularEndMin = 22 * 60;
+    hw.monthlyOffDays = 6;
+    hw.holidayPayMode = PayRules.HOLIDAY_EXTRA_15;
+    hw.fivePlus = true;
+    holLeave.workplaces.add(hw);
+    holLeave.shifts.add(new Shift("hw1", "h1", "2026-12-25", 16 * 60, 22 * 60, 0));
+    Shift holAnnual = new Shift("hl1", "h1", "2026-12-25", 16 * 60, 22 * 60, 0);
+    holAnnual.leaveType = Shift.LEAVE_ANNUAL;
+    holLeave.shifts.add(holAnnual);
+    PayCalculator.Result rhl = PayCalculator.calculate(holLeave.workplaces, holLeave.shifts, LocalDate.of(2026, 12, 1), LocalDate.of(2027, 1, 1));
+    PayCalculator.WorkplaceTotal thl = rhl.workplace("h1");
+    long hWage = PayRules.salaryHourlyRate(1_900_000L, 0L);
+    long expHoliday = Math.round(360 * (double) hWage * PayRules.HOLIDAY_EXTRA15_RATE / 60.0);
+    ok("v0.3.0 공휴일 extra_15 + 같은 날 유급 휴가 + 근무: 공휴일 가산은 실제 근무 6시간에만(휴가 시간 제외), workedDays 1·leaveDays 1·restDays는 겹친 날을 두 번 빼지 않아 30일",
+        thl != null && thl.workedDays == 1 && thl.leaveDays == 1
+            && thl.holidayMinutes == 360 && thl.holidayOverMinutes == 0 && thl.holidayExtra == expHoliday
+            && thl.calendarDays == 31 && thl.restDays == 30 && thl.excessOffDays == 0
+            && thl.gross == 1_900_000L + expHoliday);
+    hw.holidayPayMode = PayRules.HOLIDAY_LEGAL;
+    PayCalculator.Result rhl2 = PayCalculator.calculate(holLeave.workplaces, holLeave.shifts, LocalDate.of(2026, 12, 1), LocalDate.of(2027, 1, 1));
+    PayCalculator.WorkplaceTotal thl2 = rhl2.workplace("h1");
+    long expLegal = Math.round(360 * (double) hWage * PayRules.PREMIUM_HALIDAY / 60.0);
+    ok("v0.3.0 공휴일 legal(기본) + 같은 날 유급 휴가 + 기본 시간 창 근무: 기본 시간 안 6시간만 0.5배(휴가 시간은 공휴일 가산 없음)",
+        thl2 != null && thl2.holidayMinutes == 360 && thl2.holidayExtra == expLegal
+            && thl2.regularMinutes == 360 && thl2.overtimeMinutes == 0 && thl2.restDays == 30);
+    PayData holOnly = new PayData();
+    Workplace hw2 = new Workplace("h2", "휴가만", 0, 0);
+    hw2.payType = PayRules.PAY_SALARY;
+    hw2.baseSalary = 1_900_000L;
+    hw2.regularStartMin = 16 * 60;
+    hw2.regularEndMin = 22 * 60;
+    hw2.holidayPayMode = PayRules.HOLIDAY_EXTRA_15;
+    hw2.fivePlus = true;
+    holOnly.workplaces.add(hw2);
+    Shift holLeaveOnly = new Shift("hl2", "h2", "2026-12-25", 16 * 60, 22 * 60, 0);
+    holLeaveOnly.leaveType = Shift.LEAVE_ANNUAL;
+    holOnly.shifts.add(holLeaveOnly);
+    PayCalculator.Result rho = PayCalculator.calculate(holOnly.workplaces, holOnly.shifts, LocalDate.of(2026, 12, 1), LocalDate.of(2027, 1, 1));
+    PayCalculator.WorkplaceTotal tho = rho.workplace("h2");
+    ok("v0.3.0 공휴일에 휴가만 있는 날: 공휴일 가산 0원 · workedDays 0·leaveDays 1·restDays 30",
+        tho != null && tho.holidayExtra == 0L && tho.holidayMinutes == 0 && tho.workedDays == 0
+            && tho.leaveDays == 1 && tho.restDays == 30);
+    PayData hourlyHol = new PayData();
+    Workplace hwh = new Workplace("h3", "시급 공휴일", 0, 10320);
+    hwh.fivePlus = true;
+    hourlyHol.workplaces.add(hwh);
+    hourlyHol.shifts.add(new Shift("hs1", "h3", "2026-12-25", 16 * 60, 22 * 60, 0));
+    Shift halfLeave = new Shift("hs2", "h3", "2026-12-25", 9 * 60, 13 * 60, 0);
+    halfLeave.leaveType = Shift.LEAVE_HALF;
+    hourlyHol.shifts.add(halfLeave);
+    PayCalculator.Result rhr = PayCalculator.calculate(hourlyHol.workplaces, hourlyHol.shifts, LocalDate.of(2026, 12, 1), LocalDate.of(2027, 1, 1));
+    PayCalculator.WorkplaceTotal thr = rhr.workplace("h3");
+    long expBase = Math.round(360 * 10320.0 / 60.0);
+    long expPaid = Math.round(240 * 10320.0 / 60.0);
+    long expHolHalf = Math.round(360 * 10320.0 * 0.5 / 60.0);
+    ok("v0.3.0 시급제 공휴일 반차(4h) + 같은 날 근무 6h: 기본 61,920 + 유급휴가 41,280 + 공휴일 가산은 근무 6h만 30,960 = 134,160원 · 반차는 공휴일 가산 없음",
+        thr != null && thr.minutes == 360 && thr.paidLeaveMinutes == 240
+            && thr.basePay == expBase && thr.paidLeavePay == expPaid && thr.holidayExtra == expHolHalf
+            && thr.gross == expBase + expPaid + expHolHalf && expBase == 61_920L && expPaid == 41_280L
+            && expHolHalf == 30_960L && thr.gross == 134_160L);
+    ok("v0.3.0 PayCalculator 소스: leaveOnlyDays로 restDays 계산 · 고정 수당·식대를 PayStore.MAX_FIXED_ALLOWANCE로 클램프",
+        read("src/dev/warage/paycal/PayCalculator.java").contains("if (hasLeave && worked == 0) leaveOnlyDays++;")
+            && read("src/dev/warage/paycal/PayCalculator.java").contains("Math.min(PayStore.MAX_FIXED_ALLOWANCE, w.fixedMealNonTax)")
+            && read("src/dev/warage/paycal/PayCalculator.java").contains("t.restDays = Math.max(0, calDays - t.workedDays - leaveOnlyDays);"));
+
+    // ---- [7] 앱 정보·버전·문서
+    ok("v0.3.0 버전: versionCode 30 / versionName 0.3.0 / USER_AGENT PayCal/0.3.0 · AppFacts 요약에 v0.3.0 항목과 기존 항목 유지 · 권한 2개·단색 배경·불투명 다이얼로그·아이콘 5종",
+        manifest.contains("android:versionCode=\"30\"") && manifest.contains("android:versionName=\"0.3.0\"")
+            && !manifest.contains("android:versionCode=\"29\"")
+            && AppUpdater.USER_AGENT.equals("PayCal/0.3.0")
+            && AppFacts.featureSummary().contains("태블릿 세로 버튼 알약")
+            && AppFacts.featureSummary().contains("열린 팝업 글꼴 실시간 재계산")
+            && AppFacts.featureSummary().contains("다운로드 진행률")
+            && AppFacts.featureSummary().contains("글꼴 배율 상한 1.25×") && AppFacts.featureSummary().contains("가로 버튼 폭 420dp")
+            && AppFacts.featureSummary().contains("버튼 40dp") && AppFacts.featureSummary().contains("팝업 글자 17/14sp")
+            && countOccurrences(manifest, "<uses-permission ") == 2
+            && Palette.LIGHT_BG == 0xFFF5F6F8 && Palette.DARK_BG == 0xFF0E1014 && GlassOpacity.DIALOG_PERCENT == 0
+            && IconChoice.options().size() == 5 && !mainSrc.contains("DatePickerDialog") && !mainSrc.contains("TimePickerDialog"));
+    ok("v0.3.0 AppUpdater 버전 비교: 0.3.0 > 0.2.9 · apkFileName(0.3.0) = PayCal-0.3.0.apk",
+        AppUpdater.isNewer("0.2.9", "0.3.0") && AppUpdater.isNewer("0.2.9", "v0.3.0")
+            && !AppUpdater.isNewer("0.3.0", "0.3.0") && AppUpdater.compareVersions("0.3.0", "0.2.9") > 0
+            && "PayCal-0.3.0.apk".equals(AppUpdater.apkFileName("0.3.0")));
+    ok("v0.3.0 CHANGELOG·docs/releases/v0.3.0.md·docs/SOURCES.md 27절·README.md v0.3.0 절·6개 언어 README(v0.3.0·versionCode 30·PayCal-0.3.0.apk·docs/releases/v0.3.0.md·UpdateProgress·PRIVATE_KEY_BLOCK·isBlankColumn·verticalButtonWidthSpec·refitActiveDialogText) · 실기기 미검증",
+        changelog.indexOf("## v0.3.0 —") >= 0 && changelog.indexOf("## v0.3.0 —") < changelog.indexOf("## v0.2.9 —")
+        && changelog.contains("versionCode 30") && changelog.contains("PRIVATE_KEY_BLOCK") && changelog.contains("isBlankColumn")
+        && changelog.contains("verticalButtonWidthSpec") && changelog.contains("refitActiveDialogText") && changelog.contains("UpdateProgress")
+        && rel.contains("versionCode 30") && rel.contains("v0.3.0") && rel.contains("PayCal-0.3.0.apk")
+        && rel.contains("PRIVATE_KEY_BLOCK") && rel.contains("실기기 미검증")
+        && read("docs/SOURCES.md").contains("## 27. ")
+        && read("README.md").contains("## v0.3.0 새 기능")
+        && allReadmes030());
+  }
+
+  private static boolean allReadmes030() {
+    String[] readmes = {"README.md", "README.en.md", "README.zh-CN.md", "README.zh-TW.md", "README.ja.md", "README.th.md"};
+    for (String r : readmes) {
+      String body = read(r);
+      if (body.isEmpty() || !body.contains("v0.3.0") || !body.contains("versionCode 30") || !body.contains("PayCal-0.3.0.apk")
+          || !body.contains("docs/releases/v0.3.0.md") || !body.contains("https://github.com/WaraGe/PayCal/releases/latest")
+          || !body.contains("UpdateProgress") || !body.contains("PRIVATE_KEY_BLOCK") || !body.contains("isBlankColumn")
+          || !body.contains("verticalButtonWidthSpec") || !body.contains("refitActiveDialogText")) return false;
+    }
+    return true;
+  }
+
   private static boolean allReadmes029() {
     String[] readmes = {"README.md", "README.en.md", "README.zh-CN.md", "README.zh-TW.md", "README.ja.md", "README.th.md"};
     for (String r : readmes) {
       String body = read(r);
-      if (body.isEmpty() || !body.contains("v0.2.9") || !body.contains("versionCode 29") || !body.contains("PayCal-0.2.9.apk")
-          || !body.contains("docs/releases/v0.2.9.md") || !body.contains("https://github.com/WaraGe/PayCal/releases/latest")
+      if (body.isEmpty() || !body.contains("v0.3.0") || !body.contains("versionCode 30") || !body.contains("PayCal-0.3.0.apk")
+          || !body.contains("docs/releases/v0.3.0.md") || !body.contains("https://github.com/WaraGe/PayCal/releases/latest")
           || !body.contains("FontScale") || !body.contains("420dp") || !body.contains("UpdatePopup.summaryChars")) return false;
     }
     return true;
@@ -11291,8 +11653,8 @@ public final class PayCalTest {
     String[] readmes = {"README.md", "README.en.md", "README.zh-CN.md", "README.zh-TW.md", "README.ja.md", "README.th.md"};
     for (String r : readmes) {
       String body = read(r);
-      if (body.isEmpty() || !body.contains("v0.2.9") || !body.contains("versionCode 29") || !body.contains("PayCal-0.2.9.apk")
-          || !body.contains("docs/releases/v0.2.9.md") || !body.contains("https://github.com/WaraGe/PayCal/releases/latest")
+      if (body.isEmpty() || !body.contains("v0.3.0") || !body.contains("versionCode 30") || !body.contains("PayCal-0.3.0.apk")
+          || !body.contains("docs/releases/v0.3.0.md") || !body.contains("https://github.com/WaraGe/PayCal/releases/latest")
           || !body.contains("DialogLayout") || !body.contains("UpdatePopup.SUMMARY_CHARS")) return false;
     }
     return true;
@@ -11325,8 +11687,8 @@ public final class PayCalTest {
     String[] readmes = {"README.md", "README.en.md", "README.zh-CN.md", "README.zh-TW.md", "README.ja.md", "README.th.md"};
     for (String r : readmes) {
       String body = read(r);
-      if (body.isEmpty() || !body.contains("v0.2.9") || !body.contains("versionCode 29") || !body.contains("PayCal-0.2.9.apk")
-          || !body.contains("docs/releases/v0.2.9.md") || !body.contains("https://github.com/WaraGe/PayCal/releases/latest")
+      if (body.isEmpty() || !body.contains("v0.3.0") || !body.contains("versionCode 30") || !body.contains("PayCal-0.3.0.apk")
+          || !body.contains("docs/releases/v0.3.0.md") || !body.contains("https://github.com/WaraGe/PayCal/releases/latest")
           || !body.contains("RegularHours") || !body.contains("Payslip")) return false;
     }
     return true;

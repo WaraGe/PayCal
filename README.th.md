@@ -10,7 +10,7 @@ PayCal บันทึกกะการทำงานบน **ปฏิทิ�
 วันหยุดราชการตามกฎหมาย เงินชดเชยวันหยุดรายสัปดาห์ (주휴수당) และค่าล่วงเวลา/กลางคืน/วันหยุดตามกฎหมายแรงงาน
 รวมทั้งหัก 3.3% หรือประกันสังคม 4 ประเภท จนถึงเงินสุทธิโดยประมาณ
 
-เวอร์ชันปัจจุบัน: **v0.2.9** (`versionCode 29`) · แพ็กเกจ `dev.warage.paycal` · สัญญาอนุญาต GPL-3.0-only
+เวอร์ชันปัจจุบัน: **v0.3.0** (`versionCode 30`) · แพ็กเกจ `dev.warage.paycal` · สัญญาอนุญาต GPL-3.0-only
 
 ## แท็บและส่วนต่างๆ
 
@@ -20,6 +20,16 @@ PayCal บันทึกกะการทำงานบน **ปฏิทิ�
 | **급여·통계 (ค่าจ้าง·สถิติ)** | `SUMMARY` · `SEARCH` · `BREAKDOWN` · `BY WORKPLACE` · `WEEKLY ALLOWANCE` | สรุปรอบบัญชีตามเดือน/ตัวกรองสถานที่ทำงาน (ยอดก่อนหัก·เงินสุทธิ·ยอดหัก·วันจ่ายเงิน D-day·แถบเป้าหมาย·สรุปสถิติ), เปรียบเทียบ 6 เดือนล่าสุด·สะสมรายปี, ค้นหากะ (`[수정]` แก้ทันที), รายละเอียดรายการ, สรุปตามสถานที่ทำงาน, ตารางเงินชดเชยวันหยุดรายสัปดาห์·ตรวจการรั่วไหล. |
 | **สแกน (스캔)** | `SCAN` | ถ่าย/เลือกภาพสลิปเงินเดือน·สัญญาจ้าง, **แก้การหมุน EXIF**, OCR ในอุปกรณ์ (Tesseract เกาหลี+อังกฤษ)·Gemini API แบบเลือกได้, แก้เวลางานในหน้าต่างผลลัพธ์ด้วยตัวเลือกเวลาและบันทึกเป็นเทมเพลต, กรอกอัตโนมัติจากคลิปบอร์ด·ข้อความที่แชร์. |
 | **ตั้งค่า (설정)** | `WORKPLACES` · `TEMPLATES` · `QUICK CLOCK` · `EXPORT · BACKUP` · `OCR` · `THEME` · `LIQUID GLASS` · `ICON` · `UPDATE` · `ABOUT` | จัดการสถานที่ทำงาน·เทมเพลต·จับเวลาเข้า/ออกงาน·ส่งออก/สำรอง CSV·ข้อความ·JSON·คีย์ Gemini API ของตัวเอง (การ์ด OCR)·ธีม·Liquid Glass·ไอคอนแอป 5 แบบ·อัปเดต·ข้อมูลแอป. |
+
+## ฟีเจอร์ใหม่ใน v0.3.0
+
+- **ตัวแยกวิเคราะห์·ความปลอดภัย (นำเข้าจาก NextStop · PadGuard · PadRemote)**: ตัวแยกวิเคราะห์ JSON ของ `AppUpdater` ปฏิเสธอักขระควบคุมที่ไม่ได้ escape (`U+0000..U+001F`) ในสตริงตาม RFC 8259 และรับเฉพาะ `\uXXXX` แบบเลขฐานสิบหก ASCII 4 หลัก `AppUpdater.isBlankColumn` ตัดชื่อคอลัมน์ที่มีแต่ NBSP·ช่องว่างเต็มความกว้าง·BOM·อักขระความกว้างศูนย์ และ `GeminiOcr.redact` ปิดบัง `PRIVATE_KEY_BLOCK` (บล็อกคีย์ส่วนตัว PEM/PGP รวมถึงบล็อกที่ถูกตัด) เป็น `••••` พร้อมลบ surrogate ที่ไม่มีคู่ก่อนตัดข้อความสรุปและข้อผิดพลาด (`Json.stripLoneSurrogates`)
+- **ความคืบหน้าการดาวน์โหลดอัปเดต (`UpdateProgress` · `AppUpdater.downloadBytes`)**: การ์ด UPDATE แสดง `업데이트 내려받는 중… 42% · 0.9 / 2.1 MB` จาก `Content-Length` การคำนวณเปอร์เซ็นต์หลีกเลี่ยง overflow ของ `done * 100` จำกัดไบต์ที่รับไม่ให้เกินขนาดรวม และไม่ทิ้ง callback 100% สุดท้าย
+- **ปุ่มแนวตั้งบนแท็บเล็ตเป็นทรงแคปซูล (`DialogLayout.verticalButtonWidthSpec` · `Views.styledButton`)**: จอ ≥600dp ปุ่มแนวตั้งในการ์ด·ไดอะล็อกเป็น `WRAP_CONTENT` ไม่ยืดเต็ม 800dp+
+- **คำนวณขนาดฟอนต์ไดอะล็อกที่เปิดอยู่ใหม่ทันที (`Views.refitTextSizes` · `MainActivity.refitActiveDialogText`)**: เมื่อเปลี่ยนขนาดฟอนต์ระบบหรือความหนาแน่นของจอขณะไดอะล็อกเปิดอยู่ จะคำนวณข้อความすべてใหม่ภายในเพดาน 1.25×/1.2× และปรับความกว้าง·เพดานสูงของหน้าต่าง
+- **ตรวจสอบการคำนวณ**: ค่าอาหาร·เบี้ยเลี้ยงรายเดือนถูกจำกัดที่ 100,000,000 วอน ไม่ให้ `Long.MAX_VALUE` ล้นยอดรวม วันที่มีการลาครึ่งวันและทำงานวันเดียวกันจะไม่ถูกหักซ้ำใน `restDays` และค่าล่วงเวลาวันหยุดคิดเฉพาะเวลาทำงานจริง
+- **ตรวจสอบ**: ผ่านการตรวจ JVM ทั้ง 2,313 รายการ บันทึกเผยแพร่: [docs/releases/v0.3.0.md](docs/releases/v0.3.0.md)
+- **ยังไม่ทดสอบบนอุปกรณ์จริง**: ปุ่มแนวตั้งบนแท็บเล็ต การคำนวณฟอนต์ใหม่ขณะป๊อปอัปเปิดอยู่ และการแสดงความคืบหน้าการดาวน์โหลด ยังไม่ได้รันในสภาพแวดล้อมบิลด์นี้ (ไม่มี KVM)
 
 ## ฟีเจอร์ใหม่ใน v0.2.9
 
@@ -341,8 +351,8 @@ PayCal บันทึกกะการทำงานบน **ปฏิทิ�
 
 ## ดาวน์โหลดและติดตั้ง
 
-- Releases: <https://github.com/WaraGe/PayCal/releases/latest> — `PayCal-0.2.9.apk` และ `PayCal-0.2.9.apk.sha256`
-- บันทึกการเปลี่ยนแปลง: [docs/releases/v0.2.9.md](docs/releases/v0.2.9.md)
+- Releases: <https://github.com/WaraGe/PayCal/releases/latest> — `PayCal-0.3.0.apk` และ `PayCal-0.3.0.apk.sha256`
+- บันทึกการเปลี่ยนแปลง: [docs/releases/v0.3.0.md](docs/releases/v0.3.0.md)
 - ตรวจสอบ SHA-256 ก่อนติดตั้ง. ลายเซ็น: APK Signature Scheme v3 เท่านั้น (minSdk 28)
 - ในแอป `[근무지 · 설정] → 앱 업데이트` ตรวจสอบ GitHub `WaraGe/PayCal` และเปิดหน้าติดตั้งหลังตรวจ SHA-256 ผ่านแล้วเท่านั้น
 
@@ -359,7 +369,7 @@ PayCal บันทึกกะการทำงานบน **ปฏิทิ�
 
 ```bash
 ./build.sh                 # → paycal-unsigned.apk (ใช้ ANDROID_HOME หรือ /workspace/.cache/toolchain/sdk)
-sh tests/run-tests.sh      # การทดสอบหน่วย JVM บนเดสก์ท็อป (2,268 การตรวจ)
+sh tests/run-tests.sh      # การทดสอบหน่วย JVM บนเดสก์ท็อป (2,313 การตรวจ)
 ```
 
 ลงลายเซ็น (v3 เท่านั้น):
@@ -369,7 +379,7 @@ set -a; . /workspace/paycal-keystore/keystore.env; set +a
 apksigner sign --ks "$PAYCAL_KEYSTORE" --ks-type JKS --ks-key-alias "$PAYCAL_KEY_ALIAS" \
   --ks-pass env:PAYCAL_STORE_PASS --key-pass env:PAYCAL_KEY_PASS \
   --v1-signing-enabled false --v2-signing-enabled false --v3-signing-enabled true \
-  --min-sdk-version 28 --out PayCal-0.2.9.apk paycal-unsigned.apk
+  --min-sdk-version 28 --out PayCal-0.3.0.apk paycal-unsigned.apk
 ```
 
 คีย์สโตร์สำหรับรีลีสอยู่นอกรีโปที่ `/workspace/paycal-keystore/` (ห้ามคอมมิต `*.jks` หรือ `keystore.env`)
@@ -421,7 +431,7 @@ src/dev/warage/paycal/
 res/                       values(-night) colors/styles, ไอคอนเวกเตอร์, ชุดไอคอน mipmap 5 ชุด
 assets/tessdata/           번들 OCR 언어 데이터 kor·eng (tessdata_fast, Apache-2.0)
 libs/tesseract4android/   Tesseract4Android 4.9.0 classes.jar + arm64-v8a·armeabi-v7a JNI .so
-tests/                     PayCalTest.java + run-tests.sh (2,268 การตรวจ)
+tests/                     PayCalTest.java + run-tests.sh (2,313 การตรวจ)
 tools/make_icons.py        สคริปต์สร้างไอคอน 5 แบบ (PIL)
 docs/SOURCES.md            แหล่งที่มาทางการ ตารางวันหยุด บันทึกการเทียบคู่แข่ง
 docs/OCR_DECISION.md       การตัดสินใจ OCR: เหตุผลที่ v0.1.1 ใช้ Tesseract ในอุปกรณ์ · แฮชไฟล์ · โหมดคีย์ Gemini API แบบเลือกเอง

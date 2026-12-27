@@ -427,6 +427,19 @@ final class UpdateCenter {
    */
   static void downloadAndVerify(
       final Context c, final AppUpdater.ReleaseInfo release, final String version, final DownloadCallback cb) {
+    downloadAndVerify(c, release, version, cb, null);
+  }
+
+  /**
+   * v0.3.0: 진행 콜백({@link AppUpdater.ProgressListener})을 받는 본체. 내려받는 동안 받은 양·전체 크기를
+   * 알려 UPDATE 카드가 퍼센트를 보여 줄 수 있다. 콜백은 네트워크 스레드에서 불린다.
+   */
+  static void downloadAndVerify(
+      final Context c,
+      final AppUpdater.ReleaseInfo release,
+      final String version,
+      final DownloadCallback cb,
+      final AppUpdater.ProgressListener progress) {
     final Context app = c.getApplicationContext();
     // v1.1.5: record the in-flight download before the background work starts, so a screen
     // recreated while it runs can adopt the completion callback (see adoptDownload).
@@ -456,7 +469,7 @@ final class UpdateCenter {
                 reasonKey = "update_download_failed";
                 detail = "APK asset not found";
               } else {
-                final byte[] bytes = AppUpdater.downloadBytes(apk.url);
+                final byte[] bytes = AppUpdater.downloadBytes(apk.url, progress);
                 if (bytes == null || bytes.length == 0) {
                   reasonKey = "update_download_failed";
                   detail = "download failed";

@@ -113,7 +113,33 @@ final class Views {
       if (dm != null && dm.density > 0f) density = dm.density;
     } catch (RuntimeException ignored) {
     }
+    // v0.3.0: (sp, 상한)을 기억해 둔다 — 다이얼로그를 연 채 글꼴 크기·밀도가 바뀌면
+    // refitTextSizes가 같은 규칙(1.25×/1.2× 상한)으로 다시 계산한다.
+    try {
+      t.setTag(R.id.tag_text_spec, new float[] {sp, maxScale});
+    } catch (RuntimeException ignored) {
+    }
     t.setTextSize(TypedValue.COMPLEX_UNIT_PX, FontScale.px(sp, density, fontScale(c), maxScale));
+  }
+
+  /**
+   * v0.3.0: 열려 있는 다이얼로그의 뷰 나무를 돌며 {@link #textSize}로 칠했던 모든 TextView의 글자 크기를
+   * 지금 시스템 글꼴 배율·밀도로 다시 계산한다(제목·본문·버튼·입력칸·캡션 모두 같은 상한 유지).
+   */
+  static void refitTextSizes(View root) {
+    if (root == null) return;
+    if (root instanceof TextView) {
+      TextView t = (TextView) root;
+      Object tag = t.getTag(R.id.tag_text_spec);
+      if (tag instanceof float[] && ((float[]) tag).length == 2) {
+        float[] spec = (float[]) tag;
+        textSize(t, spec[0], spec[1]);
+      }
+    }
+    if (root instanceof ViewGroup) {
+      ViewGroup g = (ViewGroup) root;
+      for (int i = 0; i < g.getChildCount(); i++) refitTextSizes(g.getChildAt(i));
+    }
   }
 
   /** v0.2.9: 다이얼로그 제목·본문 — 시스템 글꼴 배율 상한 1.25×. */
@@ -434,7 +460,9 @@ final class Views {
       p = new LinearLayout.LayoutParams(0, -2, 1);
       p.setMargins(0, dp(c, gap), dp(c, DialogLayout.BUTTON_GAP_DP), dp(c, gap));
     } else {
-      p = new LinearLayout.LayoutParams(-1, -2);
+      // v0.3.0: 태블릿의 세로 카드·다이얼로그에서는 컴팩트 알약(WRAP_CONTENT)으로 — 버튼 하나가 카드·팝업 폭
+      // 전체로 늘어나지 않게 한다. 폰(360dp)에서는 엄지로 누르기 좋은 전체 폭 버튼을 유지한다.
+      p = new LinearLayout.LayoutParams(DialogLayout.verticalButtonWidthSpec(wide(c)), -2);
       p.setMargins(0, dp(c, gap), 0, dp(c, gap));
     }
     l.addView(b, p);

@@ -47,7 +47,7 @@ public final class AppUpdater {
   public static final String RELEASES_DOWNLOAD_BASE =
       "https://github.com/" + REPO + "/releases/download/";
   /** User-Agent sent with every update request. */
-  public static final String USER_AGENT = "PayCal/0.2.9";
+  public static final String USER_AGENT = "PayCal/0.3.0";
   /** Connect/read timeout for the release check. */
   public static final int TIMEOUT_MS = 8000;
   /** Download timeout for the APK (bytes can be slower than the JSON check). */
@@ -609,6 +609,9 @@ public final class AppUpdater {
         char c = s.charAt(i++);
         if (c == '"') return sb.toString();
         if (c != '\\') {
+          // v0.3.0: RFC 8259 — 문자열 안의 날것 제어 문자(U+0000..U+001F)는 거절한다(Json 문자열 파서와 같은 규칙).
+          // 예전에는 이스케이프 없는 \n·\t·NUL을 그대로 문자열에 넣었다.
+          if (c < 0x20) throw new IllegalArgumentException("control char in string");
           sb.append(c);
           continue;
         }
@@ -2194,11 +2197,27 @@ public final class AppUpdater {
     String[] out = new String[projection.length];
     int n = 0;
     for (String col : projection) {
-      if (col == null || col.trim().isEmpty()) continue;
+      if (isBlankColumn(col)) continue;
       out[n++] = col;
     }
     if (n == 0) return defaults;
     return n == out.length ? out : java.util.Arrays.copyOf(out, n);
+  }
+
+  /**
+   * v0.3.0: MatrixCursor의 열 이름으로 쓸 수 없는 값 — null·빈 문자열뿐 아니라 ASCII 공백(" ")과
+   * String.trim()이 지우지 못하는 비ASCII 공백(NBSP U+00A0 · 전각 공백 U+3000), BOM(U+FEFF),
+   * 너비 0 문자(U+200B–U+200D · U+2060)만 있는 이름도 빈 열 이름으로 본다.
+   */
+  public static boolean isBlankColumn(String col) {
+    if (col == null) return true;
+    for (int i = 0; i < col.length(); i++) {
+      char c = col.charAt(i);
+      if (c == '\uFEFF' || c == '\u200B' || c == '\u200C' || c == '\u200D' || c == '\u2060') continue;
+      if (Character.isWhitespace(c) || Character.isSpaceChar(c)) continue;
+      return false;
+    }
+    return true;
   }
 
   // ---------------------------------------------------------------- release notes summary
@@ -2268,7 +2287,8 @@ public final class AppUpdater {
       sb.append(line);
       if (maxChars > 0 && sb.length() >= maxChars) break;
     }
-    String out = sb.toString();
+    // v0.3.0: 짝 없는 서로게이트(잘린 \\uD83D 이스케이프 등)를 먼저 버려 팝업에 깨진 글자가 남지 않게 한다.
+    String out = Json.stripLoneSurrogates(sb.toString());
     if (maxChars > 0 && out.length() > maxChars) {
       // v0.2.8: 글자를 자르는 자리가 이모지(서로게이트 쌍)의 반쪽이면 한 글자 덜어 깨진 글자를 만들지 않는다.
       int cut = Math.max(0, maxChars - 1);
@@ -2399,8 +2419,22 @@ public final class AppUpdater {
     }
   }
 
+  /** v0.3.0: 내려받기 진행 콜백 — 받은 바이트와 전체 바이트(Content-Length를 모르면 0 이하). */
+  public interface ProgressListener {
+    void onProgress(long bytesRead, long totalBytes);
+  }
+
   /** Downloads a URL into memory (redirects followed, timeout, size cap). Never throws. */
   public static byte[] downloadBytes(String url) {
+    return downloadBytes(url, null);
+  }
+
+  /**
+   * v0.3.0: {@code listener}가 있으면 받은 양·전체 크기(Content-Length, 모르면 -1)를 알린다.
+   * 콜백은 {@link UpdateProgress#shouldEmit}로 제한해 보내되, 마지막 100%({@code done >= total})는
+   * 제한과 상관없이 반드시 한 번 보낸다.
+   */
+  public static byte[] downloadBytes(String url, ProgressListener listener) {
     HttpURLConnection conn = null;
     try {
       String target = url;
@@ -2430,6 +2464,16 @@ public final class AppUpdater {
           byte[] buf = new byte[16 * 1024];
           int n;
           int zeroReads = 0;
+          // v0.3.0: 전체 크기(Content-Length)를 알면 퍼센트, 모르면 받은 용량만 알린다.
+          long total = -1L;
+          try {
+            long cl = conn.getContentLengthLong();
+            if (cl > 0L) total = cl;
+          } catch (RuntimeException ignored) {
+          }
+          int lastPercent = -1;
+          long lastEmitMs = 0L;
+          boolean finalSent = false;
           while ((n = in.read(buf)) != -1) {
             if (n == 0) {
               if (++zeroReads > 64) return null;
@@ -2437,7 +2481,23 @@ public final class AppUpdater {
             }
             zeroReads = 0;
             out.write(buf, 0, n);
-            if (out.size() > MAX_APK_BYTES) return null;
+            long done = out.size();
+            if (done > MAX_APK_BYTES) return null;
+            if (listener != null) {
+              long now = System.currentTimeMillis();
+              long since = lastEmitMs == 0L ? Long.MAX_VALUE : now - lastEmitMs;
+              if (UpdateProgress.shouldEmit(done, total, lastPercent, since, UpdateProgress.MIN_INTERVAL_MS)) {
+                lastPercent = UpdateProgress.percent(done, total);
+                lastEmitMs = now;
+                if (total > 0 && done >= total) finalSent = true;
+                listener.onProgress(done, total);
+              }
+            }
+          }
+          // v0.3.0: 마지막 조각이 정확히 전체 크기에 닿았는데 시간 제한으로 건너뛰었을 수 있으니
+          // 끝에서 한 번 더 확인해 100% 콜백을 절대 놓치지 않는다.
+          if (listener != null && total > 0 && out.size() >= total && !finalSent) {
+            listener.onProgress(out.size(), total);
           }
           return out.toByteArray();
         } finally {

@@ -57,6 +57,16 @@ public final class GeminiOcr {
   /** 응답·오류에서 우연히 드러난 Gemini 키 형태(AIza…)를 지우는 패턴(테스트는 문자열을 이어 붙여 만든다). */
   private static final Pattern AIZA_PATTERN = Pattern.compile("AIza[0-9A-Za-z_\\-]{16,}");
 
+  /**
+   * v0.3.0: PEM 비밀 키 블록 — {@code -----BEGIN [RSA|EC|OPENSSH|ENCRYPTED|PGP … ]PRIVATE KEY[ BLOCK]-----}부터
+   * 짝이 맞는 {@code -----END …-----}까지(끝 줄이 잘린 블록은 문자열 끝까지) 전부 가린다.
+   * 서버 오류 본문·예외 메시지에 붙여 넣은 개인키가 그대로 화면·공유 글로 나가지 않게 한다.
+   */
+  private static final Pattern PRIVATE_KEY_BLOCK =
+      Pattern.compile(
+          "(?i)-----BEGIN [A-Z0-9 ]*PRIVATE KEY(?: BLOCK)?-----[\\s\\S]*?"
+              + "(?:-----END [A-Z0-9 ]*PRIVATE KEY(?: BLOCK)?-----|$)");
+
   /** Gemini 호출 결과. ok=false이면 error에 키를 지운 안내 문구가 들어 있다. */
   public static final class Result {
     public final boolean ok;
@@ -119,10 +129,11 @@ public final class GeminiOcr {
     return MASK + k.substring(k.length() - 4);
   }
 
-  /** 글자 안에 들어 있을 수 있는 키(정확한 키 문자열·AIza 형태)를 가림 문자열로 바꾼다. */
+  /** 글자 안에 들어 있을 수 있는 키(정확한 키 문자열·AIza 형태)·PEM 비밀키 블록을 가림 문자열로 바꾼다. */
   public static String redact(String text, String key) {
     if (text == null) return "";
-    String out = text;
+    // v0.3.0: PEM 비밀 키 블록(잘린 블록 포함)을 가장 먼저 가리고, 짝 없는 서로게이트는 버린다.
+    String out = PRIVATE_KEY_BLOCK.matcher(text).replaceAll(MASK);
     if (key != null) {
       // v0.2.8: 앞뒤 공백·BOM·제로폭 문자가 섞인 키도 정규화한 값과 함께 원래 모양까지 모두 가린다.
       String k = key.trim();
@@ -130,7 +141,8 @@ public final class GeminiOcr {
       String norm = normalizeKey(key);
       if (norm != null && !norm.isEmpty()) out = out.replace(norm, MASK);
     }
-    return AIZA_PATTERN.matcher(out).replaceAll(MASK);
+    out = AIZA_PATTERN.matcher(out).replaceAll(MASK);
+    return Json.stripLoneSurrogates(out);
   }
 
   // ---------------------------------------------------------------- request / response
@@ -337,6 +349,8 @@ public final class GeminiOcr {
     if (s == null) return "";
     // v0.1.6: 유니코드 줄바꿈(U+2028·U+2029)도 공백으로 뭉개 한 줄 안내를 유지한다.
     String one = s.replaceAll("[\\s\\u2028\\u2029]+", " ").trim();
+    // v0.3.0: 짝 없는 서로게이트(잘린 \\uD83D 이스케이프 등)를 잘라내기 전에 먼저 버린다.
+    one = Json.stripLoneSurrogates(one);
     if (one.length() <= max) return one;
     // v0.2.8: 이모지(서로게이트 쌍)의 반쪽에서 자르지 않는다.
     int cut = Math.max(1, max - 1);

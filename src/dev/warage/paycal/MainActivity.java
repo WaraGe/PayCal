@@ -196,6 +196,11 @@ public final class MainActivity extends Activity {
   private Runnable activeDialogRebuilder;
   /** 마지막으로 본 야간 모드 비트(설정 변경 때 다이얼로그 색이 낡지 않게 닫을지 판단). */
   private int lastNightMode;
+  /** v0.3.0: 마지막으로 반영한 시스템 글꼴 배율·밀도 — onConfigurationChanged에서 바뀜을 감지한다. */
+  private float lastFontScale = 1f;
+  private float lastDensity = 1f;
+  /** v0.3.0: UPDATE 카드의 진행 줄 TextView — 내려받기 중에는 화면을 다시 그리지 않고 이 줄 글자만 바꿔 퍼센트를 보여 준다. */
+  private TextView updateBusyView;
   /** v0.1.2: 열린 날짜·시간 피커 다이얼로그. v0.2.3부터 앱이 직접 그리는 커스텀 피커다. 닫히거나 종료할 때 참조를 비운다. */
   private Dialog pickerDialog;
 
@@ -277,6 +282,8 @@ public final class MainActivity extends Activity {
     data = PayStore.load(storage());
     if (!payFilter.isEmpty() && data.workplace(payFilter) == null) payFilter = "";
     lastNightMode = getResources().getConfiguration().uiMode & Configuration.UI_MODE_NIGHT_MASK;
+    lastFontScale = getResources().getConfiguration().fontScale;
+    lastDensity = getResources().getDisplayMetrics().density;
     if (activeWorkplaceId == null || data.workplace(activeWorkplaceId) == null) {
       activeWorkplaceId = data.workplaces.isEmpty() ? "" : data.workplaces.get(0).id;
     }
@@ -425,6 +432,14 @@ public final class MainActivity extends Activity {
     super.onConfigurationChanged(newConfig);
     // v0.0.5: 야간/주간 모드가 바뀌면 새 테마로 다시 그린다(회전·글꼴 변경에는 다이얼로그를 유지).
     // v0.0.8: 열린 다이얼로그는 닫기만 하지 않고 같은 날짜·입력칸·문구 그대로 새 팔레트로 즉시 다시 그린다.
+    // v0.3.0: fontScale·밀도도 configChanges라 Activity가 재생성되지 않는다 — 바뀌면 페이지는 render()가 새 배율로
+    // 다시 그리고, 열려 있는 다이얼로그 글자는 refitActiveDialogText()가 1.25×/1.2× 상한 안에서 다시 계산한다.
+    float scaleNow = newConfig == null ? lastFontScale : newConfig.fontScale;
+    float densityNow = getResources().getDisplayMetrics().density;
+    boolean textMetricsChanged = Math.abs(scaleNow - lastFontScale) > 0.001f
+        || Math.abs(densityNow - lastDensity) > 0.001f;
+    lastFontScale = scaleNow;
+    lastDensity = densityNow;
     int night = newConfig.uiMode & Configuration.UI_MODE_NIGHT_MASK;
     boolean nightChanged = lastNightMode != 0 && night != lastNightMode;
     lastNightMode = night;
@@ -432,6 +447,25 @@ public final class MainActivity extends Activity {
     render();
     // v0.1.5: 회전·멀티윈도우로 화면 폭이 바뀌면 열려 있는 다이얼로그 창 폭도 새 화면에 맞춘다.
     updateActiveDialogWidth();
+    if (textMetricsChanged) refitActiveDialogText();
+  }
+
+  /**
+   * v0.3.0: 시스템 글꼴 크기·화면 밀도가 바뀤 뒤 열려 있는 다이얼로그의 모든 글자(제목·본문·버튼·입력칸·캡션)를
+   * 새 배율(다시 1.25×/1.2× 상한)로 다시 칠하고, 창 폭과 FormDialogBox 높이 상한도 새 화면에 맞춘다.
+   * v0.2.9까지는 다이얼로그가 열린 채 글꼴을 바꾸면 페이지는 다시 그려지는데 다이얼로그 글자만 옛 px 크기로 남았다.
+   */
+  private void refitActiveDialogText() {
+    for (Dialog d : new Dialog[] {activeDialog, pickerDialog}) {
+      if (d == null) continue;
+      Window w = d.getWindow();
+      if (w == null) continue;
+      try {
+        Views.refitTextSizes(w.getDecorView());
+      } catch (RuntimeException ignored) {
+      }
+      applyDialogWindowWidth(w);
+    }
   }
 
   /**
@@ -1501,6 +1535,7 @@ public final class MainActivity extends Activity {
     timerClockView = null;
     timerPayView = null;
     timerStatusView = null;
+    updateBusyView = null;
 
     LinearLayout shell = new LinearLayout(this);
     shell.setOrientation(LinearLayout.VERTICAL);
@@ -7554,7 +7589,16 @@ public final class MainActivity extends Activity {
     updateBusyText = "업데이트 내려받는 중…";
     updateNotice = null;
     render();
-    UpdateCenter.downloadAndVerify(this, release, release.version, this::handleUpdateDownloadResult);
+    // v0.3.0: 내려받는 동안 받은 양·전체 크기를 UPDATE 카드 진행 줄에 보여 준다(콜백은 네트워크 스레드).
+    UpdateCenter.downloadAndVerify(this, release, release.version, this::handleUpdateDownloadResult,
+        (done, total) -> {
+          final String line = UpdateProgress.busyLine(done, total);
+          main.post(() -> {
+            if (!alive()) return;
+            updateBusyText = line;
+            if (updateBusyView != null) updateBusyView.setText(line);
+          });
+        });
   }
 
   private void handleUpdateDownloadResult(boolean ok, String fileName, String sha, String reasonKey, String detail) {
@@ -7675,5 +7719,7 @@ public final class MainActivity extends Activity {
     bp.setMargins(dp(10), 0, 0, 0);
     busyRow.addView(bt, bp);
     parent.addView(busyRow);
+    // v0.3.0: 내려받기 진행률을 글자만 바꿔 갱신할 수 있게 기억한다(render() 시작에서 비움).
+    updateBusyView = bt;
   }
 }
