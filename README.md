@@ -10,32 +10,44 @@
 
 ## 다운로드 · 설치
 
+<div align="left">
+
 - 릴리스: <https://github.com/WaraGe/PayCal/releases/latest> — `PayCal-0.3.7.apk` 와 `PayCal-0.3.7.apk.sha256`
 - 릴리스 노트: [docs/releases/v0.3.7.md](docs/releases/v0.3.7.md)
 - SHA-256 확인 후 설치하세요. 서명: APK Signature Scheme v3 전용(minSdk 28).
 - 앱 안 `[근무지 · 설정] → 앱 업데이트`에서 새 버전을 확인할 수 있습니다(GitHub `WaraGe/PayCal`, SHA-256 검증 후 설치 화면).
 
+</div>
+
 ## 첫 급여 계산하기
+
+<div align="left">
 
 1. **근무지 · 설정**에서 근무지를 추가하고 시급, 정산 시작일, 사업장 규모와 공제 방식을 지정합니다.
 2. **캘린더**에서 근무한 날짜를 누르고 출퇴근 시각과 휴게 시간을 입력합니다. 반복되는 근무는 템플릿으로 저장하세요.
 3. **급여·통계**에서 기본급, 주휴수당, 연장·야간·휴일 수당과 공제 내역을 확인합니다. 전월과 비교하거나 실제 입금액과 차이가 나는 날짜를 확인할 수 있습니다.
 
+</div>
+
 표시 금액은 입력한 조건과 앱에 포함된 기준으로 계산한 **예상액**입니다. 급여명세서와 함께 확인하세요.
 
 ## 급여명세서와 근로계약서 스캔
 
-**스캔**에서 사진을 찍거나 불러온 뒤 **사진 글자 읽기 (기기 안)**를 선택하세요. 기본 OCR은 인터넷 연결 없이 한글과 영문을 읽습니다. 인식한 근무지와 금액은 원본과 대조한 뒤 반영하세요.
+**스캔**에서 사진을 찍거나 불러온 뒤 <strong>사진 글자 읽기 (기기 안)</strong>를 선택하세요. 기본 OCR은 인터넷 연결 없이 한글과 영문을 읽습니다. 인식한 근무지와 금액은 원본과 대조한 뒤 반영하세요.
 
 Gemini OCR은 선택 사항입니다. 본인 API 키를 등록하고 전송을 승인하면 사진이 Google로 전송됩니다. [OCR 구현 방식](docs/OCR_DECISION.md)
 
 ## 권한과 개인정보
+
+<div align="left">
 
 - 선언한 권한은 **`INTERNET`**(앱 업데이트 확인)과 **`REQUEST_INSTALL_PACKAGES`**(업데이트 설치 화면 여는 용도) **2개뿐**입니다.
 - 저장소·위치·연락처·카메라 권한을 요청하지 않습니다. 사진은 시스템 사진 선택창(`ACTION_OPEN_DOCUMENT`) 또는
   앱 전용 임시 파일(`ScanProvider`, `cache/scans/capture.jpg`)로만 다루며 외부로 보내지 않습니다(선택형 Gemini API 모드 제외).
 - 모든 근무 기록·설정은 기기 안(`SharedPreferences`)에만 저장됩니다. 백업 JSON은 사용자가 직접 내보낸 파일/글자로만 옮겨집니다.
 - **사진 OCR과 Gemini API 키(선택)**: 온디바이스 OCR은 오프라인이며 사진을 외부로 보내지 않습니다. 본인 Gemini API 키를 저장해 `[Gemini API로 읽기]`를 눌렀을 때만 확인 창을 거쳐 사진이 Google Gemini API로 전송되고 본인 키의 사용량·요금이 적용됩니다. 키는 앱 전용 `SharedPreferences`(`paycal_secret`)에만 저장되며 백업 JSON·앱 정보·업데이트·로그·공유에 포함되지 않고, 앱 코드·저장소·APK에 하드코딩된 키가 없습니다.
+
+</div>
 
 <details>
 <summary>계산 기준과 출처</summary>
@@ -53,11 +65,17 @@ Gemini OCR은 선택 사항입니다. 본인 API 키를 등록하고 전송을 �
 | 3.3% 공제 | 소득세 3% + 지방소득세 0.3% | 소득세법·지방세법 |
 | 공휴일 | 2026년 22일(대체 4) · 2027년 24일(대체 7) | 「관공서의 공휴일에 관한 규정」 대통령령 제36290호(2026-04-30 개정, **노동절·제헌절 공휴일 추가**), 2026-06-03 지방선거일, 월력요항 |
 
+<div align="left">
+
 - 시급이 그 해 최저임금보다 낮으면 근무지 목록·정산 요약·근무 편집에 안내가 뜹니다(2027년 근무에 시급
   10,320원 → "2027년 최저시급 10,700원보다 380원 낮습니다").
 - 전체 출처 링크와 공휴일 표는 [docs/SOURCES.md](docs/SOURCES.md)에 있습니다.
 
+</div>
+
 ## 계산 규칙
+
+<div align="left">
 
 - **주휴수당**(근무지별·주(월~일)별 · 사업장 규모 무관): 1주 15시간 이상 + 결근 없음 → `min(주 근무시간, 40h) ÷ 40 × 8h × 시급`(원 단위 반올림).
   예: 14h 54m → 0원, 15h → 30,960원, 20h → 41,280원, 24h → 49,536원, 22.5h → 46,440원, 45h → 40h 상한 82,560원. 근무지가 여러 곳이면 **근무지별로 따로** 판정합니다.
@@ -66,6 +84,8 @@ Gemini OCR은 선택 사항입니다. 본인 API 키를 등록하고 전송을 �
   휴일(공휴일) 8시간 이내 ×0.5(1.5배)·8시간 초과 ×1.0(2배). 5인 미만은 가산 없음. 휴일+야간+8시간 초과는 각각 더해지고, 휴일 근무는 주 40시간 연장에서 제외합니다.
 - **공제**: 없음 / 3.3% / 4대보험(2026 근로자 요율). 각 항목 원 단위 버림 후 10원 미만 버림. 식대·수당은 비과세로 보고 공제 대상에서 제외.
 - **정산 시작일 1~28일**: 1이면 1일~말일, 25면 매월 25일~다음 달 24일을 한 정산 기간으로 계산합니다. 2026-12-25~2027-01-24처럼 해를 넘기면 2026년 10,320원·2027년 10,700원을 함께 안내합니다.
+
+</div>
 
 2028년 이후의 최저임금과 공휴일 표는 포함되어 있지 않습니다.
 
@@ -78,12 +98,18 @@ Gemini OCR은 선택 사항입니다. 본인 API 키를 등록하고 전송을 �
 
 요구: JDK 17, Android SDK platform 35 + build-tools 35.0.0 (`aapt2`, `d8`, `zipalign`, `apksigner`). Gradle 없음.
 
+<div align="left">
+
 ```bash
 ./build.sh                 # → paycal-unsigned.apk (ANDROID_HOME 또는 /workspace/.cache/toolchain/sdk 사용)
 sh tests/run-tests.sh      # 데스크톱 JVM 단위 테스트 (2,422개 검사)
 ```
 
+</div>
+
 서명(v3 전용):
+
+<div align="left">
 
 ```bash
 set -a; . /workspace/paycal-keystore/keystore.env; set +a
@@ -93,9 +119,13 @@ apksigner sign --ks "$PAYCAL_KEYSTORE" --ks-type JKS --ks-key-alias "$PAYCAL_KEY
   --min-sdk-version 28 --out PayCal-0.3.7.apk paycal-unsigned.apk
 ```
 
+</div>
+
 릴리스 키스토어는 저장소 밖 `/workspace/paycal-keystore/`에 있습니다(`*.jks`, `keystore.env` 커밋 금지).
 
 ## 디자인 규칙
+
+<div align="left">
 
 - **단색 무채색 배경만**: 라이트 `#F5F6F8`, 다크 `#0E1014`. 그라데이션·오브·색조 배경 없음.
   근무지 색 칩과 공휴일 빨강/토요일 파랑은 달력 칸·배지 안에만 들어갑니다.
@@ -103,7 +133,11 @@ apksigner sign --ks "$PAYCAL_KEYSTORE" --ks-type JKS --ks-key-alias "$PAYCAL_KEY
   바깥 그림자는 유리 바깥으로 클리핑.
 - **모든 다이얼로그는 항상 불투명**(`GlassOpacity.DIALOG_PERCENT = 0`) — 슬라이더와 무관.
 
+</div>
+
 ## 프로젝트 구조
+
+<div align="left">
 
 ```
 AndroidManifest.xml        package dev.warage.paycal · 5 <activity-alias> 런처 아이콘
@@ -158,6 +192,8 @@ docs/releases/v0.0.7.md    v0.0.7 릴리스 노트 (v0.0.6 → v0.0.6.md, v0.0.5
 docs/releases/v0.0.5.md    v0.0.5 릴리스 노트 (v0.0.4 → v0.0.4.md, v0.0.3 → v0.0.3.md, v0.0.2 → v0.0.2.md)
 CHANGELOG.md               v0.2.1 변경 내역
 ```
+
+</div>
 
 </details>
 

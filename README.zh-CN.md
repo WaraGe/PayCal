@@ -10,15 +10,23 @@
 
 ## 下载与安装
 
+<div align="left">
+
 - Releases：<https://github.com/WaraGe/PayCal/releases/latest> — `PayCal-0.3.7.apk` 与 `PayCal-0.3.7.apk.sha256`
 - 发行说明：[docs/releases/v0.3.7.md](docs/releases/v0.3.7.md)
 - 安装前请校验 SHA-256。签名：仅 APK Signature Scheme v3（minSdk 28）。
 
+</div>
+
 ## 快速开始
+
+<div align="left">
 
 1. 在设置中添加工作地点，填写时薪、结算起始日、单位规模和扣款方式。
 2. 选择日历日期，输入上下班和休息时间。常用班次可保存为模板。
 3. 核对基本工资、周休津贴及加班、夜班和节假日补贴。可与上月比较。金额为估算值，请与工资单核对。
+
+</div>
 
 ### 扫描工资单或劳动合同
 
@@ -26,10 +34,14 @@
 
 ## 权限与隐私
 
+<div align="left">
+
 - 仅声明 **2 个权限**：`INTERNET`（更新检查）与 `REQUEST_INSTALL_PACKAGES`（打开更新安装界面）。
 - 不申请存储、位置、联系人、相机权限。照片仅通过系统选择器（`ACTION_OPEN_DOCUMENT`）或应用私有临时文件（`ScanProvider`，`cache/scans/capture.jpg`）处理，不会外传（下方可选 Gemini API 模式除外）。
 - 所有记录与设置只保存在本机（`SharedPreferences`）；备份 JSON 仅在你自己导出的文件/文字中流转。
 - **照片 OCR 与 Gemini API 密钥（可选）**：端侧 OCR 完全离线，不外传照片。只有保存本人的 Gemini API 密钥并点击 `[使用 Gemini API 识别]`（经确认窗口）时照片才会发送到 Google Gemini API，并使用本人密钥的用量和计费。密钥只保存在应用私有 `SharedPreferences`（`paycal_secret`），不进入备份 JSON、应用信息、更新、日志或分享，应用代码/仓库/APK 中没有硬编码密钥。
+
+</div>
 
 <details>
 <summary>计算规则</summary>
@@ -45,11 +57,17 @@
 | 3.3% 扣除 | 所得税 3% + 地方所得税 0.3% | 所得税法 / 地方税法 |
 | 公休日 | 2026 年 22 天（补休 4）· 2027 年 24 天（补休 7） | 《官公署公休日规定》总统令第 36290 号（2026-04-30 修订，新增劳动节·制宪节）、2026-06-03 地方选举日、历书 |
 
+<div align="left">
+
 - 若时薪低于当年最低工资，会在工作单位列表、结算摘要和班次编辑中提示（例如 2027 年班次时薪 10,320 韩元 →
   “比 2027 年最低时薪 10,700 韩元低 380 韩元”）。
 - 完整来源链接、公休日表与竞品基准（한눈 계산기、알바몬、알바천국、Sigeup Note、WorkersNote 等）见 [docs/SOURCES.md](docs/SOURCES.md)。
 
+</div>
+
 ## 计算规则
+
+<div align="left">
 
 - **周休津贴**（按工作单位、按周一至周日的一周、与用人单位规模无关）：一周满 15 小时且无缺勤 → `min(周工时, 40h) ÷ 40 × 8h × 时薪`（四舍五入到韩元）。
   例：14 小时 54 分 → 0；15h → 30,960；20h → 41,280；24h → 49,536；22.5h → 46,440；45h → 上限 40h，82,560。多个工作单位**分别**判定。
@@ -58,6 +76,8 @@
 - **扣除**：无 / 3.3% / 四大保险（2026 年本人费率）。各项先舍去韩元以下再舍去 10 韩元以下。餐补视为免税，不计入扣除对象。
 - **结算起始日 1–28**：1 即 1 日至月末；25 即每月 25 日至次月 24 日。跨 2026-12-25–2027-01-24 时会同时提示 2026 年 10,320 韩元和 2027 年 10,700 韩元最低工资。
 
+</div>
+
 </details>
 
 <details>
@@ -65,12 +85,18 @@
 
 要求：JDK 17、Android SDK platform 35 + build-tools 35.0.0（`aapt2`、`d8`、`zipalign`、`apksigner`）。无需 Gradle。
 
+<div align="left">
+
 ```bash
 ./build.sh                 # → paycal-unsigned.apk（使用 ANDROID_HOME 或 /workspace/.cache/toolchain/sdk）
 sh tests/run-tests.sh      # 桌面 JVM 单元测试（2,422 项检查）
 ```
 
+</div>
+
 签名（仅 v3）：
+
+<div align="left">
 
 ```bash
 set -a; . /workspace/paycal-keystore/keystore.env; set +a
@@ -79,6 +105,8 @@ apksigner sign --ks "$PAYCAL_KEYSTORE" --ks-type JKS --ks-key-alias "$PAYCAL_KEY
   --v1-signing-enabled false --v2-signing-enabled false --v3-signing-enabled true \
   --min-sdk-version 28 --out PayCal-0.3.7.apk paycal-unsigned.apk
 ```
+
+</div>
 
 发布用密钥库位于仓库外 `/workspace/paycal-keystore/`（切勿提交 `*.jks`、`keystore.env`）。
 

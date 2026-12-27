@@ -10,15 +10,23 @@
 
 ## ダウンロードとインストール
 
+<div align="left">
+
 - リリース：<https://github.com/WaraGe/PayCal/releases/latest> — `PayCal-0.3.7.apk` と `PayCal-0.3.7.apk.sha256`
 - リリースノート：[docs/releases/v0.3.7.md](docs/releases/v0.3.7.md)
 - インストール前に SHA-256 を確認してください。署名：APK Signature Scheme v3 のみ（minSdk 28）。
 
+</div>
+
 ## 使い方
+
+<div align="left">
 
 1. 設定で勤務先、時給、締め期間の開始日、事業所規模、控除方法を登録します。
 2. カレンダーで日付を選び、出退勤と休憩の時刻を入力します。よく使うシフトはテンプレートに保存できます。
 3. 基本給、週休手当、時間外・深夜・休日の割増額を確認します。前月との比較も可能です。金額は概算なので給与明細と照合してください。
+
+</div>
 
 ### 給与明細と雇用契約書のスキャン
 
@@ -26,10 +34,14 @@
 
 ## 権限とプライバシー
 
+<div align="left">
+
 - 権限は **2 つのみ**：`INTERNET`（更新確認）と `REQUEST_INSTALL_PACKAGES`（更新のインストール画面）。
 - ストレージ・位置情報・連絡先・カメラ権限は要求しません。写真はシステムピッカー（`ACTION_OPEN_DOCUMENT`）またはアプリ専用キャプチャファイル（`ScanProvider`、`cache/scans/capture.jpg`）のみで扱い、外部送信しません（下記の任意 Gemini API モードを除く）。
 - 記録・設定は端末内（`SharedPreferences`）だけに保存。バックアップ JSON は自分で書き出したファイル/文字でのみ移動します。
 - **写真 OCR と Gemini API キー（任意）**: 端末内 OCR はオフラインで写真を外部送信しません。本人の Gemini API キーを保存して `[Gemini API で読み取る]` を押したとき（確認画面あり）だけ、写真が Google Gemini API へ送信され、ご本人のキーの使用量・料金が適用されます。キーはアプリ専用 `SharedPreferences`（`paycal_secret`）にのみ保存し、バックアップ JSON・アプリ情報・更新・ログ・共有には含めず、アプリのコード・リポジトリ・APK にハードコードされたキーはありません。
+
+</div>
 
 <details>
 <summary>計算方法</summary>
@@ -45,11 +57,17 @@
 | 3.3% 控除 | 所得税 3% + 地方所得税 0.3% | 所得税法 / 地方税法 |
 | 休日 | 2026 年 22 日（振替 4）· 2027 年 24 日（振替 7） | 「官公署の休日に関する規定」大統領令 第 36290 号（2026-04-30 改正、**労働節・制憲節を休日に追加**）、2026-06-03 地方選挙日、暦要項 |
 
+<div align="left">
+
 - 時給がその年の最低賃金を下回る場合、勤務先一覧・精算サマリー・シフト編集に案内が出ます（例：2027 年の勤務で時給
   10,320 ウォン →「2027 年最低時給 10,700 ウォンより 380 ウォン低い」）。
 - 出典リンク、休日表、競合ベンチマーク（한눈 계산기、알바몬、알바천국、Sigeup Note、WorkersNote など）は [docs/SOURCES.md](docs/SOURCES.md) にあります。
 
+</div>
+
 ## 計算ルール
+
+<div align="left">
 
 - **週休手当**（勤務先別・月〜日の 1 週間ごと・事業場規模は無関係）：週 15 時間以上かつ欠勤なし → `min(週勤務時間, 40h) ÷ 40 × 8h × 時給`（1 ウォン単位で四捨五入）。
   例：14 時間 54 分 → 0、15h → 30,960、20h → 41,280、24h → 49,536、22.5h → 46,440、45h → 上限 40h で 82,560。複数勤務先は**別々に**判定。
@@ -58,6 +76,8 @@
 - **控除**：なし / 3.3% / 四大保険（2026 年本人負担率）。各項目はウォン未満切捨て後に 10 ウォン未満切捨て。食事代は非課税として控除対象外。
 - **精算開始日 1〜28**：1 なら 1 日〜月末、25 なら毎月 25 日〜翌月 24 日が 1 精算期間。2026-12-25〜2027-01-24 のように年をまたぐと 2026 年 10,320 ウォン・2027 年 10,700 ウォンを併記します。
 
+</div>
+
 </details>
 
 <details>
@@ -65,12 +85,18 @@
 
 要件：JDK 17、Android SDK platform 35 + build-tools 35.0.0（`aapt2`・`d8`・`zipalign`・`apksigner`）。Gradle 不要。
 
+<div align="left">
+
 ```bash
 ./build.sh                 # → paycal-unsigned.apk（ANDROID_HOME か /workspace/.cache/toolchain/sdk を使用）
 sh tests/run-tests.sh      # デスクトップ JVM 単体テスト（2,422 チェック）
 ```
 
+</div>
+
 署名（v3 のみ）：
+
+<div align="left">
 
 ```bash
 set -a; . /workspace/paycal-keystore/keystore.env; set +a
@@ -79,6 +105,8 @@ apksigner sign --ks "$PAYCAL_KEYSTORE" --ks-type JKS --ks-key-alias "$PAYCAL_KEY
   --v1-signing-enabled false --v2-signing-enabled false --v3-signing-enabled true \
   --min-sdk-version 28 --out PayCal-0.3.7.apk paycal-unsigned.apk
 ```
+
+</div>
 
 リリース用キーストアはリポジトリ外 `/workspace/paycal-keystore/` にあります（`*.jks`・`keystore.env` はコミット禁止）。
 
