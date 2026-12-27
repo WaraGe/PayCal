@@ -1,3 +1,5 @@
+<div align="center">
+
 # PayCal
 
 한국어 | [English](README.en.md) | [简体中文](README.zh-CN.md) | [繁體中文](README.zh-TW.md) | [日本語](README.ja.md) | [ไทย](README.th.md)
@@ -164,3 +166,5 @@ CHANGELOG.md               v0.2.1 변경 내역
 ## 라이선스
 
 GPL-3.0-only. `LICENSE` 와 `THIRD_PARTY_NOTICES.md` 를 보세요.
+
+</div>
