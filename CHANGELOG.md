@@ -1,5 +1,32 @@
 # PayCal — Changelog
 
+## v0.3.1 — 2026-12-27
+
+`versionCode 31`. **예상 급여명세서 PNG 이미지 공유·저장**과 **월별 예상 vs 실제 입금 이력** 카드를 추가하고, 잔여 버그 감사에서 찾은 `DateTimeInput` 24:xx·`MoneyInput` 넘침 포화·`ShiftSearch` 특근 추정·`PayStore` CSV의 삭제된 근무지·빈 기간 문제를 고쳤습니다. 하단 탭 4개·권한 2개·단색 배경·불투명 다이얼로그·아이콘 5종·아코디언 5묶음 설정은 그대로이며 기존 데이터·백업은 100% 하위 호환됩니다.
+
+### 예상 급여명세서 이미지(PNG) — `PayslipImage`·`PayslipRenderer`·`PayslipProvider`
+- **`PayslipImage` (순수 Java)**: 「내 예상 급여명세서」 이미지의 행 목록(지급 내역 → 총지급(세전) → 공제 내역(음수 −) → 예상 실수령액 → 실제 입금액 비교), 부호(`charge`), 0원 항목 생략, 빈 달 안내, 머리글·정산 기간 부제·꼬리말, 높이 예산(최소 300dp·최대 1200dp·비트맵 1080px 폭), 코드 포인트 경계 말줄임(`ellipsize` — 이모지 쌍을 가르지 않음), 흰 종이 단색 색, 안전한 파일 이름(`PayCal-payslip-YYYY-MM.png`·`isSafeFileName`)을 정하고 JVM 테스트로 고정했습니다.
+- **`PayslipRenderer` (Canvas/Bitmap)**: 1080px 폭(360dp × 3) 흰 바탕에 제목·정산 기간·범위·항목·금액(오른쪽 정렬)·합계 구분선·연회색 실수령 줄·꼬리말을 그려 PNG 바이트로 만듭니다. `PayslipImage.ellipsize`를 실제 `Paint.measureText`로 그대로 써서 긴 이름·금액이 칸을 넘지 않게 하고, 앱 전용 `cache/payslips/`에 `.part` 임시 파일 → rename으로 쓰며 지난 공유 이미지는 정리합니다. 그라데이션·장식 없음.
+- **`PayslipProvider` (읽기 전용 ContentProvider, 비공개)**: `content://dev.warage.paycal.payslips/PayCal-payslip-YYYY-MM.png` 하나만 `PayslipImage.isSafeFileName`으로 검증해 제공합니다. 심볼릭 링크·canonical 부모 검사, `O_RDONLY|O_NOFOLLOW|O_CLOEXEC` + `fstat(S_ISREG)` + `dup`(TOCTOU 방어), 쓰기 거절, `getType` `image/png`. manifest에 `exported=false`·`grantUriPermissions=true`로 등록하며 **권한은 늘리지 않습니다**(저장소 권한 없음).
+- **버튼 2개**: 「내 예상 급여명세서」 카드에 `명세서 이미지 공유`(ACTION_SEND + `FLAG_GRANT_READ_URI_PERMISSION` + `ClipData`)와 `이미지로 저장`(SAF `ACTION_CREATE_DOCUMENT`, `image/png`, 제안 이름 `PayCal-payslip-YYYY-MM.png`). SAF 대기 중에는 `cache/pending_payslip.png`에 바이트를 임시 보관(심볼릭 링크 거부·32MB 상한·`pendingExportKind="png"` 정리 규칙)하고, 저장이 끝나면 `예상 급여명세서 이미지를 저장했습니다 · N바이트`를 남깁니다. 이미지는 공유·저장을 누를 때만 만듭니다.
+
+### 월별 예상 vs 실제 입금 이력 — `DepositHistory`
+- **`DepositHistory` (순수 Java)**: 최근 12개월(1~24 조정)의 월별 예상 실수령액과 저장된 실제 입금액(`data.deposits`)을 비교합니다. 예상 금액은 「급여·통계」 정산 카드와 같은 식(`PayCycle.rangeFor` 기간 + 같은 근무지 필터 + 그 정산 월에 귀속된 추가 지급·차감)으로 계산합니다. 입금 기록이 있거나 근무·지급 기록이 있는 달만 최신 순으로 담고, 합계(`일치/덜 들어옴/더 들어옴` 횟수·차액 총합·예상/실제 합계)는 입금 기록이 있는 달만 더합니다. 범위 밖 입금 기록 수 안내, `shortLabel`("12월"/"26.12"), 칸 글자(`amountCell`·`signedCell`·`signedWon`), 360dp 휴대폰~태블릿 표 칸 폭 예산(`columnWidthDp`·`cellTextWidthDp`) 포함.
+- **카드**: 「급여·통계」 `내 예상 급여명세서` 아래 `DEPOSIT HISTORY` 섹션. 요약 한 줄·기간 안내·예상/실제 합계 두 칸은 늘 보이고, `월 | 예상 | 실제 | 차이` 표는 `Views.disclosure` 접이식(기본 접힘)입니다. 줄을 누르면 그 정산 월로 이동(`payYear`/`payMonth`)하고, 입금 기록이 없으면 짧은 안내만 보여 줍니다. 입금 기록이 없으면 `입금 기록 없음` 안내.
+- **백업 일관성**: 저장 구조를 바꾸지 않고 `deposits` 배열만 읽습니다 — `PayStore.encode`/`decode` 왕복, `backupSignature`(입금액 추가·변경 시 지문 변화), `BackupValidator` 검증과 같은 값을 봅니다(테스트로 확인).
+
+### 감사 수정
+- **`DateTimeInput.parseTime` 24:xx**: `24:30`·`2430`·`24:01`이 00:30·00:01로 둔갑하던 것을 거부합니다(24시는 정각 `24:00`·`2400`·`24시`만 — v0.2.9 `DocumentParser`와 같은 규칙).
+- **`MoneyInput` (신규 순수 Java) · `MainActivity.parseMoney`**: 19자리 이상 금액이 `Long.parseLong` 예외로 0으로 읽혀 **실제 입금액을 한도 초과로 저장하면 저장된 입금액이 지워지던 문제**를 `Long.MAX_VALUE` 포화로 고쳤습니다(호출부의 `MAX_ADJUSTMENT_AMOUNT` 상한으로 잘려 한도값으로 저장). `clamp`·`parseClamped` 제공.
+- **`ShiftSearch` 세전 추정 — 특근·공휴일**: 시급제 5인 이상 특근 수당 0.5배를 더하고, 공휴일에는 특근 시간을 공휴일 가산에서 뺍니다(평일 특근 6h 61,920 → 92,880원, 공휴일 특근 10h 165,120 → 154,800원 — `PayCalculator` 하루 급여와 같음). 5인 미만 특근은 0원 그대로.
+- **`PayStore.exportCsv`**: 급여 계산에서 빠지는(삭제된 근무지를 가리키는) 근무가 근무기록 표에만 남던 문제를 고쳤습니다. 기간이 반쪽(`toExclusive` null)일 때의 `NullPointerException`도 막습니다.
+
+### 저장·검증
+- JVM 단위 테스트 **2,369/2,369 통과**(`sh tests/run-tests.sh`), v0.3.1 신규 검사 56개(`v031Audit`): `PayslipImage` 행·부호·빈 달·음수 차감·`Long.MIN_VALUE`·말줄임(이모지 경계)·높이·파일 이름, 렌더러·제공자·manifest·MainActivity 소스 계약, `DepositHistory`(최신 순·차이/tone·합계·필터·연말 시작일 25일·윤년 2/29·범위 보정·360dp/태블릿 칸 폭·백업 왕복·지문·검증), `DateTimeInput` 24:xx, `MoneyInput` 포화·클램프, `ShiftSearch` 특근/공휴일/5인 미만, CSV 삭제된 근무지·null 기간, 버전·문서·6개 언어 README.
+- 매니페스트 `versionCode 31` / `versionName 0.3.1`, `AppUpdater.USER_AGENT` `PayCal/0.3.1`, `AppFacts.FEATURE_SUMMARY`, `docs/releases/v0.3.1.md`, `docs/SOURCES.md` 28절, 6개 언어 README v0.3.1 절.
+- 릴리스 자산 `PayCal-0.3.1.apk` (**9,835,289 bytes**, SHA-256 `1a0db8e9ba1e30d969116d8d09d2d459980a759127cce65e4601152f88ba573f`) · `PayCal-0.3.1.apk.sha256` (GitHub Releases `Latest`).
+- 기존 `/workspace/paycal-keystore/` 재사용, APK Signature Scheme v3 전용. 실기기 미검증: 명세서 PNG 실제 렌더링·공유 시트 전달·SAF 저장, 입금 이력 표의 360dp 휴대폰·태블릿 가로 배치.
+
 ## v0.3.0 — 2026-12-27
 
 `versionCode 30`. **NextStop v0.1.13 · PadGuard v0.1.12 · PadRemote v0.1.11의 교차 감사에서 나온 가장 강한 수정을 PayCal에 이식**하고, 그동안의 실사용 피드백(큰 버튼·열린 팝업 글꼴)에 맞춰 **태블릿 세로 버튼 알약 · 열린 다이얼로그 글꼴 배율 실시간 재계산 · 업데이트 다운로드 진행률**을 넣었습니다. 하단 탭 4개·권한 2개·단색 배경·불투명 다이얼로그는 그대로이며 기존 데이터·백업은 100% 하위 호환됩니다.

@@ -294,6 +294,9 @@ public final class ShiftSearch {
    * v0.0.9: 같은 근무지·같은 날짜의 일치 근무 묶음의 세전 추정액(기본급 + 5인 이상 가산).
    * PayCalculator의 날짜별 금액과 같은 반올림·가산 식을 쓴다(시급 0원·삭제된 근무지는 0원).
    * v0.2.9: 야간 가산은 근무지의 nightAllowance가 켜져 있을 때만 더한다(월급제·기본 시간 창은 이 추정 범위 밖).
+   * v0.3.1: 특근({@code specialWork}) 표시 근무도 PayCalculator와 같게 센다 — 시급제 5인 이상은 특근 수당
+   * 0.5배를 더하고, 공휴일에는 특근 시간을 공휴일 가산에서 뺀다(예전에는 평일 특근 수당을 빠뜨리고
+   * 공휴일 특근 시간에 공휴일 가산을 잘못 붙여 PayCalculator의 하루 급여와 어긋났다).
    */
   private static long estimateDayGross(List<Hit> dayHits) {
     if (dayHits == null || dayHits.isEmpty()) return 0L;
@@ -301,10 +304,12 @@ public final class ShiftSearch {
     if (w == null) return 0L;
     int worked = 0;
     int night = 0;
+    int special = 0;
     for (Hit h : dayHits) {
       int wm = h.shift.workedMinutes();
       if (wm <= 0) continue;
       worked += wm;
+      if (h.shift.specialWork) special += wm;
       int rn = h.shift.rawNightMinutes();
       night += Math.min(rn, wm);
     }
@@ -315,13 +320,19 @@ public final class ShiftSearch {
     long pay = Math.round(worked * (double) wage / 60.0);
     if (w.fivePlus) {
       if (holiday) {
-        int holBase = Math.min(worked, PayRules.DAILY_FULL_MINUTES);
-        int holOver = Math.max(0, worked - PayRules.DAILY_FULL_MINUTES);
+        // 공휴일 가산은 특근 시간을 뺀 근무에만(시급제 법정 기준 — PayCalculator와 같은 식).
+        int holMin = Math.max(0, worked - special);
+        int holBase = Math.min(holMin, PayRules.DAILY_FULL_MINUTES);
+        int holOver = Math.max(0, holMin - PayRules.DAILY_FULL_MINUTES);
         pay += Math.round(holBase * (double) wage * PayRules.PREMIUM_HALIDAY / 60.0);
         pay += Math.round(holOver * (double) wage * PayRules.PREMIUM_FULL / 60.0);
       } else {
         int dayOT = Math.max(0, worked - PayRules.DAILY_FULL_MINUTES);
         pay += Math.round(dayOT * (double) wage * PayRules.PREMIUM_HALF / 60.0);
+      }
+      // v0.3.1: 특근 수당 — 시급제 5인 이상만 0.5배 가산(5인 미만·월급제는 이 추정 범위 밖).
+      if (!w.isSalaried() && special > 0) {
+        pay += Math.round(special * (double) wage * PayRules.SPECIAL_WORK_HOURLY_RATE / 60.0);
       }
       // v0.2.9: PayCalculator와 같이 근무지의 야간 가산(nightAllowance)이 꺼져 있으면 야간 가산을 더하지 않는다.
       if (w.nightAllowance) pay += Math.round(night * (double) wage * PayRules.PREMIUM_HALF / 60.0);

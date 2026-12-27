@@ -97,6 +97,8 @@ public final class DateTimeInput {
   /**
    * "09:00" / "9" / "0900" / "9시" / "9시 30분" 형식의 시각 → 자정 기준 분(0~1439).
    * 못 읽으면 -1. "24:00"은 00:00(0)으로 본다(기존 parseTimeInput 호환).
+   * v0.3.1: 24시는 정각(24:00·2400·24시)만 인정한다 — 예전에는 "24:30"·"2430"이 허용되어
+   * 00:30으로 둔갑했다(DocumentParser v0.2.9와 같은 규칙).
    */
   public static int parseTime(String raw) {
     if (raw == null) return -1;
@@ -130,6 +132,7 @@ public final class DateTimeInput {
         return -1;
       }
       if (h < 0 || h > 24 || m < 0 || m > 59) return -1;
+      if (h == 24 && m != 0) return -1; // 24시는 정각만 — 24:30 → 00:30 둔갑 방지
       return (h % 24) * 60 + m;
     } catch (RuntimeException e) {
       return -1;

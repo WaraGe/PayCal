@@ -58,6 +58,9 @@ mkdir -p build/test-classes
   src/dev/warage/paycal/LeaveEntry.java \
   src/dev/warage/paycal/LeaveBalance.java \
   src/dev/warage/paycal/Payslip.java \
+  src/dev/warage/paycal/PayslipImage.java \
+  src/dev/warage/paycal/DepositHistory.java \
+  src/dev/warage/paycal/MoneyInput.java \
   src/dev/warage/paycal/Json.java \
   src/dev/warage/paycal/PayData.java \
   src/dev/warage/paycal/PayStore.java \

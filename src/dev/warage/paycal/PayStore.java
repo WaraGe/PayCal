@@ -605,13 +605,18 @@ public final class PayStore {
     row(sb);
     row(sb, "근무기록");
     row(sb, "날짜", "요일", "근무지", "시작", "종료", "휴게(분)", "근무시간", "결근", "상태", "메모");
-    if (r.from != null && data != null) {
+    // v0.3.1: 급여 계산(PayCalculator)과 같은 대상만 적는다 — 등록되지 않은 근무지(삭제된 근무지)를 가리키는
+    // 근무는 위 합계에서 빠지는데 근무기록 표에만 남아 합계·근무일수와 어긋났다. 기간이 없으면(한쪽 null)
+    // 표를 비운다(예전에는 toExclusive가 null이면 여기서 NullPointerException).
+    if (r.from != null && r.toExclusive != null && data != null) {
       List<Shift> list = new ArrayList<>();
       for (Shift s : data.shifts) {
+        if (s == null) continue;
         LocalDate d = s.day();
         if (d == null) continue;
         if (d.isBefore(r.from) || !d.isBefore(r.toExclusive)) continue;
         if (r.filterWorkplaceId != null && !r.filterWorkplaceId.equals(s.workplaceId)) continue;
+        if (data.workplace(s.workplaceId) == null) continue;
         list.add(s);
       }
       list.sort((a, b) -> {
@@ -623,7 +628,7 @@ public final class PayStore {
         LocalDate d = s.day();
         String status = s.isLeave() ? s.leaveLabel() : "";
         if (s.specialWork) status = status.isEmpty() ? "특근" : status + " · 특근";
-        row(sb, s.date, weekdayKo(d.getDayOfWeek().getValue()), w == null ? s.workplaceId : w.name,
+        row(sb, s.date, weekdayKo(d.getDayOfWeek().getValue()), w.name,
             PayRules.clockLabel(s.startMin), PayRules.clockLabel(s.endMin >= 1440 ? s.endMin : (s.endMin <= s.startMin ? s.endMin + 1440 : s.endMin)),
             s.breakMinutes, PayRules.hoursLabel(s.workedMinutes()), s.absent ? "결근" : "", status, s.memo == null ? "" : s.memo);
       }

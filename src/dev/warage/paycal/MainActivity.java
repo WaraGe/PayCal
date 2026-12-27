@@ -94,8 +94,12 @@ public final class MainActivity extends Activity {
   private static final int REQ_JSON_OPEN = 6103;
   private static final int REQ_SCAN_CAMERA = 6104;
   private static final int REQ_SCAN_GALLERY = 6105;
+  /** v0.3.1: 예상 급여명세서 PNG를 SAF로 저장하는 창. */
+  private static final int REQ_PAYSLIP_SAVE = 6106;
   /** v0.0.6: SAF 저장을 기다리는 글을 잠시 두는 캐시 파일 이름. */
   private static final String PENDING_EXPORT_FILE = "pending_export.txt";
+  /** v0.3.1: SAF 저장을 기다리는 예상 급여명세서 PNG 바이트를 잠시 두는 캐시 파일 이름. */
+  private static final String PENDING_PAYSLIP_FILE = "pending_payslip.png";
   /** v0.1.4: 스캔 탭에 첨부한 사진 바이트의 임시 사본(앱 전용 cacheDir). 테마 전환·재생성에도 사진을 되살린다. */
   private static final String SCAN_CACHE_FILE = "scan_photo.bin";
   /** v0.0.9: 재생성용 입력 초안(Bundle)에 담는 한 칸 글자 상한(메모 거대 붙여넣기로 Bundle이 커지는 것 방지). */
@@ -682,14 +686,10 @@ public final class MainActivity extends Activity {
   }
 
   private static long parseMoney(String raw) {
-    if (raw == null) return 0;
-    String digits = raw.replaceAll("[^0-9]", "");
-    if (digits.isEmpty()) return 0;
-    try {
-      return Long.parseLong(digits);
-    } catch (NumberFormatException e) {
-      return 0;
-    }
+    // v0.3.1: 너무 큰 숫자는 0이 아니라 Long.MAX_VALUE로 포화시켜 호출부의 상한(MoneyInput)으로 자르게 한다.
+    // 예전에는 19자리 이상에서 Long.parseLong이 예외를 던져 0을 돌려줘, 한도를 넘는 입금액을 저장하면
+    // 0원으로 읽혀 저장된 입금액이 지워졌다.
+    return MoneyInput.parse(raw);
   }
 
   private static int parseIntOr(String raw, int fallback) {
@@ -4163,6 +4163,8 @@ public final class MainActivity extends Activity {
     addRecentMonthsCard(page, payYear, payMonth, startDay, payFilter);
     // v0.2.6: 내 예상 급여명세서(실제 입금액 비교 포함) · 휴무·유급휴가 현황
     buildExpectedPayslipCard(page, r);
+    // v0.3.1: 최근 12개월 예상 vs 실제 입금액 이력(접이식 표)
+    buildDepositHistoryCard(page);
     buildLeaveSummaryCard(page, r);
 
     // v0.0.8: 현재 정산 월 근무 기록 빠른 검색(근무지·메모·날짜) — 검색어는 회전·재생성에도 유지된다.
@@ -4415,6 +4417,11 @@ public final class MainActivity extends Activity {
       toast("예상 급여명세서를 복사했습니다");
     });
     Views.button(exportRow, "명세서 공유", () -> shareText("PayCal 예상 급여명세서", Payslip.text(payYear, payMonth, r)));
+    // v0.3.1: 명세서 이미지(PNG) 공유·저장 — 권한 추가 없이 앱 전용 캐시 + PayslipProvider 임시 읽기 권한 / SAF
+    LinearLayout imageRow = Views.actions(card);
+    Views.button(imageRow, "명세서 이미지 공유", this::sharePayslipImage);
+    Views.button(imageRow, "이미지로 저장", this::savePayslipImageToSaf);
+    Views.caption(card, "이미지는 흰 바탕 단색 예상 명세서이고, 공유·저장할 때만 만들어 집니다. 저장은 시스템 파일 선택 창(SAF)으로 하므로 저장소 권한이 필요 없습니다.");
 
     // ---- v0.2.6: 실제 입금액 비교 (월별 저장 — PayStore·JSON 백업에 포함)
     Views.divider(card);
@@ -4457,6 +4464,262 @@ public final class MainActivity extends Activity {
       saveData();
       render();
     });
+  }
+
+  // ================================================================ v0.3.1 payslip PNG · deposit history
+
+  /** v0.3.1: 명세서 이미지에 적을 근무지 범위("전체 근무지" / 근무지 이름). */
+  private String payslipScopeLabel() {
+    Workplace filterW = payFilter == null || payFilter.isEmpty() ? null : data.workplace(payFilter);
+    return filterW == null ? "전체 근무지" : filterW.name;
+  }
+
+  /** v0.3.1: 지금 보고 있는 정산 월의 예상 급여명세서 PNG 바이트(실패하면 null). 저장·공유에만 만들고 평소에는 안 만든다. */
+  private byte[] renderPayslipPng() {
+    Workplace filterW = payFilter == null || payFilter.isEmpty() ? null : data.workplace(payFilter);
+    int startDay = payStartDayFor(filterW);
+    LocalDate[] range = PayCycle.rangeFor(payYear, payMonth, startDay);
+    PayCalculator.Result r = calcRange(range[0], range[1], payFilter, payYear, payMonth);
+    Payslip.ActualDeposit dep = data.deposit(PayAdjustment.monthKey(payYear, payMonth));
+    return PayslipRenderer.renderPng(payYear, payMonth, r, dep, PayCycle.rangeLabel(range[0], range[1]), payslipScopeLabel());
+  }
+
+  /**
+   * v0.3.1: 명세서 이미지를 앱 전용 캐시(cache/payslips)에 쓰고 공유 시트로 넘긴다 — 저장소 권한 없이
+   * PayslipProvider가 임시 읽기 권한(FLAG_GRANT_READ_URI_PERMISSION)으로 이 파일 하나만 넘긴다.
+   */
+  private void sharePayslipImage() {
+    if (!alive()) return;
+    final String fileName = PayslipImage.fileName(payYear, payMonth);
+    byte[] png = renderPayslipPng();
+    if (fileName.isEmpty() || png == null) {
+      toast("명세서 이미지를 만들지 못했습니다");
+      return;
+    }
+    File f = PayslipRenderer.writeCache(this, png, fileName);
+    if (f == null) {
+      toast("명세서 이미지를 준비하지 못했습니다");
+      return;
+    }
+    // 지난 달 공유용 이미지·중간 조각은 지우고 지금 파일만 남긴다.
+    PayslipRenderer.cleanupStale(this, fileName);
+    Uri uri = PayslipProvider.uriFor(fileName);
+    Intent send = new Intent(Intent.ACTION_SEND);
+    send.setType(PayslipProvider.MIME_PNG);
+    send.putExtra(Intent.EXTRA_STREAM, uri);
+    send.putExtra(Intent.EXTRA_SUBJECT, "PayCal 예상 급여명세서 " + payYear + "년 " + payMonth + "월");
+    send.setClipData(ClipData.newUri(getContentResolver(), "PayCal 예상 급여명세서", uri));
+    send.addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION);
+    try {
+      startActivity(Intent.createChooser(send, "명세서 이미지 공유"));
+    } catch (ActivityNotFoundException e) {
+      toast("공유 화면을 열 수 없습니다");
+    }
+  }
+
+  /** v0.3.1: 명세서 이미지를 SAF(ACTION_CREATE_DOCUMENT)로 저장한다 — 저장소 권한이 필요 없다. */
+  private void savePayslipImageToSaf() {
+    if (!alive()) return;
+    final String fileName = PayslipImage.fileName(payYear, payMonth);
+    byte[] png = renderPayslipPng();
+    if (fileName.isEmpty() || png == null) {
+      toast("명세서 이미지를 만들지 못했습니다");
+      return;
+    }
+    if (!stagePendingPayslip(png)) {
+      toast("명세서 이미지를 준비하지 못했습니다");
+      return;
+    }
+    Intent i = new Intent(Intent.ACTION_CREATE_DOCUMENT);
+    i.addCategory(Intent.CATEGORY_OPENABLE);
+    i.setType(PayslipProvider.MIME_PNG);
+    i.putExtra(Intent.EXTRA_TITLE, fileName);
+    try {
+      startActivityForResult(i, REQ_PAYSLIP_SAVE);
+    } catch (ActivityNotFoundException e) {
+      clearPendingExport();
+      toast("파일 저장 화면을 열 수 없습니다");
+    }
+  }
+
+  /** v0.3.1: SAF 저장 창이 열린 동안 PNG 바이트를 캐시 파일에 둠(재생성에도 잃지 않게). */
+  private boolean stagePendingPayslip(byte[] png) {
+    pendingExportKind = "png";
+    pendingCsvText = null;
+    pendingJsonText = null;
+    //noinspection ResultOfMethodCallIgnored
+    new File(getCacheDir(), PENDING_EXPORT_FILE).delete();
+    File f = new File(getCacheDir(), PENDING_PAYSLIP_FILE);
+    if (AppUpdater.isSymlink(f)) {
+      //noinspection ResultOfMethodCallIgnored
+      f.delete();
+    }
+    try (FileOutputStream out = new FileOutputStream(f)) {
+      out.write(png);
+      out.flush();
+      out.getFD().sync();
+      return true;
+    } catch (Exception e) {
+      //noinspection ResultOfMethodCallIgnored
+      f.delete();
+      pendingExportKind = null;
+      return false;
+    }
+  }
+
+  /** v0.3.1: SAF 대기 PNG 바이트를 읽는다. 심볼릭 링크는 따르지 않고 32MB를 넘으면 버린다. */
+  private byte[] readPendingPayslip() {
+    File f = new File(getCacheDir(), PENDING_PAYSLIP_FILE);
+    if (AppUpdater.isSymlink(f) || !f.isFile()) return null;
+    final long max = 32L * 1024L * 1024L;
+    try (InputStream in = java.nio.file.Files.newInputStream(f.toPath(), java.nio.file.LinkOption.NOFOLLOW_LINKS)) {
+      java.io.ByteArrayOutputStream bos = new java.io.ByteArrayOutputStream();
+      byte[] buf = new byte[8192];
+      int n;
+      int zeroReads = 0;
+      while ((n = in.read(buf)) != -1) {
+        if (n == 0) {
+          if (++zeroReads > 64) return null;
+          continue;
+        }
+        zeroReads = 0;
+        if (bos.size() + (long) n > max) return null;
+        bos.write(buf, 0, n);
+      }
+      return bos.size() == 0 ? null : bos.toByteArray();
+    } catch (Exception e) {
+      return null;
+    }
+  }
+
+  /** v0.3.1: SAF 저장 결과 — 대기 PNG 바이트를 고른 파일에 쓰고 요약을 남긴다. */
+  private void finishPendingPayslipExport(int resultCode, Intent result) {
+    if (resultCode != RESULT_OK || result == null || result.getData() == null) {
+      clearPendingExport();
+      return;
+    }
+    byte[] png = readPendingPayslip();
+    if (png == null) {
+      clearPendingExport();
+      if (alive()) toast("저장할 이미지를 찾지 못했습니다. 다시 [이미지로 저장]을 눌러 주세요");
+      return;
+    }
+    writePayslipToUri(result.getData(), png);
+    clearPendingExport();
+    if (exportNotice != null && alive()) render();
+  }
+
+  /** v0.3.1: PNG 바이트를 SAF Uri에 쓴다. 성공하면 요약을 토스트·안내로 남긴다. */
+  private void writePayslipToUri(Uri uri, byte[] png) {
+    try (OutputStream os = getContentResolver().openOutputStream(uri)) {
+      if (os == null) throw new java.io.IOException("출력 스트림을 열 수 없습니다");
+      os.write(png);
+      os.flush();
+      if (os instanceof java.io.FileOutputStream) {
+        try {
+          ((java.io.FileOutputStream) os).getFD().sync();
+        } catch (Exception ignored) {
+        }
+      }
+      String summary = exportSavedSummary("png", png.length);
+      exportNotice = summary;
+      toast(summary);
+    } catch (Exception e) {
+      exportNotice = null;
+      toast("저장 실패: " + (e.getMessage() == null ? e.getClass().getSimpleName() : e.getMessage()));
+      if (alive()) render();
+    }
+  }
+
+  /**
+   * v0.3.1: 「월별 예상 vs 실제 입금 이력」 카드 — 저장된 실제 입금액과 최근 12개월 예상 실수령액을 표로
+   * 비교한다. 요약·합계는 늘 보이고 표는 접이식(Views.disclosure)이며, 줄을 누르면 그 정산 월로 이동한다.
+   */
+  private void buildDepositHistoryCard(LinearLayout page) {
+    section(page, "DEPOSIT HISTORY", "월별 예상 vs 실제 입금 이력",
+        "저장해 둔 실제 입금액과 그 달의 예상 실수령액을 최근 12개월 표로 비교합니다. 줄을 누르면 그 정산 월로 이동합니다.");
+    LinearLayout card = Views.card(page);
+    Workplace filterW = payFilter == null || payFilter.isEmpty() ? null : data.workplace(payFilter);
+    int startDay = payStartDayFor(filterW);
+    // v0.3.1: 실제 입금액은 data.deposits(백업 JSON·변경 지문·복원 검증과 같은 목록)만 읽는다.
+    final DepositHistory.History h = DepositHistory.of(data.workplaces, data.shifts, data.adjustments,
+        data.deposits, startDay, payFilter, payYear, payMonth, DepositHistory.DEFAULT_MONTHS);
+    if (!h.hasDepositRecord()) {
+      TextView hint = textLabel(DepositHistory.EMPTY_HINT, Views.BODY, R.color.op_text_secondary, false);
+      hint.setLineSpacing(0, 1.15f);
+      card.addView(hint);
+      Views.caption(card, "입금 기록은 JSON 백업·내용 지문·복원 검증에 그대로 포함됩니다.");
+      return;
+    }
+    TextView summary = textLabel(h.summaryLine(), Views.BODY, R.color.op_text, true);
+    summary.setLineSpacing(0, 1.15f);
+    card.addView(summary);
+    TextView range = textLabel(h.rangeLine(), Views.CAPTION, R.color.op_text_secondary, false);
+    range.setLineSpacing(0, 1.15f);
+    LinearLayout.LayoutParams rlp = new LinearLayout.LayoutParams(-1, -2);
+    rlp.setMargins(0, dp(4), 0, 0);
+    card.addView(range, rlp);
+
+    LinearLayout totals = horizontal();
+    LinearLayout.LayoutParams tlp = new LinearLayout.LayoutParams(-1, -2);
+    tlp.setMargins(0, dp(10), 0, 0);
+    card.addView(totals, tlp);
+    totals.addView(statCell("예상 합계", PayRules.won(h.totalExpected) + "원"), new LinearLayout.LayoutParams(0, -2, 1f));
+    totals.addView(statCell("실제 합계", PayRules.won(h.totalActual) + "원"), new LinearLayout.LayoutParams(0, -2, 1f));
+
+    LinearLayout body = Views.disclosure(card, "월별 입금 이력 표 펼치기", "deposit_history", false);
+    LinearLayout head = horizontal();
+    head.addView(historyCell("월", DepositHistory.COL_MONTH_WEIGHT, Gravity.START, R.color.op_text_muted, true));
+    head.addView(historyCell("예상", DepositHistory.COL_AMOUNT_WEIGHT, Gravity.END, R.color.op_text_muted, true));
+    head.addView(historyCell("실제", DepositHistory.COL_AMOUNT_WEIGHT, Gravity.END, R.color.op_text_muted, true));
+    head.addView(historyCell("차이", DepositHistory.COL_AMOUNT_WEIGHT, Gravity.END, R.color.op_text_muted, true));
+    LinearLayout.LayoutParams hlp = new LinearLayout.LayoutParams(-1, -2);
+    hlp.setMargins(0, dp(6), 0, dp(2));
+    body.addView(head, hlp);
+    for (final DepositHistory.Row row : h.rows) {
+      LinearLayout line = horizontal();
+      line.setMinimumHeight(dp(36));
+      line.setGravity(Gravity.CENTER_VERTICAL);
+      line.setClickable(true);
+      line.setFocusable(true);
+      line.setForeground(new RippleDrawable(ColorStateList.valueOf(ink(R.color.op_outline)), null, Views.rounded(this, 0xffffffff, 10)));
+      line.setContentDescription(row.contentLabel());
+      line.setOnClickListener(v -> {
+        payYear = row.year;
+        payMonth = row.month;
+        scrollToTopNext = true;
+        render();
+      });
+      LinearLayout.LayoutParams llp = new LinearLayout.LayoutParams(-1, -2);
+      llp.setMargins(0, dp(2), 0, dp(2));
+      line.setLayoutParams(llp);
+      line.addView(historyCell(row.shortLabel(h.anchorYear), DepositHistory.COL_MONTH_WEIGHT, Gravity.START,
+          row.hasDeposit ? R.color.op_text : R.color.op_text_secondary, row.hasDeposit));
+      line.addView(historyCell(row.expectedCell(), DepositHistory.COL_AMOUNT_WEIGHT, Gravity.END, R.color.op_text, false));
+      line.addView(historyCell(row.actualCell(), DepositHistory.COL_AMOUNT_WEIGHT, Gravity.END,
+          row.hasDeposit ? R.color.op_text : R.color.op_text_muted, row.hasDeposit));
+      int diffColor = row.tone == 1 ? R.color.op_success : (row.tone == 2 ? R.color.op_danger
+          : (row.tone == 3 ? R.color.op_primary : R.color.op_text_muted));
+      line.addView(historyCell(row.diffCell(), DepositHistory.COL_AMOUNT_WEIGHT, Gravity.END,
+          row.hasDeposit ? diffColor : R.color.op_text_muted, row.hasDeposit && row.tone == 2));
+      body.addView(line);
+    }
+    Views.caption(body, "금액 단위: 원 · 줄을 누르면 그 정산 월로 이동합니다. 실제 입금액은 「내 예상 급여명세서」 카드에서 저장합니다.");
+    Views.caption(card, "예상 금액은 「급여·통계」 정산 카드와 같은 정산 기간·근무지 필터·추가 지급·차감으로 계산합니다. 합계에는 실제 입금액이 있는 달만 들어갑니다.");
+  }
+
+  /** v0.3.1: 입금 이력 표 한 칸 — 11sp, 한 줄, 넘치면 말줄임, weight 비율로 나눈다. */
+  private TextView historyCell(String text, float weight, int gravity, int colorRes, boolean medium) {
+    TextView t = new TextView(this);
+    t.setText(text);
+    Views.pageText(t, DepositHistory.CELL_SP);
+    if (medium) t.setTypeface(Views.medium());
+    t.setTextColor(ink(colorRes));
+    t.setGravity(gravity);
+    t.setSingleLine(true);
+    t.setEllipsize(TextUtils.TruncateAt.END);
+    t.setLayoutParams(new LinearLayout.LayoutParams(0, -2, weight));
+    return t;
   }
 
   /**
@@ -5334,6 +5597,10 @@ public final class MainActivity extends Activity {
       finishPendingExport(resultCode, result, "json");
       return;
     }
+    if (requestCode == REQ_PAYSLIP_SAVE) {
+      finishPendingPayslipExport(resultCode, result);
+      return;
+    }
     if (requestCode == REQ_JSON_OPEN) {
       if (resultCode == RESULT_OK && result != null && result.getData() != null) {
         restoreFromUri(result.getData());
@@ -5365,6 +5632,9 @@ public final class MainActivity extends Activity {
     pendingExportKind = kind;
     pendingCsvText = null;
     pendingJsonText = null;
+    // v0.3.1: 다른 종류의 내보내기를 시작하면 지난 PNG 대기 파일을 지운다.
+    //noinspection ResultOfMethodCallIgnored
+    new File(getCacheDir(), PENDING_PAYSLIP_FILE).delete();
     File f = new File(getCacheDir(), PENDING_EXPORT_FILE);
     try (FileOutputStream out = new FileOutputStream(f)) {
       out.write(text.getBytes(StandardCharsets.UTF_8));
@@ -5406,18 +5676,31 @@ public final class MainActivity extends Activity {
     pendingJsonText = null;
     //noinspection ResultOfMethodCallIgnored
     new File(getCacheDir(), PENDING_EXPORT_FILE).delete();
+    //noinspection ResultOfMethodCallIgnored
+    new File(getCacheDir(), PENDING_PAYSLIP_FILE).delete();
   }
 
   /**
    * v0.0.9: SAF 대기 중이 아닐 때 cacheDir/pending_export.txt에 남은 파일(급여 데이터 포함)을 지운다.
    * 상태를 되살린 재생성·onResume·종료 어느 경로든 남은 대기 파일이 이어지지 않게 한다.
+   * v0.3.1: PNG 대기 파일(pending_payslip.png)도 같은 규칙으로 정리한다.
    */
   private void cleanupStalePendingExport() {
-    if ("csv".equals(pendingExportKind) || "json".equals(pendingExportKind)) return;
-    File f = new File(getCacheDir(), PENDING_EXPORT_FILE);
-    if (f.exists()) {
-      //noinspection ResultOfMethodCallIgnored
-      f.delete();
+    boolean pendingText = "csv".equals(pendingExportKind) || "json".equals(pendingExportKind);
+    boolean pendingPng = "png".equals(pendingExportKind);
+    if (!pendingText) {
+      File f = new File(getCacheDir(), PENDING_EXPORT_FILE);
+      if (f.exists()) {
+        //noinspection ResultOfMethodCallIgnored
+        f.delete();
+      }
+    }
+    if (!pendingPng) {
+      File png = new File(getCacheDir(), PENDING_PAYSLIP_FILE);
+      if (png.exists()) {
+        //noinspection ResultOfMethodCallIgnored
+        png.delete();
+      }
     }
   }
 
@@ -5494,6 +5777,9 @@ public final class MainActivity extends Activity {
     }
     if ("csv".equals(kind)) {
       return "CSV 급여명세서를 저장했습니다 · " + PayRules.won(bytes) + "바이트 · 근무 " + data.shifts.size() + "건 기준";
+    }
+    if ("png".equals(kind)) {
+      return "예상 급여명세서 이미지를 저장했습니다 · " + PayRules.won(bytes) + "바이트";
     }
     return "파일을 저장했습니다 (" + PayRules.won(bytes) + "바이트)";
   }

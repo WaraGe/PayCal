@@ -658,3 +658,24 @@ WorkersNote https://workersnote.com/alba_note · 하우머치 Google Play https:
   한도(1억 원)를, 공휴일 가산은 v0.2.7의 `holidayPayMode` 규칙을 그대로 따릅니다. 휴가와 근무가 겹친 날은 고정 휴무 참고치
   계산에서 한 번만 뺍니다.
 
+
+## 28. 예상 급여명세서 PNG·월별 입금 이력·감사 수정 (v0.3.1)
+
+- **예상 급여명세서 PNG (`PayslipImage`·`PayslipRenderer`·`PayslipProvider`)**: Android `Bitmap`/`Canvas`(https://developer.android.com/reference/android/graphics/Bitmap,
+  https://developer.android.com/reference/android/graphics/Canvas)로 앱 전용 캐시 파일을 만들어 공유 시트에는
+  Android 콘텐츠 제공자·URI 임시 권한(`FLAG_GRANT_READ_URI_PERMISSION`, `android:grantUriPermissions`,
+  https://developer.android.com/guide/topics/providers/content-provider-basics,
+  https://developer.android.com/reference/android/content/Intent#FLAG_GRANT_READ_URI_PERMISSION)으로만 한 파일을 넘깁니다.
+  저장은 저장소 접근 프레임워크(SAF, `ACTION_CREATE_DOCUMENT`, https://developer.android.com/training/data-storage/shared/documents-files)를
+  써서 저장소 권한을 추가하지 않습니다. 파일 열기는 `O_NOFOLLOW`·`fstat(S_ISREG)`·`dup`으로 TOCTOU를 막는 v0.2.1 `UpdateProvider` 패턴을
+  그대로 따릅니다. 말줄임은 Unicode 대리 쌍(https://www.unicode.org/glossary/#surrogate_pair)을 반으로 가르지 않고,
+  PNG 압축은 `Bitmap.CompressFormat.PNG`(https://developer.android.com/reference/android/graphics/Bitmap.CompressFormat)입니다.
+  외부 라이브러리·권한 추가 없음.
+- **월별 예상 vs 실제 입금 이력 (`DepositHistory`)**: 표시 규칙(일치/덜 들어옴/더 들어옴, 차액 = 실제 − 예상)은 v0.2.6 `Payslip`의
+  입금액 비교 규칙을 그대로 쓰고, 예상 실수령액은 v0.2.3~v0.2.7의 `PayCalculator` 정산 기간(`PayCycle.rangeFor`)·추가 지급·차감 규칙을
+  그대로 따릅니다. 저장·백업은 v0.2.6의 `deposits` 배열(`PayStore`·`BackupValidator`)을 바꾸지 않고 읽기만 합니다.
+- **감사 수정 (`DateTimeInput`·`MoneyInput`·`ShiftSearch`·`PayStore`)**: `24:00`만 00:00으로 보는 시각 규칙은 v0.2.9 `DocumentParser`와
+  같은 규칙입니다. 금액 입력은 18자리 이하만 `Long.parseLong`으로 읽고 더 긴 숫자는 `Long.MAX_VALUE`로 포화시켜 호출부 한도
+  (`PayStore.MAX_ADJUSTMENT_AMOUNT` 1억 원)로 자릅니다. `ShiftSearch`의 특근 수당·공휴일 특근 제외는 v0.2.7 특근·공휴일 규칙
+  (`PayRules.SPECIAL_WORK_HOURLY_RATE`·`HOLIDAY_LEGAL`)과 `PayCalculator.calculate`의 날짜별 급여 식을 그대로 맞췄습니다.
+  CSV 근무기록은 `PayCalculator`와 같은 등록 근무지 근무만 적습니다(RFC 4180 CSV 인용은 v0.0.4 그대로).
