@@ -1,5 +1,35 @@
 # PayCal — Changelog
 
+## v0.2.9 — 2026-12-27
+
+`versionCode 29`. **시스템 글꼴 배율 상한**과 **가로 태블릿 버튼 폭 420dp 상한**, **달력 칸 세로 예산(6 화면 × 4 글꼴 배율)**을 넣고, 업데이트 팝업 요약을 화면·글꼴에 맞춰 계산하며 마크다운 표 구분줄·수평선을 지웁니다. 그 밖에 심층 감사에서 찾은 로직·보안 문제를 고쳤습니다. 하단 탭 4개·권한 2개·단색 배경·불투명 다이얼로그는 그대로이며 기존 데이터·백업은 100% 하위 호환됩니다.
+
+### 글꼴 배율 상한 (`FontScale`·`Views.textSize`)
+- **시스템 fontScale을 상한 안으로**: Android의 `TextView.setTextSize(sp)`는 `scaledDensity = density × fontScale`을 곱해 기기 글꼴이 1.5×·2.0×이면 17sp 제목이 34sp가 되어 업데이트 팝업·폼·버튼·달력이 화면 밖으로 넘쳤습니다. 이제 `Views.textSize`가 `TypedValue.COMPLEX_UNIT_PX`로 픽셀을 직접 지정하며 시스템 배율을 **다이얼로그 1.25× · 버튼/칩/달력/입력칸/피커 1.2× · 페이지 1.25×**로 자릅니다(최소 1.0× — 글꼴을 줄여도 기본 크기 밑으로 내려가지 않음).
+- **모든 `setTextSize` 한곳 경유**: `Views`·`MainActivity`의 60여 곳 `setTextSize`를 `Views.dialogText`·`controlText`·`pageText`로 바꿔 새 코드가 상한을 빠뜨릴 수 없게 했습니다. `MainActivity`에 직접 `setTextSize` 호출 0건.
+- **플랫폼 `NumberPicker`**: 시간 피커 휠은 `Views.clampedContext(this, FontScale.CONTROL_MAX)`(`Context.createConfigurationContext`로 fontScale을 1.2× 안으로 자름)로 만들어 글꼴 2.0×에서도 숫자가 넘치지 않습니다.
+- **가로 태블릿 동작 버튼 줄 420dp 상한 (`NarrowLayout.ACTION_ROW_MAX_DP`·`Views.actions`)**: 폭 600dp 이상 화면에서 버튼 줄을 최대 **420dp**로 자르고 오른쪽(`Gravity.END`)에 붙여, 한 줄·두 버튼이 800dp+로 늘어나지 않습니다. 좁은 화면은 카드 내용 폭 그대로입니다.
+- **달력 칸 세로 예산 (`NarrowLayout.calendarCellFit`)**: 날짜 원 + 공휴일 이름 + 휴무·휴가 태그 + 근무 칩 + `+N` + 하루 급여 줄을 화면 6종(360×640·412×915·800×480·960×540·800×1280·1280×800dp) × 글꼴 배율 4종(1.0·1.3·1.5·2.0×)에서 검사합니다. 800×480 가로 6주 달(행 35dp)·960×540 6주 달(행 45dp)처럼 행이 짧으면 **날짜 원 20dp→18dp→14dp·칩 글자 7sp→6.5sp**로 단계적으로 줄이고(날짜 숫자도 함께), 자리가 모자라면 공휴일 이름 → 휴무·휴가 태그 순으로 접어 모든 조합이 잘리지 않게(`fits`) 합니다. 계산한 `dayCircleDp`·`dayTextSp`·`chipTextSp`·`compactChip`을 실제 뷰 그리기에 그대로 씁니다.
+
+### 업데이트 팝업 요약 (`UpdatePopup.summaryChars`·`AppUpdater.summarizeBody`)
+- **화면·높이·글꼴 맞춤 글자 수**: 560자 고정 → 화면 폭·높이·글꼴 배율(1.25× 상한)로 상자 85% 상한 · 스크롤 밖 높이(제목 줄·버튼 세로/가로) · 줄당 글자 수 · 보이는 줄 수를 계산해 **휴대폰 ≤320자 · 태블릿(폭 ≥600dp) ≤480자 · 최소 120자**로 정합니다(`UpdatePopup.SUMMARY_CHARS`=320, `PHONE_SUMMARY_CHARS` 320, `TABLET_SUMMARY_CHARS` 480). 360×640@1.0×=320 · @1.3×+=210 · 960×540@1.0×=480 · 800×480@1.0×=430.
+- **마크다운 정리**: 표 구분줄(`|---|---|`, `| :--- | ---: |`)과 수평선(`---`, `***`, `___`, `- - -`)을 줄째 버리고, 인용(`>`) 기호를 덜고, 인라인 링크 `[글자](주소)`는 글자만 남깁니다.
+
+### 로직·보안 감사 수정
+- **`PayStore.decode`**: `regularStartMin`/`regularEndMin`을 `(int)`로 캐스팅하기 전에 범위를 잘라 `4294967296`(2^32)이 00:00으로 둔갑하던 넘침을 막았습니다(`clampClockLong`). 이제 범위 밖·음수는 미설정(-1)으로 읽혀 `BackupValidator`의 범위 경고와 일치합니다.
+- **`PayRules.won(Long.MIN_VALUE)`**: `Math.abs`가 음수 그대로라 콤마가 어긋나던 표시를 고쳤습니다.
+- **`ShiftSearch` 세전 추정**: 근무지의 `nightAllowance`가 꺼져 있어도 야간 0.5배를 더하던 문제를 고쳐 `PayCalculator`와 같은 규칙으로 맞췄습니다.
+- **`RecentMonths.of`**: 잘못된 월(0·13)에 `LocalDate.of`가 예외를 던지지 않게 연도(1900~2999)·월(1~12)을 보정합니다.
+- **`DocumentParser`**: `24:30`이 00:30으로, `9시 90분`이 10:30으로 둔갑하던 시각을 거부합니다(24시는 정각 `24:00`만 인정, 분은 0~59).
+- **`AppUpdater.downloadBytes`**: 리다이렉트를 `safeRedirectUrl`로 풀어 http/https만 따릅니다(`file:`·`javascript:`·`data:`·빈 주소 거절).
+- **회전·키보드(IME)·입금액**: 회전 시 열린 폼 다이얼로그의 높이 상한(`FormDialogBox.setMaxHeightPx`)을 새 화면 85%로 다시 맞추고, 다이얼로그 창에 `SOFT_INPUT_ADJUST_RESIZE`를 주고 화면 인셋에 `WindowInsets.Type.ime()` 바닥 패딩을 더해 입력칸이 키보드에 가리지 않게 했습니다. 실제 입금액 차이 표시·저장 두 곳 모두 `MAX_ADJUSTMENT_AMOUNT`(100,000,000원)로 미리 잘라 화면·토스트·저장값을 일치시켰습니다.
+
+### 저장·검증
+- JVM 단위 테스트 **2,268/2,268 통과**(`sh tests/run-tests.sh`), v0.2.9 신규 검사: `FontScale` 상한·px·effectiveSp, `Views.textSize` COMPLEX_UNIT_PX 소스 계약, `actionRowWidthDp` 420dp, 달력 6 화면 × 4 배율 × 5·6주 × 공휴일·태그 × 근무 0~5건 = 1,152조합 매트릭스, 800×480 3단계·960×540 1단계·360×640 공휴일+태그 접기, `UpdatePopup.summaryChars` 6×4 예산, `summarizeBody` 표·수평선·인용·링크, 캐스트 넘침·`Long.MIN_VALUE`·야간 가산 끄기·잘못된 월/시각·리다이렉트 스킴·IME/회전/입금액 소스 계약, 공휴일+야간+8시간 초과+특근 복합 계산.
+- 매니페스트 `versionCode 29` / `versionName 0.2.9`, `AppUpdater.USER_AGENT` `PayCal/0.2.9`, `AppFacts.FEATURE_SUMMARY`, `docs/releases/v0.2.9.md`, `docs/SOURCES.md` 26절, 6개 언어 README v0.2.9 절.
+- 릴리스 자산 `PayCal-0.2.9.apk` (**9,818,905 bytes**, SHA-256 `ffe20491c9a47330f78ff40b91e88b58892a075aa59144228ef35bebd87857d6`)·`PayCal-0.2.9.apk.sha256` (GitHub Releases `Latest`).
+- 기존 `/workspace/paycal-keystore/` 재사용, APK Signature Scheme v3 전용. 실기기 미검증: 360dp·가로 태블릿에서 글꼴 1.3~2.0×일 때 다이얼로그·달력·버튼 줄, 키보드가 올라온 폼, 회전 뒤 다이얼로그 높이, `NumberPicker` 휠 크기.
+
 ## v0.2.8 — 2026-12-27
 
 `versionCode 28`. **버튼·업데이트 팝업 글자 크기 감사**(동작 버튼 14sp·40dp, 다이얼로그 제목 17sp·본문 14sp·여백 20dp, 업데이트 요약 560자)와 그동안 남아 있던 로직·보안 버그를 고쳤습니다. 하단 탭 4개·권한 2개·단색 배경·불투명 다이얼로그는 그대로이며 기존 데이터·백업은 100% 하위 호환됩니다.

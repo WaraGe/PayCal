@@ -498,7 +498,8 @@ public final class DocumentParser {
     if (pair.find()) {
       int sh = Integer.parseInt(pair.group(2)), sm = Integer.parseInt(pair.group(3));
       int eh = Integer.parseInt(pair.group(5)), em = Integer.parseInt(pair.group(6));
-      if (sh <= 24 && eh <= 24 && sm <= 59 && em <= 59) {
+      // v0.2.9: 24시는 정각(24:00)만 인정한다 — 24:30이 00:30으로 둔갑하지 않게 한다.
+      if (sh <= 24 && eh <= 24 && sm <= 59 && em <= 59 && (sh < 24 || sm == 0) && (eh < 24 || em == 0)) {
         int start = to24(sh, pair.group(1)) * 60 + sm;
         int end = to24(eh, pair.group(4)) * 60 + em;
         if (end <= start) end += 1440;
@@ -510,7 +511,7 @@ public final class DocumentParser {
       int sh = Integer.parseInt(m.group(1)), sm = Integer.parseInt(m.group(2));
       int eh = Integer.parseInt(m.group(4)), em = Integer.parseInt(m.group(5));
       boolean nextDay = m.group(3) != null && !m.group(3).isEmpty();
-      if (sh <= 24 && eh <= 24 && sm <= 59 && em <= 59) {
+      if (sh <= 24 && eh <= 24 && sm <= 59 && em <= 59 && (sh < 24 || sm == 0) && (eh < 24 || em == 0)) {
         int start = (sh % 24) * 60 + sm;
         int end = (eh % 24) * 60 + em;
         if (nextDay || end <= start) end += 1440;
@@ -524,7 +525,8 @@ public final class DocumentParser {
       int sm = k.group(3) == null ? 0 : Integer.parseInt(k.group(3));
       int eh = Integer.parseInt(k.group(5));
       int em = k.group(6) == null ? 0 : Integer.parseInt(k.group(6));
-      if (sh <= 24 && eh <= 24) {
+      // v0.2.9: 분은 0~59만, 24시는 정각만 인정한다("9시 90분"을 10:30으로 읽지 않게).
+      if (sh <= 24 && eh <= 24 && sm <= 59 && em <= 59 && (sh < 24 || sm == 0) && (eh < 24 || em == 0)) {
         int start = to24(sh, ap1) * 60 + sm;
         int end = to24(eh, ap2) * 60 + em;
         if (end <= start) end += 1440;

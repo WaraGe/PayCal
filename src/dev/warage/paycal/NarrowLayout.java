@@ -196,6 +196,21 @@ public final class NarrowLayout {
     return screenWidthDp < WIDE_MIN_DP;
   }
 
+  // ---------------------------------------------------------------- v0.2.9 action row width cap
+
+  /**
+   * v0.2.9: 넓은 화면에서 동작 버튼 줄(Views.actions)의 최대 폭(dp).
+   * 가로 태블릿(800~960dp)의 카드 안에서 버튼 한 줄·두 버튼이 800dp+로 늘어나지 않게 420dp로 자르고
+   * 카드 오른쪽에 붙여 정렬한다. 좁은 화면에서는 카드 내용 폭 전체를 그대로 쓴다.
+   */
+  public static final int ACTION_ROW_MAX_DP = 420;
+
+  /** v0.2.9: 동작 버튼 줄의 폭(dp) — 폭 600dp 이상은 420dp, 그 밖은 카드 내용 폭. */
+  public static float actionRowWidthDp(int screenWidthDp) {
+    if (screenWidthDp >= WIDE_MIN_DP) return ACTION_ROW_MAX_DP;
+    return Math.max(0f, cardContentWidthDp(screenWidthDp));
+  }
+
   // ---------------------------------------------------------------- v0.2.3 form dialog height cap
 
   /** v0.2.3: 폼·피커 다이얼로그 상자의 최대 높이 비율(%) — 화면 높이의 85%. */
@@ -328,6 +343,38 @@ public final class NarrowLayout {
     return calendarCompact(screenWidthDp) ? 8f : 8.5f;
   }
 
+  /** v0.2.9: 달력 칸의 날짜 숫자 글자 크기(sp) — 좁은 화면 14sp, 태블릿 15sp. */
+  public static float calendarDayTextSp(int screenWidthDp) {
+    return screenWidthDp >= WIDE_MIN_DP ? 15f : 14f;
+  }
+
+  /** v0.2.9: 달력 칸의 휴무·휴가 태그(휴무/추가휴무/연차/반차/유급/무급/특근) 글자 크기(sp). */
+  public static float calendarLeaveTagTextSp(int screenWidthDp) {
+    if (screenWidthDp >= WIDE_MIN_DP) return 9.5f;
+    return screenWidthDp < 380 ? 7.5f : 8f;
+  }
+
+  /** v0.2.9: 달력 칸의 공휴일 이름 글자 크기(sp). */
+  public static float calendarHolidayTextSp(int screenWidthDp) {
+    if (screenWidthDp >= WIDE_MIN_DP) return 10f;
+    return screenWidthDp < 380 ? 8f : 8.5f;
+  }
+
+  /** v0.2.9: 달력 칸의 하루 예상 급여 글자 크기(sp) — 태블릿 10sp, 좁은 화면은 칩과 같은 크기. */
+  public static float calendarPayTextSp(int screenWidthDp) {
+    return screenWidthDp >= WIDE_MIN_DP ? 10f : calendarChipTextSp(screenWidthDp);
+  }
+
+  /**
+   * v0.2.9: 글꼴 배율 상한(1.2×) 안에서 달력 날짜 숫자가 오늘 원(24/26dp) 안에 들어가는지.
+   * 글자 높이를 글자 크기의 1.3배로 보고 원 지름과 비교한다(예: 360dp 14sp × 1.2 = 16.8sp → 21.8dp ≤ 24dp).
+   */
+  public static boolean calendarDayFits(int screenWidthDp, float systemFontScale) {
+    float scale = FontScale.clamped(systemFontScale, FontScale.CONTROL_MAX);
+    float sp = calendarDayTextSp(screenWidthDp) * scale;
+    return sp * 1.3f <= calendarDayCircleDp(screenWidthDp) + 0.01f;
+  }
+
   // ---------------------------------------------------------------- calendar one-screen vertical fit (v0.1.4)
   // 한 화면 달력(가중치 주 행)에서 6주 달(2026년 8월·2027년 10월 등)은 주 행 하나가 5주 달보다
   // 낮다. 360dp 좁은 화면·태블릿 가로에서 칸 내용(날짜 원 + 공휴일 + 근무 칩 + "+N" + 하루 급여)이
@@ -364,17 +411,49 @@ public final class NarrowLayout {
     public final boolean showMore;
     public final boolean showPay;
     public final float rowHeightDp;
+    /** v0.2.9: 그리기로 정한 줄들의 높이 합(dp) — rowHeightDp 안에 들어가야 한다. */
+    public final float neededHeightDp;
+    /** v0.2.9: 날짜 원 + 표시 줄들이 주 행 높이 안에 들어가는지. */
+    public final boolean fits;
+    /** v0.2.9: 공휴일 이름 줄을 보여 줄지(자리가 부족하면 휴무·휴가 태그를 남기고 이 줄을 접는다). */
+    public final boolean showHoliday;
+    /** v0.2.9: 휴무·휴가 태그 줄을 보여 줄지(공휴일 이름보다 사용자가 적은 기록을 우선한다). */
+    public final boolean showLeaveTag;
+    /** v0.2.9: 예산에 적용한 글꼴 배율([1.0, 1.2]). */
+    public final float fontScale;
+    /** v0.2.9: 이 칸에 쓸 날짜 원 지름(dp) — 짧은 화면(800×480·960×540 6주 달)에서는 단계적으로 작아진다. */
+    public final int dayCircleDp;
+    /** v0.2.9: 이 칸의 날짜 숫자 글자 크기(sp, 배율 전). */
+    public final float dayTextSp;
+    /** v0.2.9: 이 칸의 근무 칩 글자 크기(sp, 배율 전) — 짧은 화면에서는 7sp·6.5sp까지 작아진다. */
+    public final float chipTextSp;
+    /** v0.2.9: 칩을 더 작게 그릴지(T2·T3 단계: 색 막대 2dp·여백 1/2dp·작은 글자). */
+    public final boolean compactChip;
+    /** v0.2.9: 세로 예산 단계(0 보통 · 1 날짜 원 20dp · 2 날짜 원 18dp·칩 7sp · 3 날짜 원 14dp·칩 6.5sp). */
+    public final int heightTier;
 
-    CalendarCellFit(int maxChips, boolean showMore, boolean showPay, float rowHeightDp) {
+    CalendarCellFit(int maxChips, boolean showMore, boolean showPay, float rowHeightDp,
+        float neededHeightDp, boolean fits, boolean showHoliday, boolean showLeaveTag, float fontScale,
+        int dayCircleDp, float dayTextSp, float chipTextSp, boolean compactChip, int heightTier) {
       this.maxChips = maxChips;
       this.showMore = showMore;
       this.showPay = showPay;
       this.rowHeightDp = rowHeightDp;
+      this.neededHeightDp = neededHeightDp;
+      this.fits = fits;
+      this.showHoliday = showHoliday;
+      this.showLeaveTag = showLeaveTag;
+      this.fontScale = fontScale;
+      this.dayCircleDp = dayCircleDp;
+      this.dayTextSp = dayTextSp;
+      this.chipTextSp = chipTextSp;
+      this.compactChip = compactChip;
+      this.heightTier = heightTier;
     }
   }
 
   /**
-   * v0.1.4: 달력 칸 하나의 세로 예산을 계산한다.
+   * v0.1.4: 달력 칸 하나의 세로 예산을 계산한다(글꼴 배율 1.0×·휴무/휴가 태그 없음 기준).
    *
    * <p>날짜 원({@link #calendarDayCircleDp}) + 위아래 여백 6dp, 공휴일 이름(있으면), 근무 칩 줄
    * (글자 크기 × 1.35 + 패딩 3dp), 하루 예상 급여 줄을 줄 단위로 세어 들어갈 만큼만 보여 준다.
@@ -383,17 +462,68 @@ public final class NarrowLayout {
    */
   public static CalendarCellFit calendarCellFit(
       int screenWidthDp, int screenHeightDp, int weekRows, boolean hasHoliday, int shiftCount) {
+    return calendarCellFit(screenWidthDp, screenHeightDp, weekRows, hasHoliday, false, shiftCount, 1f);
+  }
+
+  /**
+   * v0.2.9: 글꼴 배율·휴무/휴가 태그 줄까지 넣어 달력 칸의 세로 예산을 계산한다.
+   *
+   * <p>시스템 글꼴 배율은 달력 글자 상한({@link FontScale#CONTROL_MAX} 1.2×)으로 자른 뒤
+   * 칩·공휴일·태그·급여 줄 높이에 곱한다. 날짜 원 + 최소 칩 1줄이 들어가지 않으면 공휴일 이름을 먼저 접고,
+   * 그래도 부족하면 휴무·휴가 태그를 접는다(사용자가 적은 태그를 우선). 실제 그릴 줄의 높이 합이
+   * 주 행 높이를 넘지 않으면 {@link CalendarCellFit#fits}가 true다.
+   */
+  public static CalendarCellFit calendarCellFit(
+      int screenWidthDp, int screenHeightDp, int weekRows, boolean hasHoliday, boolean hasLeaveTag,
+      int shiftCount, float systemFontScale) {
     float row = calendarRowHeightDp(screenWidthDp, screenHeightDp, weekRows);
-    float base = calendarDayCircleDp(screenWidthDp) + 6f;
-    float chipSp = calendarChipTextSp(screenWidthDp);
-    float chipLine = (float) Math.ceil(chipSp * 1.35f) + 3f;
-    float holidaySp = screenWidthDp >= WIDE_MIN_DP ? 10f : (screenWidthDp < 380 ? 8f : 8.5f);
-    float holidayLine = hasHoliday ? (float) Math.ceil(holidaySp * 1.35f) + 3f : 0f;
-    float paySp = screenWidthDp >= WIDE_MIN_DP ? 10f : chipSp;
+    float scale = FontScale.clamped(systemFontScale, FontScale.CONTROL_MAX);
+    float baseChipSp = calendarChipTextSp(screenWidthDp);
+
+    // v0.2.9: 세로 단계 — 날짜 원 + 칩 1줄이 들어가는 첫 단계를 고른다.
+    // 800×480·960×540dp 가로 6주 달은 주 행이 35~45dp밖에 안 되어 보통 크기(원 24/26dp + 칩 16~19dp)로는
+    // 칸 밖으로 넘쳤다. 자리가 모자라면 날짜 원과 칩 글자를 단계적으로 줄여 잘림 없이 들어가게 한다.
+    int[] circles = {calendarDayCircleDp(screenWidthDp), 20, 18, 14};
+    float[] daySps = {calendarDayTextSp(screenWidthDp), 12f, 11f, 8.5f};
+    float[] chipCaps = {baseChipSp, baseChipSp, Math.min(baseChipSp, 7f), Math.min(baseChipSp, 6.5f)};
+    float[] chipPads = {3f, 3f, 2f, 1f};
+    int tier = 3;
+    float circleDp = circles[3];
+    float dayTextSp = daySps[3];
+    float chipTextSp = chipCaps[3];
+    float chipPad = chipPads[3];
+    float chipLine = (float) Math.ceil(chipTextSp * scale * 1.35f) + chipPad;
+    for (int i = 0; i < 4; i++) {
+      float cir = circles[i];
+      float line = (float) Math.ceil(chipCaps[i] * scale * 1.35f) + chipPads[i];
+      if (cir + 6f + line <= row + 0.01f) {
+        tier = i; circleDp = cir; dayTextSp = daySps[i]; chipTextSp = chipCaps[i]; chipPad = chipPads[i]; chipLine = line;
+        break;
+      }
+    }
+    float base = circleDp + 6f; // 날짜 원 + 칸 위아래 여백 3+2 + 원 아래 1dp
+    float holidaySp = calendarHolidayTextSp(screenWidthDp) * scale;
+    float tagSp = calendarLeaveTagTextSp(screenWidthDp) * scale;
+    float paySp = calendarPayTextSp(screenWidthDp) * scale;
     float payLine = (float) Math.ceil(paySp * 1.35f) + 2f;
+
+    boolean showHoliday = hasHoliday;
+    boolean showLeaveTag = hasLeaveTag;
+    float holidayLine = showHoliday ? (float) Math.ceil(holidaySp * 1.35f) + 3f : 0f;
+    float tagLine = showLeaveTag ? (float) Math.ceil(tagSp * 1.35f) + 1f : 0f;
+    // 날짜 원 + 칩 1줄이 들어갈 자리를 먼저 확보한다 — 부족하면 공휴일 이름 → 휴무·휴가 태그 순으로 접는다.
+    if (showHoliday && base + holidayLine + tagLine + chipLine > row + 0.01f) {
+      showHoliday = false;
+      holidayLine = 0f;
+    }
+    if (showLeaveTag && base + holidayLine + tagLine + chipLine > row + 0.01f) {
+      showLeaveTag = false;
+      tagLine = 0f;
+    }
+
     int cap = screenWidthDp >= WIDE_MIN_DP ? 3 : 2;
     int count = Math.max(0, shiftCount);
-    int lines = (int) Math.floor((row - base - holidayLine) / chipLine);
+    int lines = (int) Math.floor((row - base - holidayLine - tagLine) / chipLine);
     if (lines < 1) lines = 1;
     boolean showPay = count > 0 && lines >= 2;
     int chipLines = showPay ? lines - 1 : lines;
@@ -401,6 +531,10 @@ public final class NarrowLayout {
     while (chips > 1 && chips + (count > chips ? 1 : 0) > chipLines) chips--;
     if (chips < 1) chips = 1;
     boolean showMore = count > chips && chips + 1 <= chipLines;
-    return new CalendarCellFit(chips, showMore, showPay, row);
+    int drawnChipLines = (count > 0 ? chips : 0) + (showMore ? 1 : 0) + (showPay ? 1 : 0);
+    float needed = base + holidayLine + tagLine + drawnChipLines * chipLine;
+    boolean fits = needed <= row + 0.01f;
+    return new CalendarCellFit(chips, showMore, showPay, row, needed, fits, showHoliday, showLeaveTag, scale,
+        Math.round(circleDp), dayTextSp, chipTextSp, tier >= 2, tier);
   }
 }

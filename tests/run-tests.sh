@@ -21,6 +21,7 @@ mkdir -p build/test-classes
   src/dev/warage/paycal/GlassOpacity.java \
   src/dev/warage/paycal/GlassSliderTrack.java \
   src/dev/warage/paycal/NarrowLayout.java \
+  src/dev/warage/paycal/FontScale.java \
   src/dev/warage/paycal/IconChoice.java \
   src/dev/warage/paycal/UpdatePopup.java \
   src/dev/warage/paycal/AppFacts.java \

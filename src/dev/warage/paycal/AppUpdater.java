@@ -47,7 +47,7 @@ public final class AppUpdater {
   public static final String RELEASES_DOWNLOAD_BASE =
       "https://github.com/" + REPO + "/releases/download/";
   /** User-Agent sent with every update request. */
-  public static final String USER_AGENT = "PayCal/0.2.8";
+  public static final String USER_AGENT = "PayCal/0.2.9";
   /** Connect/read timeout for the release check. */
   public static final int TIMEOUT_MS = 8000;
   /** Download timeout for the APK (bytes can be slower than the JSON check). */
@@ -2204,8 +2204,48 @@ public final class AppUpdater {
   // ---------------------------------------------------------------- release notes summary
 
   /**
+   * v0.2.9: 마크다운 수평선(--- / *** / ___ / - - -) 줄인지. 공백을 뺀 글자가 같은 기호 3개 이상의 반복이면 참.
+   */
+  static boolean isMarkdownRule(String line) {
+    if (line == null) return false;
+    StringBuilder sig = new StringBuilder();
+    for (int i = 0; i < line.length(); i++) {
+      char c = line.charAt(i);
+      if (c == ' ' || c == '\t') continue;
+      sig.append(c);
+    }
+    if (sig.length() < 3) return false;
+    char ch = sig.charAt(0);
+    if (ch != '-' && ch != '*' && ch != '_') return false;
+    for (int i = 1; i < sig.length(); i++) if (sig.charAt(i) != ch) return false;
+    return true;
+  }
+
+  /**
+   * v0.2.9: 마크다운 표 구분줄(| --- | :---: | ---: |, --- | ---)인지.
+   * '|'·'-'·':'·공백만으로 되어 있고 '-'가 하나 이상 있어야 한다. 글자가 섞인 표 데이터 줄은 거짓.
+   */
+  static boolean isTableSeparator(String line) {
+    if (line == null) return false;
+    boolean pipe = false;
+    int dashes = 0;
+    for (int i = 0; i < line.length(); i++) {
+      char c = line.charAt(i);
+      if (c == '|') pipe = true;
+      else if (c == '-') dashes++;
+      else if (c == ':' || c == ' ' || c == '\t') continue;
+      else return false;
+    }
+    if (dashes == 0) return false;
+    return pipe || dashes >= 3;
+  }
+
+  /**
    * Turns the markdown release body into a short plain-text summary for the update dialog:
    * markdown markers are removed, blank lines collapsed, and the text cut at {@code maxChars}.
+   *
+   * <p>v0.2.9: 표 구분줄({@code |---|---|})과 수평선({@code ---})은 글자만 남아 팝업을 어지럽히므로
+   * 줄째 버린다. 인용(&gt;) 기호를 덜고, 인라인 링크 {@code [글자](주소)}는 글자만 남긴다.
    */
   public static String summarizeBody(String body, int maxChars) {
     if (body == null) return "";
@@ -2214,8 +2254,12 @@ public final class AppUpdater {
     for (String raw : lines) {
       String line = raw.trim();
       if (line.isEmpty()) continue;
+      if (isMarkdownRule(line) || isTableSeparator(line)) continue;
+      while (line.startsWith(">")) line = line.substring(1).trim();
+      if (line.isEmpty()) continue;
       while (line.startsWith("#")) line = line.substring(1).trim();
       if (line.startsWith("- ") || line.startsWith("* ")) line = "• " + line.substring(2).trim();
+      line = line.replaceAll("\\[([^\\]\\n]+)\\]\\([^)\\n]*\\)", "$1");
       line = line.replace("**", "").replace("`", "").replace("__", "");
       // v0.2.8: 마크다운 표 정렬용으로 늘어진 공백을 한 칸으로 줄여 팝업에서 줄이 과하게 길어지지 않게 한다.
       line = line.replaceAll("[ \\t]{2,}", " ").trim();
@@ -2333,6 +2377,28 @@ public final class AppUpdater {
     }
   }
 
+  /**
+   * v0.2.9: 리다이렉트 Location을 현재 URL 기준으로 풀어 http/https 주소만 돌려준다.
+   * file:·content:·javascript: 같은 다른 스킴, 빈 주소, 호스트 없는 주소, 해석할 수 없는 값은 null.
+   */
+  static String safeRedirectUrl(String baseUrl, String location) {
+    if (baseUrl == null || location == null) return null;
+    String loc = location.trim();
+    if (loc.isEmpty()) return null;
+    try {
+      URL base = new URL(baseUrl);
+      URL next = new URL(base, loc);
+      String protocol = next.getProtocol();
+      if (protocol == null) return null;
+      String p = protocol.toLowerCase(Locale.ROOT);
+      if (!"http".equals(p) && !"https".equals(p)) return null;
+      if (next.getHost() == null || next.getHost().isEmpty()) return null;
+      return next.toString();
+    } catch (Exception e) {
+      return null;
+    }
+  }
+
   /** Downloads a URL into memory (redirects followed, timeout, size cap). Never throws. */
   public static byte[] downloadBytes(String url) {
     HttpURLConnection conn = null;
@@ -2351,8 +2417,10 @@ public final class AppUpdater {
           String loc = conn.getHeaderField("Location");
           conn.disconnect();
           conn = null;
-          if (loc == null || loc.isEmpty()) return null;
-          target = new URL(u, loc).toString();
+          // v0.2.9: 리다이렉트는 http/https만 따른다(다른 스킴·빈 주소·잘못된 URL은 거절).
+          String next = safeRedirectUrl(target, loc);
+          if (next == null) return null;
+          target = next;
           continue;
         }
         if (code != HttpURLConnection.HTTP_OK) return null;

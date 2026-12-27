@@ -10,7 +10,7 @@ PayCal records your shifts on a **monthly calendar as clear as Naver Calendar** 
 minimum wage, statutory public holidays, the Labor Standards Act's weekly holiday allowance (주휴수당) and
 overtime / night / holiday premiums, plus 3.3% or four major insurances, down to your estimated take-home pay.
 
-Current version: **v0.2.8** (`versionCode 28`) · package `dev.warage.paycal` · license GPL-3.0-only
+Current version: **v0.2.9** (`versionCode 29`) · package `dev.warage.paycal` · license GPL-3.0-only
 
 ## Tabs & sections
 
@@ -20,6 +20,16 @@ Current version: **v0.2.8** (`versionCode 28`) · package `dev.warage.paycal` ·
 | **급여·통계 (Pay & stats)** | `SUMMARY` · `SEARCH` · `BREAKDOWN` · `BY WORKPLACE` · `WEEKLY ALLOWANCE` | Period summary by pay cycle & workplace filter (gross, net, deductions, payday D-day, goal progress bar, stats summary), recent 6-month comparison & yearly totals, shift search (fix straight from `[수정]`), itemised breakdown, per-workplace totals, weekly allowance table & weekly-allowance leak check. |
 | **스캔 (Scan)** | `SCAN` | Capture or pick a payslip/contract photo, **EXIF rotation correction**, on-device OCR (Tesseract Korean+English) / optional Gemini API, fix the work time in the result dialog with time pickers and save a template, clipboard / shared-text auto-fill. |
 | **설정 (Settings)** | `WORKPLACES` · `TEMPLATES` · `QUICK CLOCK` · `EXPORT · BACKUP` · `OCR` · `THEME` · `LIQUID GLASS` · `ICON` · `UPDATE` · `ABOUT` | Workplaces (colour · wage · break · 5+ employees · weekly allowance · tax · pay-cycle start · payday · meal · monthly goal), templates, clock-in timer, CSV/text/JSON export & backup/restore, own Gemini API key (OCR card), theme, Liquid Glass, 5 app icons, update, app info. |
+
+## What's new in v0.2.9
+
+- **System font-scale clamp (`FontScale`·`Views.textSize`)**: even with the device font at 1.5× or 2.0×, dialog titles and body text stay within **1.25×**, buttons, chips, calendar labels, inputs and pickers within **1.2×**, and page text within **1.25×** (pixels set directly via `TypedValue.COMPLEX_UNIT_PX`; platform `NumberPicker` wheels use `Views.clampedContext`). Font sizes never drop below 1.0×.
+- **Action-row width cap on landscape tablets (`NarrowLayout.ACTION_ROW_MAX_DP`·`Views.actions`)**: on screens 600dp or wider, button rows are capped at **420dp** and right-aligned so single or paired buttons never stretch 800dp+.
+- **Calendar cell vertical budget (`NarrowLayout.calendarCellFit`)**: day circle + holiday name + off/leave tag + shift chips + `+N` + daily pay are checked across 6 screen sizes (360×640, 412×915, 800×480, 960×540, 800×1280, 1280×800dp) × 4 font scales (1.0, 1.3, 1.5, 2.0×). When space is short, the holiday name and then the leave tag fold so nothing clips.
+- **Update popup summary (`UpdatePopup.summaryChars`·`AppUpdater.summarizeBody`)**: the summary length is computed from screen width, height and font scale — **≤320 chars on phones, ≤480 on tablets** (`UpdatePopup.SUMMARY_CHARS`=320). Markdown table separators (`|---|---|`), horizontal rules (`---`) and blockquote markers (`>`) are stripped cleanly.
+- **Logic · security audit**: fixed a long→int cast overflow in restored `regularStartMin`/`regularEndMin` (2^32 becoming 00:00), `PayRules.won(Long.MIN_VALUE)` comma bug, `ShiftSearch` estimated gross adding night premium when `nightAllowance` was off, invalid month guard in `RecentMonths`, invalid 24:30 / 90-minute times in `DocumentParser`, http/https-only redirects in `AppUpdater`, dialog height cap refresh on rotation, IME overlap on forms and the deposit cap shown/saved consistently.
+- **Verification**: all JVM unit tests pass. Release notes: [docs/releases/v0.2.9.md](docs/releases/v0.2.9.md)
+- **Not verified on a device**: dialog, calendar and button rows at 1.3–2.0× font on a 360dp phone and landscape tablet, keyboard-over-form, and dialog height after rotation were not run in this build environment (no KVM).
 
 ## What's new in v0.2.8
 
@@ -332,8 +342,8 @@ Current version: **v0.2.8** (`versionCode 28`) · package `dev.warage.paycal` ·
 
 ## Download & install
 
-- Releases: <https://github.com/WaraGe/PayCal/releases/latest> — `PayCal-0.2.8.apk` and `PayCal-0.2.8.apk.sha256`
-- Release notes: [docs/releases/v0.2.8.md](docs/releases/v0.2.8.md)
+- Releases: <https://github.com/WaraGe/PayCal/releases/latest> — `PayCal-0.2.9.apk` and `PayCal-0.2.9.apk.sha256`
+- Release notes: [docs/releases/v0.2.9.md](docs/releases/v0.2.9.md)
 - Verify SHA-256 before installing. Signature: APK Signature Scheme v3 only (minSdk 28).
 - In-app: `[근무지 · 설정] → 앱 업데이트` checks GitHub `WaraGe/PayCal` and verifies SHA-256 before opening the installer.
 
@@ -350,7 +360,7 @@ Requirements: JDK 17, Android SDK platform 35 + build-tools 35.0.0 (`aapt2`, `d8
 
 ```bash
 ./build.sh                 # → paycal-unsigned.apk (uses ANDROID_HOME or /workspace/.cache/toolchain/sdk)
-sh tests/run-tests.sh      # desktop JVM unit tests (2,235 checks)
+sh tests/run-tests.sh      # desktop JVM unit tests (2,268 checks)
 ```
 
 Signing (v3 only):
@@ -360,7 +370,7 @@ set -a; . /workspace/paycal-keystore/keystore.env; set +a
 apksigner sign --ks "$PAYCAL_KEYSTORE" --ks-type JKS --ks-key-alias "$PAYCAL_KEY_ALIAS" \
   --ks-pass env:PAYCAL_STORE_PASS --key-pass env:PAYCAL_KEY_PASS \
   --v1-signing-enabled false --v2-signing-enabled false --v3-signing-enabled true \
-  --min-sdk-version 28 --out PayCal-0.2.8.apk paycal-unsigned.apk
+  --min-sdk-version 28 --out PayCal-0.2.9.apk paycal-unsigned.apk
 ```
 
 The release keystore stays outside the repo at `/workspace/paycal-keystore/` (never commit `*.jks` or `keystore.env`).
@@ -412,7 +422,7 @@ src/dev/warage/paycal/
 res/                       values(-night) colors/styles, vector icons, 5 mipmap icon sets
 assets/tessdata/           번들 OCR 언어 데이터 kor·eng (tessdata_fast, Apache-2.0)
 libs/tesseract4android/   Tesseract4Android 4.9.0 classes.jar + arm64-v8a·armeabi-v7a JNI .so
-tests/                     PayCalTest.java + run-tests.sh (2,235 checks)
+tests/                     PayCalTest.java + run-tests.sh (2,268 checks)
 tools/make_icons.py        generates the 5 icon variants (PIL)
 docs/SOURCES.md            official sources, holiday tables, benchmark notes
 docs/OCR_DECISION.md       OCR decision: why v0.1.1 adopts on-device Tesseract, file hashes, optional Gemini API key mode

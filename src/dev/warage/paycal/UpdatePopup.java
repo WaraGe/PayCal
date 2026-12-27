@@ -15,11 +15,32 @@ public final class UpdatePopup {
   public static final String KEY_ENABLED = "popup_on_launch";
 
   /**
-   * v0.2.8: 업데이트 팝업 본문에 보여 줄 릴리스 노트 요약의 최대 글자 수.
-   * 14sp 본문·20dp 여백 기준으로 360×640dp 휴대폰과 960×540dp 가로 태블릿 모두에서
-   * 제목·버튼을 뺀 스크롤 영역 안에 핵심 항목이 거의 다 들어오도록 700자에서 줄였다.
+   * v0.2.9: 업데이트 팝업 릴리스 노트 요약의 기본 글자 수(휴대폰 상한).
+   * v0.2.8의 560자는 360×640dp 휴대폰에서 글자 상한 없이 스크롤 영역(약 367dp)을 넘길 수 있었다.
+   * 이제 화면 크기·높이·글꼴 배율로 실제 보이는 줄 수를 계산한다({@link #summaryChars(int, int, float)}).
    */
-  public static final int SUMMARY_CHARS = 560;
+  public static final int PHONE_SUMMARY_CHARS = 320;
+  /** v0.2.9: 태블릿(폭 600dp 이상) 요약 상한. 가로 태블릿 스크롤 영역(약 330dp)에 맞춘다. */
+  public static final int TABLET_SUMMARY_CHARS = 480;
+  /** v0.2.9: 아주 작은 창·큰 글꼴에서도 최소한 보여 줄 글자 수. */
+  public static final int MIN_SUMMARY_CHARS = 120;
+  /** v0.2.9: 기본(휴대폰) 요약 글자 수 — 예전 {@code UpdatePopup.SUMMARY_CHARS} 자리. */
+  public static final int SUMMARY_CHARS = PHONE_SUMMARY_CHARS;
+
+  /** 한글 글자 한 칸이 대략 1em(본문 글자 크기)라고 보고 줄당 글자 수를 계산한다. */
+  static final float KOREAN_GLYPH_EM = 1.0f;
+  /** 줄 사이 여백 포함 본문 줄 높이 배율(showGlassDialog의 setLineSpacing 1.18과 같음). */
+  static final float BODY_LINE_MULT = 1.18f;
+  /** 제목 한 줄 높이 배율(17sp × 1.35 ≈ 23dp). */
+  static final float TITLE_LINE_MULT = 1.35f;
+  /** 스크롤 밖 고정 높이 — 제목 아래 본문 간격 10dp. */
+  static final int BODY_TOP_MARGIN_DP = 10;
+  /** 스크롤 밖 고정 높이 — 버튼 두 개가 세로로 쌓일 때(각 40dp + 위아래 여백 8dp 합 48 × 2 + 행 위 8dp). */
+  static final int STACKED_BUTTONS_DP = 104;
+  /** 스크롤 밖 고정 높이 — 버튼 두 개가 가로로 나란할 때(40dp + 위아래 여백 8dp 합 + 행 위 8dp). */
+  static final int ROW_BUTTONS_DP = 56;
+  /** 글자 수 추정에 남겨 두는 여유 비율(줄바꿈·긴 단어·단락 사이 빈 줄). */
+  static final float SAFETY_FACTOR = 0.8f;
 
   /**
    * Short duplicate-protection cooldown: a second launch (or an Activity recreation) within this
@@ -73,5 +94,48 @@ public final class UpdatePopup {
    */
   public static boolean shouldShowDialog(boolean ok, boolean newer, boolean snoozed) {
     return ok && newer && !snoozed;
+  }
+
+  /** v0.2.9: 릴리스 노트 요약 — 실제 정리 규칙은 {@link AppUpdater#summarizeBody(String, int)}와 같다(표 구분줄·수평선 제거). */
+  public static String summarizeBody(String body, int maxChars) {
+    return AppUpdater.summarizeBody(body, maxChars);
+  }
+
+  /**
+   * v0.2.9: 화면 크기(dp)·높이(dp)·시스템 글꼴 배율에 맞춰 업데이트 팝업에 넣을 릴리스 요약 글자 수를 계산한다.
+   *
+   * <p>계산 순서(모두 순수 Java, {@link DialogLayout}·{@link NarrowLayout} 예산과 같은 값):
+   * <ol>
+   *   <li>글꼴 배율은 다이얼로그 상한({@link FontScale#DIALOG_MAX} 1.25×)으로 자른다.</li>
+   *   <li>상자 높이 상한 = 화면 높이의 85%(최소 240dp, {@link DialogLayout#boxHeightPx}).</li>
+   *   <li>스크롤 밖 높이 = 패딩 40 + 제목 한 줄(17sp × 1.35 × 배율) + 간격 10 + 버튼
+   *       (좁은 화면 104dp 세로 / 넓은 화면 56dp 가로).</li>
+   *   <li>스크롤 영역 = max(72dp, 상한 − 스크롤 밖).</li>
+   *   <li>본문 내용 폭 = min(520, 화면 폭 − 32) − 패딩 40dp. 줄당 글자 수 = 내용 폭 ÷ (14sp × 배율).</li>
+   *   <li>보이는 줄 수 = 스크롤 영역 ÷ 줄 높이(14sp × 1.18 × 배율). 글자 수 = 줄 수 × 줄당 글자 수 × 0.8.</li>
+   *   <li>10자 단위로 내림하고, 최소 120자 ~ 휴대폰 320자 / 태블릿(폭 ≥ 600dp) 480자로 자른다.</li>
+   * </ol>
+   */
+  public static int summaryChars(int screenWidthDp, int screenHeightDp, float systemFontScale) {
+    int w = Math.max(240, screenWidthDp);
+    int h = Math.max(320, screenHeightDp);
+    float scale = FontScale.clamped(systemFontScale, FontScale.DIALOG_MAX);
+    boolean wide = w >= NarrowLayout.WIDE_MIN_DP;
+
+    float titleLine = (float) Math.ceil(DialogLayout.TITLE_SP * scale * TITLE_LINE_MULT);
+    float buttons = wide ? ROW_BUTTONS_DP : STACKED_BUTTONS_DP;
+    float chrome = 2f * DialogLayout.PADDING_DP + titleLine + BODY_TOP_MARGIN_DP + buttons;
+    int box = DialogLayout.boxHeightPx(h, 1f);
+    int scroll = DialogLayout.scrollMaxPx(box, (int) Math.ceil(chrome), DialogLayout.MIN_SCROLL_DP);
+
+    float inner = NarrowLayout.dialogWindowWidthDp(w) - 2f * DialogLayout.PADDING_DP;
+    float bodySp = DialogLayout.BODY_SP * scale;
+    int charsPerLine = Math.max(8, (int) Math.floor(inner / (bodySp * KOREAN_GLYPH_EM)));
+    int lineHeight = Math.max(1, (int) Math.ceil(bodySp * BODY_LINE_MULT));
+    int lines = Math.max(1, scroll / lineHeight);
+    int estimate = (int) Math.floor(lines * charsPerLine * SAFETY_FACTOR);
+    int budget = (estimate / 10) * 10;
+    int cap = wide ? TABLET_SUMMARY_CHARS : PHONE_SUMMARY_CHARS;
+    return Math.max(MIN_SUMMARY_CHARS, Math.min(cap, budget));
   }
 }

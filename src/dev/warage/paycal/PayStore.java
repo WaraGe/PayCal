@@ -207,6 +207,14 @@ public final class PayStore {
     return "";
   }
 
+  /** v0.2.9: 기본 출퇴근 시각 저장값을 int로 옮기기 전에 -1(미설정)부터 1439 안으로 자른다(캐스트 넘침 방지). */
+  static int clampClockLong(long raw) {
+    if (raw == RegularHours.UNSET) return RegularHours.UNSET;
+    if (raw < 0L) return RegularHours.UNSET;
+    if (raw > 1439L) return 1440; // normalizeClock이 UNSET으로 보정
+    return (int) raw;
+  }
+
   /** v0.0.9: 시작 시각을 0..1439로 정리한다(범위 밖은 끝값으로 자름). */
   static int normalizeStartMin(long raw) {
     return (int) Math.max(0L, Math.min(1439L, raw));
@@ -446,8 +454,10 @@ public final class PayStore {
       w.fixedAllowance = clamp(Json.num(m, "fixedAllowance", 0), 0, MAX_FIXED_ALLOWANCE);
       w.fixedMealNonTax = clamp(Json.num(m, "fixedMealNonTax", 0), 0, MAX_FIXED_ALLOWANCE);
       // v0.2.6: 정직원 기본 출퇴근 시간·야간 가산·연간 유급휴가 — 예전 백업에는 없어 기본값(미설정·켜짐·15일).
-      w.regularStartMin = RegularHours.normalizeClock((int) Json.num(m, "regularStartMin", RegularHours.UNSET));
-      w.regularEndMin = RegularHours.normalizeClock((int) Json.num(m, "regularEndMin", RegularHours.UNSET));
+      // v0.2.9: long → int 캐스트 전에 범위로 자른다. 예전에는 4294967296(2^32)이 (int) 캐스트로 0이 되어
+      // 00:00 기본 출근으로 둔갑했다(BackupValidator는 범위 밖으로 경고하는데 복원은 유효한 시각으로 읽는 불일치).
+      w.regularStartMin = RegularHours.normalizeClock(clampClockLong(Json.num(m, "regularStartMin", RegularHours.UNSET)));
+      w.regularEndMin = RegularHours.normalizeClock(clampClockLong(Json.num(m, "regularEndMin", RegularHours.UNSET)));
       if (!RegularHours.isSet(w.regularStartMin, w.regularEndMin)) {
         w.regularStartMin = RegularHours.UNSET;
         w.regularEndMin = RegularHours.UNSET;

@@ -5,6 +5,7 @@ package dev.warage.paycal;
 
 import android.content.Context;
 import android.content.res.ColorStateList;
+import android.content.res.Configuration;
 import android.graphics.Canvas;
 import android.graphics.ColorFilter;
 import android.graphics.Paint;
@@ -16,6 +17,8 @@ import android.graphics.drawable.GradientDrawable;
 import android.graphics.drawable.LayerDrawable;
 import android.graphics.drawable.RippleDrawable;
 import android.text.TextUtils;
+import android.util.DisplayMetrics;
+import android.util.TypedValue;
 import android.view.Gravity;
 import android.view.View;
 import android.view.ViewGroup;
@@ -75,6 +78,76 @@ final class Views {
     return c.getResources().getConfiguration().screenWidthDp >= 600;
   }
 
+  // ---------------------------------------------------------------- v0.2.9 font-scale clamp
+
+  /**
+   * v0.2.9: 지금 화면의 시스템 글꼴 배율(Configuration.fontScale). 읽지 못하면 scaledDensity ÷ density,
+   * 그것도 없으면 1.0×.
+   */
+  static float fontScale(Context c) {
+    if (c == null) return 1f;
+    try {
+      float f = c.getResources().getConfiguration().fontScale;
+      if (f > 0f && !Float.isNaN(f)) return f;
+    } catch (RuntimeException ignored) {
+    }
+    try {
+      DisplayMetrics dm = c.getResources().getDisplayMetrics();
+      if (dm != null && dm.density > 0f && dm.scaledDensity > 0f) return dm.scaledDensity / dm.density;
+    } catch (RuntimeException ignored) {
+    }
+    return 1f;
+  }
+
+  /**
+   * v0.2.9: TextView 글자 크기를 sp 대신 픽셀({@link TypedValue#COMPLEX_UNIT_PX})로 직접 지정한다.
+   * 시스템 글꼴 배율은 {@code maxScale} 안으로 자르므로(다이얼로그 1.25×·버튼/칩/달력/입력칸 1.2×·
+   * 페이지 1.25×) 기기 글꼴을 2.0×로 키워도 제목·본문·버튼이 화면 밖으로 넘치지 않는다.
+   */
+  static void textSize(TextView t, float sp, float maxScale) {
+    if (t == null) return;
+    Context c = t.getContext();
+    float density = 1f;
+    try {
+      DisplayMetrics dm = c.getResources().getDisplayMetrics();
+      if (dm != null && dm.density > 0f) density = dm.density;
+    } catch (RuntimeException ignored) {
+    }
+    t.setTextSize(TypedValue.COMPLEX_UNIT_PX, FontScale.px(sp, density, fontScale(c), maxScale));
+  }
+
+  /** v0.2.9: 다이얼로그 제목·본문 — 시스템 글꼴 배율 상한 1.25×. */
+  static void dialogText(TextView t, float sp) {
+    textSize(t, sp, FontScale.DIALOG_MAX);
+  }
+
+  /** v0.2.9: 버튼·칩·달력 글자·입력칸·피커 — 시스템 글꼴 배율 상한 1.2×. */
+  static void controlText(TextView t, float sp) {
+    textSize(t, sp, FontScale.CONTROL_MAX);
+  }
+
+  /** v0.2.9: 페이지·카드 본문 — 시스템 글꼴 배율 상한 1.25×. */
+  static void pageText(TextView t, float sp) {
+    textSize(t, sp, FontScale.PAGE_MAX);
+  }
+
+  /**
+   * v0.2.9: 플랫폼 위젯(NumberPicker)을 만들 때 쓰는 글꼴 배율 제한 Context.
+   * 시스템 글꼴이 커도 피커 휠 글자가 상한(maxScale) 안에서만 커지게 Configuration.fontScale을 자른다.
+   */
+  static Context clampedContext(Context base, float maxScale) {
+    if (base == null) return null;
+    try {
+      Configuration cfg = new Configuration(base.getResources().getConfiguration());
+      float clamped = FontScale.clamped(cfg.fontScale, maxScale);
+      if (cfg.fontScale == clamped) return base;
+      cfg.fontScale = clamped;
+      return base.createConfigurationContext(cfg);
+    } catch (RuntimeException e) {
+      return base;
+    }
+  }
+
   static GradientDrawable rounded(Context c, int fill, int radiusDp) {
     GradientDrawable d = new GradientDrawable();
     d.setColor(fill);
@@ -132,10 +205,22 @@ final class Views {
   static LinearLayout actions(LinearLayout parent) {
     Context c = parent.getContext();
     LinearLayout row = new LinearLayout(c);
-    row.setOrientation(wide(c) ? LinearLayout.HORIZONTAL : LinearLayout.VERTICAL);
-    LinearLayout.LayoutParams p = new LinearLayout.LayoutParams(-1, -2);
-    p.setMargins(0, dp(c, 8), 0, 0);
-    parent.addView(row, p);
+    boolean wideScreen = wide(c);
+    row.setOrientation(wideScreen ? LinearLayout.HORIZONTAL : LinearLayout.VERTICAL);
+    // v0.2.9: 넓은 화면(폭 ≥ 600dp)의 동작 버튼 줄은 최대 420dp로 자르고 오른쪽에 붙인다 —
+    // 가로 태블릿에서 버튼 한 줄·두 버튼이 800dp+로 늘어나지 않게 한다. 좁은 화면은 카드 폭 그대로.
+    int screenWidthDp = c.getResources().getConfiguration().screenWidthDp;
+    if (wideScreen) {
+      LinearLayout.LayoutParams p = new LinearLayout.LayoutParams(
+          dp(c, (int) NarrowLayout.actionRowWidthDp(screenWidthDp)), -2);
+      p.gravity = Gravity.END;
+      p.setMargins(0, dp(c, 8), 0, 0);
+      parent.addView(row, p);
+    } else {
+      LinearLayout.LayoutParams p = new LinearLayout.LayoutParams(-1, -2);
+      p.setMargins(0, dp(c, 8), 0, 0);
+      parent.addView(row, p);
+    }
     return row;
   }
 
@@ -183,7 +268,7 @@ final class Views {
     Context c = parent.getContext();
     TextView t = new TextView(c);
     t.setText(value);
-    t.setTextSize(size);
+    textSize(t, size, FontScale.PAGE_MAX);
     t.setTextColor(color(c, colorRes));
     if (emphasis) t.setTypeface(medium());
     t.setLineSpacing(0, 1.18f);
@@ -228,7 +313,7 @@ final class Views {
     Context c = parent.getContext();
     TextView t = new TextView(c);
     t.setText(value);
-    t.setTextSize(CAPTION);
+    textSize(t, CAPTION, FontScale.PAGE_MAX);
     t.setTypeface(Typeface.MONOSPACE);
     t.setTextColor(color(c, R.color.op_text_secondary));
     t.setTextIsSelectable(true);
@@ -327,7 +412,7 @@ final class Views {
     b.setAllCaps(false);
     // v0.2.8: 동작 버튼 14sp · 높이 40dp · 좌우 16dp/위아래 8dp — 기존 15sp·50dp·20/12dp는
     // 좁은 화면에서 지나치게 컸다. 버튼 사이 간격은 양쪽 여백 합 8dp로 맞춘다.
-    b.setTextSize(DialogLayout.BUTTON_SP);
+    textSize(b, DialogLayout.BUTTON_SP, FontScale.CONTROL_MAX);
     b.setTypeface(medium());
     b.setTextColor(textColor);
     b.setStateListAnimator(null);
@@ -397,7 +482,7 @@ final class Views {
     words.setOrientation(LinearLayout.VERTICAL);
     TextView name = new TextView(c);
     name.setText(label);
-    name.setTextSize(BODY);
+    textSize(name, BODY, FontScale.CONTROL_MAX);
     name.setTypeface(medium());
     name.setTextColor(color(c, R.color.op_text));
     name.setSingleLine(false);
@@ -406,7 +491,7 @@ final class Views {
     if (caption != null && !caption.isEmpty()) {
       TextView s = new TextView(c);
       s.setText(caption);
-      s.setTextSize(CAPTION);
+      textSize(s, CAPTION, FontScale.CONTROL_MAX);
       s.setTextColor(color(c, R.color.op_text_secondary));
       s.setLineSpacing(0f, 1.15f);
       s.setPadding(0, dp(c, 3), 0, 0);
@@ -447,7 +532,7 @@ final class Views {
                 : on ? R.color.op_success_container : R.color.op_danger_container);
     TextView t = new TextView(c);
     t.setText(label);
-    t.setTextSize(LABEL);
+    textSize(t, LABEL, FontScale.CONTROL_MAX);
     t.setTypeface(medium());
     t.setLetterSpacing(0.04f);
     t.setTextColor(fg);
@@ -473,7 +558,7 @@ final class Views {
     row.setMinimumHeight(dp(c, 40));
     TextView name = new TextView(c);
     name.setText(label);
-    name.setTextSize(BODY);
+    textSize(name, BODY, FontScale.CONTROL_MAX);
     name.setTextColor(color(c, R.color.op_text));
     LinearLayout.LayoutParams np = new LinearLayout.LayoutParams(0, -2, 1);
     np.setMargins(0, 0, dp(c, 12), 0);
@@ -512,7 +597,7 @@ final class Views {
     row.setContentDescription(Lang.f("a11y_check_row", label, value));
     TextView name = new TextView(c);
     name.setText(label);
-    name.setTextSize(BODY);
+    textSize(name, BODY, FontScale.CONTROL_MAX);
     name.setTextColor(color(c, R.color.op_text));
     name.setEllipsize(TextUtils.TruncateAt.END);
     if (checking) name.setAlpha(0.6f);
@@ -629,7 +714,7 @@ final class Views {
 
     TextView name = new TextView(c);
     name.setText(label);
-    name.setTextSize(LABEL);
+    textSize(name, LABEL, FontScale.CONTROL_MAX);
     name.setTypeface(medium());
     // v1.1.8: a narrow 3-column cell leaves ~89 dp of label width at 360 dp, 7 dp short of Thai
     // "ไทเทเนียม" (96 dp). The label may wrap to two lines in that window; on full width it stays
@@ -696,7 +781,7 @@ final class Views {
     }
     TextView name = new TextView(c);
     name.setText(label);
-    name.setTextSize(BODY);
+    textSize(name, BODY, FontScale.CONTROL_MAX);
     name.setTypeface(medium());
     name.setEllipsize(TextUtils.TruncateAt.END);
     name.setGravity(Gravity.CENTER);
@@ -855,7 +940,7 @@ final class Views {
   static TextView chip(Context c, String label, int fgRes, int bgRes) {
     TextView t = new TextView(c);
     t.setText(label);
-    t.setTextSize(LABEL);
+    textSize(t, LABEL, FontScale.CONTROL_MAX);
     t.setTypeface(medium());
     t.setTextColor(color(c, fgRes));
     t.setBackground(rounded(c, color(c, bgRes), 999));
@@ -961,7 +1046,7 @@ final class Views {
             rounded(c, 0xffffffff, 12)));
     TextView label = new TextView(c);
     label.setText(title);
-    label.setTextSize(BODY);
+    textSize(label, BODY, FontScale.CONTROL_MAX);
     label.setTypeface(medium());
     label.setTextColor(color(c, R.color.op_primary));
     row.addView(label, new LinearLayout.LayoutParams(0, -2, 1));

@@ -303,7 +303,8 @@ public final class PayRules {
   /** 1000 단위 콤마가 들어간 원 표시(예: 1,234,500). */
   public static String won(long amount) {
     boolean neg = amount < 0;
-    String digits = Long.toString(Math.abs(amount));
+    // v0.2.9: Long.MIN_VALUE는 Math.abs가 음수 그대로라 콤마가 어긋난 문자열이 나왔다 — 절댓값을 직접 쓴다.
+    String digits = amount == Long.MIN_VALUE ? "9223372036854775808" : Long.toString(Math.abs(amount));
     StringBuilder sb = new StringBuilder();
     int first = digits.length() % 3;
     if (first == 0) first = 3;

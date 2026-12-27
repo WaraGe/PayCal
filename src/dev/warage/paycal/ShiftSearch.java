@@ -293,6 +293,7 @@ public final class ShiftSearch {
   /**
    * v0.0.9: 같은 근무지·같은 날짜의 일치 근무 묶음의 세전 추정액(기본급 + 5인 이상 가산).
    * PayCalculator의 날짜별 금액과 같은 반올림·가산 식을 쓴다(시급 0원·삭제된 근무지는 0원).
+   * v0.2.9: 야간 가산은 근무지의 nightAllowance가 켜져 있을 때만 더한다(월급제·기본 시간 창은 이 추정 범위 밖).
    */
   private static long estimateDayGross(List<Hit> dayHits) {
     if (dayHits == null || dayHits.isEmpty()) return 0L;
@@ -322,7 +323,8 @@ public final class ShiftSearch {
         int dayOT = Math.max(0, worked - PayRules.DAILY_FULL_MINUTES);
         pay += Math.round(dayOT * (double) wage * PayRules.PREMIUM_HALF / 60.0);
       }
-      pay += Math.round(night * (double) wage * PayRules.PREMIUM_HALF / 60.0);
+      // v0.2.9: PayCalculator와 같이 근무지의 야간 가산(nightAllowance)이 꺼져 있으면 야간 가산을 더하지 않는다.
+      if (w.nightAllowance) pay += Math.round(night * (double) wage * PayRules.PREMIUM_HALF / 60.0);
     }
     return pay;
   }

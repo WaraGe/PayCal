@@ -222,7 +222,10 @@ public final class MainActivity extends Activity {
     if (Build.VERSION.SDK_INT >= 30) {
       frame.setOnApplyWindowInsetsListener((v, insets) -> {
         android.graphics.Insets b = insets.getInsets(WindowInsets.Type.systemBars() | WindowInsets.Type.displayCutout());
-        v.setPadding(b.left, b.top, b.right, b.bottom);
+        // v0.2.9: 검색·입금액 입력칸에 키보드(IME)가 올라오면 화면 아래 패딩을 키보드 높이만큼 늘려
+        // 입력칸이 키보드에 가리지 않게 한다(스크롤로 위로 올릴 수 있다).
+        android.graphics.Insets ime = insets.getInsets(WindowInsets.Type.ime());
+        v.setPadding(b.left, b.top, b.right, Math.max(b.bottom, ime.bottom));
         return insets;
       });
     }
@@ -711,14 +714,14 @@ public final class MainActivity extends Activity {
     lp.setMargins(dp(4), dp(18), dp(4), dp(10));
     TextView ov = new TextView(this);
     ov.setText(overline);
-    ov.setTextSize(12);
+    Views.pageText(ov, 12);
     ov.setTypeface(Views.medium());
     ov.setLetterSpacing(0.12f);
     ov.setTextColor(ink(R.color.op_primary));
     box.addView(ov);
     TextView tt = new TextView(this);
     tt.setText(title);
-    tt.setTextSize(Views.HEADING);
+    Views.pageText(tt, Views.HEADING);
     tt.setTypeface(Views.medium());
     tt.setTextColor(ink(R.color.op_text));
     LinearLayout.LayoutParams tlp = new LinearLayout.LayoutParams(-1, -2);
@@ -727,7 +730,7 @@ public final class MainActivity extends Activity {
     if (summary != null && !summary.isEmpty()) {
       TextView ss = new TextView(this);
       ss.setText(summary);
-      ss.setTextSize(Views.CAPTION);
+      Views.pageText(ss, Views.CAPTION);
       ss.setTextColor(ink(R.color.op_text_secondary));
       ss.setLineSpacing(0, 1.15f);
       LinearLayout.LayoutParams slp = new LinearLayout.LayoutParams(-1, -2);
@@ -755,7 +758,7 @@ public final class MainActivity extends Activity {
   private TextView choiceChip(String label, boolean selected, Runnable onClick) {
     TextView t = new TextView(this);
     t.setText(label);
-    t.setTextSize(14);
+    Views.pageText(t, 14);
     t.setTypeface(Views.medium());
     t.setTextColor(ink(selected ? R.color.op_on_primary : R.color.op_text));
     GradientDrawable bg = new GradientDrawable();
@@ -785,7 +788,7 @@ public final class MainActivity extends Activity {
   private TextView tag(String text, int fgRes, int bgRes) {
     TextView t = new TextView(this);
     t.setText(text);
-    t.setTextSize(11);
+    Views.pageText(t, 11);
     t.setTypeface(Views.medium());
     t.setTextColor(ink(fgRes));
     t.setBackground(Views.rounded(this, ink(bgRes), 999));
@@ -809,7 +812,7 @@ public final class MainActivity extends Activity {
     Button b = new Button(this);
     b.setText(label);
     b.setAllCaps(false);
-    b.setTextSize(13);
+    Views.controlText(b, 13);
     b.setTypeface(Views.medium());
     int fgRes;
     int fillRes;
@@ -875,7 +878,7 @@ public final class MainActivity extends Activity {
     EditText e = new EditText(this);
     e.setHint(hint);
     e.setText(value == null ? "" : value);
-    e.setTextSize(DialogLayout.BODY_SP);
+    Views.controlText(e, DialogLayout.BODY_SP);
     e.setTextColor(ink(R.color.op_text));
     e.setHintTextColor(ink(R.color.op_text_muted));
     e.setBackground(Views.rounded(this, ink(R.color.op_choice_fill), 12));
@@ -915,7 +918,7 @@ public final class MainActivity extends Activity {
   private Button pickerField(int iconRes) {
     Button b = new Button(this);
     b.setAllCaps(false);
-    b.setTextSize(DialogLayout.BODY_SP);
+    Views.controlText(b, DialogLayout.BODY_SP);
     b.setTypeface(Views.medium());
     b.setTextColor(ink(R.color.op_text));
     GradientDrawable bg = Views.rounded(this, ink(R.color.op_choice_fill), 12);
@@ -1001,7 +1004,7 @@ public final class MainActivity extends Activity {
       }));
       TextView title = new TextView(this);
       title.setText(shown[0] + "년 " + shown[1] + "월");
-      title.setTextSize(DialogLayout.TITLE_SP);
+      Views.dialogText(title, DialogLayout.TITLE_SP);
       title.setTypeface(Views.medium());
       title.setTextColor(ink(R.color.op_text));
       title.setGravity(Gravity.CENTER);
@@ -1020,7 +1023,7 @@ public final class MainActivity extends Activity {
       for (int i = 0; i < 7; i++) {
         TextView w = new TextView(this);
         w.setText(WEEKDAY_KO[i]);
-        w.setTextSize(Views.CAPTION);
+        Views.controlText(w, Views.CAPTION);
         w.setTypeface(Views.medium());
         w.setGravity(Gravity.CENTER);
         w.setTextColor(ink(i == 0 ? R.color.cal_sunday : (i == 6 ? R.color.cal_saturday : R.color.op_text_secondary)));
@@ -1045,7 +1048,7 @@ public final class MainActivity extends Activity {
           final boolean selected = d.equals(chosen[0]);
           TextView day = new TextView(this);
           day.setText(String.valueOf(d.getDayOfMonth()));
-          day.setTextSize(Views.BODY);
+          Views.controlText(day, Views.BODY);
           day.setGravity(Gravity.CENTER);
           day.setTypeface(selected ? Views.medium() : Typeface.create("sans-serif", Typeface.NORMAL));
           GradientDrawable bg = new GradientDrawable();
@@ -1130,7 +1133,7 @@ public final class MainActivity extends Activity {
     clockRow.addView(hourPicker, new LinearLayout.LayoutParams(0, dp(168), 1f));
     TextView colon = new TextView(this);
     colon.setText(":");
-    colon.setTextSize(26);
+    Views.controlText(colon, 26);
     colon.setTypeface(Views.medium());
     colon.setTextColor(ink(R.color.op_text));
     clockRow.addView(colon);
@@ -1163,7 +1166,9 @@ public final class MainActivity extends Activity {
 
   /** v0.2.3: 두 자리(00~23·00~59) 숫자 휠 피커 — 순환 스크롤, 숫자를 눌러 키보드로 직접 입력(FOCUS_AFTER_DESCENDANTS). */
   private NumberPicker timeNumberPicker(int min, int max, int value, String label) {
-    NumberPicker picker = new NumberPicker(this);
+    // v0.2.9: 플랫폼 NumberPicker는 리소스의 글꼴 배율을 그대로 곱한다 — 글꼴 2.0×에서 휠 숫자가 넘치지 않게
+    // 상한(1.2×) 안으로 자른 Configuration의 Context로 만든다.
+    NumberPicker picker = new NumberPicker(Views.clampedContext(this, FontScale.CONTROL_MAX));
     picker.setMinValue(min);
     picker.setMaxValue(max);
     picker.setValue(Math.max(min, Math.min(max, value)));
@@ -1191,7 +1196,7 @@ public final class MainActivity extends Activity {
 
     TextView t = new TextView(this);
     t.setText(title);
-    t.setTextSize(DialogLayout.TITLE_SP);
+    Views.dialogText(t, DialogLayout.TITLE_SP);
     t.setTypeface(Views.medium());
     t.setTextColor(ink(R.color.op_text));
     box.addView(t);
@@ -1289,7 +1294,7 @@ public final class MainActivity extends Activity {
    * 측정 중에 LayoutParams를 바꾸지 않으므로 어떤 창 높이에서도 스크롤 영역이 0px로 찌그러지지 않는다.
    */
   static final class FormDialogBox extends LinearLayout {
-    private final int maxHeightPx;
+    private int maxHeightPx;
     private final int minScrollPx;
 
     FormDialogBox(Context c, int maxHeightPx) {
@@ -1297,6 +1302,15 @@ public final class MainActivity extends Activity {
       this.maxHeightPx = maxHeightPx;
       this.minScrollPx = Math.round(c.getResources().getDisplayMetrics().density * DialogLayout.MIN_SCROLL_DP);
       setOrientation(VERTICAL);
+    }
+
+    /** v0.2.9: 회전·멀티윈도우로 화면 높이가 바뀌면 열린 다이얼로그의 높이 상한(85%)을 새 화면에 맞춘다. */
+    void setMaxHeightPx(int px) {
+      int next = Math.max(0, px);
+      if (next != maxHeightPx) {
+        maxHeightPx = next;
+        requestLayout();
+      }
     }
 
     @Override
@@ -1467,7 +1481,7 @@ public final class MainActivity extends Activity {
   private TextView textLabel(String s, int sizeSp, int colorRes, boolean medium) {
     TextView t = new TextView(this);
     t.setText(s);
-    t.setTextSize(sizeSp);
+    Views.controlText(t, sizeSp);
     t.setTextColor(ink(colorRes));
     if (medium) t.setTypeface(Views.medium());
     return t;
@@ -1536,13 +1550,13 @@ public final class MainActivity extends Activity {
     words.setOrientation(LinearLayout.VERTICAL);
     TextView brand = new TextView(this);
     brand.setText("PayCal");
-    brand.setTextSize(Views.TITLE);
+    Views.pageText(brand, Views.TITLE);
     brand.setTypeface(Views.medium());
     brand.setTextColor(ink(R.color.op_text));
     words.addView(brand);
     TextView sub = new TextView(this);
     sub.setText("근무시간 · 시급 · 주휴수당 캘린더");
-    sub.setTextSize(11);
+    Views.pageText(sub, 11);
     sub.setTextColor(ink(R.color.op_text_muted));
     sub.setSingleLine(true);
     sub.setEllipsize(TextUtils.TruncateAt.END);
@@ -1649,7 +1663,7 @@ public final class MainActivity extends Activity {
 
     TextView title = new TextView(this);
     title.setText(PayCycle.monthTitle(year, month));
-    title.setTextSize(18);
+    Views.controlText(title, 18);
     title.setTypeface(Typeface.create("sans-serif", Typeface.BOLD));
     title.setTextColor(ink(R.color.op_text));
     title.setSingleLine(true);
@@ -1684,7 +1698,7 @@ public final class MainActivity extends Activity {
   private TextView calendarPill(String label, boolean selected) {
     TextView t = new TextView(this);
     t.setText(label);
-    t.setTextSize(13);
+    Views.controlText(t, 13);
     t.setTypeface(Views.medium());
     t.setTextColor(ink(selected ? R.color.op_on_primary : R.color.op_text));
     GradientDrawable bg = new GradientDrawable();
@@ -1739,7 +1753,7 @@ public final class MainActivity extends Activity {
 
     TextView t = new TextView(this);
     t.setText("연도 · 월 선택");
-    t.setTextSize(DialogLayout.TITLE_SP);
+    Views.dialogText(t, DialogLayout.TITLE_SP);
     t.setTypeface(Views.medium());
     t.setTextColor(ink(R.color.op_text));
     box.addView(t);
@@ -1794,7 +1808,8 @@ public final class MainActivity extends Activity {
 
   /** v0.2.5: 연도·월 휠 — 값 뒤에 년/월을 붙여 보여 주고, 누르면 키보드로 직접 입력할 수 있다. */
   private NumberPicker wheelNumberPicker(int min, int max, int value, final String suffix) {
-    NumberPicker picker = new NumberPicker(this);
+    // v0.2.9: 연·월 휠 피커도 글꼴 배율 1.2× 상한 Context에서 만든다.
+    NumberPicker picker = new NumberPicker(Views.clampedContext(this, FontScale.CONTROL_MAX));
     picker.setMinValue(min);
     picker.setMaxValue(max);
     picker.setValue(Math.max(min, Math.min(max, value)));
@@ -1871,7 +1886,7 @@ public final class MainActivity extends Activity {
       cell.addView(icon, new LinearLayout.LayoutParams(dp(22), dp(22)));
       TextView text = new TextView(this);
       text.setText(TAB_LABELS[i]);
-      text.setTextSize(11);
+      Views.controlText(text, 11);
       text.setTypeface(Views.medium());
       text.setSingleLine(true);
       text.setEllipsize(TextUtils.TruncateAt.END);
@@ -1953,7 +1968,7 @@ public final class MainActivity extends Activity {
     summaryRow.addView(slimIconButton(R.drawable.op_ic_add, "근무 추가", this::onCalendarAddClick));
     TextView line = new TextView(this);
     line.setText(summary);
-    line.setTextSize(12);
+    Views.controlText(line, 12);
     line.setTypeface(Views.medium());
     line.setTextColor(ink(R.color.op_text_secondary));
     line.setSingleLine(true);
@@ -2134,7 +2149,7 @@ public final class MainActivity extends Activity {
           bg = R.color.op_choice_fill;
       }
       TextView badge = tag(b.text, fg, bg);
-      badge.setTextSize(12);
+      Views.controlText(badge, 12);
       badge.setSingleLine(false);
       badge.setContentDescription(b.a11y);
       LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(-2, -2);
@@ -2221,7 +2236,7 @@ public final class MainActivity extends Activity {
     for (int i = 0; i < 7; i++) {
       TextView t = new TextView(this);
       t.setText(WEEKDAY_KO[i]);
-      t.setTextSize(wide ? 13 : 11);
+      Views.controlText(t, wide ? 13 : 11);
       t.setTypeface(Views.medium());
       t.setGravity(Gravity.CENTER);
       t.setTextColor(ink(i == 0 ? R.color.cal_sunday : i == 6 ? R.color.cal_saturday : R.color.op_text_secondary));
@@ -2235,16 +2250,19 @@ public final class MainActivity extends Activity {
     List<List<CalendarGrid.Cell>> weeks = CalendarGrid.build(year, month, today, workplaces, shifts, calendarLeaves(workplaces));
     // v0.1.4: 6주 달·좁은 화면·태블릿 가로에서 칸 내용이 잘리지 않도록 주 행 높이에 맞춰 칩 수를 정한다.
     int heightDp = getResources().getConfiguration().screenHeightDp;
+    // v0.2.9: 시스템 글꼴 배율을 달력 글자 상한(1.2×)으로 자른 예산에 넣고, 휴무·휴가 태그 줄까지 함께 센다.
+    float fontScale = getResources().getConfiguration().fontScale;
+    int weekRows = CalendarGrid.weekRows(year, month);
     for (List<CalendarGrid.Cell> week : weeks) {
       LinearLayout row = new LinearLayout(this);
       row.setOrientation(LinearLayout.HORIZONTAL);
       for (CalendarGrid.Cell cell : week) {
+        boolean hasTag = cell.inMonth && !cell.leaves.isEmpty();
+        boolean hasHoliday = cell.inMonth && cell.holidayName != null;
         NarrowLayout.CalendarCellFit fit = NarrowLayout.calendarCellFit(
-            widthDp, heightDp, weeks.size(), cell.holidayName != null, cell.shifts.size());
+            widthDp, heightDp, weekRows, hasHoliday, hasTag, cell.shifts.size(), fontScale);
         int maxChips = fit.maxChips;
-        // v0.2.6: 휴무·휴가 태그 줄이 들어가면 근무 칩 줄을 하나 비워 칸 밖으로 잘리지 않게 한다.
-        if (!cell.leaves.isEmpty() && maxChips > 1) maxChips--;
-        row.addView(buildDayCell(cell, maxChips), new LinearLayout.LayoutParams(0, -1, 1f));
+        row.addView(buildDayCell(cell, fit, maxChips), new LinearLayout.LayoutParams(0, -1, 1f));
       }
       card.addView(row, new LinearLayout.LayoutParams(-1, 0, 1f));
       View line = new View(this);
@@ -2253,13 +2271,10 @@ public final class MainActivity extends Activity {
     }
   }
 
-  private View buildDayCell(final CalendarGrid.Cell cell, int maxChips) {
-    boolean wide = Views.wide(this);
+  private View buildDayCell(final CalendarGrid.Cell cell, NarrowLayout.CalendarCellFit fit, int maxChips) {
     int widthDp = getResources().getConfiguration().screenWidthDp;
     // v0.1.4: 같은 세로 예산으로 "+N" 더보기·하루 급여 줄을 보여 줄지 정한다(6주 달·360dp·태블릿 가로).
-    NarrowLayout.CalendarCellFit fit = NarrowLayout.calendarCellFit(widthDp,
-        getResources().getConfiguration().screenHeightDp, CalendarGrid.weekRows(year, month),
-        cell.holidayName != null, cell.shifts.size());
+    // v0.2.9: 예산(fit)은 buildCalendarGrid에서 글꼴 배율·휴무/휴가 태그까지 넣어 한 번만 계산한다.
     int cellPad = (int) NarrowLayout.calendarCellPadDp(widthDp);
     final boolean selected = cell.inMonth && cell.date.toString().equals(selectedDate);
     LinearLayout cellBox = new LinearLayout(this);
@@ -2299,16 +2314,19 @@ public final class MainActivity extends Activity {
           + ", 길게 누르면 그날 근무를 다른 날로 복사");
     }
 
-    // 날짜 숫자
+    // 날짜 숫자 — v0.2.9: 칸 세로 예산이 고른 단계(fit.dayCircleDp·fit.dayTextSp)를 그대로 쓴다
+    // (짧은 가로 화면 6주 달에서는 원과 숫자가 함께 작아져 칸을 넘지 않는다).
     TextView day = new TextView(this);
     day.setText(String.valueOf(cell.date.getDayOfMonth()));
-    day.setTextSize(wide ? 15 : 14);
+    Views.controlText(day, fit.dayTextSp);
     day.setTypeface(Views.medium());
+    // v0.2.9: 작은 날짜 원(14~20dp 단계)에서도 숫자가 원 밖으로 잘리지 않게 기본 글자 여백을 없앤다.
+    day.setIncludeFontPadding(false);
     day.setGravity(Gravity.CENTER);
     int tone = CalendarGrid.dateTone(cell);
     int colorRes = tone == 1 ? R.color.cal_sunday : tone == 2 ? R.color.cal_saturday : R.color.op_text;
     day.setTextColor(ink(colorRes));
-    int size = dp(NarrowLayout.calendarDayCircleDp(widthDp));
+    int size = dp(fit.dayCircleDp);
     day.setWidth(size);
     day.setHeight(size);
     if (cell.today && cell.inMonth) {
@@ -2334,10 +2352,10 @@ public final class MainActivity extends Activity {
     }
     boolean specialOnOff = offDay && cell.minutes > 0;
     if (specialOnOff) leaveTag = leaveTag.isEmpty() ? "특근" : leaveTag + " 특근";
-    if (cell.inMonth && !leaveTag.isEmpty()) {
+    if (cell.inMonth && fit.showLeaveTag && !leaveTag.isEmpty()) {
       TextView tag = new TextView(this);
       tag.setText(leaveTag);
-      tag.setTextSize(wide ? 9.5f : (widthDp < 380 ? 7.5f : 8f));
+      Views.controlText(tag, NarrowLayout.calendarLeaveTagTextSp(widthDp));
       tag.setTypeface(Views.medium());
       tag.setSingleLine(true);
       tag.setEllipsize(TextUtils.TruncateAt.END);
@@ -2349,11 +2367,11 @@ public final class MainActivity extends Activity {
       cellBox.addView(tag, tglp);
     }
 
-    // 공휴일 이름
-    if (cell.inMonth && cell.holidayName != null) {
+    // 공휴일 이름 — 자리가 부족하면(큰 글꼴·휴무/휴가 태그와 겹침) 휴무·휴가 태그를 남기고 이 줄을 접는다.
+    if (cell.inMonth && fit.showHoliday && cell.holidayName != null) {
       TextView h = new TextView(this);
       h.setText(cell.holidayName);
-      h.setTextSize(wide ? 10 : (widthDp < 380 ? 8f : 8.5f));
+      Views.controlText(h, NarrowLayout.calendarHolidayTextSp(widthDp));
       h.setTextColor(ink(R.color.cal_holiday_text));
       h.setTypeface(Views.medium());
       h.setSingleLine(true);
@@ -2371,13 +2389,13 @@ public final class MainActivity extends Activity {
       for (int i = 0; i < cell.shifts.size() && shown < maxChips; i++) {
         Shift s = cell.shifts.get(i);
         Workplace w = data.workplace(s.workplaceId);
-        cellBox.addView(shiftChip(s, w), chipLp());
+        cellBox.addView(shiftChip(s, w, fit), chipLp());
         shown++;
       }
       if (fit.showMore && cell.shifts.size() > shown) {
         TextView more = new TextView(this);
         more.setText("+" + (cell.shifts.size() - shown));
-        more.setTextSize(NarrowLayout.calendarChipTextSp(widthDp));
+        Views.controlText(more, fit.chipTextSp);
         more.setTextColor(ink(R.color.op_text_secondary));
         more.setGravity(Gravity.CENTER);
         cellBox.addView(more);
@@ -2385,7 +2403,7 @@ public final class MainActivity extends Activity {
       if (cell.minutes > 0 && fit.showPay) {
         TextView pay = new TextView(this);
         pay.setText(PayRules.manwon(cell.pay));
-        pay.setTextSize(wide ? 10 : NarrowLayout.calendarChipTextSp(widthDp));
+        Views.controlText(pay, NarrowLayout.calendarPayTextSp(widthDp));
         pay.setTypeface(Views.medium());
         pay.setTextColor(ink(R.color.op_text_secondary));
         pay.setSingleLine(true);
@@ -2402,7 +2420,7 @@ public final class MainActivity extends Activity {
     return lp;
   }
 
-  private View shiftChip(Shift s, Workplace w) {
+  private View shiftChip(Shift s, Workplace w, NarrowLayout.CalendarCellFit fit) {
     int color = w == null ? ink(R.color.op_text_muted) : Workplace.Colors.colorOf(w.color);
     LinearLayout chip = new LinearLayout(this);
     chip.setOrientation(LinearLayout.HORIZONTAL);
@@ -2414,7 +2432,7 @@ public final class MainActivity extends Activity {
         : (s.isLeave() ? ink(R.color.op_primary_container) : Workplace.Colors.softFill(color)));
     chip.setBackground(bg);
     int widthDp = getResources().getConfiguration().screenWidthDp;
-    boolean compact = !Views.wide(this) && widthDp < 380;
+    boolean compact = fit.compactChip || (!Views.wide(this) && widthDp < 380);
     int barW = compact ? 2 : 3;
     chip.setPadding(dp(compact ? 1 : 2), dp(1), dp(compact ? 2 : 3), dp(1));
     // 색 막대
@@ -2435,7 +2453,7 @@ public final class MainActivity extends Activity {
       t.setText(PayRules.hoursShort(s.workedMinutes()) + (s.specialWork ? " 특" : ""));
       t.setTextColor(ink(R.color.op_text));
     }
-    t.setTextSize(NarrowLayout.calendarChipTextSp(widthDp));
+    Views.controlText(t, fit.chipTextSp);
     t.setTypeface(Views.medium());
     t.setSingleLine(true);
     t.setEllipsize(TextUtils.TruncateAt.END);
@@ -2845,7 +2863,7 @@ public final class MainActivity extends Activity {
     String titleText = date.getMonthValue() + "월 " + date.getDayOfMonth() + "일 (" + wd[date.getDayOfWeek().getValue() - 1] + ")";
     TextView title = new TextView(this);
     title.setText(titleText);
-    title.setTextSize(DialogLayout.TITLE_SP);
+    Views.dialogText(title, DialogLayout.TITLE_SP);
     title.setTypeface(Views.medium());
     title.setTextColor(ink(date.getDayOfWeek().getValue() == 7 || h != null ? R.color.cal_sunday : R.color.op_text));
     box.addView(title);
@@ -3483,7 +3501,7 @@ public final class MainActivity extends Activity {
     t.setText(title);
     // v0.2.8: 업데이트 팝업 제목 20 → 17sp, 본문 15 → 14sp, 여백 28 → 20dp —
     // 360dp 휴대폰과 960×540dp 가로 태블릿에서 글자가 커서 본문이 잘리던 문제를 고친다.
-    t.setTextSize(DialogLayout.TITLE_SP);
+    Views.dialogText(t, DialogLayout.TITLE_SP);
     t.setTypeface(Views.medium());
     t.setTextColor(ink(R.color.op_text));
     box.addView(t);
@@ -3492,7 +3510,7 @@ public final class MainActivity extends Activity {
     content.setOrientation(LinearLayout.VERTICAL);
     TextView m = new TextView(this);
     m.setText(message == null ? "" : message);
-    m.setTextSize(DialogLayout.BODY_SP);
+    Views.dialogText(m, DialogLayout.BODY_SP);
     m.setTextColor(ink(R.color.op_text_secondary));
     m.setLineSpacing(0f, 1.18f);
     m.setMinHeight(dp(20));
@@ -3546,7 +3564,7 @@ public final class MainActivity extends Activity {
 
     TextView t = new TextView(this);
     t.setText(title);
-    t.setTextSize(DialogLayout.TITLE_SP);
+    Views.dialogText(t, DialogLayout.TITLE_SP);
     t.setTypeface(Views.medium());
     t.setTextColor(ink(R.color.op_text));
     box.addView(t);
@@ -3595,6 +3613,13 @@ public final class MainActivity extends Activity {
   private void applyDialogWindowWidth(Window w) {
     if (w == null) return;
     w.setLayout(dialogWindowWidthPx(), WindowManager.LayoutParams.WRAP_CONTENT);
+    // v0.2.9: 폼 안 EditText를 누르면 키보드(IME)가 올라온다 — 다이얼로그 창을 키보드 위로 줄여
+    // 입력칸과 하단 고정 버튼이 키보드에 가리지 않게 한다(FormDialogBox 높이 상한과 함께 동작).
+    w.setSoftInputMode(WindowManager.LayoutParams.SOFT_INPUT_ADJUST_RESIZE
+        | WindowManager.LayoutParams.SOFT_INPUT_STATE_UNCHANGED);
+    // v0.2.9: 회전으로 화면 높이가 바뀌면 열린 폼 다이얼로그의 높이 상한도 새 화면의 85%로 다시 맞춘다.
+    FormDialogBox box = findFormDialogBox(w.getDecorView());
+    if (box != null) box.setMaxHeightPx(formDialogMaxHeightPx());
   }
 
   /** v0.1.5: 회전·멀티윈도우 크기 변경(configChanges로 재생성 없음) 때 열려 있는 다이얼로그 창 폭을 새 화면에 맞춘다. */
@@ -3603,10 +3628,24 @@ public final class MainActivity extends Activity {
     applyDialogWindowWidth(activeDialog.getWindow());
   }
 
+  /** 열린 다이얼로그 창 안의 FormDialogBox를 찾는다(없으면 null). */
+  private static FormDialogBox findFormDialogBox(View v) {
+    if (v == null) return null;
+    if (v instanceof FormDialogBox) return (FormDialogBox) v;
+    if (v instanceof ViewGroup) {
+      ViewGroup g = (ViewGroup) v;
+      for (int i = 0; i < g.getChildCount(); i++) {
+        FormDialogBox found = findFormDialogBox(g.getChildAt(i));
+        if (found != null) return found;
+      }
+    }
+    return null;
+  }
+
   private TextView formLabel(String text) {
     TextView l = new TextView(this);
     l.setText(text);
-    l.setTextSize(Views.CAPTION);
+    Views.controlText(l, Views.CAPTION);
     l.setTypeface(Views.medium());
     l.setTextColor(ink(R.color.op_text_secondary));
     LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(-1, -2);
@@ -3967,7 +4006,7 @@ public final class MainActivity extends Activity {
     switcher.addView(Views.iconButton(this, R.drawable.op_ic_chevron_left, "이전 정산 월", () -> shiftPayMonth(-1)));
     TextView title = new TextView(this);
     title.setText(PayCycle.monthTitle(payYear, payMonth) + " 정산");
-    title.setTextSize(Views.TITLE);
+    Views.pageText(title, Views.TITLE);
     title.setTypeface(Typeface.create("sans-serif", Typeface.BOLD));
     title.setTextColor(ink(R.color.op_text));
     title.setGravity(Gravity.CENTER);
@@ -4014,7 +4053,7 @@ public final class MainActivity extends Activity {
     sum.addView(sumHead);
     TextView net = new TextView(this);
     net.setText(PayRules.won(r.net) + "원");
-    net.setTextSize(30);
+    Views.pageText(net, 30);
     net.setTypeface(Typeface.create("sans-serif", Typeface.BOLD));
     net.setTextColor(ink(R.color.op_text));
     sum.addView(net);
@@ -4356,7 +4395,8 @@ public final class MainActivity extends Activity {
     dllp.setMargins(dp(2), dp(8), 0, 0);
     card.addView(deltaLine, dllp);
     final Runnable refreshDelta = () -> {
-      long amt = parseMoney(depositEdit.getText().toString());
+      // v0.2.9: 저장 때 잘리는 상한(100,000,000원)과 같은 값으로 미리 비교해 화면·토스트·저장값이 같게 한다.
+      long amt = Math.min(PayStore.MAX_ADJUSTMENT_AMOUNT, parseMoney(depositEdit.getText().toString()));
       deltaLine.setText(Payslip.deltaLabel(r.net, amt));
       int tone = Payslip.deltaTone(r.net, amt);
       int colorRes = tone == 1 ? R.color.op_success : (tone == 2 ? R.color.op_danger : (tone == 3 ? R.color.op_primary : R.color.op_text_secondary));
@@ -4369,7 +4409,7 @@ public final class MainActivity extends Activity {
     }
     LinearLayout depositRow = Views.actions(card);
     Views.primaryButton(depositRow, "입금액 저장", () -> {
-      long amt = parseMoney(depositEdit.getText().toString());
+      long amt = Math.min(PayStore.MAX_ADJUSTMENT_AMOUNT, parseMoney(depositEdit.getText().toString()));
       Payslip.ActualDeposit cur = data.deposit(monthKey);
       if (amt <= 0) {
         if (cur != null) data.deposits.remove(cur);
@@ -5053,7 +5093,7 @@ public final class MainActivity extends Activity {
   private TextView tableCell(String s, float weight, boolean header) {
     TextView t = new TextView(this);
     t.setText(s);
-    t.setTextSize(11);
+    Views.pageText(t, 11);
     t.setTypeface(Views.medium());
     t.setTextColor(ink(header ? R.color.op_text_muted : R.color.op_text));
     t.setGravity(header ? Gravity.CENTER : Gravity.END);
@@ -5174,7 +5214,7 @@ public final class MainActivity extends Activity {
     Views.caption(content, "백업 JSON을 아래에 붙여넣고 [복원]을 누르세요. 지금 데이터를 덮어씁니다. 복원 전에 BOM·스키마·손상된 줄을 먼저 검사합니다.");
     final EditText edit = new EditText(this);
     edit.setHint("{\"schema\":\"paycal.v1\", ...}");
-    edit.setTextSize(13);
+    Views.controlText(edit, 13);
     edit.setTextColor(ink(R.color.op_text));
     edit.setHintTextColor(ink(R.color.op_text_muted));
     edit.setBackground(Views.rounded(this, ink(R.color.op_choice_fill), 12));
@@ -5795,7 +5835,7 @@ public final class MainActivity extends Activity {
     Views.caption(content, "급여명세서·근로계약서에서 복사한 글자를 그대로 붙여넣으세요. 사업장명·시급·월급·수당·공제·근무시간·요일·휴게시간·지급일을 찾아냅니다.");
     final EditText edit = new EditText(this);
     edit.setHint("예) 사업장명: ○○카페\n시급: 10,320원\n근무시간: 09:00~15:00\n근무요일: 월,화,수,목,금\n휴게시간: 30분");
-    edit.setTextSize(14);
+    Views.controlText(edit, 14);
     edit.setTextColor(ink(R.color.op_text));
     edit.setHintTextColor(ink(R.color.op_text_muted));
     edit.setBackground(Views.rounded(this, ink(R.color.op_choice_fill), 12));
@@ -5850,7 +5890,7 @@ public final class MainActivity extends Activity {
 
     TextView summary = new TextView(this);
     summary.setText(DocumentParser.summary(p));
-    summary.setTextSize(Views.CAPTION + 1);
+    Views.controlText(summary, Views.CAPTION + 1);
     summary.setTypeface(Typeface.MONOSPACE);
     summary.setTextColor(ink(R.color.op_text_secondary));
     summary.setLineSpacing(0, 1.15f);
@@ -6083,7 +6123,7 @@ public final class MainActivity extends Activity {
     page.addView(header, hlp);
     TextView ht = new TextView(this);
     ht.setText("설정");
-    ht.setTextSize(Views.TITLE);
+    Views.pageText(ht, Views.TITLE);
     ht.setTypeface(Views.medium());
     ht.setTextColor(ink(R.color.op_text));
     header.addView(ht, new LinearLayout.LayoutParams(0, -2, 1f));
@@ -6130,7 +6170,7 @@ public final class MainActivity extends Activity {
     row.setBackground(new RippleDrawable(ColorStateList.valueOf(ink(R.color.op_outline)), null, Views.rounded(this, 0xffffffff, 12)));
     TextView tv = new TextView(this);
     tv.setText(title);
-    tv.setTextSize(Views.BODY);
+    Views.pageText(tv, Views.BODY);
     tv.setTypeface(Views.medium());
     tv.setTextColor(ink(R.color.op_text));
     tv.setSingleLine(true);
@@ -6140,7 +6180,7 @@ public final class MainActivity extends Activity {
     row.addView(tv, tlp);
     TextView sub = new TextView(this);
     sub.setText(subtitle);
-    sub.setTextSize(12);
+    Views.pageText(sub, 12);
     sub.setTextColor(ink(R.color.op_text_secondary));
     sub.setSingleLine(true);
     sub.setEllipsize(TextUtils.TruncateAt.END);
@@ -7204,7 +7244,7 @@ public final class MainActivity extends Activity {
     head.setGravity(Gravity.CENTER_VERTICAL);
     TextView name = new TextView(this);
     name.setText(labelText);
-    name.setTextSize(Views.BODY);
+    Views.pageText(name, Views.BODY);
     name.setTypeface(Views.medium());
     name.setTextColor(ink(R.color.op_text));
     LinearLayout.LayoutParams np = new LinearLayout.LayoutParams(0, -2, 1f);
@@ -7212,7 +7252,7 @@ public final class MainActivity extends Activity {
     head.addView(name, np);
     final TextView value = new TextView(this);
     value.setText(GlassOpacity.label(saved));
-    value.setTextSize(Views.BODY + 1);
+    Views.pageText(value, Views.BODY + 1);
     value.setTypeface(Views.medium());
     value.setTextColor(ink(R.color.op_primary));
     value.setBackground(Views.rounded(this, ink(R.color.op_primary_container), 999));
@@ -7232,12 +7272,12 @@ public final class MainActivity extends Activity {
     ends.setOrientation(LinearLayout.HORIZONTAL);
     TextView opaque = new TextView(this);
     opaque.setText("0% 불투명");
-    opaque.setTextSize(Views.CAPTION);
+    Views.pageText(opaque, Views.CAPTION);
     opaque.setTextColor(ink(R.color.op_text_muted));
     ends.addView(opaque, new LinearLayout.LayoutParams(0, -2, 1f));
     TextView clear = new TextView(this);
     clear.setText("100% 완전 투명");
-    clear.setTextSize(Views.CAPTION);
+    Views.pageText(clear, Views.CAPTION);
     clear.setTextColor(ink(R.color.op_text_muted));
     clear.setGravity(Gravity.END);
     ends.addView(clear, new LinearLayout.LayoutParams(0, -2, 1f));
@@ -7478,7 +7518,12 @@ public final class MainActivity extends Activity {
     String cur = "v" + UpdateCenter.currentVersion(this);
     String newer = "v" + release.version;
     String msg = "현재 " + cur + " → 새 버전 " + newer + "이 있습니다.";
-    String summary = AppUpdater.summarizeBody(release.body, UpdatePopup.SUMMARY_CHARS);
+    // v0.2.9: 화면 크기·높이·글꼴 배율로 실제 보이는 줄 수를 계산해 요약 글자 수를 정한다(휴대폰 ≤320자·태블릿 ≤480자).
+    int summaryChars = UpdatePopup.summaryChars(
+        getResources().getConfiguration().screenWidthDp,
+        getResources().getConfiguration().screenHeightDp,
+        getResources().getConfiguration().fontScale);
+    String summary = AppUpdater.summarizeBody(release.body, summaryChars);
     if (!summary.isEmpty()) msg = msg + "\n\n" + summary;
     showGlassDialog("업데이트 " + newer, msg, "업데이트", "나중에",
         () -> startUpdateDownload(release), () -> UpdateCenter.snoozeVersion(this, release.version), false);
@@ -7623,7 +7668,7 @@ public final class MainActivity extends Activity {
     busyRow.addView(pb, new LinearLayout.LayoutParams(dp(24), dp(24)));
     TextView bt = new TextView(this);
     bt.setText(text);
-    bt.setTextSize(Views.BODY);
+    Views.pageText(bt, Views.BODY);
     bt.setTypeface(Views.medium());
     bt.setTextColor(ink(R.color.op_primary));
     LinearLayout.LayoutParams bp = new LinearLayout.LayoutParams(-2, -2);

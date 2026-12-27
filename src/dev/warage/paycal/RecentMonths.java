@@ -199,11 +199,14 @@ public final class RecentMonths {
       String filterWorkplaceId, int anchorYear, int anchorMonth, int monthsCount) {
     Trend t = new Trend();
     int n = monthsCount <= 0 ? DEFAULT_MONTHS : Math.max(MIN_MONTHS, Math.min(MAX_MONTHS, monthsCount));
-    t.anchorYear = anchorYear;
-    t.anchorMonth = anchorMonth;
+    // v0.2.9: 잘못된 월(0·13 등)·연도로 LocalDate.of가 예외를 던져 급여 탭 전체가 죽지 않게 먼저 보정한다.
+    int ay = Math.max(1900, Math.min(2999, anchorYear));
+    int am = Math.max(1, Math.min(12, anchorMonth));
+    t.anchorYear = ay;
+    t.anchorMonth = am;
     t.startDay = PayCycle.normalizeStartDay(startDay);
     String filter = filterWorkplaceId == null || filterWorkplaceId.isEmpty() ? null : filterWorkplaceId;
-    LocalDate anchor = LocalDate.of(anchorYear, anchorMonth, 1);
+    LocalDate anchor = LocalDate.of(ay, am, 1);
     for (int i = n - 1; i >= 0; i--) {
       LocalDate d = anchor.minusMonths(i);
       Month m = new Month();
@@ -236,9 +239,9 @@ public final class RecentMonths {
     }
 
     // 연간 누적(기준 연도 1/1~12/31 근무분) — 정산 월 기준 추이와 별도로 달력 연도 합계를 보여 준다.
-    t.annualYear = anchorYear;
-    LocalDate yFrom = LocalDate.of(anchorYear, 1, 1);
-    LocalDate yTo = LocalDate.of(anchorYear + 1, 1, 1);
+    t.annualYear = ay;
+    LocalDate yFrom = LocalDate.of(ay, 1, 1);
+    LocalDate yTo = LocalDate.of(ay + 1, 1, 1);
     PayCalculator.Result annual = PayCalculator.calculate(workplaces, shifts, yFrom, yTo, filter);
     t.annualMinutes = annual.minutes;
     t.annualShiftCount = annual.shiftCount;
@@ -259,7 +262,7 @@ public final class RecentMonths {
       for (Shift s : shifts) {
         if (s == null || s.workplaceId == null || !known.contains(s.workplaceId)) continue;
         LocalDate d = s.day();
-        if (d == null || d.getYear() != anchorYear) continue;
+        if (d == null || d.getYear() != ay) continue;
         monthSeen[d.getMonthValue()] = true;
       }
     }

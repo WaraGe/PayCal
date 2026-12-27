@@ -604,3 +604,28 @@ WorkersNote https://workersnote.com/alba_note · 하우머치 Google Play https:
   비절단(서로게이트 쌍) 규칙은 유니코드 UTF-16 대리 쌍(`https://www.unicode.org/glossary/#surrogate_pair`)을 따릅니다.
 - **업데이트 문구 (`SettingsGroups.updateSubtitle`)**: 시맨틱 버전 비교(`AppUpdater.isNewer`)로 프리릴리스·직접 설치 버전을
   잘못 안내하지 않습니다. 외부 출처 없이 앱 내부 규칙입니다.
+
+
+## 26. 시스템 글꼴 배율 상한·가로 버튼 폭·달력 칸 예산·업데이트 요약 (v0.2.9)
+
+- **시스템 글꼴 배율 상한 (`FontScale`·`Views.textSize`)**: Android의 `TextView.setTextSize(float)`는 sp를
+  `DisplayMetrics.scaledDensity`(= density × `Configuration.fontScale`)로 곱하므로, 기기 글꼴을 1.5×·2.0×로 키우면
+  앱이 지정한 17sp·14sp가 그대로 두 배가 되어 다이얼로그·버튼·달력 칸 예산을 넘었습니다. v0.2.9부터는
+  `TextView.setTextSize(TypedValue.COMPLEX_UNIT_PX, px)`로 픽셀을 직접 지정하고 시스템 배율을
+  **다이얼로그 1.25× · 버튼/칩/달력/입력칸/피커 1.2× · 페이지 1.25×** 안으로 자릅니다(최소 1.0×).
+  Android 공식 문서의 sp 단위(`https://developer.android.com/guide/topics/resources/more-resources#Dimension`)와
+  `Configuration.fontScale`(`https://developer.android.com/reference/android/content/res/Configuration#fontScale`)을 따릅니다.
+  플랫폼 `NumberPicker`는 `Context.createConfigurationContext(Configuration)`로 fontScale을 1.2× 안으로 자른 Context에서 만듭니다.
+- **가로 태블릿 동작 버튼 줄 폭 상한 (`NarrowLayout.ACTION_ROW_MAX_DP` = 420dp · `Views.actions`)**: Material 3의
+  반응형 창 크기 지침(`https://m3.material.io/foundations/layout/applying-layout/window-size-classes`)에서 넓은 화면의
+  단일 열 읽기 폭을 제한하는 관행을 참고해, 폭 600dp 이상 화면에서는 버튼 줄을 420dp로 자르고 오른쪽 정렬합니다.
+  외부 라이브러리·권한 추가 없음.
+- **달력 칸 세로 예산 (`NarrowLayout.calendarCellFit`)**: 날짜 원 + 공휴일 이름 + 휴무·휴가 태그 + 근무 칩 + `+N` +
+  하루 예상 급여 줄을 화면 크기 6종 × 글꼴 배율 4종(1.0·1.3·1.5·2.0×)에서 검사하는 앱 내부 레이아웃 규칙입니다.
+  자리가 부족하면 공휴일 이름 → 휴무·휴가 태그 순으로 접어 사용자가 적은 기록을 우선 보존합니다.
+- **업데이트 팝업 요약 (`UpdatePopup.summaryChars`·`AppUpdater.summarizeBody`)**: 화면 폭·높이·글꼴 배율로 스크롤 영역의
+  줄 수를 계산해 휴대폰 ≤320자·태블릿 ≤480자로 자르고, Markdown 표 구분줄(`|---|---|`)·수평선(`---`)·인용 기호(`>`)·
+  인라인 링크 주소를 정리합니다(CommonMark 표· thematic break 표기, `https://spec.commonmark.org/0.31.2/`). 외부 출처 없이 앱 내부 규칙입니다.
+- **로직·보안 수정 (`PayStore`·`PayRules`·`ShiftSearch`·`RecentMonths`·`DocumentParser`·`AppUpdater`)**: 백업 복원의
+  long→int 캐스트 넘침 방지, `Long.MIN_VALUE` 표시, 꺼진 야간 가산 미적용, 잘못된 월·시각 방어, http/https 외 리다이렉트 거절은
+  모두 순수 Java 규칙으로 기존 §23~§25의 백업·계산 규칙을 그대로 따릅니다. 외부 출처·권한 추가 없음.

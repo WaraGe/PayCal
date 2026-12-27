@@ -9,7 +9,7 @@
 PayCal は **Naver カレンダーのように見やすい月間カレンダー**に勤務を記録し、韓国の 2026・2027 年最低賃金、法定休日、
 労働基準法の週休手当（주휴수당）・時間外・深夜・休日割増、3.3% または四大保険の控除を計算して、推定手取り額まで表示します。
 
-現在のバージョン：**v0.2.8**（`versionCode 28`）· パッケージ `dev.warage.paycal` · ライセンス GPL-3.0-only
+現在のバージョン：**v0.2.9**（`versionCode 29`）· パッケージ `dev.warage.paycal` · ライセンス GPL-3.0-only
 
 ## タブとセクション
 
@@ -19,6 +19,16 @@ PayCal は **Naver カレンダーのように見やすい月間カレンダー*
 | **급여·통계（給与・統計）** | `SUMMARY` · `SEARCH` · `BREAKDOWN` · `BY WORKPLACE` · `WEEKLY ALLOWANCE` | 정산 월·근무지 필터 기준 정산 요약(세전·실수령·공제·급여일 D-day·목표 진행률·통계 요약), 최근 6개월 비교·연간 누적, 근무 검색(`[수정]`), 항목별 상세, 근무지별 집계, 주차별 주휴수당 표·주휴 누수 점검. |
 | **스캔（スキャン）** | `SCAN` | 급여명세서·근로계약서 사진 촬영·선택, **EXIF 회전 보정**, 단말 내 OCR(Tesseract 한국어+영어)·선택형 Gemini API, 결과 창에서 시간 피커로 근무 시간을 고쳐 템플릿 저장, 클립보드·공유 글자 자동 입력. |
 | **설정（設定）** | `WORKPLACES` · `TEMPLATES` · `QUICK CLOCK` · `EXPORT · BACKUP` · `OCR` · `THEME` · `LIQUID GLASS` · `ICON` · `UPDATE` · `ABOUT` | 근무지 관리·템플릿·출퇴근 타이머·CSV/텍스트/JSON 내보내기와 백업/복원·본인 Gemini API 키(OCR 카드)·테마·리퀴드 글래스·앱 아이콘 5종·업데이트·앱 정보. |
+
+## v0.2.9 の新機能
+
+- **端末のフォント倍率の上限（`FontScale`·`Views.textSize`）**: 端末フォントが 1.5×·2.0×でも、ダイアログのタイトル・本文は **1.25×**、ボタン・選択チップ・カレンダー文字・入力欄・ピッカーは **1.2×**、ページ本文は **1.25×** まで（`TypedValue.COMPLEX_UNIT_PX` でピクセル直接指定、プラットフォームの `NumberPicker` は `Views.clampedContext` を使用）。フォントを小さくしても 1.0× 未満にはなりません。
+- **横向きタブレットのボタン行の幅上限（`NarrowLayout.ACTION_ROW_MAX_DP`·`Views.actions`）**: 幅 600dp 以上の画面ではボタン行を最大 **420dp** に制限して右寄せにし、800dp 以上に伸びなくなりました。
+- **カレンダー枠の縦方向予算（`NarrowLayout.calendarCellFit`）**: 日付の丸 + 祝日名 + 休暇·欠勤タグ + シフトチップ + `+N` + 当日給与を、6 画面サイズ × 4 フォント倍率（1.0·1.3·1.5·2.0×）で検証。スペースが足りなければ祝日名 → 休暇·欠勤タグの順に畳み、切れを防ぎます。
+- **更新ポップアップの要約（`UpdatePopup.summaryChars`·`AppUpdater.summarizeBody`）**: 画面の幅·高さ·フォント倍率から行数を計算し、要約を **スマホ ≤320 文字 · タブレット ≤480 文字**（`UpdatePopup.SUMMARY_CHARS`=320）に。Markdown の表区切り（`|---|---|`）·水平線（`---`）·引用記号（`>`）も除去します。
+- **ロジック·セキュリティ監査**: バックアップ復元の `regularStartMin`/`regularEndMin` の long→int キャスト溢れ（2^32 が 00:00 になる）、`PayRules.won(Long.MIN_VALUE)` のカンマ誤り、`ShiftSearch` が `nightAllowance` オフでも深夜割増を足す問題、`RecentMonths` の不正な月の防御、`DocumentParser` の 24:30·90 分拒否、`AppUpdater` の http/https 限定リダイレクト、回転後のダイアログ高さ上限、キーボード（IME）のフォーム重なり、入金額上限の表示と保存の一致を修正。
+- **検証**: JVM ユニットテスト全通過。リリースノート: [docs/releases/v0.2.9.md](docs/releases/v0.2.9.md)
+- **実機未検証**: 360dp スマホ·横向きタブレットでフォント 1.3~2.0×のダイアログ·カレンダー·ボタン行、キーボード表示中のフォーム、回転後のダイアログ高さは本ビルド環境（KVM なし）で実行検証していません。
 
 ## v0.2.8 の新機能
 
@@ -330,8 +340,8 @@ PayCal は **Naver カレンダーのように見やすい月間カレンダー*
 
 ## ダウンロードとインストール
 
-- リリース：<https://github.com/WaraGe/PayCal/releases/latest> — `PayCal-0.2.8.apk` と `PayCal-0.2.8.apk.sha256`
-- リリースノート：[docs/releases/v0.2.8.md](docs/releases/v0.2.8.md)
+- リリース：<https://github.com/WaraGe/PayCal/releases/latest> — `PayCal-0.2.9.apk` と `PayCal-0.2.9.apk.sha256`
+- リリースノート：[docs/releases/v0.2.9.md](docs/releases/v0.2.9.md)
 - インストール前に SHA-256 を確認してください。署名：APK Signature Scheme v3 のみ（minSdk 28）。
 - アプリ内 `[근무지 · 설정] → 앱 업데이트` が GitHub `WaraGe/PayCal` を確認し、SHA-256 検証後にのみインストーラーを開きます。
 
@@ -348,7 +358,7 @@ PayCal は **Naver カレンダーのように見やすい月間カレンダー*
 
 ```bash
 ./build.sh                 # → paycal-unsigned.apk（ANDROID_HOME か /workspace/.cache/toolchain/sdk を使用）
-sh tests/run-tests.sh      # デスクトップ JVM 単体テスト（2,235 チェック）
+sh tests/run-tests.sh      # デスクトップ JVM 単体テスト（2,268 チェック）
 ```
 
 署名（v3 のみ）：
@@ -358,7 +368,7 @@ set -a; . /workspace/paycal-keystore/keystore.env; set +a
 apksigner sign --ks "$PAYCAL_KEYSTORE" --ks-type JKS --ks-key-alias "$PAYCAL_KEY_ALIAS" \
   --ks-pass env:PAYCAL_STORE_PASS --key-pass env:PAYCAL_KEY_PASS \
   --v1-signing-enabled false --v2-signing-enabled false --v3-signing-enabled true \
-  --min-sdk-version 28 --out PayCal-0.2.8.apk paycal-unsigned.apk
+  --min-sdk-version 28 --out PayCal-0.2.9.apk paycal-unsigned.apk
 ```
 
 リリース用キーストアはリポジトリ外 `/workspace/paycal-keystore/` にあります（`*.jks`・`keystore.env` はコミット禁止）。
@@ -410,7 +420,7 @@ src/dev/warage/paycal/
 res/                       values(-night) colors/styles、ベクターアイコン、5 種 mipmap アイコン
 assets/tessdata/           번들 OCR 언어 데이터 kor·eng (tessdata_fast, Apache-2.0)
 libs/tesseract4android/   Tesseract4Android 4.9.0 classes.jar + arm64-v8a·armeabi-v7a JNI .so
-tests/                     PayCalTest.java + run-tests.sh（2,235 チェック）
+tests/                     PayCalTest.java + run-tests.sh（2,268 チェック）
 tools/make_icons.py        5 種アイコン生成スクリプト（PIL）
 docs/SOURCES.md            公式出典・休日表・ベンチマーク記録
 docs/OCR_DECISION.md       OCR 決定：v0.1.1 端末内 Tesseract 採用の根拠・ファイルハッシュ・任意 Gemini API キーモード
