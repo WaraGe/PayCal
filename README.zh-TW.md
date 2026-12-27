@@ -9,7 +9,7 @@
 PayCal 讓你在 **像 Naver 日曆一樣一目瞭然的月曆**上記錄班表，並依韓國 2026·2027 年最低工資、法定公休日、
 《勞動基準法》的週休津貼（주휴수당）與加班/夜間/休假加班加成、3.3% 或四大保險扣除，計算出預估實領金額。
 
-目前版本：**v0.3.3**（`versionCode 33`）· 套件 `dev.warage.paycal` · 授權 GPL-3.0-only
+目前版本：**v0.3.4**（`versionCode 34`）· 套件 `dev.warage.paycal` · 授權 GPL-3.0-only
 
 ## 分頁與區塊
 
@@ -19,6 +19,17 @@ PayCal 讓你在 **像 Naver 日曆一樣一目瞭然的月曆**上記錄班表�
 | **급여·통계（薪資·統計）** | `SUMMARY` · `SEARCH` · `BREAKDOWN` · `BY WORKPLACE` · `WEEKLY ALLOWANCE` | 依結算月與工作地點篩選的結算摘要（稅前·預估實領·扣除·發薪日 D-day·目標進度條·統計摘要）、最近6個月比較與年度累計、工時紀錄搜尋（`[수정]` 直接修改）、逐項明細、各地點彙總、每週週休津貼表與週休漏損檢查。 |
 | **스캔（掃描）** | `SCAN` | 拍攝或選擇薪資單·勞動契約照片，**EXIF 旋轉校正**後裝置端 OCR（Tesseract 韓文+英文）·可選 Gemini API，在結果視窗用時間選擇器修正工時並儲存範本，剪貼簿·分享文字自動填入。 |
 | **설정（設定）** | `WORKPLACES` · `TEMPLATES` · `QUICK CLOCK` · `EXPORT · BACKUP` · `OCR` · `THEME` · `LIQUID GLASS` · `ICON` · `UPDATE` · `ABOUT` | 工作地點管理·範本·出退勤計時·CSV/文字/JSON 匯出與備份/還原·本人 Gemini API 金鑰（OCR 卡）·主題·Liquid Glass·5 種應用圖示·更新·應用資訊。 |
+
+## v0.3.4 新功能
+
+- **即將到來的公共假期預覽 · 固定休息日/年假餘額一行摘要 (`HolidayPreview`)**: 日曆分頁上方新增緊湊卡片，顯示 `고정 휴무 6일 중 4일 사용 (잔여 2일) · 연차 14일 남음 (연 15일)`（固定休息日已用/剩餘、年假剩餘）與 `다가오는 공휴일 · 1/1 신정 · D-5, 2/6 설날 · D-41`（今天起 60 天內最多 3 個公共假期，當天顯示 `오늘`）。跨年、閏年計算準確，360dp 自動換行不截斷。
+- **四大輸出物交叉一致（Golden）**: 以同一複雜月份（月薪 190 萬·16:00~22:00·每月 6 次固定休息 + 12/25 公共假期特勤/加班/夜間/半天假 + 追加支付/扣款 + 餐補 + 上月 16 日結算預設 + 封存工作地 + 實際入帳金額）用測試鎖定畫面薪資單文字（`Payslip.text`）、PNG 薪資單（`PayslipImage`）、月度班表文字（`ScheduleShare`）、CSV（`PayStore.exportCsv`）與入帳紀錄（`DepositHistory`）精確到 1 韓元、1 分鐘一致。
+- **修正不一致 — 缺勤扣款薪資單**: 計算結果已把缺勤扣款計入稅前合計，但薪資單把它列在扣除區卻未計入扣除合計（收入合計 ≠ 稅前合計，扣除合計 ≠ 扣除小計）→ 三個薪資單檢視都改為稅前合計前的負數收入列，所有合計精確到 1 韓元。
+- **目標實領金額反推 (`NetTarget`)** — 自主基準發掘: 在年薪·退職金卡片輸入想要的實領金額，即可算出所需稅前金額、扣除額與標準時薪（209 小時）— `目標實領 2,500,000 → 稅前 2,747,530 · 扣除 247,530（四大保險，反映非課稅餐補 200,000）`。
+- **交叉安全·解析稽核**: `AppUpdater.parseReleaseJson` 拒絕根值後帶垃圾字元的回應（`{…} x`、`{…}{…}`、`{…}<html>`）；確認 SemVer 預發布數字比較（`beta.2 < beta.10`）；`GeminiOcr.redact` 也會遮蔽 `access_token=`、`client_secret=`、`Authorization: Bearer …` 等前綴式密鑰的值。
+- **v0.3.3 程式碼錯誤修正**: 月薪制特勤不再被 `ShiftSearch.isOvertime` 計為加班；備註換行不再撕裂 `ScheduleShare` 的班表列或繞過 200 列上限；班表預覽截斷不再把表情符號切成兩半。
+- **驗證**：JVM 單元測試 2,508/2,508 全部通過。版本說明：[docs/releases/v0.3.4.md](docs/releases/v0.3.4.md)
+- **未在實機驗證**：日曆分頁的假期預覽與固定休息日/年假摘要卡片的 360dp 換行與觸控、目標實領金額反推輸入、修正後的缺勤扣款列的畫面/PNG 渲染，未在此建置環境（無 KVM）執行驗證。
 
 ## v0.3.3 新功能
 
@@ -379,8 +390,8 @@ PayCal 讓你在 **像 Naver 日曆一樣一目瞭然的月曆**上記錄班表�
 
 ## 下載與安裝
 
-- Releases：<https://github.com/WaraGe/PayCal/releases/latest> — `PayCal-0.3.3.apk` 與 `PayCal-0.3.3.apk.sha256`
-- 版本說明：[docs/releases/v0.3.3.md](docs/releases/v0.3.3.md)
+- Releases：<https://github.com/WaraGe/PayCal/releases/latest> — `PayCal-0.3.4.apk` 與 `PayCal-0.3.4.apk.sha256`
+- 版本說明：[docs/releases/v0.3.4.md](docs/releases/v0.3.4.md)
 - 安裝前請驗證 SHA-256。簽章：僅 APK Signature Scheme v3（minSdk 28）。
 - 應用程式內 `[근무지 · 설정] → 앱 업데이트` 會檢查 GitHub `WaraGe/PayCal`，驗證 SHA-256 後才開啟安裝畫面。
 
@@ -407,7 +418,7 @@ set -a; . /workspace/paycal-keystore/keystore.env; set +a
 apksigner sign --ks "$PAYCAL_KEYSTORE" --ks-type JKS --ks-key-alias "$PAYCAL_KEY_ALIAS" \
   --ks-pass env:PAYCAL_STORE_PASS --key-pass env:PAYCAL_KEY_PASS \
   --v1-signing-enabled false --v2-signing-enabled false --v3-signing-enabled true \
-  --min-sdk-version 28 --out PayCal-0.3.3.apk paycal-unsigned.apk
+  --min-sdk-version 28 --out PayCal-0.3.4.apk paycal-unsigned.apk
 ```
 
 發布用金鑰庫位於儲存庫外 `/workspace/paycal-keystore/`（切勿提交 `*.jks`、`keystore.env`）。

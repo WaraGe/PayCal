@@ -354,6 +354,9 @@ public final class ShiftSearch {
   public static boolean isOvertime(Shift s, Workplace w) {
     if (s == null || w == null || s.absent || s.isLeave()) return false;
     if (w.isSalaried()) {
+      // v0.3.4: 특근(휴무일 근무)으로 표시한 근무는 PayCalculator가 기본 시간 창 대신 특근 수당(1.5배)으로 따로 센다 —
+      // 기본 시간 밖이라 한 시간을 '연장'으로도 세면 근무표·연장 필터가 정산 금액과 어긋난다.
+      if (s.specialWork) return false;
       if (!RegularHours.isSet(w.regularStartMin, w.regularEndMin)) return false;
       RegularHours.Split sp = RegularHours.split(s.startMin, s.endMin, s.breakMinutes,
           w.regularStartMin, w.regularEndMin);

@@ -10,7 +10,7 @@ PayCal records your shifts on a **monthly calendar as clear as Naver Calendar** 
 minimum wage, statutory public holidays, the Labor Standards Act's weekly holiday allowance (주휴수당) and
 overtime / night / holiday premiums, plus 3.3% or four major insurances, down to your estimated take-home pay.
 
-Current version: **v0.3.3** (`versionCode 33`) · package `dev.warage.paycal` · license GPL-3.0-only
+Current version: **v0.3.4** (`versionCode 34`) · package `dev.warage.paycal` · license GPL-3.0-only
 
 ## Tabs & sections
 
@@ -20,6 +20,17 @@ Current version: **v0.3.3** (`versionCode 33`) · package `dev.warage.paycal` ·
 | **급여·통계 (Pay & stats)** | `SUMMARY` · `SEARCH` · `BREAKDOWN` · `BY WORKPLACE` · `WEEKLY ALLOWANCE` | Period summary by pay cycle & workplace filter (gross, net, deductions, payday D-day, goal progress bar, stats summary), recent 6-month comparison & yearly totals, shift search (fix straight from `[수정]`), itemised breakdown, per-workplace totals, weekly allowance table & weekly-allowance leak check. |
 | **스캔 (Scan)** | `SCAN` | Capture or pick a payslip/contract photo, **EXIF rotation correction**, on-device OCR (Tesseract Korean+English) / optional Gemini API, fix the work time in the result dialog with time pickers and save a template, clipboard / shared-text auto-fill. |
 | **설정 (Settings)** | `WORKPLACES` · `TEMPLATES` · `QUICK CLOCK` · `EXPORT · BACKUP` · `OCR` · `THEME` · `LIQUID GLASS` · `ICON` · `UPDATE` · `ABOUT` | Workplaces (colour · wage · break · 5+ employees · weekly allowance · tax · pay-cycle start · payday · meal · monthly goal), templates, clock-in timer, CSV/text/JSON export & backup/restore, own Gemini API key (OCR card), theme, Liquid Glass, 5 app icons, update, app info. |
+
+## What's new in v0.3.4
+
+- **Upcoming holiday preview · one-line days-off/annual-leave summary (`HolidayPreview`)**: a compact card above the calendar shows `고정 휴무 6일 중 4일 사용 (잔여 2일) · 연차 14일 남음 (연 15일)` (fixed days off used/left and annual leave left) and `다가오는 공휴일 · 1/1 신정 · D-5, 2/6 설날 · D-41` (up to 3 public holidays within 60 days; the holiday itself shows `오늘`). Year rollover (December→January) and leap years are exact; text wraps at 360dp instead of clipping.
+- **Four-output golden cross-check**: one complex month (salaried 1.9M · 16:00–22:00 · 6 fixed days off · 12/25 holiday special work/overtime/night · half-day leave · extra pay and deductions · meal allowance · prev-month-16th pay period preset · archived workplace · actual deposit) now pins the screen payslip text (`Payslip.text`), PNG payslip (`PayslipImage`), monthly schedule text (`ScheduleShare`), CSV (`PayStore.exportCsv`) and deposit history (`DepositHistory`) to the same won and minute.
+- **Fixed mismatch — absence deduction on payslips**: the calculator already subtracts absence deduction inside gross, but the payslips listed it under deductions without adding it to the deduction total (items sum ≠ gross, deductions sum ≠ deduction subtotal). All three payslip views now show it as a negative pay line before the gross total, so every subtotal adds up to the won.
+- **Target net-pay reverse calculator (`NetTarget`)** — benchmark find: in the salary/severance card, enter the take-home you want to get the gross, deductions and ordinary hourly rate (209h) — `target net 2,500,000 → gross 2,747,530 · deductions 247,530 (4 major insurances, 200,000 tax-free meal reflected)`.
+- **Cross security/parser audit**: `AppUpdater.parseReleaseJson` rejects trailing garbage after the root value (`{…} x`, `{…}{…}`, `{…}<html>`); SemVer pre-release numeric comparison (`beta.2 < beta.10`) verified; `GeminiOcr.redact` now masks prefixed secrets such as `access_token=`, `client_secret=` and `Authorization: Bearer …`.
+- **v0.3.3 bug fixes**: salaried special work is no longer counted as overtime in `ShiftSearch.isOvertime`; memo newlines no longer split schedule lines or bypass the 200-line cap in `ScheduleShare`; the schedule preview no longer cuts emoji in half.
+- **Verification**: all 2,508 JVM unit checks pass. Release notes: [docs/releases/v0.3.4.md](docs/releases/v0.3.4.md)
+- **Not verified on device**: 360dp wrapping/touch of the holiday preview and days-off/annual-leave summary card, the target-net input, and the re-ordered absence deduction line on screen/PNG were not run in this build environment (no KVM).
 
 ## What's new in v0.3.3
 
@@ -381,8 +392,8 @@ Current version: **v0.3.3** (`versionCode 33`) · package `dev.warage.paycal` ·
 
 ## Download & install
 
-- Releases: <https://github.com/WaraGe/PayCal/releases/latest> — `PayCal-0.3.3.apk` and `PayCal-0.3.3.apk.sha256`
-- Release notes: [docs/releases/v0.3.3.md](docs/releases/v0.3.3.md)
+- Releases: <https://github.com/WaraGe/PayCal/releases/latest> — `PayCal-0.3.4.apk` and `PayCal-0.3.4.apk.sha256`
+- Release notes: [docs/releases/v0.3.4.md](docs/releases/v0.3.4.md)
 - Verify SHA-256 before installing. Signature: APK Signature Scheme v3 only (minSdk 28).
 - In-app: `[근무지 · 설정] → 앱 업데이트` checks GitHub `WaraGe/PayCal` and verifies SHA-256 before opening the installer.
 
@@ -409,7 +420,7 @@ set -a; . /workspace/paycal-keystore/keystore.env; set +a
 apksigner sign --ks "$PAYCAL_KEYSTORE" --ks-type JKS --ks-key-alias "$PAYCAL_KEY_ALIAS" \
   --ks-pass env:PAYCAL_STORE_PASS --key-pass env:PAYCAL_KEY_PASS \
   --v1-signing-enabled false --v2-signing-enabled false --v3-signing-enabled true \
-  --min-sdk-version 28 --out PayCal-0.3.3.apk paycal-unsigned.apk
+  --min-sdk-version 28 --out PayCal-0.3.4.apk paycal-unsigned.apk
 ```
 
 The release keystore stays outside the repo at `/workspace/paycal-keystore/` (never commit `*.jks` or `keystore.env`).

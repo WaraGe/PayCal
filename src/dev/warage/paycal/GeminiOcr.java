@@ -81,6 +81,19 @@ public final class GeminiOcr {
               + "((?:[^\"\\\\]|\\.)*)"
               + "((?:\\\\*\"|$))");
 
+  /**
+   * v0.3.4: 따옴표 없이 접두사로 붙은 비밀 키-값 — {@code access_token=ya29…}, {@code client_secret=GOCSPX-…},
+   * {@code password: …}, {@code Authorization: Bearer …}처럼 쿼리 문자열·폼 본문·로그·curl 명령에 적힌
+   * 자격 증명 값을 가린다. 키 이름·구두점·{@code Bearer }는 남기고 값(공백·&·;·,·닫는 괄호·따옴표 전까지)만 MASK로
+   * 바꾼다. 앞에 영문·숫자·_·-가 붙은 이름(예: {@code mytoken=})은 다른 낱말이므로 건드리지 않는다.
+   */
+  private static final Pattern PREFIX_SECRET_VALUE =
+      Pattern.compile(
+          "(?i)(?<![A-Za-z0-9_-])((?:access_token|refresh_token|id_token|client_secret|private_key"
+              + "|password|passwd|pwd|passcode|secret|token|session_id|sessionid|cookie|set-cookie|authorization"
+              + "|x-goog-api-key|x-api-key|api_key|apikey|api-key)\\s*[=:]\\s*(?:Bearer\\s+|Basic\\s+)?[\"']?)"
+              + "((?:[^\\s&;,)\\]\"'<>])+)");
+
   /** Gemini 호출 결과. ok=false이면 error에 키를 지운 안내 문구가 들어 있다. */
   public static final class Result {
     public final boolean ok;
@@ -150,6 +163,8 @@ public final class GeminiOcr {
     String out = PRIVATE_KEY_BLOCK.matcher(text).replaceAll(MASK);
     // v0.3.3: 따옴표로 닫힌 비밀 키-값(password·token·cookie·session_id …)의 값을 가린다.
     out = redactSecretKeyValues(out);
+    // v0.3.4: 따옴표 없이 접두사로 붙은 비밀 키-값(access_token=…, client_secret=…, Authorization: Bearer …)도 가린다.
+    out = redactPrefixedSecrets(out);
     if (key != null) {
       // v0.2.8: 앞뒤 공백·BOM·제로폭 문자가 섞인 키도 정규화한 값과 함께 원래 모양까지 모두 가린다.
       String k = key.trim();
@@ -159,6 +174,21 @@ public final class GeminiOcr {
     }
     out = AIZA_PATTERN.matcher(out).replaceAll(MASK);
     return Json.stripLoneSurrogates(out);
+  }
+
+  /** v0.3.4: PREFIX_SECRET_VALUE 패턴에 맞는 값 부분만 MASK로 바꾼다. */
+  static String redactPrefixedSecrets(String text) {
+    if (text == null || text.isEmpty()) return "";
+    java.util.regex.Matcher m = PREFIX_SECRET_VALUE.matcher(text);
+    StringBuffer sb = new StringBuffer();
+    boolean any = false;
+    while (m.find()) {
+      any = true;
+      m.appendReplacement(sb, java.util.regex.Matcher.quoteReplacement(m.group(1) + MASK));
+    }
+    if (!any) return text;
+    m.appendTail(sb);
+    return sb.toString();
   }
 
   /** v0.3.3: SECRET_KEY_VALUE 패턴에 맞는 값 부분만 MASK로 바꾼다. */

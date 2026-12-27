@@ -726,3 +726,33 @@ WorkersNote https://workersnote.com/alba_note · 하우머치 Google Play https:
 - **업데이트 요약 (`SettingsGroups.updateSubtitle`)**: 캐시된 최신 버전이 현재 설치 버전보다 오래되면(직접 새 버전 설치 등)
   v0.2.8부터 쓰는 `AppUpdater.isNewer` 비교로 "최신"을 보여 주도록 회귀 테스트를 고정했습니다.
 
+
+## 31. 공휴일 미리보기·고정 휴무/연차 요약·목표 실수령액 역산·4대 출력물 교차 일치 (v0.3.4)
+
+- **다가오는 공휴일 미리보기 (`HolidayPreview`)**: 공휴일 표·짧은 이름은 v0.0.1부터 쓰는 `Holiday`(관공서의 공휴일에 관한 규정·우주항공청 월력요항,
+  `Holiday.java` 머리말 근거)를 그대로 씁니다. 60일 창과 날짜 차이는 `java.time.LocalDate.plusDays`·`ChronoUnit.DAYS.between`
+  (https://docs.oracle.com/javase/8/docs/api/java/time/LocalDate.html, https://docs.oracle.com/javase/8/docs/api/java/time/temporal/ChronoUnit.html)으로
+  세어 12월→1월 해 넘김과 윤년 2월 29일을 정확히 셉니다.
+- **고정 휴무·연차 잔여 한 줄 요약**: 정기 휴무 사용은 v0.2.6 `LeaveBalance.regularOffUsed`, 유급휴가는 `LeaveBalance.paidLeaveForYear`
+  (연차 1일·반차 0.5일·경조사·병가 차감 1일, 기존 연차·반차 표시 근무 포함)를 그대로 씁니다 — 새 계산 규칙을 만들지 않았습니다.
+  글자 폭·줄 수 어림(ASCII 0.62em·한글 1.0em)은 v0.3.1 `DepositHistory.cellTextWidthDp`와 같은 근사입니다.
+- **4대 출력물 교차 일치(Golden)**: 화면·PNG 명세서의 지급/공제 합계는 근로기준법 시행령 제27조의2(임금명세서 교부)가 요구하는
+  임금 항목별 금액·공제 항목별 금액과 차감액을 합산해 보여 준다는 원칙(https://www.law.go.kr/법령/근로기준법시행령)에 맞춰
+  「지급 합 − 결근 차감 = 세전 합계, 공제 항목 합 = 공제 합계, 세전 − 공제 = 실수령」이 1원까지 맞도록 정리했습니다.
+- **목표 실수령액 역산 (`NetTarget`)** — 자체 벤치마크 발굴: 2026-12-27 `web_search`로 본 알바 급여 앱 리뷰·비교에서
+  「계산 옵션이 실제 명세서와 안 맞아 대조가 어렵다」, 「세금이 얼마 빠지는지 한눈에 안 보인다」는 불편이 반복됐습니다 —
+  하우머치 - 알바 필수앱 불편 리뷰 분석 (https://pro-problem-human.com/app/%ED%95%98%EC%9A%B0%EB%A8%B8%EC%B9%98-%EC%95%8C%EB%B0%94-%ED%95%84%EC%88%98%EC%95%B1/),
+  2026 알바 급여 계산기 추천 비교 (https://grow.utrip.kr/p/2026-%ec%95%8c%eb%b0%94-%ea%b8%89%ec%97%ac-%ea%b3%84%ec%82%b0%ea%b8%b0-%ec%b6%94%ec%b2%9c-%eb%b9%84%ea%b5%90),
+  주휴수당 계산기 비교 (https://jumanni.com/%EC%A3%BC%ED%9C%B4%EC%88%98%EB%8B%B9-%EA%B3%84%EC%82%B0%EA%B8%B0-%EB%B9%84%EA%B5%90/),
+  알바 급여 계산 앱·계산기 비교 (https://manezy.epicode.co.kr/compare.html).
+  세전 → 실수령(공제)을 이미 계산하는 PayCal에서 그 반대 방향(목표 실수령 → 필요한 세전·통상시급)을 같은 `PayCalculator.deductionsFor`
+  식으로 풀었습니다(규칙·문구는 앱 내부에서 정함). 통상시급 209시간 환산은 고용노동부 최저임금 월 환산 기준시간(209시간)을 그대로 씁니다.
+- **`AppUpdater.parseReleaseJson` 뒤따르는 쓰레기 거부**: JSON text는 값 하나 뒤에 공백만 허용합니다 — RFC 8259 §2
+  (https://www.rfc-editor.org/rfc/rfc8259#section-2) `JSON-text = ws value ws`. `Json.parse`와 같은 규칙으로 맞췄습니다.
+- **SemVer 프리릴리스 숫자 비교**: SemVer 2.0.0 §11.4.2 "numeric identifiers are compared numerically"
+  (https://semver.org/#spec-item-11) — `beta.2 < beta.10`을 회귀 테스트로 고정했습니다.
+- **`GeminiOcr.redact` 접두사 비밀 키 값 가림**: OWASP Logging Cheat Sheet(자격 증명을 로그에 남기지 않는다,
+  https://cheatsheetseries.owasp.org/cheatsheets/Logging_Cheat_Sheet.html)에 맞춰 `access_token=`, `client_secret=`,
+  `Authorization: Bearer …` 같은 쿼리 문자열·폼 본문·로그의 키-값 값도 `••••`로 가립니다(client_id는 비밀이 아니므로 제외).
+- **접근성**: 달력 탭 컴팩트 카드와 두 줄에 화면 읽기용 설명을 붙입니다 — Android 접근성 안내
+  (https://developer.android.com/guide/topics/ui/accessibility/apps).

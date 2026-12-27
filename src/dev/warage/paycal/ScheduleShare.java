@@ -25,6 +25,8 @@ import java.util.Set;
 public final class ScheduleShare {
   /** 공유 글에 담는 최대 내역 줄 수. */
   public static final int MAX_LINES = 200;
+  /** 카드 미리보기에 보여 주는 최대 글자 수. */
+  public static final int PREVIEW_CHARS = 400;
 
   private ScheduleShare() {}
 
@@ -200,7 +202,7 @@ public final class ScheduleShare {
       Holiday.Day h = Holiday.find(d);
       if (h != null) sb.append(" · 공휴일(").append(h.shortLabel()).append(')');
     }
-    String memo = s.memo == null ? "" : s.memo.trim();
+    String memo = oneLine(s.memo);
     if (!memo.isEmpty()) sb.append(" · 메모: ").append(memo);
     return sb.toString();
   }
@@ -214,7 +216,51 @@ public final class ScheduleShare {
     StringBuilder sb = new StringBuilder();
     sb.append(d.getMonthValue()).append('/').append(d.getDayOfMonth())
         .append(" (").append(PayStore.weekdayKo(d.getDayOfWeek().getValue())).append(") ")
-        .append(name).append(" · ").append(e.describe());
+        .append(name).append(" · ").append(oneLine(e.describe()));
     return sb.toString();
+  }
+
+  /**
+   * v0.3.4: 카드 미리보기 글 — maxChars보다 길면 앞부분만 자르고 "…"를 붙인다.
+   * 자를 자리가 이모지(서로게이트 쌍)의 앞쪽 절반이면 그 이모지를 통째로 버려 반쪽 이모지(깨진 글자)가 미리보기에
+   * 남지 않게 한다(예전에는 text.substring(0, 400)이 이모지를 반으로 갈라 고아 서로게이트가 화면에 남았다).
+   */
+  public static String preview(String text, int maxChars) {
+    if (text == null || maxChars <= 0) return "";
+    if (text.length() <= maxChars) return text;
+    int cut = maxChars;
+    if (Character.isHighSurrogate(text.charAt(cut - 1))) cut--;
+    return text.substring(0, cut) + "…";
+  }
+
+  /** 기본 400자 미리보기. */
+  public static String preview(String text) {
+    return preview(text, PREVIEW_CHARS);
+  }
+
+  /**
+   * v0.3.4: 메모·사유에 섞인 줄바꿈·탭(CR·LF·단독 CR·U+2028/U+2029·탭)을 공백 하나로 펼쳐 근무표 한 건이 한 줄을
+   * 넘지 않게 한다. 예전에는 메모의 줄바꿈이 그대로 들어가 한 건이 여러 줄로 찢어지고, 줄바꿈을 수백 개 넣은 메모가
+   * {@link #MAX_LINES} 상한을 우회해 공유 글이 거대해졌다.
+   */
+  static String oneLine(String raw) {
+    if (raw == null) return "";
+    StringBuilder sb = new StringBuilder(raw.length());
+    boolean space = false;
+    for (int i = 0; i < raw.length(); i++) {
+      char c = raw.charAt(i);
+      boolean br = c == '\n' || c == '\r' || c == '\t' || c == '\u000B' || c == '\f'
+          || c == '\u2028' || c == '\u2029';
+      if (br) {
+        space = sb.length() > 0;
+        continue;
+      }
+      if (space) {
+        sb.append(' ');
+        space = false;
+      }
+      sb.append(c);
+    }
+    return sb.toString().trim();
   }
 }

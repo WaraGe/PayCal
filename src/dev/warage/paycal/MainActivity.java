@@ -2052,8 +2052,40 @@ public final class MainActivity extends Activity {
     if (hasBothPayModes()) page.addView(calendarModeSwitcher());
     // v0.3.3: 출근 중이면 달력 위에 한 줄 컴팩트 실시간 수당 배지(LivePay) — 누르면 오늘 날짜 상세(퇴근 버튼).
     buildLivePayStrip(page);
+    // v0.3.4: 고정 휴무·연차 잔여와 다가오는 공휴일(60일 안 최대 3건)을 한 장의 컴팩트 카드로.
+    buildUpcomingStrip(page, shownWorkplaces, shownShifts);
 
     buildCalendarGrid(page, today, monthResult, shownWorkplaces, shownShifts);
+  }
+
+  /**
+   * v0.3.4: 달력 탭 위 한 줄 컴팩트 카드 — 고정 휴무·연차 잔여 요약 + 다가오는 공휴일 미리보기(HolidayPreview).
+   * \"고정 휴무 6일 중 2일 사용 (잔여 4일) · 연차 14.5일 남음 (연 15일)\" / \"다가오는 공휴일 · 1/1 신정 · D-5\".
+   * 글은 줄바꿈을 허용해 360dp에서 길면 다음 줄로 넘어가고 잘리지 않는다. 화면에 보이는 근무지·모드 필터를 그대로 따른다.
+   */
+  private void buildUpcomingStrip(LinearLayout page, List<Workplace> shownWorkplaces, List<Shift> shownShifts) {
+    HolidayPreview.Strip st = HolidayPreview.strip(shownWorkplaces, calendarLeaves(shownWorkplaces), shownShifts,
+        LocalDate.now(), year, month);
+    if (st.isEmpty()) return;
+    LinearLayout card = tightCard(page, 14, 8);
+    card.setContentDescription(st.accessibilityLabel());
+    if (st.hasOffLine()) {
+      TextView off = textLabel(st.offLine, Views.BODY, R.color.op_text, true);
+      off.setLineSpacing(0, 1.15f);
+      off.setContentDescription(st.offLine);
+      card.addView(off);
+    }
+    if (st.hasHolidayLine()) {
+      TextView hol = textLabel(st.holidayLine, Views.CAPTION, R.color.op_text_secondary, true);
+      hol.setLineSpacing(0, 1.15f);
+      hol.setContentDescription(st.holidayLine);
+      LinearLayout.LayoutParams hlp = new LinearLayout.LayoutParams(-1, -2);
+      hlp.setMargins(0, dp(2), 0, 0);
+      card.addView(hol, hlp);
+    }
+    LinearLayout.LayoutParams lp = (LinearLayout.LayoutParams) card.getLayoutParams();
+    lp.setMargins(0, 0, 0, dp(6));
+    card.setLayoutParams(lp);
   }
 
   /**
@@ -4866,6 +4898,9 @@ public final class MainActivity extends Activity {
     }
     long adjustAdd = r.adjustAddTaxable + r.adjustAddNonTax;
     card.addView(detailRow("추가 지급", r.appliedAdjustments.isEmpty() ? "추가 지급 없음" : "당월 추가 지급 항목", adjustAdd, false));
+    // v0.3.4: 결근 차감은 계산 결과에서 이미 세전 안에 빠져 있다 — 지급 내역 맨 끝에 음수 줄로 두어
+    // 지급 줄 합 − 결근 차감 = 총지급(세전), 지급 합 − 공제 합 = 실수령액이 화면에서도 1원까지 맞는다.
+    card.addView(detailRow("무급휴가·결근 차감", !r.absenceFormula.isEmpty() ? r.absenceFormula : "결근 차감 없음", -r.absenceDeduct, false));
     Views.divider(card);
     card.addView(detailRow("총지급 (세전)", "", r.gross, true));
 
@@ -4874,7 +4909,6 @@ public final class MainActivity extends Activity {
     long ins = r.deductions.pension + r.deductions.health + r.deductions.longTermCare + r.deductions.employment;
     card.addView(detailRow("세금 예상 (3.3% 등)", tax > 0 ? "과세 대상 × 요율" : "공제 없음", tax, false));
     card.addView(detailRow("4대보험 예상", ins > 0 ? "국민연금·건강·장기요양·고용" : "공제 없음", ins, false));
-    card.addView(detailRow("무급휴가·결근 차감", !r.absenceFormula.isEmpty() ? r.absenceFormula : "결근 차감 없음", -r.absenceDeduct, false));
     card.addView(detailRow("추가 차감", r.adjustDeduct > 0 ? "가불 등 차감" : "추가 차감 없음", -r.adjustDeduct, false));
     card.addView(detailRow("총공제", "", r.deduction + r.adjustDeduct, true));
     Views.divider(card);
@@ -5536,7 +5570,7 @@ public final class MainActivity extends Activity {
    * 월급 × 12 연봉 환산, 평균 월급·재직 개월 수로 예상 퇴직금(1일 평균임금 × 30일 × 재직일수 ÷ 365) 참고치.
    */
   private void buildPayExtrasCard(LinearLayout page, PayCalculator.Result r) {
-    section(page, "EXTRAS", "연봉·퇴직금 간편 계산", "월급을 연봉으로 환산하고, 평균 월급·재직 개월 수로 예상 퇴직금을 계산해 봅니다(참고용).");
+    section(page, "EXTRAS", "연봉·퇴직금 간편 계산", "월급을 연봉으로 환산하고, 평균 월급·재직 개월 수로 예상 퇴직금을 계산해 봅니다(참고용). 맨 아래에서는 받고 싶은 실수령액(목표)에서 필요한 세전 금액을 역산합니다.");
     LinearLayout card = Views.card(page);
     LinearLayout body = Views.disclosure(card, "연봉·퇴직금 간편 계산 펼치기", "pay_extras", false);
 
@@ -5580,6 +5614,46 @@ public final class MainActivity extends Activity {
     monthlyEdit.addTextChangedListener(watcherOf(refresh));
     monthsEdit.addTextChangedListener(watcherOf(refresh));
     refresh.run();
+
+    // ---- v0.3.4: 목표 실수령액 역산(NetTarget) — 원하는 실수령액을 받으려면 세전이 얼마여야 하나
+    Views.divider(body);
+    body.addView(formLabel("목표 실수령액 역산 (원/월)"));
+    final EditText netTargetEdit = field("예: 2500000", r.net > 0 ? String.valueOf(r.net) : "", InputType.TYPE_CLASS_NUMBER);
+    netTargetEdit.setContentDescription("목표 실수령액 입력");
+    body.addView(netTargetEdit);
+    final String targetTaxMode = extrasTaxMode();
+    final long targetNonTax = NetTarget.nonTaxableOf(r);
+    Views.caption(body, "목표 실수령액을 받는 가장 작은 세전 금액을 계산합니다. 이번 정산의 공제 방식(" + PayRules.taxModeLabel(targetTaxMode)
+        + ")과 비과세 " + PayRules.won(targetNonTax) + "원을 반영합니다.");
+    final TextView targetOut = textLabel("", Views.BODY, R.color.op_text, true);
+    targetOut.setLineSpacing(0, 1.15f);
+    LinearLayout.LayoutParams tolp = new LinearLayout.LayoutParams(-1, -2);
+    tolp.setMargins(0, dp(8), 0, 0);
+    body.addView(targetOut, tolp);
+    final TextView targetSub = Views.caption(body, "");
+    targetSub.setLineSpacing(0, 1.15f);
+    final Runnable refreshTarget = () -> {
+      long target = parseMoney(netTargetEdit.getText().toString());
+      if (target <= 0) {
+        targetOut.setText("받고 싶은 실수령액을 넣으면 필요한 세전 금액·통상시급을 계산합니다.");
+        targetSub.setText("");
+        return;
+      }
+      NetTarget.Quote q = NetTarget.solve(target, targetTaxMode, targetNonTax);
+      targetOut.setText(q.line());
+      targetOut.setContentDescription(q.accessibilityLabel());
+      targetSub.setText(q.detailLine());
+    };
+    netTargetEdit.addTextChangedListener(watcherOf(refreshTarget));
+    refreshTarget.run();
+  }
+
+  /** v0.3.4: 연봉·퇴직금·실수령 역산 카드에 쓸 공제 방식 — 고른 근무지(없으면 첫 근무지)의 세금/공제 방식. */
+  private String extrasTaxMode() {
+    Workplace filterW = payFilter == null || payFilter.isEmpty() ? null : data.workplace(payFilter);
+    if (filterW != null) return PayRules.normalizeTaxMode(filterW.taxMode);
+    for (Workplace w : data.workplaces) if (w != null) return PayRules.normalizeTaxMode(w.taxMode);
+    return PayRules.TAX_NONE;
   }
 
   /**
@@ -5762,7 +5836,7 @@ public final class MainActivity extends Activity {
         "이 정산 기간의 근무·휴무·휴가를 한 장짜리 텍스트 근무표로 복사하거나 메신저로 공유합니다. 특근·야간·연장·공휴일·메모도 짧게 붙습니다.");
     LinearLayout card = Views.card(page);
     final String text = ScheduleShare.text(data, from, toExclusive, payFilter);
-    String preview = text.length() > 400 ? text.substring(0, 400) + "…" : text;
+    String preview = ScheduleShare.preview(text, ScheduleShare.PREVIEW_CHARS);
     TextView previewView = textLabel(preview, Views.CAPTION, R.color.op_text_secondary, false);
     previewView.setLineSpacing(0, 1.15f);
     card.addView(previewView);

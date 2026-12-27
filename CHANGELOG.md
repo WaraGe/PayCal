@@ -1,5 +1,42 @@
 # PayCal — Changelog
 
+## v0.3.4 — 2026-12-27
+
+`versionCode 34`. **다가오는 공휴일 미리보기 & 고정 휴무·연차 잔여 한 줄 요약(`HolidayPreview`)** · **4대 출력물 교차 일치(Golden) 감사로 찾은 결근 차감 명세서 불일치 수정** · **목표 실수령액 역산(`NetTarget`)**을 추가하고, 교차 보안·파서 감사(`AppUpdater.parseReleaseJson` 뒤따르는 쓰레기 거부·SemVer 프리릴리스 숫자 비교 확인·`GeminiOcr` 접두사 비밀 키 값 가림)와 v0.3.3 새 코드의 버그를 고쳤습니다.
+
+### 다가오는 공휴일 미리보기 · 고정 휴무/연차 잔여 — `HolidayPreview` (신규 순수 Java)
+- 달력 탭 위 컴팩트 카드: 첫 줄 `고정 휴무 6일 중 4일 사용 (잔여 2일) · 연차 14일 남음 (연 15일)`(넘기면 `2일 초과`·`연차 1.5일 초과 사용 (연 15일)`), 둘째 줄 `다가오는 공휴일 · 1/1 신정 · D-5, 2/6 설날 · D-41, 2/7 설날 · D-42`.
+- 다가오는 공휴일: 오늘부터 **60일(`WINDOW_DAYS`) 안**, 날짜 순 **최대 3건(`MAX_ITEMS`)** — `Holiday` 표(2026·2027)의 짧은 이름, 당일은 `오늘`. 12월→1월 해 넘김·2026→2027 표 이어 찾기, 2028년(표 밖) 없음, 60일 창은 `LocalDate.plusDays`로 세어 윤년 2/29(2028-02-01 + 60일 = 2028-04-01) 정확.
+- 고정 휴무는 달력에서 보고 있는 연·월의 정기 휴무 기록(`LeaveEntry.KIND_REGULAR`) 합계(월 고정 휴무일 기준), 연차는 그 해 유급휴가 잔여(연차·반차 기록 + 연차·반차 표시 근무) 합계. 화면의 근무지·모드 필터와 보고 있는 연·월을 그대로 따릅니다.
+- `LeaveBalance.regularOffSummary`·`paidLeaveSummary` 추가. 글은 줄바꿈 허용(360dp에서 잘리지 않음), 카드·줄마다 접근성 설명.
+
+### 4대 출력물 교차 일치(Golden) — 찾은 불일치 수정
+- Golden 시나리오(정직원 190만·16:00~22:00·월 6회 고정 휴무 + 2026-12-25 공휴일 특근 + 연장·야간 + 반차 + 추가 지급/차감 + 식대 + 전월 16일~당월 15일 프리셋(정산 월 2027-01 = 2026-12-16 ~ 2027-01-15) + 보관 근무지(시급제 3.3%) + 실제 입금액)로 ① `Payslip.text` ② `PayslipImage.rows`·`actualRows` ③ `ScheduleShare` ④ `PayStore.exportCsv`·`DepositHistory`를 1원·1분까지 대조하는 `v034Audit` Golden 테스트를 추가했습니다.
+- **불일치 수정 — 결근 차감**: `PayCalculator`는 결근 차감을 세전(gross) 안에서 이미 빼는데, 명세서 텍스트·PNG·화면 카드는 `결근 차감` 줄을 공제 구역에 두고 공제 합계에는 넣지 않아 지급 합 ≠ 세전 합계·공제 합 ≠ 공제 합계가 됐습니다. 세 출력 모두 `무급휴가·결근 차감`을 세전 합계 앞 음수 지급 줄로 옮겨 `지급 합 − 결근 차감 = 세전 합계`, `공제 항목 합 = 공제 합계`, `세전 − 공제 = 실수령`이 1원까지 맞습니다(CSV는 원래 순서가 맞아 그대로).
+- 확인한 1원·1분 일치: 기본급 2,023,840 · 월 고정 수당 50,000 · 월 비과세 식대 200,000 · 연장 20,993 · 야간 6,998 · 휴일 25,658 · 특근 97,965 · 식대 60,000 · 추가 지급 150,000 · 결근 차감 −50,000 · 세전 2,585,454 · 세금 4,080 · 4대보험 211,000 · 추가 차감 50,000 · 공제 합계 265,080 · 실수령 2,320,374 · 근무 8일·48시간(2,880분) · 특근 1일 · 결근 1건, 입금 이력 2027-01 예상 2,320,374·실제 2,330,374·차이 +10,000(더 들어옴)·기간 12/16 ~ 1/15.
+
+### 자체 벤치마크 발굴 — 목표 실수령액 역산 — `NetTarget` (신규 순수 Java)
+- 급여·통계 탭 `연봉·퇴직금 간편 계산` 카드 안 `목표 실수령액 역산 (원/월)` 입력: `목표 실수령 2,500,000원 → 세전 2,747,530원 · 공제 247,530원 (4대보험, 비과세 200,000원 반영)` + `통상시급 약 13,146원 (209시간 기준) · 공제 9.01%`.
+- 공제는 `PayCalculator.deductionsFor`(3.3%·4대보험·없음)를 그대로 써서 세전 → 실수령 계산과 1원도 다르지 않고, 목표 이상을 주는 가장 작은 세전을 이분 탐색으로 찾습니다(항등식·최소성 45조합 테스트). 비과세 합은 `NetTarget.nonTaxableOf(r)`(출근일 식대 + 월 고정 식대 비과세 몫 + 비과세 추가 지급). 상한 10억 원에서도 닿지 않으면 `reachable=false` 안내.
+- 발굴 근거: 알바 급여 앱 리뷰의 「계산 옵션이 명세서와 안 맞아 대조가 어렵다」·「세금이 얼마 빠지는지 한눈에 안 보인다」 불편(`docs/SOURCES.md` 31절).
+
+### 교차 보안·파서 감사
+- **`AppUpdater.parseReleaseJson` 뒤따르는 쓰레기 거부**: 루트 값 뒤에 공백 외 글이 붙은 응답(`{…} x`, `{…}{…}`, `{…}<!DOCTYPE html>`, `{…}null`, NUL)을 거부(`JsonParser.atEnd`), 뒤쪽 공백·줄바꿈·BOM만 있으면 정상.
+- **SemVer 프리릴리스 숫자 비교 확인**: `1.0.0-beta.2 < 1.0.0-beta.10`, `rc.2 < rc.10`, `alpha < alpha.1`, 프리릴리스 < 정식, 빌드 메타 무시, `beta.02 = beta.2` 회귀 테스트.
+- **`GeminiOcr.redact` 접두사 비밀 키 값 가림(`PREFIX_SECRET_VALUE`)**: `access_token=…`, `refresh_token=…`, `client_secret=…`, `password: …`, `session_id=…`, `Authorization: Bearer …`, `x-goog-api-key: …` 같은 따옴표 없는 키-값의 값도 `••••`로 가림(키 이름·`Bearer`·구분자 유지, `mytoken=`·`client_id`는 건드리지 않음).
+
+### v0.3.3 새 코드 버그 수정
+- **`ShiftSearch.isOvertime`**: 월급제 특근(`specialWork`) 표시 근무는 PayCalculator가 기본 시간 창 대신 특근 1.5배로 따로 세는데 연장 필터·근무표에 `연장`으로 붙던 문제 → 연장 아님.
+- **`ScheduleShare` 메모 줄바꿈**: 메모·사유의 줄바꿈(CR·LF·탭·U+2028/U+2029)이 한 건을 여러 줄로 찢고 줄바꿈 300개 메모가 200줄 상한을 우회하던 문제 → `ScheduleShare.oneLine`으로 한 줄로 펼침.
+- **`ScheduleShare.preview`**: 카드 미리보기 `substring(0, 400)`이 이모지(서로게이트 쌍)를 반으로 가르던 문제 → 코드 포인트 경계에서 자름.
+- **결근 차감 명세서 정합성**(위 Golden 절) — `Payslip.text`·`PayslipImage.rows`·화면 명세서 카드.
+
+### 저장·검증
+- JVM 단위 테스트 **2,508/2,508 통과**(`sh tests/run-tests.sh`), v0.3.4 신규 검사 `v034Audit`: `HolidayPreview`(기본 60일·3건, 해 넘김, 당일 `오늘`, 최대 건수, 2027→2028, 윤년 60일 창, 빈 결과·잘못된 입력), `LeaveBalance` 한 줄 요약(잔여·0·초과·0일), `strip`(전체·근무지 하나·2027-01·초과·빈 값·360dp 줄바꿈 어림), Golden 4대 출력물 1원·1분 대조, `NetTarget`(4대보험·3.3%·없음·45조합 최소성·상한·안전·이번 정산 역산·UI), `parseReleaseJson` 쓰레기 거부, SemVer 프리릴리스, `GeminiOcr` 접두사 가림·거짓 양성 방지, v0.3.3 수정 4건, 버전·문서.
+- 매니페스트 `versionCode 34` / `versionName 0.3.4`, `AppUpdater.USER_AGENT` `PayCal/0.3.4`, `AppFacts.FEATURE_SUMMARY`, `docs/releases/v0.3.4.md`, `docs/SOURCES.md` 31절, 6개 언어 README v0.3.4 절.
+- 릴리스 자산 `PayCal-0.3.4.apk` (9,863,961 bytes, SHA-256 `5648ea177e61199120b107f0df93779333dbfaee00486c46726051b93c52e17a`) · `PayCal-0.3.4.apk.sha256` (GitHub Releases `Latest`), 기존 `/workspace/paycal-keystore/` 재사용·APK Signature Scheme v3 전용.
+- 실기기 미검증: 달력 탭 공휴일 미리보기·고정 휴무/연차 요약 카드의 360dp 줄바꿈·터치, 연봉·퇴직금 카드 안 목표 실수령액 역산 입력, 수정된 결근 차감 줄의 화면·PNG 렌더링, 월간 근무표 미리보기의 이모지 메모 절단.
+
 ## v0.3.3 — 2026-12-27
 
 `versionCode 33`. **출근 중 실시간 수당 카운터(`LivePay`)** · **근무 기록 빠른 필터 칩(`ShiftSearch`: 전체·연장·특근·야간·휴무·휴가·메모)** · **월간 근무표 텍스트 공유(`ScheduleShare`)**를 추가하고, 교차 보안·파서 감사(`AppUpdater.compareNumeric`·RFC 8259 숫자 문법·`GeminiOcr` 비밀 키-값 가림·`SettingsGroups.updateSubtitle`)와 v0.3.2 새 코드에서 찾은 버그(`PatternFill`·`ScheduleCheck`·`WeeklyLimit`·`archived`)를 고쳤습니다. 하단 탭 4개·권한 2개·단색 배경·불투명 다이얼로그·아이콘 5종·아코디언 5묶음 설정은 그대로이며 기존 데이터·백업은 100% 하위 호환됩니다. 새 권한·백그라운드 서비스는 없습니다.
@@ -35,7 +72,7 @@
 ### 저장·검증
 - JVM 단위 테스트 **2,465/2,465 통과**(`sh tests/run-tests.sh`), v0.3.3 신규 검사 `v033Audit`: `LivePay`(시급제·월급제 연장/야간/조기 출근/기본 시간 내/미설정·자정 넘김·휴게·24시간 상한·Long 포화), `ShiftSearch` 빠른 필터(6종·휴무·휴가 기록·AND·근무지 필터·빈 결과), `ScheduleShare`(합계·텍스트·필터·전월 16일 기간·200줄 상한), `compareNumeric`·RFC 8259 숫자·비밀 키-값/OpenPGP 가림·`updateSubtitle`, v0.3.2 버그 수정 5건 회귀, 버전·문서·6개 언어 README.
 - 매니페스트 `versionCode 33` / `versionName 0.3.3`, `AppUpdater.USER_AGENT` `PayCal/0.3.3`, `AppFacts.FEATURE_SUMMARY`, `docs/releases/v0.3.3.md`, `docs/SOURCES.md` 30절, 6개 언어 README v0.3.3 절.
-- 릴리스 자산 `PayCal-0.3.3.apk` (PENDING_SIZE bytes, SHA-256 `PENDING_SHA`) · `PayCal-0.3.3.apk.sha256` (GitHub Releases `Latest`), 기존 `/workspace/paycal-keystore/` 재사용·APK Signature Scheme v3 전용.
+- 릴리스 자산 `PayCal-0.3.3.apk` (9,863,961 bytes, SHA-256 `5648ea177e61199120b107f0df93779333dbfaee00486c46726051b93c52e17a`) · `PayCal-0.3.3.apk.sha256` (GitHub Releases `Latest`), 기존 `/workspace/paycal-keystore/` 재사용·APK Signature Scheme v3 전용.
 - 실기기 미검증: 달력 위 실시간 수당 배지와 30초 갱신, 빠른 필터 칩 가로 스크롤·휴무·휴가 기록 [수정], 월간 근무표 복사·공유의 360dp 휴대폰·태블릿 가로 렌더링과 터치.
 
 ## v0.3.2 — 2026-12-27

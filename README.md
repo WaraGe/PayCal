@@ -9,7 +9,7 @@
 PayCal은 **네이버 캘린더처럼 한눈에 들어오는 월간 달력**에 근무를 기록하고, 2026·2027 대한민국 최저임금과
 법정공휴일, 근로기준법의 주휴수당·연장·야간·휴일 가산, 3.3%·4대보험 공제를 계산해 예상 실수령액까지 보여 주는 앱입니다.
 
-현재 버전: **v0.3.3** (`versionCode 33`) · 패키지 `dev.warage.paycal` · 라이선스 GPL-3.0-only
+현재 버전: **v0.3.4** (`versionCode 34`) · 패키지 `dev.warage.paycal` · 라이선스 GPL-3.0-only
 
 ## 탭과 섹션
 
@@ -19,6 +19,17 @@ PayCal은 **네이버 캘린더처럼 한눈에 들어오는 월간 달력**에 
 | **급여·통계** | `SUMMARY` · `SEARCH` · `BREAKDOWN` · `BY WORKPLACE` · `WEEKLY ALLOWANCE` | 정산 월·근무지 필터 기준 정산 요약(세전·예상 실수령액·공제액·급여일 D-day·월 목표 진행률 막대·통계 요약), 최근 6개월 비교·연간 누적, 근무 기록 검색(`[수정]` 바로 수정), 항목별 상세, 근무지별 집계, 주차별 주휴수당 표와 주휴 누수 점검. |
 | **스캔** | `SCAN` | 급여명세서·근로계약서 사진 촬영·선택, **EXIF 회전 보정** 뒤 기기 안 OCR(Tesseract 한글+영문)·선택형 Gemini API로 글자 읽기, OCR 확인 창에서 근무 시간을 시간 피커로 고쳐 템플릿 저장, 기기 글자 추출·공유 글자 자동 기입. |
 | **설정** | `WORKPLACES` · `TEMPLATES` · `QUICK CLOCK` · `EXPORT · BACKUP` · `OCR` · `THEME` · `LIQUID GLASS` · `ICON` · `UPDATE` · `ABOUT` | 근무지 관리(색상·시급·휴게·5인 이상·주휴수당·공제·정산 시작일·급여일·식대·월 목표), 근무 템플릿, 출퇴근 타이머, CSV·텍스트·JSON 내보내기와 백업·복원, 본인 Gemini API 키(OCR 카드), 테마, 리퀴드 글래스, 앱 아이콘 5종, 업데이트, 앱 정보. |
+
+## v0.3.4 새 기능
+
+- **다가오는 공휴일 미리보기 · 고정 휴무/연차 잔여 한 줄 요약 (`HolidayPreview`)**: 달력 탭 위 컴팩트 카드에 `고정 휴무 6일 중 4일 사용 (잔여 2일) · 연차 14일 남음 (연 15일)`과 `다가오는 공휴일 · 1/1 신정 · D-5, 2/6 설날 · D-41`(오늘부터 60일 안 최대 3건, 공휴일 당일은 `오늘`)을 보여 줍니다. 12월→1월 해 넘김·윤년 계산이 정확하고 360dp에서 줄바꿈되어 잘리지 않습니다.
+- **4대 출력물 교차 일치(Golden)**: 정직원 190만·16:00~22:00·월 6회 고정 휴무 + 12/25 공휴일 특근·연장·야간·반차 + 추가 지급/차감 + 식대 + 전월 16일 프리셋 + 보관 근무지 + 실제 입금액 시나리오로 화면 명세서(`Payslip.text`)·PNG 명세서(`PayslipImage`)·월간 근무표(`ScheduleShare`)·CSV(`PayStore.exportCsv`)·입금 이력(`DepositHistory`)이 1원·1분까지 같은지 테스트로 고정했습니다.
+- **찾은 불일치 수정 — 결근 차감 명세서**: 결근 차감은 계산 결과에서 이미 세전 안에 빠져 있는데 명세서가 공제 구역에 두어 지급 합 ≠ 세전 합계·공제 합 ≠ 공제 합계였습니다 → 세 명세서 모두 세전 합계 앞 음수 지급 줄로 옮겨 합계가 1원까지 맞습니다.
+- **목표 실수령액 역산 (`NetTarget`)** — 자체 벤치마크 발굴: `연봉·퇴직금 간편 계산` 카드에서 받고 싶은 실수령액을 넣으면 필요한 세전 금액·공제·통상시급(209시간)을 계산합니다(`목표 실수령 2,500,000원 → 세전 2,747,530원 · 공제 247,530원 (4대보험, 비과세 200,000원 반영)`).
+- **교차 보안·파서 감사**: `AppUpdater.parseReleaseJson`이 루트 값 뒤에 쓰레기 글자가 붙은 응답(`{…} x`, `{…}{…}`, `{…}<html>`)을 거부, SemVer 프리릴리스 숫자 비교(`beta.2 < beta.10`) 확인, `GeminiOcr.redact`가 `access_token=`·`client_secret=`·`Authorization: Bearer …` 같은 접두사 비밀 키 값도 가림.
+- **v0.3.3 코드 버그 수정**: 월급제 특근을 연장으로 세던 `ShiftSearch.isOvertime`, 메모 줄바꿈이 근무표 줄을 찢고 200줄 상한을 우회하던 `ScheduleShare`, 이모지를 반으로 가르던 미리보기 절단을 고쳤습니다.
+- **검증**: JVM 단위 테스트 2,508/2,508 통과. 릴리스 노트: [docs/releases/v0.3.4.md](docs/releases/v0.3.4.md)
+- **실기기 미검증**: 달력 탭 공휴일 미리보기·고정 휴무/연차 요약 카드의 360dp 줄바꿈·터치, 목표 실수령액 역산 입력, 수정된 결근 차감 줄의 화면·PNG 렌더링은 이 빌드 환경(KVM 없음)에서 실행 검증하지 못했습니다.
 
 ## v0.3.3 새 기능
 
@@ -381,8 +392,8 @@ PayCal은 **네이버 캘린더처럼 한눈에 들어오는 월간 달력**에 
 
 ## 다운로드 · 설치
 
-- 릴리스: <https://github.com/WaraGe/PayCal/releases/latest> — `PayCal-0.3.3.apk` 와 `PayCal-0.3.3.apk.sha256`
-- 릴리스 노트: [docs/releases/v0.3.3.md](docs/releases/v0.3.3.md)
+- 릴리스: <https://github.com/WaraGe/PayCal/releases/latest> — `PayCal-0.3.4.apk` 와 `PayCal-0.3.4.apk.sha256`
+- 릴리스 노트: [docs/releases/v0.3.4.md](docs/releases/v0.3.4.md)
 - SHA-256 확인 후 설치하세요. 서명: APK Signature Scheme v3 전용(minSdk 28).
 - 앱 안 `[근무지 · 설정] → 앱 업데이트`에서 새 버전을 확인할 수 있습니다(GitHub `WaraGe/PayCal`, SHA-256 검증 후 설치 화면).
 
@@ -410,7 +421,7 @@ set -a; . /workspace/paycal-keystore/keystore.env; set +a
 apksigner sign --ks "$PAYCAL_KEYSTORE" --ks-type JKS --ks-key-alias "$PAYCAL_KEY_ALIAS" \
   --ks-pass env:PAYCAL_STORE_PASS --key-pass env:PAYCAL_KEY_PASS \
   --v1-signing-enabled false --v2-signing-enabled false --v3-signing-enabled true \
-  --min-sdk-version 28 --out PayCal-0.3.3.apk paycal-unsigned.apk
+  --min-sdk-version 28 --out PayCal-0.3.4.apk paycal-unsigned.apk
 ```
 
 릴리스 키스토어는 저장소 밖 `/workspace/paycal-keystore/`에 있습니다(`*.jks`, `keystore.env` 커밋 금지).

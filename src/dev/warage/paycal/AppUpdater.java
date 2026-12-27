@@ -47,7 +47,7 @@ public final class AppUpdater {
   public static final String RELEASES_DOWNLOAD_BASE =
       "https://github.com/" + REPO + "/releases/download/";
   /** User-Agent sent with every update request. */
-  public static final String USER_AGENT = "PayCal/0.3.3";
+  public static final String USER_AGENT = "PayCal/0.3.4";
   /** Connect/read timeout for the release check. */
   public static final int TIMEOUT_MS = 8000;
   /** Download timeout for the APK (bytes can be slower than the JSON check). */
@@ -439,8 +439,12 @@ public final class AppUpdater {
   public static ReleaseInfo parseReleaseJson(String json) {
     if (json == null) return null;
     Object root;
+    JsonParser parser = new JsonParser(json);
     try {
-      root = new JsonParser(json).parseValue();
+      root = parser.parseValue();
+      // v0.3.4: 루트 값 뒤에 공백 말고 다른 글이 붙은 응답(예: `{...} garbage`, `{...}{...}`, `{...}<!DOCTYPE…>`)은
+      // JSON이 아니다 — 앞부분만 맞다고 읽으면 프록시 오류 페이지·잘린 응답을 릴리스로 오인한다(Json.parse와 같은 규칙).
+      if (!parser.atEnd()) return null;
     } catch (RuntimeException e) {
       return null;
     } catch (StackOverflowError e) {
@@ -528,6 +532,12 @@ public final class AppUpdater {
 
     JsonParser(String s) {
       this.s = s;
+    }
+
+    /** v0.3.4: 루트 값을 읽은 뒤 공백(JSON ws)만 남았는지 — 뒤따르는 쓰레기 글자를 거부하는 데 쓴다. */
+    boolean atEnd() {
+      ws();
+      return i >= s.length();
     }
 
     Object parseValue() {

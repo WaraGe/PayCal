@@ -78,11 +78,14 @@ public final class Payslip {
     line(sb, "식대·수당", r.mealAllowance);
     line(sb, "유급 휴가", r.paidLeavePay);
     line(sb, "추가 지급", r.adjustAddTaxable + r.adjustAddNonTax);
+    // v0.3.4: 결근 차감은 계산 결과(PayCalculator)에서 세전(gross) 안에서 이미 빠져 있다 —
+    // 공제 내역에 두면 지급 항목 합 ≠ 세전 합계, 공제 합계 ≠ 공제 합계가 되어 명세서가 스스로 안 맞는다.
+    // 세전 합계 앞에 음수 지급 줄로 놓으면 지급 합 − 결근 차감 = 세전 합계, 세전 − 공제 합계 = 실수령액이 1원까지 맞는다.
+    line(sb, "결근 차감", -r.absenceDeduct);
     line(sb, "세전 합계", r.gross);
     sb.append("[공제]\n");
     line(sb, "세금 (3.3% 등)", r.deductions.incomeTax + r.deductions.localTax);
     line(sb, "4대보험", r.deductions.pension + r.deductions.health + r.deductions.longTermCare + r.deductions.employment);
-    line(sb, "결근 차감", r.absenceDeduct);
     line(sb, "추가 차감 (가불 등)", r.adjustDeduct);
     line(sb, "공제 합계", r.deduction + r.adjustDeduct);
     sb.append("[예상 실수령액] ").append(PayRules.won(r.net)).append("원\n");

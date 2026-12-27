@@ -125,6 +125,30 @@ public final class LeaveBalance {
     return n;
   }
 
+  /**
+   * v0.3.4: 달력 탭 한 줄 요약용 — "고정 휴무 6일 중 2일 사용 (잔여 4일)" / "고정 휴무 6일 중 7일 사용 (1일 초과)".
+   * 고정 휴무일이 0인 근무지(시급제 등)는 빈 문자열.
+   */
+  public static String regularOffSummary(Workplace w, int used) {
+    int monthly = w == null ? 0 : PayRules.normalizeOffDays(w.monthlyOffDays);
+    if (monthly <= 0) return "";
+    int u = Math.max(0, used);
+    int left = monthly - u;
+    String tail = left < 0 ? (-left) + "일 초과" : "잔여 " + left + "일";
+    return "고정 휴무 " + monthly + "일 중 " + u + "일 사용 (" + tail + ")";
+  }
+
+  /**
+   * v0.3.4: 달력 탭 한 줄 요약용 연차 잔여 — "연차 14.5일 남음 (연 15일)" /
+   * "연차 1.5일 초과 사용 (연 15일)". 유급휴가가 0일이면 빈 문자열.
+   */
+  public static String paidLeaveSummary(PaidLeave p) {
+    if (p == null || p.granted <= 0) return "";
+    double rem = p.remaining();
+    if (rem < 0) return "연차 " + dayLabel(-rem) + "일 초과 사용 (연 " + dayLabel(p.granted) + "일)";
+    return "연차 " + dayLabel(rem) + "일 남음 (연 " + dayLabel(p.granted) + "일)";
+  }
+
   /** "정기 휴무 1/4일 (남음 3일)" — 한 달 고정 휴무가 0이면 "정기 휴무 1일". 넘기면 "· 2일 초과" 경고. */
   public static String regularOffLine(Workplace w, int used) {
     int monthly = w == null ? 0 : PayRules.normalizeOffDays(w.monthlyOffDays);

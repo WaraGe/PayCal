@@ -202,6 +202,10 @@ public final class PayslipImage {
     payRows += addIf(out, "식대·수당", r.mealAllowance);
     payRows += addIf(out, "유급 휴가", r.paidLeavePay);
     payRows += addIf(out, "추가 지급", r.adjustAddTaxable + r.adjustAddNonTax);
+    // v0.3.4: 결근 차감은 PayCalculator가 세전(gross) 안에서 이미 빠지게 계산한다 — 공제 구역에 있으면
+    // 지급 줄 합 ≠ 총지급, 공제 줄 합 ≠ 총공제 관계가 깨져 명세서가 스스로 안 맞춘다.
+    // 세전 합계 앞에 음수 지급 줄로 두면 지급 합 − 결근 차감 = 총지급, 총지급 − 총공제 = 실수령액이 1원까지 맞는다.
+    payRows += addIf(out, "무급휴가·결근 차감", charge(r.absenceDeduct));
     out.add(new Row(KIND_TOTAL, "총지급 (세전)", r.gross));
 
     out.add(section("공제 내역"));
@@ -209,7 +213,6 @@ public final class PayslipImage {
     dedRows += addIf(out, "세금 (3.3% 등)", charge(r.deductions.incomeTax + r.deductions.localTax));
     dedRows += addIf(out, "4대보험", charge(r.deductions.pension + r.deductions.health
         + r.deductions.longTermCare + r.deductions.employment));
-    dedRows += addIf(out, "무급휴가·결근 차감", charge(r.absenceDeduct));
     dedRows += addIf(out, "추가 차감 (가불 등)", charge(r.adjustDeduct));
     out.add(new Row(KIND_TOTAL, "총공제", totalDeduction(r.deduction, r.adjustDeduct)));
 
