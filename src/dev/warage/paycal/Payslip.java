@@ -55,6 +55,54 @@ public final class Payslip {
   }
 
   /**
+   * v0.3.5: 결근 차감 전 지급 합 — PayCalculator가 세전을 계산할 때 더하는 지급 항목 그대로다.
+   * (기본급·유급휴가·연장·야간·휴일·특근·주휴·식대·월 고정 수당·월 고정 식대(비과세)·추가 지급)
+   */
+  public static long payBeforeAbsence(PayCalculator.Result r) {
+    if (r == null) return 0L;
+    long sum = 0L;
+    sum = addSaturated(sum, r.basePay);
+    sum = addSaturated(sum, r.paidLeavePay);
+    sum = addSaturated(sum, r.overtimeExtra);
+    sum = addSaturated(sum, r.nightExtra);
+    sum = addSaturated(sum, r.holidayExtra);
+    sum = addSaturated(sum, r.specialWorkExtra);
+    sum = addSaturated(sum, r.weeklyAllowance);
+    sum = addSaturated(sum, r.mealAllowance);
+    sum = addSaturated(sum, r.fixedAllowance);
+    sum = addSaturated(sum, r.fixedMealNonTax);
+    sum = addSaturated(sum, r.adjustAddTaxable);
+    sum = addSaturated(sum, r.adjustAddNonTax);
+    return sum;
+  }
+
+  /**
+   * v0.3.5: 명세서에 보여 줄 결근 차감액. PayCalculator는 세전(gross)을 0 미만으로 내리지 않으므로
+   * (예: 결근만 있고 지급이 없는 달) 차감이 지급분보다 크면 지급분까지만 반영한다.
+   * 이렇게 해야 "지급 합 − 결근 차감 = 세전 합계"가 어떤 달에도 1원까지 맞는다(0이면 명세서 줄을 그리지 않는다).
+   */
+  public static long effectiveAbsenceDeduct(PayCalculator.Result r) {
+    if (r == null) return 0L;
+    long d = Math.max(0L, r.absenceDeduct);
+    if (d <= 0L) return 0L;
+    return Math.min(d, payBeforeAbsence(r));
+  }
+
+  /** v0.3.5: 결근 차감이 지급분 한도에 걸려 명세서 금액을 깎았는지. */
+  public static boolean absenceCapped(PayCalculator.Result r) {
+    if (r == null) return false;
+    long d = Math.max(0L, r.absenceDeduct);
+    return d > 0L && effectiveAbsenceDeduct(r) < d;
+  }
+
+  private static long addSaturated(long a, long b) {
+    long x = Math.max(0L, a);
+    long y = Math.max(0L, b);
+    if (x > Long.MAX_VALUE - y) return Long.MAX_VALUE;
+    return x + y;
+  }
+
+  /**
    * 명세서 텍스트 복사용 본문 — 예상 금액이라도 항목별 합계를 한눈에 보여 준다.
    * 예: "2026년 12월 예상 급여명세서\n[지급] 기본급 …\n[공제] …\n[실수령] …".
    */
@@ -81,7 +129,8 @@ public final class Payslip {
     // v0.3.4: 결근 차감은 계산 결과(PayCalculator)에서 세전(gross) 안에서 이미 빠져 있다 —
     // 공제 내역에 두면 지급 항목 합 ≠ 세전 합계, 공제 합계 ≠ 공제 합계가 되어 명세서가 스스로 안 맞는다.
     // 세전 합계 앞에 음수 지급 줄로 놓으면 지급 합 − 결근 차감 = 세전 합계, 세전 − 공제 합계 = 실수령액이 1원까지 맞는다.
-    line(sb, "결근 차감", -r.absenceDeduct);
+    // v0.3.5: 세전이 0으로 잘리는 달(결근만 있고 지급이 없음)에는 차감을 지급분까지만 보여 주어 합이 계속 맞는다.
+    line(sb, absenceCapped(r) ? "결근 차감(지급분까지)" : "결근 차감", -effectiveAbsenceDeduct(r));
     line(sb, "세전 합계", r.gross);
     sb.append("[공제]\n");
     line(sb, "세금 (3.3% 등)", r.deductions.incomeTax + r.deductions.localTax);

@@ -4540,6 +4540,8 @@ public final class MainActivity extends Activity {
     // v0.3.2: 주 52시간 누적 진행 바·연장 주의 배지 + 근무 겹침·짧은 휴식 점검
     buildWeekLimitCard(page, payFilter);
     addRecentMonthsCard(page, payYear, payMonth, startDay, payFilter);
+    // v0.3.5: 최근 6개월 누적 요약(PeriodTotals) — 추이 카드·입금 이력과 겹치지 않게 합계 전용 섹션
+    buildPeriodTotalsCard(page, payYear, payMonth, startDay, periodMode, payFilter);
     // v0.2.6: 내 예상 급여명세서(실제 입금액 비교 포함) · 휴무·유급휴가 현황
     buildExpectedPayslipCard(page, r);
     // v0.3.1: 최근 12개월 예상 vs 실제 입금액 이력(접이식 표)
@@ -4578,8 +4580,10 @@ public final class MainActivity extends Activity {
     if (r.paidLeavePay > 0) {
       detail.addView(detailRow("유급 휴가", !r.paidLeaveFormula.isEmpty() ? r.paidLeaveFormula : "연차·반차 유급", r.paidLeavePay, false));
     }
-    detail.addView(detailRow("결근 차감", !r.absenceFormula.isEmpty() ? r.absenceFormula
-        : (r.absentCount > 0 ? "결근 " + r.absentCount + "일" : "결근 없음"), -r.absenceDeduct, false));
+    String absDetailSub = !r.absenceFormula.isEmpty() ? r.absenceFormula
+        : (r.absentCount > 0 ? "결근 " + r.absentCount + "일" : "결근 없음");
+    if (Payslip.absenceCapped(r)) absDetailSub += " · 지급분까지 반영";
+    detail.addView(detailRow("결근 차감", absDetailSub, -Payslip.effectiveAbsenceDeduct(r), false));
     // v0.2.4: 당월 추가 지급·차감 항목을 항목별 상세에도 한 줄씩 보여 준다.
     for (PayCalculator.AppliedAdjustment a : r.appliedAdjustments) {
       String sub = PayFormula.adjustment(a.label, a.amount, a.deduct, a.taxable)
@@ -4900,7 +4904,10 @@ public final class MainActivity extends Activity {
     card.addView(detailRow("추가 지급", r.appliedAdjustments.isEmpty() ? "추가 지급 없음" : "당월 추가 지급 항목", adjustAdd, false));
     // v0.3.4: 결근 차감은 계산 결과에서 이미 세전 안에 빠져 있다 — 지급 내역 맨 끝에 음수 줄로 두어
     // 지급 줄 합 − 결근 차감 = 총지급(세전), 지급 합 − 공제 합 = 실수령액이 화면에서도 1원까지 맞는다.
-    card.addView(detailRow("무급휴가·결근 차감", !r.absenceFormula.isEmpty() ? r.absenceFormula : "결근 차감 없음", -r.absenceDeduct, false));
+    // v0.3.5: 세전이 0으로 잘리는 달에는 지급분까지만 차감해 보여 주어 합이 계속 맞는다.
+    String absSub = !r.absenceFormula.isEmpty() ? r.absenceFormula : "결근 차감 없음";
+    if (Payslip.absenceCapped(r)) absSub += " · 지급분까지 반영";
+    card.addView(detailRow("무급휴가·결근 차감", absSub, -Payslip.effectiveAbsenceDeduct(r), false));
     Views.divider(card);
     card.addView(detailRow("총지급 (세전)", "", r.gross, true));
 
@@ -4913,6 +4920,8 @@ public final class MainActivity extends Activity {
     card.addView(detailRow("총공제", "", r.deduction + r.adjustDeduct, true));
     Views.divider(card);
     card.addView(detailRow("예상 실수령액 (총지급 − 총공제)", "", r.net, true));
+    // v0.3.5: 자체 벤치마크 발굴 — 공제 방식별 실수령 비교(3.3% · 4대보험 · 공제 없음, 접이식)
+    buildTaxCompareSection(card, r);
 
     // 명세서 텍스트 복사·공유 (기존 복사·공유 도우미 재사용)
     LinearLayout exportRow = Views.actions(card);
@@ -4940,6 +4949,41 @@ public final class MainActivity extends Activity {
     LinearLayout.LayoutParams dllp = new LinearLayout.LayoutParams(-1, -2);
     dllp.setMargins(dp(2), dp(8), 0, 0);
     card.addView(deltaLine, dllp);
+    // v0.3.5: 입금 차액 확인용 정중한 급여 문의 초안(DepositInquiry) — 차액이 있을 때만 보인다.
+    final LinearLayout inquiryBox = new LinearLayout(this);
+    inquiryBox.setOrientation(LinearLayout.VERTICAL);
+    inquiryBox.setVisibility(View.GONE);
+    final TextView inquiryPreview = textLabel("", Views.CAPTION, R.color.op_text_secondary, false);
+    inquiryPreview.setLineSpacing(0, 1.15f);
+    inquiryBox.addView(inquiryPreview);
+    Button inquiryCopy = compactActionButton("문의 문구 복사", ACTION_TONE_PRIMARY, () -> {
+      long amt = Math.min(PayStore.MAX_ADJUSTMENT_AMOUNT, parseMoney(depositEdit.getText().toString()));
+      String draft = DepositInquiry.draft(payYear, payMonth, r, amt);
+      if (draft.isEmpty()) {
+        toast("차액이 있을 때만 문의 문구를 만들 수 있습니다");
+        return;
+      }
+      copyToClipboard(draft, DepositInquiry.title(payYear, payMonth));
+      toast("급여 확인 문의 문구를 복사했습니다");
+    });
+    inquiryCopy.setContentDescription("급여 확인 문의 문구 복사");
+    Button inquiryShare = compactActionButton("문의 문구 공유", ACTION_TONE_TONAL, () -> {
+      long amt = Math.min(PayStore.MAX_ADJUSTMENT_AMOUNT, parseMoney(depositEdit.getText().toString()));
+      String draft = DepositInquiry.draft(payYear, payMonth, r, amt);
+      if (draft.isEmpty()) {
+        toast("차액이 있을 때만 문의 문구를 만들 수 있습니다");
+        return;
+      }
+      shareText(DepositInquiry.title(payYear, payMonth), draft);
+    });
+    inquiryShare.setContentDescription("급여 확인 문의 문구 공유");
+    LinearLayout.LayoutParams ibbtnlp = new LinearLayout.LayoutParams(-1, -2);
+    ibbtnlp.setMargins(0, dp(8), 0, 0);
+    inquiryBox.addView(actionPair(inquiryCopy, inquiryShare), ibbtnlp);
+    Views.caption(inquiryBox, DepositInquiry.CARD_CAPTION);
+    LinearLayout.LayoutParams iboxlp = new LinearLayout.LayoutParams(-1, -2);
+    iboxlp.setMargins(0, dp(6), 0, dp(2));
+    card.addView(inquiryBox, iboxlp);
     final Runnable refreshDelta = () -> {
       // v0.2.9: 저장 때 잘리는 상한(100,000,000원)과 같은 값으로 미리 비교해 화면·토스트·저장값이 같게 한다.
       long amt = Math.min(PayStore.MAX_ADJUSTMENT_AMOUNT, parseMoney(depositEdit.getText().toString()));
@@ -4947,6 +4991,17 @@ public final class MainActivity extends Activity {
       int tone = Payslip.deltaTone(r.net, amt);
       int colorRes = tone == 1 ? R.color.op_success : (tone == 2 ? R.color.op_danger : (tone == 3 ? R.color.op_primary : R.color.op_text_secondary));
       deltaLine.setTextColor(ink(colorRes));
+      // v0.3.5: 차액이 있을 때만 정중한 문의 문구 미리보기·[문의 문구 복사]·[문의 문구 공유]를 보여 준다.
+      boolean needInquiry = DepositInquiry.needed(r.net, amt);
+      inquiryBox.setVisibility(needInquiry ? View.VISIBLE : View.GONE);
+      if (needInquiry) {
+        String draft = DepositInquiry.draft(payYear, payMonth, r, amt);
+        inquiryPreview.setText(draft);
+        inquiryPreview.setContentDescription(draft);
+      } else {
+        inquiryPreview.setText("");
+        inquiryPreview.setContentDescription("");
+      }
     };
     refreshDelta.run();
     depositEdit.addTextChangedListener(watcherOf(refreshDelta));
@@ -4971,6 +5026,36 @@ public final class MainActivity extends Activity {
   }
 
   // ================================================================ v0.3.1 payslip PNG · deposit history
+
+  /**
+   * v0.3.5: 자체 벤치마크 발굴 — 공제 방식별 실수령 비교(3.3% · 4대보험 · 공제 없음, TaxCompare).
+   * 접이식(기본 닫힘)이라 평소에는 한 줄만 차지하고, 펼치면 같은 과세 대상 금액을 세 방식으로 계산한 결과와
+   * 차이를 보여 준다.
+   */
+  private void buildTaxCompareSection(LinearLayout parent, PayCalculator.Result r) {
+    final TaxCompare.Comparison c = TaxCompare.of(r, extrasTaxMode());
+    if (c == null) return;
+    LinearLayout body = Views.disclosure(parent, "공제 방식별 실수령 비교 (3.3% · 4대보험 · 공제 없음)", "tax_compare", false);
+    TextView head = textLabel("과세 대상 " + PayRules.won(c.taxable) + "원 · 비과세 " + PayRules.won(c.nonTaxable) + "원 제외"
+        + (c.adjustDeduct > 0 ? " · 추가 차감 " + PayRules.won(c.adjustDeduct) + "원 반영" : ""),
+        Views.CAPTION, R.color.op_text_secondary, false);
+    head.setLineSpacing(0, 1.15f);
+    body.addView(head);
+    for (TaxCompare.Option o : c.options) {
+      TextView line = textLabel(o.line(), Views.BODY, o.current ? R.color.op_text : R.color.op_text_secondary, o.current);
+      line.setLineSpacing(0, 1.15f);
+      line.setContentDescription(o.accessibilityLabel());
+      LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(-1, -2);
+      lp.setMargins(0, dp(4), 0, 0);
+      body.addView(line, lp);
+    }
+    TextView diff = textLabel(c.differenceLine(), Views.CAPTION, R.color.op_primary, true);
+    diff.setLineSpacing(0, 1.15f);
+    LinearLayout.LayoutParams dlp = new LinearLayout.LayoutParams(-1, -2);
+    dlp.setMargins(0, dp(8), 0, 0);
+    body.addView(diff, dlp);
+    Views.caption(body, c.currentLine() + " · " + TaxCompare.NOTE);
+  }
 
   /** v0.3.1: 명세서 이미지에 적을 근무지 범위("전체 근무지" / 근무지 이름). */
   private String payslipScopeLabel() {
@@ -5636,6 +5721,7 @@ public final class MainActivity extends Activity {
       long target = parseMoney(netTargetEdit.getText().toString());
       if (target <= 0) {
         targetOut.setText("받고 싶은 실수령액을 넣으면 필요한 세전 금액·통상시급을 계산합니다.");
+        targetOut.setContentDescription(null);
         targetSub.setText("");
         return;
       }
@@ -5825,6 +5911,84 @@ public final class MainActivity extends Activity {
       card.addView(row);
     }
     Views.caption(card, "정산 기간 기준 · 선택한 근무지 필터 적용. 증감은 직전 달과 비교한 실수령액 차이(+/-)입니다.");
+  }
+
+  /**
+   * v0.3.5: 최근 6개월 누적 요약(PeriodTotals) — 총 근무시간·연장/야간/특근/공휴일 시간·세전/실수령 합계·월평균을
+   * 전체와 근무지별로 보여 준다. 최근 6개월 추이 카드·입금 이력 카드와 겹치지 않게 합계 전용 섹션으로 둔다.
+   * 360dp에서 긴 줄은 줄바꿈되도록 한 줄 고정(singleLine)을 쓰지 않는다.
+   */
+  private void buildPeriodTotalsCard(LinearLayout page, int anchorYear, int anchorMonth, int startDay,
+      String periodMode, String filter) {
+    section(page, "PERIOD TOTALS", "최근 6개월 누적 요약",
+        "최근 6개월 정산 기간의 총 근무시간·연장/야간/특근/공휴일 시간·세전/실수령 합계·월평균을 전체와 근무지별로 한눈에 봅니다.");
+    LinearLayout card = Views.card(page);
+    PeriodTotals.Summary pt = PeriodTotals.of(data.workplaces, data.shifts, data.adjustments, startDay,
+        periodMode, filter, anchorYear, anchorMonth, PeriodTotals.DEFAULT_MONTHS);
+    TextView head = textLabel(pt.rangeLabel() + " · " + pt.scopeLine(), Views.CAPTION, R.color.op_text_secondary, true);
+    head.setLineSpacing(0, 1.15f);
+    card.addView(head);
+    if (!pt.hasRecord()) {
+      TextView hint = textLabel(PeriodTotals.EMPTY_HINT, Views.BODY, R.color.op_text_secondary, false);
+      hint.setLineSpacing(0, 1.15f);
+      card.addView(hint);
+      Views.caption(card, PeriodTotals.CAPTION);
+      return;
+    }
+    TextView hours = textLabel(pt.hoursHeadline(), Views.BODY, R.color.op_text, true);
+    hours.setLineSpacing(0, 1.15f);
+    hours.setContentDescription(pt.hoursHeadline());
+    LinearLayout.LayoutParams hlp = new LinearLayout.LayoutParams(-1, -2);
+    hlp.setMargins(0, dp(6), 0, 0);
+    card.addView(hours, hlp);
+    TextView money = textLabel(pt.moneyHeadline(), Views.BODY, R.color.op_text, true);
+    money.setLineSpacing(0, 1.15f);
+    money.setContentDescription(pt.moneyHeadline());
+    LinearLayout.LayoutParams mlp = new LinearLayout.LayoutParams(-1, -2);
+    mlp.setMargins(0, dp(4), 0, 0);
+    card.addView(money, mlp);
+
+    LinearLayout row1 = horizontal();
+    LinearLayout.LayoutParams r1p = new LinearLayout.LayoutParams(-1, -2);
+    r1p.setMargins(0, dp(10), 0, 0);
+    card.addView(row1, r1p);
+    row1.addView(statCell("총 근무시간", PayRules.hoursLabel(pt.total.minutes)), new LinearLayout.LayoutParams(0, -2, 1f));
+    row1.addView(statCell("월평균 실수령", PayRules.won(pt.total.averageNet()) + "원"), new LinearLayout.LayoutParams(0, -2, 1f));
+    LinearLayout row2 = horizontal();
+    LinearLayout.LayoutParams r2p = new LinearLayout.LayoutParams(-1, -2);
+    r2p.setMargins(0, dp(8), 0, 0);
+    card.addView(row2, r2p);
+    row2.addView(statCell("세전 합계", PayRules.won(pt.total.gross) + "원"), new LinearLayout.LayoutParams(0, -2, 1f));
+    row2.addView(statCell("실수령 합계", PayRules.won(pt.total.net) + "원"), new LinearLayout.LayoutParams(0, -2, 1f));
+
+    // 근무지별 누적은 접이식(기본 닫힘) — 360dp에서 이름·금액이 길면 줄바꿈한다.
+    LinearLayout body = Views.disclosure(card, "근무지별 누적 보기", "period_totals_workplaces", false);
+    if (pt.workplaces.isEmpty() && pt.common == null) {
+      Views.caption(body, "근무지별로 나눌 기록이 없습니다.");
+    }
+    for (PeriodTotals.Bucket b : pt.workplaces) addPeriodTotalRow(body, b);
+    if (pt.common != null) addPeriodTotalRow(body, pt.common);
+    Views.caption(body, "근무지별 합계에는 그 근무지에 귀속된 추가 지급·차감만 들어가고, 공통 추가 지급·차감은 「공통」 줄에 따로 있습니다.");
+    Views.caption(card, PeriodTotals.CAPTION);
+  }
+
+  /** v0.3.5: PeriodTotals 근무지별 한 칸 — 줄바꿈 허용(singleLine 없음). */
+  private void addPeriodTotalRow(LinearLayout body, PeriodTotals.Bucket b) {
+    LinearLayout box = new LinearLayout(this);
+    box.setOrientation(LinearLayout.VERTICAL);
+    LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(-1, -2);
+    lp.setMargins(0, dp(6), 0, 0);
+    body.addView(box, lp);
+    TextView name = textLabel(b.label(), Views.BODY, R.color.op_text, true);
+    name.setLineSpacing(0, 1.15f);
+    box.addView(name);
+    TextView money = textLabel(b.hoursLine() + " · " + b.moneyLine() + " (기록 " + b.months + "개월)",
+        Views.CAPTION, R.color.op_text_secondary, false);
+    money.setLineSpacing(0, 1.15f);
+    box.addView(money);
+    TextView extra = textLabel(b.extraHoursLine(), Views.CAPTION, R.color.op_text_secondary, false);
+    extra.setLineSpacing(0, 1.15f);
+    box.addView(extra);
   }
 
   /**

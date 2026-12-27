@@ -75,6 +75,9 @@ mkdir -p build/test-classes
   src/dev/warage/paycal/LivePay.java \
   src/dev/warage/paycal/HolidayPreview.java \
   src/dev/warage/paycal/NetTarget.java \
+  src/dev/warage/paycal/DepositInquiry.java \
+  src/dev/warage/paycal/PeriodTotals.java \
+  src/dev/warage/paycal/TaxCompare.java \
   src/dev/warage/paycal/ScheduleShare.java \
   src/dev/warage/paycal/SingleFlight.java \
   src/dev/warage/paycal/WeeklyAudit.java \

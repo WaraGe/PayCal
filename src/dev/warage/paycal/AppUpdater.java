@@ -47,7 +47,7 @@ public final class AppUpdater {
   public static final String RELEASES_DOWNLOAD_BASE =
       "https://github.com/" + REPO + "/releases/download/";
   /** User-Agent sent with every update request. */
-  public static final String USER_AGENT = "PayCal/0.3.4";
+  public static final String USER_AGENT = "PayCal/0.3.5";
   /** Connect/read timeout for the release check. */
   public static final int TIMEOUT_MS = 8000;
   /** Download timeout for the APK (bytes can be slower than the JSON check). */
@@ -453,20 +453,36 @@ public final class AppUpdater {
     }
     if (!(root instanceof Map)) return null;
     Map<?, ?> map = (Map<?, ?>) root;
-    String tag = str(map.get("tag_name"));
+    // v0.3.5: 엄격 타입 검사 — 예전에는 str()이 String.valueOf로 숫자·불리언·객체까지 문자열로 바꿔 받아들였고,
+    // bool()은 문자열 "true"와 숫자 1을 읽어 prerelease:"true"·draft:1 같은 비불리언 값을 통과시켰다.
+    Object rawTag = map.get("tag_name");
+    if (!(rawTag instanceof String)) return null;
+    String tag = (String) rawTag;
     if (tag.isEmpty()) return null;
     String version = normalizeVersion(tag);
+    // 선택 문자열(name·body·html_url)은 없음/null이면 빈 문자열, 문자열이 아니면 응답 자체를 거부한다.
+    if (!isStringOrNull(map.get("name")) || !isStringOrNull(map.get("body"))
+        || !isStringOrNull(map.get("html_url"))) return null;
     String name = str(map.get("name"));
     String body = str(map.get("body"));
     String htmlUrl = str(map.get("html_url"));
-    boolean prerelease = bool(map.get("prerelease"));
-    boolean draft = bool(map.get("draft"));
+    // prerelease·draft는 없으면 false, 있으면 반드시 불리언(true/false)만 — 문자열·숫자·null은 거부한다.
+    Boolean preFlag = strictBool(map, "prerelease");
+    Boolean draftFlag = strictBool(map, "draft");
+    if (preFlag == null || draftFlag == null) return null;
+    boolean prerelease = preFlag;
+    boolean draft = draftFlag;
     List<Asset> assets = new ArrayList<>();
     Object rawAssets = map.get("assets");
+    if (rawAssets != null && !(rawAssets instanceof List)) return null;
     if (rawAssets instanceof List) {
       for (Object o : (List<?>) rawAssets) {
         if (!(o instanceof Map)) continue;
         Map<?, ?> m = (Map<?, ?>) o;
+        // v0.3.5: 자산의 이름·다운로드 URL·다이제스트는 문자열만, 크기는 숫자(또는 ASCII 정수 문자열)만 인정한다.
+        // 타입이 틀린 필드가 하나라도 있으면 그 자산은 버린다(문자열로 이어 붙여 엉뚱한 URL·이름을 만들지 않는다).
+        if (!isStringOrNull(m.get("name")) || !isStringOrNull(m.get("browser_download_url"))
+            || !isStringOrNull(m.get("digest")) || !isSizeValue(m.get("size"))) continue;
         String assetName = str(m.get("name"));
         if (assetName.isEmpty()) continue;
         String url = str(m.get("browser_download_url"));
@@ -486,10 +502,25 @@ public final class AppUpdater {
         draft);
   }
 
-  private static boolean bool(Object o) {
+  /** v0.3.5: 없음/null 또는 문자열인지. */
+  private static boolean isStringOrNull(Object o) {
+    return o == null || o instanceof String;
+  }
+
+  /** v0.3.5: 엄격 불리언 — 키가 없으면 false, 값이 Boolean이 아니면 null(거부). */
+  private static Boolean strictBool(Map<?, ?> map, String key) {
+    if (map == null || !map.containsKey(key)) return Boolean.FALSE;
+    Object o = map.get(key);
     if (o instanceof Boolean) return (Boolean) o;
-    // v0.2.2: String.equalsIgnoreCase는 터키어 ı/İ·Kelvin K 같은 비ASCII 글자도 ASCII와 접어 버린다 → ASCII만 접는다.
-    return o != null && asciiEqualsIgnoreCase(String.valueOf(o), "true");
+    return null;
+  }
+
+  /** v0.3.5: 자산 size 값 검사 — 없음/null·Number·ASCII 정수 문자열만 허용. */
+  private static boolean isSizeValue(Object o) {
+    if (o == null) return true;
+    if (o instanceof Number) return true;
+    if (o instanceof String) return isAsciiInt(((String) o).trim());
+    return false;
   }
 
   private static String str(Object o) {
@@ -721,7 +752,11 @@ public final class AppUpdater {
       String n = s.substring(start, i);
       try {
         if (!floating) return Long.valueOf(Long.parseLong(n));
-        return Double.valueOf(Double.parseDouble(n));
+        double d = Double.parseDouble(n);
+        // v0.3.5: 1e999·-1e999는 Infinity로 파싱돼 예외 없이 통과했다(자산 크기가 Long.MAX_VALUE로 둔갑).
+        // 유한한 숫자만 받고 NaN/Infinity는 거부한다.
+        if (Double.isNaN(d) || Double.isInfinite(d)) throw new IllegalArgumentException("non-finite number " + n);
+        return Double.valueOf(d);
       } catch (NumberFormatException e) {
         throw new IllegalArgumentException("bad number " + n);
       }

@@ -564,7 +564,10 @@ public final class Json {
       String num = s.substring(start, pos);
       try {
         if (!floating) return Long.parseLong(num);
-        return Double.parseDouble(num);
+        double d = Double.parseDouble(num);
+        // v0.3.5: 1e999·-1e999는 Infinity로 파싱돼 예외 없이 통과했다 — 유한한 숫자만 받는다(NaN/Infinity 거부).
+        if (Double.isNaN(d) || Double.isInfinite(d)) throw err("표현할 수 없는 숫자: " + num, start);
+        return d;
       } catch (NumberFormatException e) {
         throw err("잘못된 숫자: " + num, start);
       }

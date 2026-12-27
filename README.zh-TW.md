@@ -9,7 +9,7 @@
 PayCal 讓你在 **像 Naver 日曆一樣一目瞭然的月曆**上記錄班表，並依韓國 2026·2027 年最低工資、法定公休日、
 《勞動基準法》的週休津貼（주휴수당）與加班/夜間/休假加班加成、3.3% 或四大保險扣除，計算出預估實領金額。
 
-目前版本：**v0.3.4**（`versionCode 34`）· 套件 `dev.warage.paycal` · 授權 GPL-3.0-only
+目前版本：**v0.3.5**（`versionCode 35`）· 套件 `dev.warage.paycal` · 授權 GPL-3.0-only
 
 ## 分頁與區塊
 
@@ -19,6 +19,16 @@ PayCal 讓你在 **像 Naver 日曆一樣一目瞭然的月曆**上記錄班表�
 | **급여·통계（薪資·統計）** | `SUMMARY` · `SEARCH` · `BREAKDOWN` · `BY WORKPLACE` · `WEEKLY ALLOWANCE` | 依結算月與工作地點篩選的結算摘要（稅前·預估實領·扣除·發薪日 D-day·目標進度條·統計摘要）、最近6個月比較與年度累計、工時紀錄搜尋（`[수정]` 直接修改）、逐項明細、各地點彙總、每週週休津貼表與週休漏損檢查。 |
 | **스캔（掃描）** | `SCAN` | 拍攝或選擇薪資單·勞動契約照片，**EXIF 旋轉校正**後裝置端 OCR（Tesseract 韓文+英文）·可選 Gemini API，在結果視窗用時間選擇器修正工時並儲存範本，剪貼簿·分享文字自動填入。 |
 | **설정（設定）** | `WORKPLACES` · `TEMPLATES` · `QUICK CLOCK` · `EXPORT · BACKUP` · `OCR` · `THEME` · `LIQUID GLASS` · `ICON` · `UPDATE` · `ABOUT` | 工作地點管理·範本·出退勤計時·CSV/文字/JSON 匯出與備份/還原·本人 Gemini API 金鑰（OCR 卡）·主題·Liquid Glass·5 種應用圖示·更新·應用資訊。 |
+
+## v0.3.5 新功能
+
+- **入帳差額確認禮貌詢問草稿（`DepositInquiry`）**：在「預計薪資單」的實際入帳金額比較中，僅在有差額時（差額為 0 或未輸入時隱藏）顯示詢問草稿預覽與精簡按鈕「複製詢問」「分享詢問」，並附記錄中的加班·夜班·特勤·公休日時間摘要與感謝語。
+- **最近 6 個月總計·依工作地點累計摘要（`PeriodTotals`）**：薪資·統計新增 `PERIOD TOTALS` 區塊，顯示總工時、加班/夜班/特勤/公休時間、稅前/實領合計與月均實領；可摺疊的「依工作地點查看累計」把各工作地點合計與「共同」追加給付/扣除分開，逐項相加與總計一致。
+- **各扣除方式實領比較（`TaxCompare`）** — 自主基準發掘：薪資單卡片內的摺疊比較，並列顯示相同應稅金額在 3.3% 扣除、四大保險、無扣除下的實領金額。
+- **交叉安全·解析器稽核**：`AppUpdater.parseReleaseJson` 拒絕非字串 `tag_name`/資源欄位、非布林 `prerelease`/`draft`（`"true"`·`1`）與 `1e999` 等 Infinity 數字；`Json`、`PayStore`、`BackupValidator`、`AppUpdater` 均以回歸測試固定拒絕錯誤逗號語法（`{"a":1 "b":2}`、`{"a":1,}`、`{,}`）。
+- **v0.3.4 程式碼修正**：修正 `NetTarget` 因 10 元截斷階梯漏掉最小稅前金額及上限提示寫成 10 億的問題，以及僅有缺勤無薪資時薪資單缺勤扣除合計不一致的問題。
+- **驗證**：JVM 單元測試 2,548/2,548 通過。版本說明：[docs/releases/v0.3.5.md](docs/releases/v0.3.5.md) · APK `PayCal-0.3.5.apk` / `PayCal-0.3.5.apk.sha256`
+- **未在真機驗證**：詢問草稿複製·分享與分享面板、累計摘要與依工作地點摺疊的 360dp 換行、扣除方式比較摺疊、依薪資上限截斷的缺勤扣除列在螢幕/PNG 上的渲染未在此建置環境（無 KVM）中執行驗證。
 
 ## v0.3.4 新功能
 
@@ -390,8 +400,8 @@ PayCal 讓你在 **像 Naver 日曆一樣一目瞭然的月曆**上記錄班表�
 
 ## 下載與安裝
 
-- Releases：<https://github.com/WaraGe/PayCal/releases/latest> — `PayCal-0.3.4.apk` 與 `PayCal-0.3.4.apk.sha256`
-- 版本說明：[docs/releases/v0.3.4.md](docs/releases/v0.3.4.md)
+- Releases：<https://github.com/WaraGe/PayCal/releases/latest> — `PayCal-0.3.5.apk` 與 `PayCal-0.3.5.apk.sha256`
+- 版本說明：[docs/releases/v0.3.5.md](docs/releases/v0.3.5.md)
 - 安裝前請驗證 SHA-256。簽章：僅 APK Signature Scheme v3（minSdk 28）。
 - 應用程式內 `[근무지 · 설정] → 앱 업데이트` 會檢查 GitHub `WaraGe/PayCal`，驗證 SHA-256 後才開啟安裝畫面。
 
@@ -418,7 +428,7 @@ set -a; . /workspace/paycal-keystore/keystore.env; set +a
 apksigner sign --ks "$PAYCAL_KEYSTORE" --ks-type JKS --ks-key-alias "$PAYCAL_KEY_ALIAS" \
   --ks-pass env:PAYCAL_STORE_PASS --key-pass env:PAYCAL_KEY_PASS \
   --v1-signing-enabled false --v2-signing-enabled false --v3-signing-enabled true \
-  --min-sdk-version 28 --out PayCal-0.3.4.apk paycal-unsigned.apk
+  --min-sdk-version 28 --out PayCal-0.3.5.apk paycal-unsigned.apk
 ```
 
 發布用金鑰庫位於儲存庫外 `/workspace/paycal-keystore/`（切勿提交 `*.jks`、`keystore.env`）。

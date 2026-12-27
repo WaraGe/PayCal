@@ -10,7 +10,7 @@ PayCal records your shifts on a **monthly calendar as clear as Naver Calendar** 
 minimum wage, statutory public holidays, the Labor Standards Act's weekly holiday allowance (주휴수당) and
 overtime / night / holiday premiums, plus 3.3% or four major insurances, down to your estimated take-home pay.
 
-Current version: **v0.3.4** (`versionCode 34`) · package `dev.warage.paycal` · license GPL-3.0-only
+Current version: **v0.3.5** (`versionCode 35`) · package `dev.warage.paycal` · license GPL-3.0-only
 
 ## Tabs & sections
 
@@ -20,6 +20,16 @@ Current version: **v0.3.4** (`versionCode 34`) · package `dev.warage.paycal` ·
 | **급여·통계 (Pay & stats)** | `SUMMARY` · `SEARCH` · `BREAKDOWN` · `BY WORKPLACE` · `WEEKLY ALLOWANCE` | Period summary by pay cycle & workplace filter (gross, net, deductions, payday D-day, goal progress bar, stats summary), recent 6-month comparison & yearly totals, shift search (fix straight from `[수정]`), itemised breakdown, per-workplace totals, weekly allowance table & weekly-allowance leak check. |
 | **스캔 (Scan)** | `SCAN` | Capture or pick a payslip/contract photo, **EXIF rotation correction**, on-device OCR (Tesseract Korean+English) / optional Gemini API, fix the work time in the result dialog with time pickers and save a template, clipboard / shared-text auto-fill. |
 | **설정 (Settings)** | `WORKPLACES` · `TEMPLATES` · `QUICK CLOCK` · `EXPORT · BACKUP` · `OCR` · `THEME` · `LIQUID GLASS` · `ICON` · `UPDATE` · `ABOUT` | Workplaces (colour · wage · break · 5+ employees · weekly allowance · tax · pay-cycle start · payday · meal · monthly goal), templates, clock-in timer, CSV/text/JSON export & backup/restore, own Gemini API key (OCR card), theme, Liquid Glass, 5 app icons, update, app info. |
+
+## What's new in v0.3.5
+
+- **Polite deposit-difference inquiry draft (`DepositInquiry`)**: in the expected payslip card's actual-deposit comparison, when there is a difference (hidden for a 0 difference or no input), a preview and compact `[Copy inquiry]`·`[Share inquiry]` buttons appear, with a recorded overtime/night/special-work/holiday hours summary and a thank-you line (the draft message stays in Korean, ready to send to a Korean employer).
+- **6-month overall & per-workplace totals (`PeriodTotals`)**: a new `PERIOD TOTALS` section in Pay & Stats shows total worked hours, overtime/night/special/holiday hours, gross/net totals and monthly average net. A collapsible `Per-workplace totals` view separates each workplace's total and a `Common` row for shared additions/deductions, so workplace totals plus common equal the overall total.
+- **Withholding comparison (`TaxCompare`)** — own benchmark find: a collapsible comparison inside the payslip card showing take-home under 3.3% withholding, the four major insurances, and no withholding for the same taxable amount (`insurance take-home is 64,170 KRW less than 3.3% · no withholding is highest`).
+- **Cross security/parser audit**: `AppUpdater.parseReleaseJson` rejects non-string `tag_name`/asset fields, non-boolean `prerelease`/`draft` (`"true"`, `1`) and non-finite numbers such as `1e999`; `Json`, `PayStore.decode`, `BackupValidator` and `AppUpdater` are pinned by regression tests to reject malformed commas (`{"a":1 "b":2}`, `{"a":1,}`, `{,}`).
+- **v0.3.4 code fixes**: `NetTarget` now finds the smallest gross across 10-won rounding steps and reports the real search limit in its unreachable message; absence deduction on payslips is capped to pay when pay is smaller than the deduction so every subtotal still adds up.
+- **Verification**: all 2,548 JVM unit checks pass. Release notes: [docs/releases/v0.3.5.md](docs/releases/v0.3.5.md) · APK `PayCal-0.3.5.apk` / `PayCal-0.3.5.apk.sha256`
+- **Not verified on device**: inquiry copy/share and the share sheet, 360dp wrapping of the totals card and per-workplace disclosure, the withholding comparison disclosure, and the capped absence-deduction line on screen/PNG were not run on a device in this build environment (no KVM).
 
 ## What's new in v0.3.4
 
@@ -392,8 +402,8 @@ Current version: **v0.3.4** (`versionCode 34`) · package `dev.warage.paycal` ·
 
 ## Download & install
 
-- Releases: <https://github.com/WaraGe/PayCal/releases/latest> — `PayCal-0.3.4.apk` and `PayCal-0.3.4.apk.sha256`
-- Release notes: [docs/releases/v0.3.4.md](docs/releases/v0.3.4.md)
+- Releases: <https://github.com/WaraGe/PayCal/releases/latest> — `PayCal-0.3.5.apk` and `PayCal-0.3.5.apk.sha256`
+- Release notes: [docs/releases/v0.3.5.md](docs/releases/v0.3.5.md)
 - Verify SHA-256 before installing. Signature: APK Signature Scheme v3 only (minSdk 28).
 - In-app: `[근무지 · 설정] → 앱 업데이트` checks GitHub `WaraGe/PayCal` and verifies SHA-256 before opening the installer.
 
@@ -420,7 +430,7 @@ set -a; . /workspace/paycal-keystore/keystore.env; set +a
 apksigner sign --ks "$PAYCAL_KEYSTORE" --ks-type JKS --ks-key-alias "$PAYCAL_KEY_ALIAS" \
   --ks-pass env:PAYCAL_STORE_PASS --key-pass env:PAYCAL_KEY_PASS \
   --v1-signing-enabled false --v2-signing-enabled false --v3-signing-enabled true \
-  --min-sdk-version 28 --out PayCal-0.3.4.apk paycal-unsigned.apk
+  --min-sdk-version 28 --out PayCal-0.3.5.apk paycal-unsigned.apk
 ```
 
 The release keystore stays outside the repo at `/workspace/paycal-keystore/` (never commit `*.jks` or `keystore.env`).

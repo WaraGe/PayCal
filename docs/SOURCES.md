@@ -756,3 +756,34 @@ WorkersNote https://workersnote.com/alba_note · 하우머치 Google Play https:
   `Authorization: Bearer …` 같은 쿼리 문자열·폼 본문·로그의 키-값 값도 `••••`로 가립니다(client_id는 비밀이 아니므로 제외).
 - **접근성**: 달력 탭 컴팩트 카드와 두 줄에 화면 읽기용 설명을 붙입니다 — Android 접근성 안내
   (https://developer.android.com/guide/topics/ui/accessibility/apps).
+
+
+## 32. 입금 차액 문의 초안·최근 6개월 누적 요약·공제 방식별 비교·JSON 엄격 감사 (v0.3.5)
+
+- **입금 차액 문의 초안 (`DepositInquiry`)**: 2026-12-27 `web_search`로 확인한 하우머치 리뷰·비교 글에서
+  「계산 옵션이 실제 명세서와 안 맞아 대조가 어렵다」, 「급여명세서를 받으면 예상 금액과 항목별로 비교해 보세요 — 차이가 날 때 흔한 원인은
+  주휴수당 포함 여부·야간/연장 가산율·4대보험 공제 시작 시점, 차액이 크면 근무일지와 급여명세서를 들고 확인해 보라」는 안내가 반복됐습니다 —
+  하우머치 - 알바 필수앱 불편 리뷰 (https://mwm.ai/apps/haumeoci-alba-pilsuaeb/1480145356),
+  하우머치 - 알바 필수앱 App Store 리뷰 (https://apps.apple.com/kr/app/%ED%95%98%EC%9A%B0%EB%A8%B8%EC%B9%98-%EC%95%8C%EB%B0%94-%ED%95%84%EC%88%98%EC%95%B1/id1480145356),
+  하우머치 급여·4대보험 정리 (https://naw.stoen13.com/%ed%95%98%ec%9a%b0%eb%a8%b8%ec%b9%98-%ec%96%b4%ed%94%8c%ec%9d%80-%eb%8b%a4%ec%96%91%ed%95%9c-%ec%97%85%ec%a2%85%ec%97%90%ec%84%9c-%ec%9d%bc%ec%9e%90%eb%a6%ac%eb%a5%bc-%ec%b0%be%ea%b3%a0%ec%9e%90/).
+  문의 문구(인사 → 예상·실제·차액 → 명세서 확인 부탁 → 기록 시간 요약 → 감사 인사)는 앱 내부에서 정했고, 금액·시간은
+  `PayCalculator.Result`·`Payslip` 값만 그대로 씁니다. 문구는 기기 안에서만 만들고 복사·공유는 사용자가 누를 때만 일어납니다(새 권한 없음).
+- **최근 6개월 누적 요약 (`PeriodTotals`)**: 새 계산 규칙을 만들지 않고 v0.0.1 `PayCalculator.calculate`·v0.3.2 `PayPeriod.rangeFor`·
+  `PayAdjustment`를 그대로 불러 6개월을 합산합니다. 월평균을 기록이 있는 달 수로 나누는 방식은 v0.0.7 `RecentMonths`와 같습니다.
+  공통 추가 지급·차감을 `공통` 줄로 분리해 「근무지별 합 + 공통 = 전체 합」이 되도록 한 것은 v0.3.4 CSV Golden 대조에서 확인한
+  합계 구조(근무지별 합에 공통 추가 지급의 공제를 더하면 세전·공제·실수령이 1원까지 일치)를 이어받은 것입니다.
+- **공제 방식별 실수령 비교 (`TaxCompare`)** — 자체 벤치마크 발굴: 같은 리뷰에서 「4대보험 또는 3.3%를 취향에 따라 반영할 수 있는 점이 좋다」,
+  정리 글에서 「하우머치 세금 설정에서 4대보험과 3.3% 중 하나를 고를 수 있으니 계약 형태에 맞게 선택해야 한다」고 설명하는데도
+  두 방식의 실수령 차이를 한눈에 보여 주는 곳이 없었습니다. 공제는 기존 `PayCalculator.deductionsFor`(3.3%: 소득세 3%+지방소득세 0.3%,
+  4대보험: 2026 근로자 요율 국민연금 4.75%·건강보험 3.595%·장기요양 건강보험료의 13.14%·고용보험 0.9%, 원 단위 버림 후 10원 미만 절사)를
+  그대로 씁니다. 출처: 위 하우머치 App Store 리뷰·stoen 정리(https://naw.stoen13.com/%ed%95%98%ec%9a%b0%eb%a8%b8%ec%b9%98-%ec%96%b4%ed%94%8c%ec%9d%80-%eb%8b%a4%ec%96%91%ed%95%9c-%ec%97%85%ec%a2%85%ec%97%90%ec%84%9c-%ec%9d%bc%ec%9e%90%eb%a6%ac%eb%a5%bc-%ec%b0%be%ea%b3%a0%ec%9e%90/).
+- **JSON 엄격 타입·유한 숫자·쉼표 문법**: JSON text는 값 하나 뒤 공백만 허용하고(`JSON-text = ws value ws`), 객체·배열의 쉼표는 항목 사이에만
+  옵니다 — RFC 8259 §2(https://www.rfc-editor.org/rfc/rfc8259#section-2)·§4(https://www.rfc-editor.org/rfc/rfc8259#section-4)·§5
+  (https://www.rfc-editor.org/rfc/rfc8259#section-5). JSON 숫자는 IEEE 754 배정밀도 범위를 넘는 지수(`1e999` 등)가 Infinity로 파싱될 수 있어
+  유한한 값만 받습니다 — `Double.isFinite` (https://docs.oracle.com/javase/8/docs/api/java/lang/Double.html#isFinite-double-).
+  `tag_name`·자산 필드의 문자열 타입과 `prerelease`·`draft`의 불리언 타입은 GitHub Releases API 응답 형식
+  (https://docs.github.com/en/rest/releases/releases)을 따릅니다.
+- **`NetTarget` 10원 절사 계단**: 4대보험·3.3% 공제의 `floor10`(원 단위 버림 후 10원 미만 절사) 때문에 실수령이 세전에 대해 단조가 아니라는 점은
+  v0.3.4 Golden 금액(연장 20,993·야간 6,998·휴일 25,658 등)에서 쓰는 기존 공제 규칙 그대로이며, v0.3.5에서 이분 탐색 뒤 되짚기로 최소 세전을
+  보장합니다. 결근 차감을 지급분까지만 보여 주는 것은 `PayCalculator`가 세전을 0 미만으로 내리지 않는 규칙(`Math.max(0, … - absenceDeduct)`)과
+  명세서 합계(지급 합 − 결근 차감 = 세전 합계, 근로기준법 시행령 제27조의2 임금명세서, https://www.law.go.kr/법령/근로기준법시행령)를 맞추기 위함입니다.

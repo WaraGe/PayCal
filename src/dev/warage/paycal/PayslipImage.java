@@ -205,7 +205,9 @@ public final class PayslipImage {
     // v0.3.4: 결근 차감은 PayCalculator가 세전(gross) 안에서 이미 빠지게 계산한다 — 공제 구역에 있으면
     // 지급 줄 합 ≠ 총지급, 공제 줄 합 ≠ 총공제 관계가 깨져 명세서가 스스로 안 맞춘다.
     // 세전 합계 앞에 음수 지급 줄로 두면 지급 합 − 결근 차감 = 총지급, 총지급 − 총공제 = 실수령액이 1원까지 맞는다.
-    payRows += addIf(out, "무급휴가·결근 차감", charge(r.absenceDeduct));
+    // v0.3.5: 세전이 0으로 잘리는 달에는 지급분까지만 차감해 보여 주어 합이 계속 맞는다.
+    payRows += addIf(out, Payslip.absenceCapped(r) ? "무급휴가·결근 차감(지급분까지)" : "무급휴가·결근 차감",
+        charge(Payslip.effectiveAbsenceDeduct(r)));
     out.add(new Row(KIND_TOTAL, "총지급 (세전)", r.gross));
 
     out.add(section("공제 내역"));

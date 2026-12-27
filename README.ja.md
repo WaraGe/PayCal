@@ -9,7 +9,7 @@
 PayCal は **Naver カレンダーのように見やすい月間カレンダー**に勤務を記録し、韓国の 2026・2027 年最低賃金、法定休日、
 労働基準法の週休手当（주휴수당）・時間外・深夜・休日割増、3.3% または四大保険の控除を計算して、推定手取り額まで表示します。
 
-現在のバージョン：**v0.3.4**（`versionCode 34`）· パッケージ `dev.warage.paycal` · ライセンス GPL-3.0-only
+現在のバージョン：**v0.3.5**（`versionCode 35`）· パッケージ `dev.warage.paycal` · ライセンス GPL-3.0-only
 
 ## タブとセクション
 
@@ -19,6 +19,16 @@ PayCal は **Naver カレンダーのように見やすい月間カレンダー*
 | **급여·통계（給与・統計）** | `SUMMARY` · `SEARCH` · `BREAKDOWN` · `BY WORKPLACE` · `WEEKLY ALLOWANCE` | 정산 월·근무지 필터 기준 정산 요약(세전·실수령·공제·급여일 D-day·목표 진행률·통계 요약), 최근 6개월 비교·연간 누적, 근무 검색(`[수정]`), 항목별 상세, 근무지별 집계, 주차별 주휴수당 표·주휴 누수 점검. |
 | **스캔（スキャン）** | `SCAN` | 급여명세서·근로계약서 사진 촬영·선택, **EXIF 회전 보정**, 단말 내 OCR(Tesseract 한국어+영어)·선택형 Gemini API, 결과 창에서 시간 피커로 근무 시간을 고쳐 템플릿 저장, 클립보드·공유 글자 자동 입력. |
 | **설정（設定）** | `WORKPLACES` · `TEMPLATES` · `QUICK CLOCK` · `EXPORT · BACKUP` · `OCR` · `THEME` · `LIQUID GLASS` · `ICON` · `UPDATE` · `ABOUT` | 근무지 관리·템플릿·출퇴근 타이머·CSV/텍스트/JSON 내보내기와 백업/복원·본인 Gemini API 키(OCR 카드)·테마·리퀴드 글래스·앱 아이콘 5종·업데이트·앱 정보. |
+
+## v0.3.5 の新機能
+
+- **入金差額確認用の丁寧な問い合わせ文面ドラフト（`DepositInquiry`）**: 「予想給与明細」の実際の入金額比較で、差額があるときだけ（差額 0・未入力は非表示）文面プレビューとコンパクトなボタン「問い合わせ文面をコピー」「問い合わせ文面を共有」を表示し、記録上の残業・深夜・特勤・祝日時間の要約とお礼の一文を添えます（文面は韓国語のまま）。
+- **直近 6 か月の合計・勤務先別サマリー（`PeriodTotals`）**: 給与・統計に `PERIOD TOTALS` セクションを追加し、総勤務時間・残業/深夜/特勤/祝日時間・税込/手取り合計・月平均手取りをまとめて表示。折りたたみの「勤務先別の累計を見る」で勤務先別の合計と「共通」の追加支給・控除を分け、勤務先別 + 共通 = 全体になります。
+- **控除方式別の手取り比較（`TaxCompare`）** — 独自ベンチマークの発掘: 明細カード内の折りたたみで、同じ課税対象額に対する 3.3% 控除・4大保険・控除なしの手取りを並べて比較します。
+- **クロスセキュリティ・パーサー監査**: `AppUpdater.parseReleaseJson` は非文字列の `tag_name`/アセットフィールド、非ブールの `prerelease`/`draft`（`"true"`・`1`）、`1e999` などの Infinity 数値を拒否。`Json`・`PayStore`・`BackupValidator`・`AppUpdater` が不正なカンマ構文（`{"a":1 "b":2}`・`{"a":1,}`・`{,}`）を拒否することを回帰テストで固定しました。
+- **v0.3.4 コードの修正**: 10 円切り捨ての段差で最小の税込額を見落としていた `NetTarget` と上限案内が 10 億固定だった問題、欠勤のみで支給がない月の明細の欠勤控除合計の不一致を修正しました。
+- **検証**: JVM 単体テスト 2,548/2,548 通過。リリースノート: [docs/releases/v0.3.5.md](docs/releases/v0.3.5.md) · APK `PayCal-0.3.5.apk` / `PayCal-0.3.5.apk.sha256`
+- **実機未検証**: 問い合わせ文面のコピー・共有と共有シート、累計サマリー・勤務先別折りたたみの 360dp 折り返し、控除方式比較の折りたたみ、支給分上限の欠勤控除行の画面・PNG 描画はこのビルド環境（KVM なし）で実行検証していません。
 
 ## v0.3.4 の新機能
 
@@ -390,8 +400,8 @@ PayCal は **Naver カレンダーのように見やすい月間カレンダー*
 
 ## ダウンロードとインストール
 
-- リリース：<https://github.com/WaraGe/PayCal/releases/latest> — `PayCal-0.3.4.apk` と `PayCal-0.3.4.apk.sha256`
-- リリースノート：[docs/releases/v0.3.4.md](docs/releases/v0.3.4.md)
+- リリース：<https://github.com/WaraGe/PayCal/releases/latest> — `PayCal-0.3.5.apk` と `PayCal-0.3.5.apk.sha256`
+- リリースノート：[docs/releases/v0.3.5.md](docs/releases/v0.3.5.md)
 - インストール前に SHA-256 を確認してください。署名：APK Signature Scheme v3 のみ（minSdk 28）。
 - アプリ内 `[근무지 · 설정] → 앱 업데이트` が GitHub `WaraGe/PayCal` を確認し、SHA-256 検証後にのみインストーラーを開きます。
 
@@ -418,7 +428,7 @@ set -a; . /workspace/paycal-keystore/keystore.env; set +a
 apksigner sign --ks "$PAYCAL_KEYSTORE" --ks-type JKS --ks-key-alias "$PAYCAL_KEY_ALIAS" \
   --ks-pass env:PAYCAL_STORE_PASS --key-pass env:PAYCAL_KEY_PASS \
   --v1-signing-enabled false --v2-signing-enabled false --v3-signing-enabled true \
-  --min-sdk-version 28 --out PayCal-0.3.4.apk paycal-unsigned.apk
+  --min-sdk-version 28 --out PayCal-0.3.5.apk paycal-unsigned.apk
 ```
 
 リリース用キーストアはリポジトリ外 `/workspace/paycal-keystore/` にあります（`*.jks`・`keystore.env` はコミット禁止）。
