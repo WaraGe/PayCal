@@ -8,16 +8,16 @@
 
 Record shifts on a calendar to estimate wages, allowances, deductions and take-home pay for each workplace in South Korea.
 
-Current version: **v0.4.2** (`versionCode 42`) · package `dev.warage.paycal` · license GPL-3.0-only
+Current version: **v0.4.3** (`versionCode 43`) · package `dev.warage.paycal` · license GPL-3.0-only
 
-**New in v0.4.2**: a ground-up redesign of the screen structure in the style of Toss and Apple finance apps. The home screen drops card boxes and explanatory copy for a **38sp hero net-pay figure**, a one-line summary, **one primary CTA (`Record today's shift`)**, and clean rows separated only by 1dp rules. The calendar removes cell borders and grid lines, keeping just the date, a small dot and the estimated amount, while long guidance moved into the `?` help toggle. The floating tab bar has **0% frost blur**: both the outer capsule and the selected pill are **clear translucent crystal glass** with a thin white specular rim, top lens highlight, solid selected ink (#111111/#FFFFFF), 1.07x grab magnification, spring snap and haptics. Spacing uses only 8/16/24dp, touch targets are at least 48x48dp and adjacent buttons stay 8dp apart. All existing features, 2 permissions, opaque dialogs and 5 icons are unchanged.
+**New in v0.4.3**: the home (calendar) tab is rebuilt as a **full, living main calendar**. A compact header (one-line workplace + add/theme) sits above a **monthly estimated net-pay band** (`2,619,527원 · 18 days · 50h overtime`; tap to open Pay & Stats), and the full-width clean calendar in the center gives every date a subtle status dot, a short tag (`16-22`, `annual`, `off`, `leave`, `OT+2`, `special`) and the day's expected pay in tabular-nums, with a ring for today and an inverted circle + highlight for the selected day. Directly under the calendar, a **selected-day summary + one-tap record bar** (`[Normal]` `[Overtime +]` `[Day off]` `[Details]`, 48dp tall, 8dp gaps) lets you record and edit without leaving the tab. The **crystal glass** floating tab bar (0% blur, specular rim, top lens, 1.07× grab, springs, haptics), the 5-rule spacing system, 2 permissions, opaque dialogs, 5 icons and all existing features (severance, OCR, split deposits, weekly/annual, backup, languages) stay unchanged.
 
 ## Download & install
 
 <div align="left">
 
-- Releases: <https://github.com/WaraGe/PayCal/releases/latest> — `PayCal-0.4.2.apk` and `PayCal-0.4.2.apk.sha256`
-- Release notes: [docs/releases/v0.4.2.md](docs/releases/v0.4.2.md)
+- Releases: <https://github.com/WaraGe/PayCal/releases/latest> — `PayCal-0.4.3.apk` and `PayCal-0.4.3.apk.sha256`
+- Release notes: [docs/releases/v0.4.3.md](docs/releases/v0.4.3.md)
 - Verify SHA-256 before installing. Signature: APK Signature Scheme v3 only (minSdk 28).
 
 </div>
@@ -94,7 +94,7 @@ Requirements: JDK 17, Android SDK platform 35 + build-tools 35.0.0 (`aapt2`, `d8
 
 ```bash
 ./build.sh                 # → paycal-unsigned.apk (uses ANDROID_HOME or /workspace/.cache/toolchain/sdk)
-sh tests/run-tests.sh      # desktop JVM unit tests (2,724 checks)
+sh tests/run-tests.sh      # desktop JVM unit tests (2,763 checks)
 ```
 
 </div>
@@ -108,7 +108,7 @@ set -a; . /workspace/paycal-keystore/keystore.env; set +a
 apksigner sign --ks "$PAYCAL_KEYSTORE" --ks-type JKS --ks-key-alias "$PAYCAL_KEY_ALIAS" \
   --ks-pass env:PAYCAL_STORE_PASS --key-pass env:PAYCAL_KEY_PASS \
   --v1-signing-enabled false --v2-signing-enabled false --v3-signing-enabled true \
-  --min-sdk-version 28 --out PayCal-0.4.2.apk paycal-unsigned.apk
+  --min-sdk-version 28 --out PayCal-0.4.3.apk paycal-unsigned.apk
 ```
 
 </div>

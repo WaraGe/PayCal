@@ -8,16 +8,16 @@
 
 在日历中记录排班，按工作地点估算韩国的工资、津贴、扣款和实发金额。
 
-当前版本：**v0.4.2**（`versionCode 42`）· 包名 `dev.warage.paycal` · 许可证 GPL-3.0-only
+当前版本：**v0.4.3**（`versionCode 43`）· 包名 `dev.warage.paycal` · 许可证 GPL-3.0-only
 
-**v0.4.2 新功能**：以 Toss、Apple 金融应用风格彻底重做界面结构。首页去掉卡片框与说明文字，改为 **38sp 超大字实发金额**、一行摘要、**单一主操作（`记录今天的工作`）**以及只用 1dp 分隔线整理的清爽列表。日历去掉单元格边框与网格线，只保留日期、小圆点与预计金额，长说明收进 `?` 帮助。底部标签栏 **0% 磨砂模糊**，外胶囊与选中胶囊全部为**清晰的半透明水晶玻璃**（细白色高光边缘、顶部镜面高光，选中文字 #111111/#FFFFFF，按住放大 1.07 倍、弹簧吸附、触觉反馈）。间距只用 8/16/24dp，按钮触控区域至少 48×48dp，相邻按钮间隔 8dp。原有功能、2 项权限、不透明弹窗与 5 种图标均保持不变。
+**v0.4.3 新功能**：首页（日历）标签重做为**饱满鲜活的主日历**。紧凑页眉（一行工作地 + 添加·主题）下方是**本月预计实发金额条**（`2,619,527원 · 工作 18 天 · 加班 50h`，点击前往工资·统计），中央全宽简洁日历为每一天加上淡淡的状态点、简短标签（`16-22`·`年假`·`休息`·`请假`·`연+2`·`特勤`）与预计金额（tabular-nums），今天显示圆环、选中日显示反色圆与高亮。日历正下方是**所选日期摘要 + 一键记录栏**（`[正常]` `[加班 +]` `[休息]` `[详情]`，48dp 高·8dp 间距），不用切换标签即可记录和编辑。**清晰水晶玻璃**悬浮标签栏（0% 模糊·高光边框·顶部镜片·1.07 倍·弹性·振动）、5 大留白公式、2 个权限、不透明对话框、5 种图标以及既有功能（退职金·OCR·分批入账·周薪/年度·备份·多语言）全部保留。
 
 ## 下载与安装
 
 <div align="left">
 
-- Releases：<https://github.com/WaraGe/PayCal/releases/latest> — `PayCal-0.4.2.apk` 与 `PayCal-0.4.2.apk.sha256`
-- 发行说明：[docs/releases/v0.4.2.md](docs/releases/v0.4.2.md)
+- Releases：<https://github.com/WaraGe/PayCal/releases/latest> — `PayCal-0.4.3.apk` 与 `PayCal-0.4.3.apk.sha256`
+- 发行说明：[docs/releases/v0.4.3.md](docs/releases/v0.4.3.md)
 - 安装前请校验 SHA-256。签名：仅 APK Signature Scheme v3（minSdk 28）。
 
 </div>
@@ -93,7 +93,7 @@
 
 ```bash
 ./build.sh                 # → paycal-unsigned.apk（使用 ANDROID_HOME 或 /workspace/.cache/toolchain/sdk）
-sh tests/run-tests.sh      # 桌面 JVM 单元测试（2,724 项检查）
+sh tests/run-tests.sh      # 桌面 JVM 单元测试（2,763 项检查）
 ```
 
 </div>
@@ -107,7 +107,7 @@ set -a; . /workspace/paycal-keystore/keystore.env; set +a
 apksigner sign --ks "$PAYCAL_KEYSTORE" --ks-type JKS --ks-key-alias "$PAYCAL_KEY_ALIAS" \
   --ks-pass env:PAYCAL_STORE_PASS --key-pass env:PAYCAL_KEY_PASS \
   --v1-signing-enabled false --v2-signing-enabled false --v3-signing-enabled true \
-  --min-sdk-version 28 --out PayCal-0.4.2.apk paycal-unsigned.apk
+  --min-sdk-version 28 --out PayCal-0.4.3.apk paycal-unsigned.apk
 ```
 
 </div>

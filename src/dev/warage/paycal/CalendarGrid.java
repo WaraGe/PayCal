@@ -29,6 +29,10 @@ public final class CalendarGrid {
     public int minutes;
     public long pay; // 그날 예상 급여(주휴 제외)
     public int absentCount;
+    /** v0.4.3: 그날 연장 시간(분) — 달력 칸 「연+2」 태그에 쓴다. */
+    public int overtimeMinutes;
+    /** v0.4.3: 그날 특근 표시가 있는지 — 달력 칸 「특근」 태그에 쓴다. */
+    public boolean specialWork;
   }
 
   /** 한 달을 일~토 7칸 주 단위로 나눈 격자(월 시작 전후는 inMonth=false). */
@@ -104,6 +108,8 @@ public final class CalendarGrid {
               c.minutes = ds.minutes;
               c.pay = ds.pay;
               c.absentCount = ds.absentCount;
+              c.overtimeMinutes = ds.overtimeMinutes;
+              c.specialWork = ds.specialWork;
             }
           }
         }

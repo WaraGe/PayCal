@@ -8,16 +8,16 @@
 
 カレンダーに勤務時間を記録し、韓国での給与・手当・控除額・手取りの目安を勤務先ごとに確認できます。
 
-現在のバージョン：**v0.4.2**（`versionCode 42`）· パッケージ `dev.warage.paycal` · ライセンス GPL-3.0-only
+現在のバージョン：**v0.4.3**（`versionCode 43`）· パッケージ `dev.warage.paycal` · ライセンス GPL-3.0-only
 
-**v0.4.2 の新機能**：Toss・Apple の金融アプリのように画面構造を一から作り直しました。ホームはカード枠と説明文をなくし、**38sp の超大型ヒーロー手取り額**・1 行の要約・**主 CTA 1 つ（`今日の勤務を記録`）**・1dp の区切り線だけのすっきりしたリストにしました。カレンダーはセルの枠線とグリッド線をなくし、日付・小さな点・予想金額だけを残し、長い案内は `?` ヘルプに折りたたみました。下部タブバーは**すりガラスぼかし 0%**、外側カプセルも選択ピルもすべて**鮮明な半透明クリスタルガラス**（細い白のスペキュラールリム・上部レンズハイライト、選択インク #111111/#FFFFFF、つかむと 1.07 倍・スプリングスナップ・ハプティクス）にしました。余白は 8/16/24dp のみ、ボタンのタッチ領域は 48×48dp 以上、隣接ボタンの間隔は 8dp に統一。既存機能・権限 2 つ・不透明ダイアログ・アイコン 5 種はそのままです。
+**v0.4.3 の新機能**：ホーム（カレンダー）タブを**いっぱいに満ちたメインカレンダー**に作り直しました。コンパクトヘッダー（勤務先 1 行＋追加・テーマ）の下に**月の予想手取り額バンド**（`2,619,527원 · 勤務 18 日 · 残業 50h`、タップで給与・統計へ）、中央のフル幅クリーンカレンダーには勤務種別ごとの淡い状態ドット・短いタグ（`16-22`・`年休`・`休み`・`休暇`・`연+2`・`특근`）・予想金額（tabular-nums）、今日はリング、選択日は反転円＋ハイライトを表示します。カレンダー直下の**選択日の要約＋ワンタップ記録バー**（`[通常]` `[残業 +]` `[休み]` `[詳細]`、高さ 48dp・間隔 8dp）でタブを移らずに記録・編集できます。**鮮やかなクリスタルガラス**のフローティングタブバー（ブラー 0%・スペキュラーの縁・上部レンズ・1.07 倍・スプリング・ハプティクス）、余白 5 大公式、権限 2 つ、不透明ダイアログ、アイコン 5 種と既存機能（退職金・OCR・分割入金・週給/年間・バックアップ・多言語）はそのままです。
 
 ## ダウンロードとインストール
 
 <div align="left">
 
-- リリース：<https://github.com/WaraGe/PayCal/releases/latest> — `PayCal-0.4.2.apk` と `PayCal-0.4.2.apk.sha256`
-- リリースノート：[docs/releases/v0.4.2.md](docs/releases/v0.4.2.md)
+- リリース：<https://github.com/WaraGe/PayCal/releases/latest> — `PayCal-0.4.3.apk` と `PayCal-0.4.3.apk.sha256`
+- リリースノート：[docs/releases/v0.4.3.md](docs/releases/v0.4.3.md)
 - インストール前に SHA-256 を確認してください。署名：APK Signature Scheme v3 のみ（minSdk 28）。
 
 </div>
@@ -93,7 +93,7 @@
 
 ```bash
 ./build.sh                 # → paycal-unsigned.apk（ANDROID_HOME か /workspace/.cache/toolchain/sdk を使用）
-sh tests/run-tests.sh      # デスクトップ JVM 単体テスト（2,724 チェック）
+sh tests/run-tests.sh      # デスクトップ JVM 単体テスト（2,763 チェック）
 ```
 
 </div>
@@ -107,7 +107,7 @@ set -a; . /workspace/paycal-keystore/keystore.env; set +a
 apksigner sign --ks "$PAYCAL_KEYSTORE" --ks-type JKS --ks-key-alias "$PAYCAL_KEY_ALIAS" \
   --ks-pass env:PAYCAL_STORE_PASS --key-pass env:PAYCAL_KEY_PASS \
   --v1-signing-enabled false --v2-signing-enabled false --v3-signing-enabled true \
-  --min-sdk-version 28 --out PayCal-0.4.2.apk paycal-unsigned.apk
+  --min-sdk-version 28 --out PayCal-0.4.3.apk paycal-unsigned.apk
 ```
 
 </div>

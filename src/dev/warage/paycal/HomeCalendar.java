@@ -1,0 +1,441 @@
+// SPDX-License-Identifier: GPL-3.0-only
+// PayCal v0.4.3 — 홈(달력) 탭의 "꽉 찬 메인 캘린더" 문구·원탭 기록 로직 (순수 Java, Android 의존 없음).
+package dev.warage.paycal;
+
+import java.time.LocalDate;
+import java.util.ArrayList;
+import java.util.List;
+
+/**
+ * v0.4.3 홈(캘린더) 탭 — 살아 있는 달력 칸의 짧은 태그(예: {@code 16-22} · {@code 연+2} · {@code 휴무})와
+ * 달력 아래 「선택한 날 요약 + 원탭 빠른 기록 바」의 문구·동작을 한곳에 모은 순수 Java 로직이다.
+ *
+ * <p>원탭 기록은 모두 기존 데이터 규칙을 그대로 따른다.
+ * <ul>
+ *   <li><b>정상</b>: 그 날에 근무가 없으면 정상 근무 한 건을 추가한다. 정직원(월급제)은 기본 출퇴근 시간
+ *       창(예: 16:00~22:00)을, 그 밖에는 그 근무지의 가장 최근 근무 시간을 쓰고, 기록이 없으면 09:00~15:00를 쓴다.
+ *       휴무 기록이 있는 날에 추가하면 기존 편집 창과 같은 규칙으로 특근({@code specialWork})으로 표시한다.</li>
+ *   <li><b>연장 +</b>: 그 날 근무의 종료 시각을 2시간({@link #OVERTIME_STEP_MINUTES}) 뒤로 늘린다.
+ *       근무가 없으면 정상 근무를 만든 뒤 2시간 늘린다. 24시간 상한을 넘기면 추가하지 않는다.</li>
+ *   <li><b>휴무</b>: 그 날에 정기 휴무({@link LeaveEntry#KIND_REGULAR})를 기록한다. 근무가 있으면 기존 규칙대로
+ *       특근으로 표시한다. 이미 휴무·휴가가 있으면 덮어쓰지 않고 안내만 돌려준다.</li>
+ * </ul>
+ */
+public final class HomeCalendar {
+  private HomeCalendar() {}
+
+  /** v0.4.3 「연장 +」 원탭 한 번이 늘리는 시간(분) — 2시간. */
+  public static final int OVERTIME_STEP_MINUTES = 120;
+  /** 정상 근무 기본 시작 시각(09:00). */
+  public static final int DEFAULT_START_MIN = 9 * 60;
+  /** 정상 근무 기본 종료 시각(15:00). */
+  public static final int DEFAULT_END_MIN = 15 * 60;
+
+  // ---------------------------------------------------------------- month band
+
+  /**
+   * v0.4.3 상단 컴팩트 월 예상 실수령액 요약 띠 문구 — 예: {@code 2,619,527원 · 근무 18일 · 연장 50h}.
+   * 기록이 없으면 {@code 0원 · 아직 근무 기록 없음}.
+   */
+  public static String payBand(long net, int workedDays, int overtimeMinutes) {
+    long amount = Math.max(0L, net);
+    StringBuilder sb = new StringBuilder();
+    sb.append(PayRules.won(amount)).append("원");
+    if (workedDays <= 0 && amount == 0L) return sb.append(" · 아직 근무 기록 없음").toString();
+    sb.append(" · 근무 ").append(Math.max(0, workedDays)).append("일");
+    if (overtimeMinutes > 0) sb.append(" · 연장 ").append(PayRules.hoursShort(overtimeMinutes));
+    return sb.toString();
+  }
+
+  // ---------------------------------------------------------------- calendar cell tags
+
+  /** 시각을 달력 칸용 짧은 시 표기로 — 정시는 {@code 16}, 반시각은 {@code 9:30}, 자정 넘김은 0~23시로 접는다. */
+  static String shortHour(int minutes) {
+    int m = ((minutes % 1440) + 1440) % 1440;
+    int h = m / 60;
+    int mm = m % 60;
+    if (mm == 0) return String.valueOf(h);
+    return h + ":" + (mm < 10 ? "0" : "") + mm;
+  }
+
+  /** v0.4.3 달력 칸 짧은 시간 태그 — {@code 16-22} · {@code 9-15} · {@code 16-24}(자정) · 반시각 {@code 9:30-18}. */
+  public static String timeTag(Shift s) {
+    if (s == null) return "";
+    if (s.endMin == s.startMin) return "";
+    int end = s.endMin;
+    if (end < s.startMin) end += 1440;
+    String endLabel = end == 1440 ? "24" : shortHour(end);
+    return shortHour(s.startMin) + "-" + endLabel;
+  }
+
+  /** v0.4.3 달력 칸 연장 태그 — {@code 연+2} · {@code 연+1.5} (30분 단위는 소수 한 자리). */
+  public static String overtimeTag(int overtimeMinutes) {
+    if (overtimeMinutes <= 0) return "";
+    double h = Math.round(overtimeMinutes / 60.0 * 10.0) / 10.0;
+    String s = h == Math.rint(h) ? String.valueOf((long) h) : String.valueOf(h);
+    return "연+" + s;
+  }
+
+  /** v0.4.3 달력 칸 휴무·휴가 짧은 태그 — 휴무 / 휴무+ / 연차 / 반차 / 유급 / 무급. */
+  public static String leaveTag(LeaveEntry e) {
+    if (e == null) return "";
+    String k = LeaveEntry.normalizeKind(e.kind);
+    if (LeaveEntry.KIND_REGULAR.equals(k)) return "휴무";
+    if (LeaveEntry.KIND_EXTRA.equals(k)) return "휴무+";
+    if (LeaveEntry.KIND_ANNUAL.equals(k)) return "연차";
+    if (LeaveEntry.KIND_HALF.equals(k)) return "반차";
+    if (LeaveEntry.KIND_OTHER.equals(k)) return "유급";
+    return "무급";
+  }
+
+  /** 달력 칸 첫 번째(주) 태그 — 근무 시간태그 · 휴가 · 결근 · 휴무/휴가 기록 · 공휴일 이름 순. 없으면 "". */
+  public static String cellTag(CalendarGrid.Cell cell) {
+    if (cell == null || !cell.inMonth) return "";
+    Shift work = firstWorkingShift(cell.shifts);
+    if (work != null) return timeTag(work);
+    Shift leave = firstLeaveShift(cell.shifts);
+    if (leave != null) return leave.leaveShortLabel();
+    if (cell.absentCount > 0) return "결근";
+    if (!cell.leaves.isEmpty()) return leaveTag(cell.leaves.get(0));
+    if (cell.holidayName != null && !cell.holidayName.isEmpty()) return cell.holidayName;
+    return "";
+  }
+
+  /** 달력 칸 두 번째 태그 — 연장 {@code 연+2} 또는 특근 {@code 특근}. 근무가 없으면 "". */
+  public static String extraTag(CalendarGrid.Cell cell) {
+    if (cell == null || !cell.inMonth) return "";
+    if (firstWorkingShift(cell.shifts) == null) return "";
+    if (cell.overtimeMinutes > 0) return overtimeTag(cell.overtimeMinutes);
+    for (Shift s : cell.shifts) {
+      if (s != null && s.specialWork && !s.absent && !s.isLeave()) return "특근";
+    }
+    return "";
+  }
+
+  /** 그날 첫 번째 실제 근무(결근·휴가 아님) — 시작 시각 순. 없으면 null. */
+  public static Shift firstWorkingShift(List<Shift> dayShifts) {
+    if (dayShifts == null) return null;
+    Shift best = null;
+    for (Shift s : dayShifts) {
+      if (s == null || s.absent || s.isLeave()) continue;
+      if (best == null || s.startMin < best.startMin) best = s;
+    }
+    return best;
+  }
+
+  /** 그날 첫 번째 휴가 근무(연차·반차·무급) — 없으면 null. */
+  public static Shift firstLeaveShift(List<Shift> dayShifts) {
+    if (dayShifts == null) return null;
+    for (Shift s : dayShifts) if (s != null && s.isLeave()) return s;
+    return null;
+  }
+
+  // ---------------------------------------------------------------- selected-day summary
+
+  /** v0.4.3 달력 아래 선택한 날 요약 한 벌 — 제목·설명·금액·접근성 문장. */
+  public static final class DayView {
+    public String title = "";
+    public String detail = "";
+    public String amount = "";
+    public String a11y = "";
+  }
+
+  /** 선택한 날짜의 상태와 예상 금액을 요약한다(목록은 화면에 보이는 근무지·근무 필터 그대로). */
+  public static DayView dayView(LocalDate date, List<Workplace> workplaces, List<Shift> shifts,
+      List<LeaveEntry> leaves) {
+    DayView v = new DayView();
+    if (date == null) return v;
+    String[] wd = {"월", "화", "수", "목", "금", "토", "일"};
+    StringBuilder title = new StringBuilder();
+    title.append(date.getMonthValue()).append("월 ").append(date.getDayOfMonth()).append("일 (")
+        .append(wd[date.getDayOfWeek().getValue() - 1]).append(")");
+    Holiday.Day h = Holiday.find(date);
+    if (h != null) title.append(" · ").append(h.shortLabel());
+    v.title = title.toString();
+
+    String iso = date.toString();
+    List<Shift> dayShifts = new ArrayList<>();
+    if (shifts != null) {
+      for (Shift s : shifts) if (s != null && iso.equals(s.date)) dayShifts.add(s);
+    }
+    List<LeaveEntry> dayLeaves = new ArrayList<>();
+    if (leaves != null) {
+      for (LeaveEntry e : leaves) if (e != null && iso.equals(e.date)) dayLeaves.add(e);
+    }
+
+    if (dayShifts.isEmpty() && dayLeaves.isEmpty()) {
+      v.detail = "기록 없음 · 아래 버튼으로 바로 기록하세요";
+      v.amount = "";
+      v.a11y = v.title + ", 기록 없음";
+      return v;
+    }
+
+    List<Shift> work = new ArrayList<>();
+    Shift leaveShift = null;
+    int absent = 0;
+    int worked = 0;
+    boolean special = false;
+    for (Shift s : dayShifts) {
+      if (s.absent) { absent++; continue; }
+      if (s.isLeave()) { if (leaveShift == null) leaveShift = s; continue; }
+      work.add(s);
+      worked += s.workedMinutes();
+      if (s.specialWork) special = true;
+    }
+    Shift firstWork = firstWorkingShift(work);
+
+    if (firstWork != null) {
+      PayCalculator.Result r = PayCalculator.calculate(workplaces, shifts, date, date.plusDays(1), null, null, null);
+      PayCalculator.DaySummary ds = r == null ? null : r.day(date);
+      int ot = ds == null ? 0 : ds.overtimeMinutes;
+      int night = ds == null ? 0 : ds.nightMinutes;
+      long pay = ds == null ? 0L : ds.pay;
+      Workplace fw = null;
+      if (workplaces != null) {
+        for (Workplace w : workplaces) {
+          if (w != null && w.id != null && w.id.equals(firstWork.workplaceId)) { fw = w; break; }
+        }
+      }
+      StringBuilder d = new StringBuilder();
+      if (work.size() == 1) {
+        d.append(firstWork.timeLabel()).append(" · ").append(PayRules.hoursLabel(firstWork.workedMinutes()));
+      } else {
+        d.append("근무 ").append(work.size()).append("건 · ").append(PayRules.hoursLabel(worked))
+            .append(" · ").append(firstWork.timeLabel()).append(" 외");
+      }
+      if (ot > 0) d.append(" · 연장 ").append(PayRules.hoursLabel(ot));
+      if (special) d.append(" · 특근");
+      if (night > 0) d.append(" · 야간 ").append(PayRules.hoursLabel(night));
+      if (h != null) d.append(" · 공휴일");
+      v.detail = d.toString();
+      boolean salaried = fw != null && fw.isSalaried();
+      if (salaried) {
+        v.amount = pay > 0 ? "+" + PayRules.won(pay) + "원" : "기본급";
+      } else {
+        v.amount = pay > 0 ? PayRules.won(pay) + "원" : "";
+      }
+      v.a11y = v.title + ", " + v.detail
+          + (v.amount.isEmpty() ? "" : ", " + ("기본급".equals(v.amount) ? "월 기본급 포함" : v.amount));
+      return v;
+    }
+
+    if (leaveShift != null) {
+      if (leaveShift.isPaidLeave()) {
+        v.detail = leaveShift.leaveLabel() + " · 유급 " + PayRules.hoursLabel(leaveShift.leavePaidMinutes());
+      } else {
+        v.detail = leaveShift.leaveLabel() + " · 무급";
+      }
+      PayCalculator.Result r = PayCalculator.calculate(workplaces, shifts, date, date.plusDays(1), null, null, null);
+      PayCalculator.DaySummary ds = r == null ? null : r.day(date);
+      long pay = ds == null ? 0L : ds.pay;
+      v.amount = pay > 0 ? PayRules.won(pay) + "원" : "";
+      v.a11y = v.title + ", " + v.detail;
+      return v;
+    }
+
+    if (absent > 0) {
+      v.detail = "결근 · 주휴수당 제외";
+      v.a11y = v.title + ", " + v.detail;
+      return v;
+    }
+
+    LeaveEntry le = dayLeaves.get(0);
+    StringBuilder d = new StringBuilder(le.kindLabel());
+    if (le.reason != null && !le.reason.isEmpty()) d.append(" · ").append(le.reason);
+    d.append(" · 근무 없음");
+    v.detail = d.toString();
+    v.a11y = v.title + ", " + v.detail;
+    return v;
+  }
+
+  // ---------------------------------------------------------------- one-tap quick record
+
+  /** 원탭 기록 결과 — 성공 여부와 토스트 문구. */
+  public static final class QuickResult {
+    public final boolean ok;
+    public final String message;
+    public final Shift shift;
+    public final LeaveEntry leave;
+
+    QuickResult(boolean ok, String message, Shift shift, LeaveEntry leave) {
+      this.ok = ok;
+      this.message = message == null ? "" : message;
+      this.shift = shift;
+      this.leave = leave;
+    }
+  }
+
+  /** 한 번에 추가할 정상 근무의 시각·휴게. */
+  public static final class ShiftDefaults {
+    public final int startMin;
+    public final int endMin;
+    public final int breakMinutes;
+
+    ShiftDefaults(int startMin, int endMin, int breakMinutes) {
+      this.startMin = startMin;
+      this.endMin = endMin;
+      this.breakMinutes = breakMinutes;
+    }
+  }
+
+  /** 보관되지 않은 근무지 중 원탭 기록 대상 — 활성 근무지가 보이면 그곳, 아니면 첫 비보관 근무지. */
+  public static String quickWorkplaceId(List<Workplace> shown, String preferredId) {
+    if (shown == null) return null;
+    if (preferredId != null && !preferredId.isEmpty()) {
+      for (Workplace w : shown) {
+        if (w != null && preferredId.equals(w.id) && !w.archived) return w.id;
+      }
+    }
+    for (Workplace w : shown) if (w != null && !w.archived) return w.id;
+    return null;
+  }
+
+  /** 정상 근무 기본값 — 정직원 기본 시간 창 → 같은 근무지 최근 근무 → 09:00~15:00. */
+  public static ShiftDefaults defaultShift(PayData data, Workplace w, String dateIso) {
+    int start = DEFAULT_START_MIN;
+    int end = DEFAULT_END_MIN;
+    int br = w == null ? 0 : Math.max(0, w.breakMinutes);
+    if (w != null && w.isSalaried() && RegularHours.isSet(w.regularStartMin, w.regularEndMin)) {
+      start = w.regularStartMin;
+      end = w.regularEndMin;
+      if (end <= start) end += 1440;
+    } else {
+      Shift recent = null;
+      if (data != null && w != null) {
+        for (Shift s : data.shifts) {
+          if (s == null || s.absent || s.isLeave()) continue;
+          if (w.id == null || !w.id.equals(s.workplaceId)) continue;
+          if (!Shift.isIsoDate(s.date)) continue;
+          if (dateIso != null && s.date.compareTo(dateIso) > 0) continue;
+          if (recent == null || s.date.compareTo(recent.date) > 0
+              || (s.date.equals(recent.date) && s.startMin > recent.startMin)) recent = s;
+        }
+      }
+      if (recent != null) {
+        start = recent.startMin;
+        end = recent.endMin;
+        if (end <= start) end += 1440;
+        br = Math.max(0, recent.breakMinutes);
+      }
+    }
+    int span = Math.max(1, end - start);
+    if (br >= span) br = Math.max(0, span - 1);
+    return new ShiftDefaults(start, end, br);
+  }
+
+  private static List<Shift> shiftsOn(PayData data, String dateIso) {
+    List<Shift> out = new ArrayList<>();
+    if (data == null || dateIso == null) return out;
+    for (Shift s : data.shifts) if (s != null && dateIso.equals(s.date)) out.add(s);
+    return out;
+  }
+
+  private static boolean hasPaidOrOtherLeave(List<LeaveEntry> dayLeaves) {
+    for (LeaveEntry e : dayLeaves) {
+      if (e != null && !e.isOffDay()) return true;
+    }
+    return false;
+  }
+
+  /** v0.4.3 「정상」 원탭 — 그 날 정상 근무 한 건을 추가한다. */
+  public static QuickResult addNormal(PayData data, String dateIso, String workplaceId) {
+    if (data == null || !Shift.isIsoDate(dateIso)) return new QuickResult(false, "날짜를 확인해 주세요", null, null);
+    Workplace w = data.workplace(workplaceId);
+    if (w == null) return new QuickResult(false, "먼저 근무지를 추가해 주세요", null, null);
+    if (w.archived) return new QuickResult(false, "보관된 근무지입니다 · 다른 근무지를 선택해 주세요", null, null);
+    List<Shift> day = shiftsOn(data, dateIso);
+    for (Shift s : day) {
+      if (s.isLeave()) return new QuickResult(false, "이미 휴가로 기록된 날입니다 · [상세]에서 확인하세요", null, null);
+      if (s.absent) return new QuickResult(false, "결근으로 기록된 날입니다 · [상세]에서 수정하세요", null, null);
+      return new QuickResult(false, "이미 근무가 있습니다 · [상세]에서 수정하세요", null, null);
+    }
+    if (hasPaidOrOtherLeave(data.leavesOn(dateIso))) {
+      return new QuickResult(false, "이미 휴가가 기록된 날입니다 · [상세]에서 확인하세요", null, null);
+    }
+    ShiftDefaults d = defaultShift(data, w, dateIso);
+    Shift s = new Shift(PayData.newId("s", data.shiftIds()), w.id, dateIso, d.startMin, d.endMin, d.breakMinutes);
+    boolean off = LeaveBalance.hasOffEntry(data.leaves, dateIso);
+    s.specialWork = off;
+    data.shifts.add(s);
+    String msg = (off ? "휴무일 출근이라 특근으로 추가했습니다 · " : "정상 근무를 추가했습니다 · ") + s.timeLabel();
+    return new QuickResult(true, msg, s, null);
+  }
+
+  /** v0.4.3 「연장 +」 원탭 — 그 날 근무의 종료 시각을 2시간 늘린다(근무가 없으면 정상 근무 + 2시간). */
+  public static QuickResult addOvertime(PayData data, String dateIso, String workplaceId) {
+    if (data == null || !Shift.isIsoDate(dateIso)) return new QuickResult(false, "날짜를 확인해 주세요", null, null);
+    Workplace w = data.workplace(workplaceId);
+    if (w == null) return new QuickResult(false, "먼저 근무지를 추가해 주세요", null, null);
+    if (w.archived) return new QuickResult(false, "보관된 근무지입니다 · 다른 근무지를 선택해 주세요", null, null);
+    List<Shift> day = shiftsOn(data, dateIso);
+    Shift work = null;
+    for (Shift s : day) {
+      if (s.isLeave()) return new QuickResult(false, "이미 휴가로 기록된 날입니다 · [상세]에서 확인하세요", null, null);
+      if (s.absent) return new QuickResult(false, "결근으로 기록된 날입니다 · [상세]에서 수정하세요", null, null);
+      if (work == null || s.startMin < work.startMin) work = s;
+    }
+    if (work == null && hasPaidOrOtherLeave(data.leavesOn(dateIso))) {
+      return new QuickResult(false, "이미 휴가가 기록된 날입니다 · [상세]에서 확인하세요", null, null);
+    }
+    boolean create = work == null;
+    int start;
+    int end;
+    int br;
+    if (create) {
+      ShiftDefaults d = defaultShift(data, w, dateIso);
+      start = d.startMin;
+      end = d.endMin;
+      br = d.breakMinutes;
+    } else {
+      start = work.startMin;
+      end = work.endMin;
+      if (end < start) end += 1440;
+      br = work.breakMinutes;
+    }
+    int newEnd = end + OVERTIME_STEP_MINUTES;
+    if (newEnd - start > Shift.MAX_SPAN_MINUTES || newEnd > 2879) {
+      return new QuickResult(false, "더 늘릴 수 없습니다 (한 근무 최대 24시간)", null, null);
+    }
+    int newBreak = br;
+    if (newBreak >= newEnd - start) newBreak = Math.max(0, newEnd - start - 1);
+    if (create) {
+      Shift s = new Shift(PayData.newId("s", data.shiftIds()), w.id, dateIso, start, newEnd, newBreak);
+      s.specialWork = LeaveBalance.hasOffEntry(data.leaves, dateIso);
+      data.shifts.add(s);
+      return new QuickResult(true, "정상 근무 + 연장 2시간을 추가했습니다 · " + s.timeLabel(), s, null);
+    }
+    work.endMin = newEnd;
+    work.breakMinutes = newBreak;
+    if (LeaveBalance.hasOffEntry(data.leaves, dateIso)) work.specialWork = true;
+    return new QuickResult(true, "연장 +2시간을 더했습니다 · " + work.timeLabel(), work, null);
+  }
+
+  /** v0.4.3 「휴무」 원탭 — 그 날을 정기 휴무로 기록한다(근무가 있으면 특근으로 표시). */
+  public static QuickResult addOff(PayData data, String dateIso, String workplaceId) {
+    if (data == null || !Shift.isIsoDate(dateIso)) return new QuickResult(false, "날짜를 확인해 주세요", null, null);
+    Workplace w = data.workplace(workplaceId);
+    if (w == null) return new QuickResult(false, "먼저 근무지를 추가해 주세요", null, null);
+    if (w.archived) return new QuickResult(false, "보관된 근무지입니다 · 다른 근무지를 선택해 주세요", null, null);
+    if (LeaveBalance.hasOffEntry(data.leaves, dateIso)) {
+      return new QuickResult(false, "이미 휴무로 기록되어 있습니다", null, null);
+    }
+    if (hasPaidOrOtherLeave(data.leavesOn(dateIso))) {
+      return new QuickResult(false, "이미 휴가가 기록된 날입니다 · [상세]에서 확인하세요", null, null);
+    }
+    for (Shift s : shiftsOn(data, dateIso)) {
+      if (s.isLeave()) return new QuickResult(false, "이미 휴가로 기록된 날입니다 · [상세]에서 확인하세요", null, null);
+      if (s.absent) return new QuickResult(false, "결근으로 기록된 날입니다 · [상세]에서 수정하세요", null, null);
+    }
+    LeaveEntry e = new LeaveEntry(PayData.newId("lv", data.leaveIds()), w.id, dateIso, LeaveEntry.KIND_REGULAR);
+    data.leaves.add(e);
+    boolean marked = false;
+    for (Shift s : data.shifts) {
+      if (s != null && dateIso.equals(s.date) && !s.absent && !s.isLeave()) {
+        s.specialWork = true;
+        marked = true;
+      }
+    }
+    String msg = marked ? "휴무로 기록 · 근무는 특근(특)으로 표시했습니다" : "휴무로 기록했습니다";
+    return new QuickResult(true, msg, null, e);
+  }
+}

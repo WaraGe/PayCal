@@ -60,6 +60,7 @@ mkdir -p build/test-classes
   src/dev/warage/paycal/CalendarSwipe.java \
   src/dev/warage/paycal/MonthPicker.java \
   src/dev/warage/paycal/CalendarSummary.java \
+  src/dev/warage/paycal/HomeCalendar.java \
   src/dev/warage/paycal/DialogLayout.java \
   src/dev/warage/paycal/RegularHours.java \
   src/dev/warage/paycal/LeaveEntry.java \
