@@ -8,16 +8,16 @@
 
 Record shifts on a calendar to estimate wages, allowances, deductions and take-home pay for each workplace in South Korea.
 
-Current version: **v0.4.1** (`versionCode 41`) · package `dev.warage.paycal` · license GPL-3.0-only
+Current version: **v0.4.2** (`versionCode 42`) · package `dev.warage.paycal` · license GPL-3.0-only
 
-**New in v0.4.1**: a full UI/UX overhaul. A new **native Liquid Glass floating bottom tab bar** (`LiquidGlassTabBar`) lets you drag sideways so the selection pill follows your finger, magnifies to 1.05x while grabbed, and springs to the nearest tab on release. The app moves to pure white/black canvases with 0% gradients, solid surface steps, the concentric corner formula (28−4=24dp tab pill), a 32sp hero net-pay number (tabular-nums, −0.02em), a clean calendar (today ring, inverted selected day, workday mini dot), and right-aligned tabular-nums amount rows. All existing features, 2 permissions, opaque dialogs and 5 icons are unchanged.
+**New in v0.4.2**: a ground-up redesign of the screen structure in the style of Toss and Apple finance apps. The home screen drops card boxes and explanatory copy for a **38sp hero net-pay figure**, a one-line summary, **one primary CTA (`Record today's shift`)**, and clean rows separated only by 1dp rules. The calendar removes cell borders and grid lines, keeping just the date, a small dot and the estimated amount, while long guidance moved into the `?` help toggle. The floating tab bar has **0% frost blur**: both the outer capsule and the selected pill are **clear translucent crystal glass** with a thin white specular rim, top lens highlight, solid selected ink (#111111/#FFFFFF), 1.07x grab magnification, spring snap and haptics. Spacing uses only 8/16/24dp, touch targets are at least 48x48dp and adjacent buttons stay 8dp apart. All existing features, 2 permissions, opaque dialogs and 5 icons are unchanged.
 
 ## Download & install
 
 <div align="left">
 
-- Releases: <https://github.com/WaraGe/PayCal/releases/latest> — `PayCal-0.4.1.apk` and `PayCal-0.4.1.apk.sha256`
-- Release notes: [docs/releases/v0.4.1.md](docs/releases/v0.4.1.md)
+- Releases: <https://github.com/WaraGe/PayCal/releases/latest> — `PayCal-0.4.2.apk` and `PayCal-0.4.2.apk.sha256`
+- Release notes: [docs/releases/v0.4.2.md](docs/releases/v0.4.2.md)
 - Verify SHA-256 before installing. Signature: APK Signature Scheme v3 only (minSdk 28).
 
 </div>
@@ -94,7 +94,7 @@ Requirements: JDK 17, Android SDK platform 35 + build-tools 35.0.0 (`aapt2`, `d8
 
 ```bash
 ./build.sh                 # → paycal-unsigned.apk (uses ANDROID_HOME or /workspace/.cache/toolchain/sdk)
-sh tests/run-tests.sh      # desktop JVM unit tests (2,707 checks)
+sh tests/run-tests.sh      # desktop JVM unit tests (2,724 checks)
 ```
 
 </div>
@@ -108,7 +108,7 @@ set -a; . /workspace/paycal-keystore/keystore.env; set +a
 apksigner sign --ks "$PAYCAL_KEYSTORE" --ks-type JKS --ks-key-alias "$PAYCAL_KEY_ALIAS" \
   --ks-pass env:PAYCAL_STORE_PASS --key-pass env:PAYCAL_KEY_PASS \
   --v1-signing-enabled false --v2-signing-enabled false --v3-signing-enabled true \
-  --min-sdk-version 28 --out PayCal-0.4.1.apk paycal-unsigned.apk
+  --min-sdk-version 28 --out PayCal-0.4.2.apk paycal-unsigned.apk
 ```
 
 </div>

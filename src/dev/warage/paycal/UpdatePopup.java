@@ -35,10 +35,10 @@ public final class UpdatePopup {
   static final float TITLE_LINE_MULT = 1.35f;
   /** 스크롤 밖 고정 높이 — 제목 아래 본문 간격 10dp. */
   static final int BODY_TOP_MARGIN_DP = 10;
-  /** 스크롤 밖 고정 높이 — 버튼 두 개가 세로로 쌓일 때(각 40dp + 위아래 여백 8dp 합 48 × 2 + 행 위 8dp). */
-  static final int STACKED_BUTTONS_DP = 104;
-  /** 스크롤 밖 고정 높이 — 버튼 두 개가 가로로 나란할 때(40dp + 위아래 여백 8dp 합 + 행 위 8dp). */
-  static final int ROW_BUTTONS_DP = 56;
+  /** 스크롤 밖 고정 높이 — 버튼 두 개가 세로로 쌓일 때(v0.4.2: 48dp 버튼 + 위아래 여백 8dp 합 64 × 2 + 행 위 8dp = 136). */
+  static final int STACKED_BUTTONS_DP = 2 * (DialogLayout.BUTTON_HEIGHT_DP + 2 * UiTokens.SPACE_8_DP) + UiTokens.CONTROL_GAP_DP;
+  /** 스크롤 밖 고정 높이 — 버튼 두 개가 가로로 나란할 때(v0.4.2: 48dp + 위아래 8dp 합 + 행 위 8dp = 72). */
+  static final int ROW_BUTTONS_DP = DialogLayout.BUTTON_HEIGHT_DP + 2 * UiTokens.SPACE_8_DP + UiTokens.CONTROL_GAP_DP;
   /** 글자 수 추정에 남겨 두는 여유 비율(줄바꿈·긴 단어·단락 사이 빈 줄). */
   static final float SAFETY_FACTOR = 0.8f;
 

@@ -8,16 +8,16 @@
 
 <img src="docs/icon.png" width="120" alt="PayCal 아이콘">
 
-현재 버전: **v0.4.1** (`versionCode 41`) · 패키지 `dev.warage.paycal` · 라이선스 GPL-3.0-only
+현재 버전: **v0.4.2** (`versionCode 42`) · 패키지 `dev.warage.paycal` · 라이선스 GPL-3.0-only
 
-**v0.4.1 새 기능**: UI/UX를 전면 개편했습니다. **네이티브 리퀴드 글래스 플로팅 하단 탭 바**(`LiquidGlassTabBar`)를 새로 만들어 좌우로 끌면 선택 알약이 손가락을 따라오고, 잡으면 1.05배 커지며, 손을 떼면 가장 가까운 탭으로 스프링 스냅합니다. 순수 화이트/블랙 캔버스 위 0% 그라데이션 단색 표면과 동심원 모서리 공식(28−4=24dp 탭 알약), 32sp 히어로 실수령액(tabular-nums·−0.02em), 오늘 원형 링·선택일 반전 원·근무일 미니 점의 클린 달력, 우측 정렬 고정폭 금액 줄로 정리했습니다. 기존 기능(입금 없음 확인·분할 입금·주차별 예상 급여 등)·권한 2개·불투명 다이얼로그·아이콘 5종은 그대로입니다.
+**v0.4.2 새 기능**: 화면 구조를 토스·애플 금융 앱처럼 완전히 새로 짰습니다. 첫 화면은 카드 박스·설명문 없이 **38sp 초대형 히어로 실수령액**과 1줄 요약, **핵심 CTA 1개(`오늘 근무 기록`)**, 1dp 구분선만 있는 깔끔한 목록입니다. 달력은 칸 테두리·격자선을 없애 날짜·작은 점·예상 금액만 남기고, 긴 안내 문구는 `?` 도움말로 접었습니다. 하단 탭바는 **서리 블러 0%**, 바깥 캡슐과 선택 알약 모두 **선명한 반투명 크리스탈 유리**(얇은 흰빛 스펙큘러 림·상단 렌즈 하이라이트, 선택 잉크 #111111/#FFFFFF, 잡으면 1.07배·스프링 스냅·햅틱)로 바꿨습니다. 여백은 8·16·24dp만, 버튼 터치 영역은 48×48dp, 인접 버튼 간격은 8dp로 통일했습니다. 기존 기능(입금 없음 확인·분할 입금·주차별 예상 급여·퇴직금·OCR·백업 등)과 리퀴드 글래스 투명도 설정, 권한 2개·불투명 다이얼로그·아이콘 5종은 그대로입니다.
 
 ## 다운로드 · 설치
 
 <div align="left">
 
-- 릴리스: <https://github.com/WaraGe/PayCal/releases/latest> — `PayCal-0.4.1.apk` 와 `PayCal-0.4.1.apk.sha256`
-- 릴리스 노트: [docs/releases/v0.4.1.md](docs/releases/v0.4.1.md)
+- 릴리스: <https://github.com/WaraGe/PayCal/releases/latest> — `PayCal-0.4.2.apk` 와 `PayCal-0.4.2.apk.sha256`
+- 릴리스 노트: [docs/releases/v0.4.2.md](docs/releases/v0.4.2.md)
 - SHA-256 확인 후 설치하세요. 서명: APK Signature Scheme v3 전용(minSdk 28).
 - 앱 안 `[근무지 · 설정] → 앱 업데이트`에서 새 버전을 확인할 수 있습니다(GitHub `WaraGe/PayCal`, SHA-256 검증 후 설치 화면).
 
@@ -106,7 +106,7 @@ Gemini OCR은 선택 사항입니다. 본인 API 키를 등록하고 전송을 �
 
 ```bash
 ./build.sh                 # → paycal-unsigned.apk (ANDROID_HOME 또는 /workspace/.cache/toolchain/sdk 사용)
-sh tests/run-tests.sh      # 데스크톱 JVM 단위 테스트 (2,707개 검사)
+sh tests/run-tests.sh      # 데스크톱 JVM 단위 테스트 (2,724개 검사)
 ```
 
 </div>
@@ -120,7 +120,7 @@ set -a; . /workspace/paycal-keystore/keystore.env; set +a
 apksigner sign --ks "$PAYCAL_KEYSTORE" --ks-type JKS --ks-key-alias "$PAYCAL_KEY_ALIAS" \
   --ks-pass env:PAYCAL_STORE_PASS --key-pass env:PAYCAL_KEY_PASS \
   --v1-signing-enabled false --v2-signing-enabled false --v3-signing-enabled true \
-  --min-sdk-version 28 --out PayCal-0.4.1.apk paycal-unsigned.apk
+  --min-sdk-version 28 --out PayCal-0.4.2.apk paycal-unsigned.apk
 ```
 
 </div>
@@ -131,10 +131,9 @@ apksigner sign --ks "$PAYCAL_KEYSTORE" --ks-type JKS --ks-key-alias "$PAYCAL_KEY
 
 <div align="left">
 
-- **단색 무채색 배경만**: 라이트 `#F5F6F8`, 다크 `#0E1014`. 그라데이션·오브·색조 배경 없음.
-  근무지 색 칩과 공휴일 빨강/토요일 파랑은 달력 칸·배지 안에만 들어갑니다.
-- **Liquid Glass 프레임**: 하단 독 `dock_glass_pct` 와 카드 `card_glass_pct` 두 슬라이더(0% 불투명 → 100% 완전 투명),
-  바깥 그림자는 유리 바깥으로 클리핑.
+- **단색 무채색 배경만**: 라이트 `#FFFFFF`, 다크 `#000000` 캔버스(표면 단차 `#F5F6F8` / `#141414`). 그라데이션·오브·색조 배경 없음.
+- **선명한 크리스탈 유리 하단 탭바**(v0.4.2): 서리 블러 0%, 바깥 캡슐과 선택 알약 모두 반투명 유리 + 흰빛 스펙큘러 림·상단 렌즈 하이라이트. 카드·다이얼로그·배경은 0% 그라데이션 단색입니다. 투명도 슬라이더(`dock_glass_pct`·`card_glass_pct`, 0% 불투명 → 100% 완전 투명)는 그대로 동작합니다.
+- **여백 5대 공식**: 8·16·24dp만 · 같은 묶음 8dp · 묶음 사이 24dp · 왼쪽 시작선 16dp(넓은 화면 24dp) · 버튼 터치 영역 최소 48×48dp · 인접 버튼 8dp.
 - **모든 다이얼로그는 항상 불투명**(`GlassOpacity.DIALOG_PERCENT = 0`) — 슬라이더와 무관.
 
 </div>
@@ -182,7 +181,7 @@ src/dev/warage/paycal/
 res/                       values(-night) colors/styles, vector icons, 5종 mipmap 아이콘
 assets/tessdata/           번들 OCR 언어 데이터 kor·eng (tessdata_fast, Apache-2.0)
 libs/tesseract4android/   Tesseract4Android 4.9.0 classes.jar + arm64-v8a·armeabi-v7a JNI .so
-tests/                     PayCalTest.java + run-tests.sh (2,707개 검사)
+tests/                     PayCalTest.java + run-tests.sh (2,724개 검사)
 tools/make_icons.py        5종 아이콘 생성 스크립트(PIL)
 docs/SOURCES.md            공식 출처·공휴일 표·벤치마크 기록
 docs/OCR_DECISION.md       OCR 결정: v0.1.1 온디바이스 Tesseract 도입 근거·파일 해시·선택형 Gemini API 키 모드

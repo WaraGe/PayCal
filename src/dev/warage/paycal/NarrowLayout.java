@@ -72,14 +72,18 @@ public final class NarrowLayout {
    */
   public static final int STACK_PILL_BELOW_DP = WIDE_MIN_DP;
 
-  /** Horizontal padding of the page body for the given screen width (Views.page: 16 / 28 dp). */
+  /**
+   * Horizontal padding of the page body — v0.4.2 single source of truth: the same
+   * {@link UiTokens} tokens that Views.page and MainActivity.calendarPage use (16dp phone /
+   * 24dp wide, both on the 8·16·24 scale).
+   */
   public static int pageSideDp(int screenWidthDp) {
-    return screenWidthDp >= WIDE_MIN_DP ? 28 : 16;
+    return screenWidthDp >= WIDE_MIN_DP ? UiTokens.WIDE_PAGE_SIDE_DP : UiTokens.PAGE_SIDE_DP;
   }
 
-  /** Width of a card's inner content area (page side padding + card 20 dp padding on both sides, v1.2). */
+  /** Width of a card's inner content area — page side padding + the UiTokens card padding (v0.4.2: 16dp). */
   public static float cardContentWidthDp(int screenWidthDp) {
-    return screenWidthDp - 2f * pageSideDp(screenWidthDp) - 2f * 20f;
+    return screenWidthDp - 2f * pageSideDp(screenWidthDp) - 2f * UiTokens.CARD_PAD_H_DP;
   }
 
   /**
@@ -103,9 +107,9 @@ public final class NarrowLayout {
     return cardContentWidthDp(screenWidthDp) - 16f - 6f - 22f;
   }
 
-  /** Text width inside a full-width card button (button 20 dp side padding on both sides). */
+  /** Text width inside a full-width card button (button 16dp side padding on both sides, v0.4.2). */
   public static float cardButtonTextWidthDp(int screenWidthDp) {
-    return cardContentWidthDp(screenWidthDp) - 40f;
+    return cardContentWidthDp(screenWidthDp) - 2f * DialogLayout.BUTTON_PAD_H_DP;
   }
 
   /** Gap left between the footer text and the top of the floating dock at the end of the scroll. */
@@ -164,7 +168,7 @@ public final class NarrowLayout {
    * right margin 8 − refresh cue 24 (16 dp icon + 6 + 2 dp margins).
    */
   public static float stackedCheckWordsWidthDp(int screenWidthDp) {
-    return cardContentWidthDp(screenWidthDp) - 10f - 8f - 24f;
+    return cardContentWidthDp(screenWidthDp) - 16f - 8f - 24f;
   }
 
   /**
@@ -177,10 +181,11 @@ public final class NarrowLayout {
 
   /**
    * Width inside the Liquid Glass dialog (showGlassDialog): window = min(520, screen − 32),
-   * content = window − 2 × 28 dp padding.
+   * content = window − 2 × {@link DialogLayout#PADDING_DP} (v0.4.2: 24dp — the one constant the
+   * dialog actually uses, so the width budget can never drift from it again).
    */
   public static float dialogInnerWidthDp(int screenWidthDp) {
-    return Math.max(0f, dialogWindowWidthDp(screenWidthDp) - 56f);
+    return Math.max(0f, dialogWindowWidthDp(screenWidthDp) - 2f * DialogLayout.PADDING_DP);
   }
 
   /** Text width left for one button in a horizontal k-up dialog button row (18 dp side padding). */
@@ -262,7 +267,7 @@ public final class NarrowLayout {
    * (v0.1.3: 캘린더 · 급여·통계 · 스캔 · 설정).
    */
   public static float tabCellWidthDp(int screenWidthDp) {
-    return (Math.min(520f, screenWidthDp - 40f) - 8f) / 4f;
+    return (Math.min(520f, screenWidthDp - 2f * UiTokens.TAB_MARGIN_H_DP) - 8f) / 4f;
   }
 
   /**

@@ -8,16 +8,16 @@
 
 在日历中记录排班，按工作地点估算韩国的工资、津贴、扣款和实发金额。
 
-当前版本：**v0.4.1**（`versionCode 41`）· 包名 `dev.warage.paycal` · 许可证 GPL-3.0-only
+当前版本：**v0.4.2**（`versionCode 42`）· 包名 `dev.warage.paycal` · 许可证 GPL-3.0-only
 
-**v0.4.1 新功能**：全面改版 UI/UX。新增**原生液态玻璃悬浮底部标签栏**（`LiquidGlassTabBar`）：左右拖动时选中胶囊跟随手指，按住时放大 1.05 倍，松手后以弹簧动画吸附到最近的标签。采用纯白/纯黑画布与 0% 渐变的纯色表面、同心圆角公式（28−4=24dp 标签胶囊）、32sp 主视觉实发金额（tabular-nums·−0.02em）、简洁日历（今日圆环·选中日反色圆·工作日小圆点）以及右对齐等宽金额行。既有功能、2 项权限、不透明弹窗与 5 种图标均保持不变。
+**v0.4.2 新功能**：以 Toss、Apple 金融应用风格彻底重做界面结构。首页去掉卡片框与说明文字，改为 **38sp 超大字实发金额**、一行摘要、**单一主操作（`记录今天的工作`）**以及只用 1dp 分隔线整理的清爽列表。日历去掉单元格边框与网格线，只保留日期、小圆点与预计金额，长说明收进 `?` 帮助。底部标签栏 **0% 磨砂模糊**，外胶囊与选中胶囊全部为**清晰的半透明水晶玻璃**（细白色高光边缘、顶部镜面高光，选中文字 #111111/#FFFFFF，按住放大 1.07 倍、弹簧吸附、触觉反馈）。间距只用 8/16/24dp，按钮触控区域至少 48×48dp，相邻按钮间隔 8dp。原有功能、2 项权限、不透明弹窗与 5 种图标均保持不变。
 
 ## 下载与安装
 
 <div align="left">
 
-- Releases：<https://github.com/WaraGe/PayCal/releases/latest> — `PayCal-0.4.1.apk` 与 `PayCal-0.4.1.apk.sha256`
-- 发行说明：[docs/releases/v0.4.1.md](docs/releases/v0.4.1.md)
+- Releases：<https://github.com/WaraGe/PayCal/releases/latest> — `PayCal-0.4.2.apk` 与 `PayCal-0.4.2.apk.sha256`
+- 发行说明：[docs/releases/v0.4.2.md](docs/releases/v0.4.2.md)
 - 安装前请校验 SHA-256。签名：仅 APK Signature Scheme v3（minSdk 28）。
 
 </div>
@@ -93,7 +93,7 @@
 
 ```bash
 ./build.sh                 # → paycal-unsigned.apk（使用 ANDROID_HOME 或 /workspace/.cache/toolchain/sdk）
-sh tests/run-tests.sh      # 桌面 JVM 单元测试（2,707 项检查）
+sh tests/run-tests.sh      # 桌面 JVM 单元测试（2,724 项检查）
 ```
 
 </div>
@@ -107,7 +107,7 @@ set -a; . /workspace/paycal-keystore/keystore.env; set +a
 apksigner sign --ks "$PAYCAL_KEYSTORE" --ks-type JKS --ks-key-alias "$PAYCAL_KEY_ALIAS" \
   --ks-pass env:PAYCAL_STORE_PASS --key-pass env:PAYCAL_KEY_PASS \
   --v1-signing-enabled false --v2-signing-enabled false --v3-signing-enabled true \
-  --min-sdk-version 28 --out PayCal-0.4.1.apk paycal-unsigned.apk
+  --min-sdk-version 28 --out PayCal-0.4.2.apk paycal-unsigned.apk
 ```
 
 </div>

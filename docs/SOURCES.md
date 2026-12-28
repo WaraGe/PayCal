@@ -881,3 +881,13 @@ WorkersNote https://workersnote.com/alba_note · 하우머치 Google Play https:
 - **숫자 고정폭(tabular-nums)**: 같은 글의 `font-variant-numeric: tabular-nums` 원칙을 Android `TextView.setFontFeatureSettings("tnum")`으로 적용했습니다(`Views.tabular`·`Views.heroNumber`).
 - **토스 디자인 시스템·핀테크 모노크롬**: Toss Design System Mobile(https://tossmini-docs.toss.im/tds-mobile/)과 Supershift(https://play.google.com/store/apps/details?hl=ko&id=app.supershift)의 핀테크 화면처럼 큰 히어로 숫자·차분한 회색 보조 라벨·단일 강조색·1dp 헤어라인·2단계 그림자(0dp 플랫 / 4dp 플로팅)를 `UiTokens` 토큰으로 고정했습니다. 순수 화이트/블랙 캔버스(`#FFFFFF`/`#000000`)와 표면 단차(`#F5F6F8`/`#141414`), 헤어라인(`#E8EAED`/`#262626`)은 기존 "단색 무채색 배경" 원칙을 이어 갑니다.
 - **검증**: `tests/dev/warage/paycal/PayCalTest.java`의 `v041UiOverhaul`에서 UiTokens·동심원·TabBarMath(드래그·스냅·탄성·360dp 슬롯 79dp)·LiquidGlassTabBar 소스의 `onTouchEvent`/3단계 폴백/그라데이션 없음·클린 달력·tabular 금액 줄·버전·6개 언어 README를 검사합니다.
+
+
+## 39. 화면 구조 전면 리디자인·선명한 크리스탈 유리 탭바·여백 5대 공식 (v0.4.2)
+
+- **요구 출처**: 사용자 실기기 피드백 — `"paycal 하단 메뉴바 눌리면 흐려지는데 이게 리퀴드 크리스탈 적용된걸까?"`, `"블러 빼고 선명한 반투명 유리 + 쨍한 선택 알약 깃허브랑 유사하게 해줘. 아이폰 유리 특유의 반짝이는 테두리/렌즈 느낌으로 가고싶은거야"`, 이어 `"cts도 흰색으로 표현되는데 그냥 반투명으로 가자 전체다"`, `"전부다 맘에 안드는데.. paycal이 뭔가 제일 맘에 안들긴함. 다 바꾸면 좋겠어 솔직히"`.
+- **참고 구현**: `PadCTS v1.2.5`의 `LiquidGlassDrawable.java`·`LiquidGlassTabBar.java` — 블러 없이 알파 `LinearGradient` 스펙큘러 림(1.5dp)과 상단 렌즈 하이라이트만으로 iPhone `UIGlassEffect` 감각을 내는 방식. v0.4.2는 알약까지 반투명 유리로 바꾸고 불투명 반전 채움(`0xF2E7EBF0`·`0xE614202C`)을 제거했습니다.
+- **여백 5대 공식 (`@leem0gi` 릴스 2탄)**: ① 8·16·24dp만 ② 같은 묶음 8dp · 묶음 사이 24dp ③ 왼쪽 시작선 하나 ④ 버튼 터치 영역 최소 48×48dp ⑤ 인접 버튼 사이 최소 8dp — `UiTokens.SPACE_8_DP`·`SPACE_16_DP`·`SPACE_24_DP`·`MIN_TOUCH_DP`·`CONTROL_GAP_DP`와 `isSpacingScale`·`meetsTouchTarget`으로 고정했습니다.
+- **토스·애플 금융 앱 첫 화면 구조**: 카드 박스·설명문 제거, 순수 배경 위 히어로 숫자(38sp Bold·tnum·−0.02em), 핵심 CTA 1개, 1dp 구분선 목록, `?` 도움말 접이식 안내. `UiTokens.HERO_SP` 32→38sp(36~40 범위), `Views.heroNumber` 재사용.
+- **추가 참고 기준 (reference-skills 5종, 2026-12-28)**: `ponytail`(호출처 확인·근본 원인 한 곳 수정 — `NarrowLayout` 폭 예산을 `UiTokens`·`DialogLayout` 상수 직접 참조로 고침), `security-audit-skill`(변형 경로 점검 — 블러 스냅샷·`RenderEffect` 경로 전부 제거), `impeccable`(AI 티 제거 — 영문 오버라인·설명문·중첩 박스·격자선 제거), `taste-skill`(결과 옆에 단위·조건, CTA를 바꾸는 값 가까이), `ECC`(계획→테스트→구현→검증→기록). 시스템 `skills/`에는 외부 저장소를 설치하지 않았고 `reference-skills/README.md`에 체크리스트를 둡니다.
+- **검증**: `PayCalTest.v041UiOverhaul` 갱신 + `v042CrystalAndSpacing` — 크리스탈 알파 범위·합성 대비(선택 ≥7:1, 비선택 ≥4.5:1)·블러 호출 0·스펙큘러 림/렌즈 셰이더의 `STYLE_CAPSULE` 한정·1.07배·48dp 터치·8/16/24 여백·단일 시작선·6개 언어 README·CHANGELOG·릴리스 노트를 검사합니다.

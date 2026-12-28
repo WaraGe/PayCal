@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: GPL-3.0-only
-// PayCal — v0.4.1 LiquidGlassTabBar pure geometry & motion math (no Android imports).
+// PayCal — v0.4.2 LiquidGlassTabBar pure geometry & motion math (no Android imports).
 package dev.warage.paycal;
 
 /**
@@ -8,17 +8,17 @@ package dev.warage.paycal;
  * <p>The floating capsule bar has outer radius 28dp, inner padding 4dp and a sliding selection
  * pill of radius 24dp ({@link UiTokens#concentric(int, int)}). While the finger drags across the
  * bar the pill follows the finger (<b>position in fractional tab slots</b>), grows by
- * {@link #GRAB_SCALE} (1.05, within 1.04~1.06), neighbouring tabs react elastically
+ * {@link #GRAB_SCALE} (1.07, within 1.06~1.08), neighbouring tabs react elastically
  * ({@link #elasticScale(float, int)}), and releasing snaps to {@link #nearestIndex(float, int)}
  * with a decelerating spring ({@link #snapValue(float, float, float)}).
  */
 public final class TabBarMath {
   private TabBarMath() {}
 
-  /** Scale of the sliding pill while grabbed — inside the 1.04~1.06 window. */
-  public static final float GRAB_SCALE = 1.05f;
-  public static final float GRAB_SCALE_MIN = 1.04f;
-  public static final float GRAB_SCALE_MAX = 1.06f;
+  /** Scale of the sliding pill while grabbed — inside the 1.06~1.08 lens window. */
+  public static final float GRAB_SCALE = 1.07f;
+  public static final float GRAB_SCALE_MIN = 1.06f;
+  public static final float GRAB_SCALE_MAX = 1.08f;
   /** Maximum extra scale of the tab directly under the pill while dragging. */
   public static final float NEIGHBOR_BOOST = 0.08f;
   /** Elastic influence reaches exactly one neighbouring slot. */
@@ -111,12 +111,12 @@ public final class TabBarMath {
     return elasticScale(pillPos, tabIndex, NEIGHBOR_BOOST);
   }
 
-  /** Pill scale: 1.0 idle, {@link #GRAB_SCALE} (1.05) while the finger holds the bar. */
+  /** Pill scale: 1.0 idle, {@link #GRAB_SCALE} (1.07) while the finger holds the bar. */
   public static float grabScale(boolean grabbed) {
     return grabbed ? GRAB_SCALE : 1f;
   }
 
-  /** True when {@code scale} is inside the brief's 1.04~1.06 grab window. */
+  /** True when {@code scale} is inside the brief's 1.06~1.08 grab window. */
   public static boolean grabScaleInRange(float scale) {
     return scale >= GRAB_SCALE_MIN && scale <= GRAB_SCALE_MAX;
   }

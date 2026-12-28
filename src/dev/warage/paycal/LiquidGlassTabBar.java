@@ -1,21 +1,13 @@
 // SPDX-License-Identifier: GPL-3.0-only
-// PayCal — v0.4.1 native Android Liquid Glass floating tab bar (pure Android Java, no new deps).
+// PayCal — v0.4.2 native Android clear-crystal floating tab bar (pure Android Java, no new deps).
 package dev.warage.paycal;
 
 import android.animation.ValueAnimator;
 import android.content.Context;
 import android.content.res.ColorStateList;
-import android.graphics.Canvas;
-import android.graphics.ColorFilter;
-import android.graphics.Paint;
-import android.graphics.Path;
-import android.graphics.PixelFormat;
-import android.graphics.Rect;
-import android.graphics.RectF;
-import android.graphics.drawable.Drawable;
-import android.os.Build;
 import android.text.TextUtils;
 import android.view.Gravity;
+import android.view.HapticFeedbackConstants;
 import android.view.MotionEvent;
 import android.view.View;
 import android.view.ViewOutlineProvider;
@@ -25,39 +17,39 @@ import android.widget.LinearLayout;
 import android.widget.TextView;
 
 /**
- * PayCal v0.4.1 — <b>native Android Liquid Glass floating tab bar</b> (orderly rewrite of the
- * {@code rn-liquid-glass-bottom-tabs} interaction in pure Android Java, zero new dependencies,
- * zero new permissions).
+ * PayCal v0.4.2 — <b>native Android clear-crystal floating tab bar</b> (pure Android Java, zero new
+ * dependencies, zero new permissions).
  *
  * <h3>Shape — concentric radius formula</h3>
  * <ul>
- *   <li>Floating capsule: {@code marginHorizontal 18dp}, {@code marginBottom 14dp(+ nav inset)},
+ *   <li>Floating capsule: {@code marginHorizontal 16dp}, {@code marginBottom 16dp(+ nav inset)},
  *       height {@code 56dp}, outer radius {@code 28dp}, inner padding {@code 4dp}.</li>
  *   <li>Sliding selection pill: radius {@code 24dp = 28 − 4} ({@link UiTokens#concentric}).</li>
- *   <li>Solid inverted accent pill (black on light, white on dark) — the single accent of the app.</li>
+ *   <li><b>Translucent crystal pill</b> (v0.4.2 steering): no opaque inverted pill — the pill is a
+ *       clear glass tint slightly denser/brighter than the capsule, with its own specular rim and
+ *       top lens highlight, and the selected tab uses solid ink (light #111111 / dark #FFFFFF).</li>
  * </ul>
  *
  * <h3>Drag interaction ({@link #onTouchEvent})</h3>
  * <ul>
- *   <li>Pressing the bar scales the pill to {@link TabBarMath#GRAB_SCALE} (1.05, inside 1.04~1.06).</li>
+ *   <li>Pressing the bar scales the pill to {@link TabBarMath#GRAB_SCALE} (1.07, inside 1.06~1.08)
+ *       with a haptic tick.</li>
  *   <li>Dragging left/right moves the pill continuously with the finger
  *       ({@link TabBarMath#dragPosition}); tabs passing under the pill react elastically
  *       ({@link TabBarMath#elasticScale}).</li>
- *   <li>Releasing snaps to the nearest tab with a decelerating spring
- *       ({@link TabBarMath#snapValue}) and selects it; a plain tap switches immediately.</li>
+ *   <li>Releasing snaps to the nearest tab with a damped spring ({@link TabBarMath#snapValue}) and
+ *       selects it with a haptic click; a plain tap switches immediately.</li>
  * </ul>
  *
- * <h3>Glass — 0% gradient, 3-tier fallback</h3>
+ * <h3>Glass — no blur, clear crystal + specular rim/lens</h3>
  * <ul>
- *   <li><b>Tier 2</b> (API 31+, hardware, backdrop): the RenderEffect backdrop blur is supplied by
- *       the {@link GlassDock} wrapper behind this bar; the glass layer is a low-alpha solid fill.</li>
- *   <li><b>Tier 1</b> (hardware, no blur API): low-alpha <b>solid</b> fill + 1dp hairline — never a
- *       shader or gradient.</li>
- *   <li><b>Tier 0</b> (software rendering): opaque solid surface fill + 1dp hairline.</li>
+ *   <li>The old 12dp {@code RenderEffect} backdrop blur is gone (removed from {@link GlassDock}), so
+ *       content behind the bar stays sharp.</li>
+ *   <li>The capsule background is a {@link LiquidGlassDrawable} in {@link LiquidGlassDrawable#STYLE_CAPSULE}:
+ *       low-alpha clear glass, 1dp hairline, {@code 1.5dp} white specular rim and a top lens sheen —
+ *       alpha gradients confined to the tab bar highlight paints (app background/cards stay 0%).</li>
+ *   <li>Software rendering falls back to a solid opaque capsule ({@link UiTokens#GLASS_OPAQUE_FALLBACK}).</li>
  * </ul>
- * Every tier draws the same 1dp frosted hairline ({@code #E8EAED} light / {@code #262626} dark)
- * over the pure {@code #FFFFFF}/{@code #000000} canvas, and no code path can crash on older APIs
- * ({@link Build.VERSION#SDK_INT} check inside {@link UiTokens#glassTier}).
  */
 public final class LiquidGlassTabBar extends LinearLayout {
 
@@ -74,17 +66,14 @@ public final class LiquidGlassTabBar extends LinearLayout {
   private final float density;
   private final int padPx;
   private final int outerRadiusPx;
-  private final int pillRadiusPx;
+  private final LiquidGlassDrawable glass;
 
-  private final PillDrawable pillDrawable = new PillDrawable();
   private final LinearLayout[] cells;
   private final ImageView[] iconViews;
   private final TextView[] labelViews;
 
   private final int colorSelectedFg;
   private final int colorUnselected;
-  private final int colorPill;
-  private final int colorHairline;
 
   private OnTabSelectedListener listener;
   private int selectedIndex;
@@ -119,12 +108,14 @@ public final class LiquidGlassTabBar extends LinearLayout {
     this.density = c.getResources().getDisplayMetrics().density;
     this.padPx = dp(UiTokens.TAB_PADDING_DP);
     this.outerRadiusPx = dp(UiTokens.TAB_OUTER_RADIUS_DP);
-    this.pillRadiusPx = dp(UiTokens.tabPillRadiusDp()); // 28 − 4 = 24dp concentric
-    this.colorSelectedFg = c.getColor(R.color.op_on_primary);
+    this.colorSelectedFg = LiquidGlassDrawable.selectedTabTextColor(dark);
     this.colorUnselected = c.getColor(R.color.op_text_muted);
-    this.colorPill = c.getColor(R.color.op_primary); // inverted solid ink accent
-    this.colorHairline = UiTokens.hairline(dark);
     this.touchSlop = Math.max(1, android.view.ViewConfiguration.get(c).getScaledTouchSlop());
+
+    selectedIndex = count == 0 ? 0 : Math.max(0, Math.min(count - 1, initialIndex));
+    pillPos = selectedIndex;
+    glass = LiquidGlassDrawable.capsule(c, selectedIndex, count);
+    setBackground(glass);
 
     setOrientation(HORIZONTAL);
     setGravity(Gravity.CENTER_VERTICAL);
@@ -135,21 +126,18 @@ public final class LiquidGlassTabBar extends LinearLayout {
     setFocusable(true);
     setFocusableInTouchMode(false);
     setImportantForAccessibility(IMPORTANT_FOR_ACCESSIBILITY_YES);
-    setBackground(pillDrawable);
     // Floating bar elevation: the only 4dp elevation in the app (cards stay 0dp + hairline).
-    if (Build.VERSION.SDK_INT >= 21) {
-      setElevation(dp(UiTokens.ELEVATION_FLOATING_DP));
-      setOutlineProvider(new ViewOutlineProvider() {
-        @Override
-        public void getOutline(View view, android.graphics.Outline outline) {
-          int w = Math.max(0, view.getWidth());
-          int h = Math.max(0, view.getHeight());
-          if (w > 0 && h > 0) {
-            outline.setRoundRect(0, 0, w, h, Math.min(outerRadiusPx, h / 2f));
-          }
+    setElevation(dp(UiTokens.ELEVATION_FLOATING_DP));
+    setOutlineProvider(new ViewOutlineProvider() {
+      @Override
+      public void getOutline(View view, android.graphics.Outline outline) {
+        int w = Math.max(0, view.getWidth());
+        int h = Math.max(0, view.getHeight());
+        if (w > 0 && h > 0) {
+          outline.setRoundRect(0, 0, w, h, Math.min(outerRadiusPx, h / 2f));
         }
-      });
-    }
+      }
+    });
     setContentDescription("하단 탭 이동 — 좌우로 끌거나 눌러서 탭 전환");
 
     setPadding(padPx, padPx, padPx, padPx);
@@ -195,8 +183,6 @@ public final class LiquidGlassTabBar extends LinearLayout {
       labelViews[i] = label;
     }
 
-    selectedIndex = count == 0 ? 0 : Math.max(0, Math.min(count - 1, initialIndex));
-    pillPos = selectedIndex;
     updateColors();
     updateCellScales();
   }
@@ -216,7 +202,7 @@ public final class LiquidGlassTabBar extends LinearLayout {
     return pillPos;
   }
 
-  /** Current pill scale (1.0 idle, 1.05 while grabbed). */
+  /** Current pill scale (1.0 idle, 1.07 while grabbed). */
   public float pillScale() {
     return pillScale;
   }
@@ -238,8 +224,8 @@ public final class LiquidGlassTabBar extends LinearLayout {
     if (!animate) {
       cancelSnap();
       pillPos = target;
+      glass.setIndicator(target, count, false);
       updateCellScales();
-      pillDrawable.invalidateSelf();
     } else {
       animateSnapTo(target);
     }
@@ -252,7 +238,10 @@ public final class LiquidGlassTabBar extends LinearLayout {
     selectedIndex = target;
     updateColors();
     animateSnapTo(target);
-    if (changed && listener != null) listener.onTabSelected(target);
+    if (changed) {
+      performHapticFeedback(HapticFeedbackConstants.CONTEXT_CLICK);
+      if (listener != null) listener.onTabSelected(target);
+    }
   }
 
   // ---------------------------------------------------------------- touch / drag
@@ -273,6 +262,7 @@ public final class LiquidGlassTabBar extends LinearLayout {
         dragging = false;
         grabbed = true;
         cancelSnap();
+        performHapticFeedback(HapticFeedbackConstants.CLOCK_TICK);
         animatePillScale(TabBarMath.grabScale(true));
         updateCellScales();
         if (getParent() != null) getParent().requestDisallowInterceptTouchEvent(true);
@@ -284,14 +274,14 @@ public final class LiquidGlassTabBar extends LinearLayout {
         if (!dragging && TabBarMath.exceedsSlop(downX, x, touchSlop)
             && Math.abs(dx) >= Math.abs(dy)) {
           dragging = true;
-          performHapticFeedback(android.view.HapticFeedbackConstants.CLOCK_TICK);
+          performHapticFeedback(HapticFeedbackConstants.CLOCK_TICK);
         }
         if (dragging) {
           float next = TabBarMath.dragPosition(x, getWidth(), count, padPx);
           if (next != pillPos) {
             pillPos = next;
+            glass.setIndicatorPosition(pillPos);
             updateCellScales();
-            pillDrawable.invalidateSelf();
           }
         }
         return true;
@@ -311,7 +301,10 @@ public final class LiquidGlassTabBar extends LinearLayout {
         selectedIndex = target;
         updateColors();
         animateSnapTo(target);
-        if (changed && listener != null) listener.onTabSelected(target);
+        if (changed) {
+          performHapticFeedback(HapticFeedbackConstants.CONTEXT_CLICK);
+          if (listener != null) listener.onTabSelected(target);
+        }
         performClick();
         return true;
       }
@@ -349,8 +342,8 @@ public final class LiquidGlassTabBar extends LinearLayout {
     final float to = target;
     if (Math.abs(from - to) < 0.001f) {
       pillPos = to;
+      glass.setIndicator(target, count, false);
       updateCellScales();
-      pillDrawable.invalidateSelf();
       return;
     }
     snapAnim = ValueAnimator.ofFloat(0f, 1f);
@@ -361,8 +354,8 @@ public final class LiquidGlassTabBar extends LinearLayout {
       public void onAnimationUpdate(ValueAnimator a) {
         float t = ((Float) a.getAnimatedValue()).floatValue();
         pillPos = TabBarMath.snapValue(from, to, t);
+        glass.setIndicatorPosition(pillPos);
         updateCellScales();
-        pillDrawable.invalidateSelf();
       }
     });
     snapAnim.start();
@@ -376,7 +369,7 @@ public final class LiquidGlassTabBar extends LinearLayout {
     final float from = pillScale;
     if (Math.abs(from - target) < 0.001f) {
       pillScale = target;
-      pillDrawable.invalidateSelf();
+      glass.setIndicatorScale(target);
       return;
     }
     scaleAnim = ValueAnimator.ofFloat(from, target);
@@ -386,7 +379,7 @@ public final class LiquidGlassTabBar extends LinearLayout {
       @Override
       public void onAnimationUpdate(ValueAnimator a) {
         pillScale = ((Float) a.getAnimatedValue()).floatValue();
-        pillDrawable.invalidateSelf();
+        glass.setIndicatorScale(pillScale);
       }
     });
     scaleAnim.start();
@@ -424,91 +417,4 @@ public final class LiquidGlassTabBar extends LinearLayout {
       cells[i].setScaleY(s);
     }
   }
-
-  // ---------------------------------------------------------------- glass + pill drawable
-
-  /**
-   * Single-pass drawable behind the tab cells: solid translucent glass capsule (0% gradient) +
-   * 1dp hairline + solid inverted sliding pill whose radius is the concentric 24dp and whose
-   * scale follows the grab state (1.04~1.06).
-   */
-  private final class PillDrawable extends Drawable {
-    private final Paint fillPaint = new Paint(Paint.ANTI_ALIAS_FLAG);
-    private final Paint hairlinePaint = new Paint(Paint.ANTI_ALIAS_FLAG);
-    private final Paint pillPaint = new Paint(Paint.ANTI_ALIAS_FLAG);
-    private final RectF rect = new RectF();
-    private final Path capsulePath = new Path();
-    private final int strokeWidth;
-
-    PillDrawable() {
-      fillPaint.setStyle(Paint.Style.FILL);
-      hairlinePaint.setStyle(Paint.Style.STROKE);
-      strokeWidth = Math.max(1, Math.round(density));
-      hairlinePaint.setStrokeWidth(strokeWidth);
-      hairlinePaint.setColor(colorHairline);
-      pillPaint.setStyle(Paint.Style.FILL);
-      pillPaint.setColor(colorPill);
-    }
-
-    @Override
-    public void draw(Canvas canvas) {
-      Rect b = getBounds();
-      float w = b.width();
-      float h = b.height();
-      if (w <= 0f || h <= 0f || count == 0) return;
-      float r = Math.min(outerRadiusPx, h / 2f);
-
-      // Glass tier: 2 = RenderEffect backdrop blur (GlassDock), 1 = translucent solid, 0 = opaque solid.
-      int tier = UiTokens.glassTier(
-          Build.VERSION.SDK_INT, isHardwareAccelerated(), true);
-      fillPaint.setColor(UiTokens.glassFillColor(dark, tier));
-      rect.set(0f, 0f, w, h);
-      canvas.drawRoundRect(rect, r, r, fillPaint);
-
-      // 1dp frosted hairline (single border — no double/triple nested boxes).
-      float half = hairlinePaint.getStrokeWidth() / 2f;
-      rect.set(half, half, w - half, h - half);
-      capsulePath.reset();
-      capsulePath.addRoundRect(rect, Math.max(0f, r - half), Math.max(0f, r - half),
-          Path.Direction.CW);
-      canvas.drawPath(capsulePath, hairlinePaint);
-
-      // Sliding selection pill — concentric radius 24dp (= outer 28 − padding 4).
-      float left = TabBarMath.pillLeft(pillPos, (int) w, count, padPx);
-      float right = TabBarMath.pillRight(pillPos, (int) w, count, padPx);
-      float top = padPx;
-      float bottom = h - padPx;
-      if (right > left && bottom > top) {
-        float cx = (left + right) / 2f;
-        float cy = (top + bottom) / 2f;
-        float halfW = (right - left) / 2f * pillScale;
-        float halfH = (bottom - top) / 2f * pillScale;
-        float pr = Math.min(pillRadiusPx * pillScale, Math.min(halfW, halfH));
-        rect.set(cx - halfW, cy - halfH, cx + halfW, cy + halfH);
-        canvas.drawRoundRect(rect, pr, pr, pillPaint);
-      }
-    }
-
-    @Override
-    public void setAlpha(int alpha) {
-      fillPaint.setAlpha(alpha);
-      hairlinePaint.setAlpha(alpha);
-      pillPaint.setAlpha(alpha);
-      invalidateSelf();
-    }
-
-    @Override
-    public void setColorFilter(ColorFilter cf) {
-      fillPaint.setColorFilter(cf);
-      hairlinePaint.setColorFilter(cf);
-      pillPaint.setColorFilter(cf);
-      invalidateSelf();
-    }
-
-    @Override
-    public int getOpacity() {
-      return PixelFormat.TRANSLUCENT;
-    }
-  }
-
 }

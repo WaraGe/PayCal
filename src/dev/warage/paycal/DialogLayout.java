@@ -24,19 +24,19 @@ public final class DialogLayout {
   public static final int BODY_SP = 14;
   /** 동작 버튼·다이얼로그 버튼 글자(sp) — 14sp. */
   public static final int BUTTON_SP = 14;
-  /** 다이얼로그 안쪽 여백(dp) — 기존 22~28dp에서 20dp로. */
-  public static final int PADDING_DP = 20;
-  /** 기본 동작 버튼(Views.button/primaryButton/dangerButton)의 최소 높이(dp) — 기존 50dp에서 40dp로. */
-  public static final int BUTTON_HEIGHT_DP = 40;
+  /** 다이얼로그 안쪽 여백(dp) — v0.4.2 여백 스케일 24dp(8·16·24). */
+  public static final int PADDING_DP = UiTokens.SPACE_24_DP;
+  /** 기본 동작 버튼(Views.button/primaryButton/dangerButton)의 최소 높이(dp) — v0.4.2 터치 영역 48dp. */
+  public static final int BUTTON_HEIGHT_DP = UiTokens.MIN_TOUCH_DP;
   /** 기본 동작 버튼 좌우/위아래 여백(dp). */
   public static final int BUTTON_PAD_H_DP = 16;
   public static final int BUTTON_PAD_V_DP = 8;
   /** 나란히·세로로 놓인 동작 버튼 사이의 간격(dp). */
   public static final int BUTTON_GAP_DP = 8;
-  /** 목록 동작 버튼(compactActionButton) 높이(dp). */
-  public static final int COMPACT_BUTTON_HEIGHT_DP = 34;
-  /** 선택 칩(choiceChip) 최소 높이(dp) — 기존 42dp에서 38dp로. */
-  public static final int CHIP_HEIGHT_DP = 38;
+  /** 목록 동작 버튼(compactActionButton) 높이(dp) — v0.4.2 터치 영역 48dp. */
+  public static final int COMPACT_BUTTON_HEIGHT_DP = UiTokens.MIN_TOUCH_DP;
+  /** 선택 칩(choiceChip) 최소 높이(dp) — v0.4.2 터치 영역 48dp. */
+  public static final int CHIP_HEIGHT_DP = UiTokens.MIN_TOUCH_DP;
 
   /** 버튼 글자(sp)가 동작 버튼 예산(13~14sp) 안인지. */
   public static boolean fitsButtonText(float sp) {
@@ -69,7 +69,7 @@ public final class DialogLayout {
     return sp >= 12f && sp <= BODY_SP;
   }
 
-  /** 동작 버튼 높이(dp)가 34~40dp 예산 안인지. */
+  /** 동작 버튼 높이(dp)가 48dp 터치 영역 예산 안인지. */
   public static boolean fitsButtonHeight(int dp) {
     return dp >= COMPACT_BUTTON_HEIGHT_DP && dp <= BUTTON_HEIGHT_DP;
   }

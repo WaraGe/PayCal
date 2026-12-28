@@ -199,7 +199,7 @@ final class Views {
     t.setGravity(Gravity.CENTER);
     int padH = dp(c, 16), padV = dp(c, 8);
     t.setPadding(padH, padV, padH, padV);
-    t.setMinHeight(dp(c, 36));
+    t.setMinHeight(dp(c, UiTokens.MIN_TOUCH_DP));
     styleSegment(t, selected);
     t.setClickable(true);
     t.setFocusable(true);
@@ -253,45 +253,21 @@ final class Views {
   static LinearLayout page(Context c) {
     LinearLayout l = new Clamped(c, dp(c, READABLE_WIDTH));
     l.setOrientation(LinearLayout.VERTICAL);
-    // v0.4.1: 4dp 그리드 — 화면 좌우 20dp (넓은 화면 28dp).
-    int side = wide(c) ? 28 : UiTokens.PAGE_SIDE_DP;
+    // v0.4.2 여백 5대 공식: 왼쪽 시작선 16dp (넓은 화면 24dp), 위 8dp — 8·16·24dp만.
+    int side = wide(c) ? UiTokens.WIDE_PAGE_SIDE_DP : UiTokens.PAGE_SIDE_DP;
     // Reserve the height of the floating Liquid Glass tab bar (+ shadow room).
-    l.setPadding(dp(c, side), dp(c, 12), dp(c, side), dp(c, PAGE_BOTTOM_DP));
+    l.setPadding(dp(c, side), dp(c, UiTokens.SPACE_8_DP), dp(c, side), dp(c, PAGE_BOTTOM_DP));
     return l;
   }
 
   static ScrollView scroll(LinearLayout l) {
-    PageScrollView s = new PageScrollView(l.getContext());
+    // v0.4.2: the dock blur backdrop (and its page-draw hook) is gone — a plain ScrollView.
+    ScrollView s = new ScrollView(l.getContext());
     s.setFillViewport(true);
     s.setClipToPadding(false);
     s.setVerticalScrollBarEnabled(false);
     s.addView(l, new android.widget.FrameLayout.LayoutParams(-1, -2, Gravity.CENTER_HORIZONTAL));
     return s;
-  }
-
-  /**
-   * ScrollView that notifies when its own display list is drawn/re-recorded (v1.2.2). The dock
-   * backdrop ({@link GlassDock}) uses this dirty signal so it only re-snapshots and blurs the page
-   * when the content behind the dock actually changed — never while the screen sits idle, and
-   * never because the backdrop itself invalidated (the hook is on the page, not the dock).
-   */
-  static final class PageScrollView extends ScrollView {
-    private Runnable onContentDraw;
-
-    PageScrollView(Context c) {
-      super(c);
-    }
-
-    void setOnContentDraw(Runnable r) {
-      onContentDraw = r;
-    }
-
-    @Override
-    public void draw(Canvas canvas) {
-      super.draw(canvas);
-      Runnable r = onContentDraw;
-      if (r != null) r.run();
-    }
   }
 
   /** Buttons side by side on wide screens, stacked on phones. */
@@ -353,7 +329,7 @@ final class Views {
     View line = new View(c);
     line.setBackgroundColor(color(c, R.color.op_outline));
     LinearLayout.LayoutParams p = new LinearLayout.LayoutParams(-1, Math.max(1, dp(c, 1)));
-    p.setMargins(0, dp(c, 16), 0, dp(c, 12));
+    p.setMargins(0, dp(c, UiTokens.SPACE_16_DP), 0, dp(c, UiTokens.SPACE_8_DP));
     parent.addView(line, p);
   }
 
@@ -414,10 +390,10 @@ final class Views {
     t.setTextColor(color(c, R.color.op_text_secondary));
     t.setTextIsSelectable(true);
     t.setBackground(rounded(c, color(c, R.color.op_surface_high), 12));
-    t.setPadding(dp(c, 14), dp(c, 12), dp(c, 14), dp(c, 12));
+    t.setPadding(dp(c, 16), dp(c, 16), dp(c, 16), dp(c, 16));
     t.setLineSpacing(0, 1.15f);
     LinearLayout.LayoutParams p = new LinearLayout.LayoutParams(-1, -2);
-    p.setMargins(0, dp(c, 8), 0, dp(c, 4));
+    p.setMargins(0, dp(c, 8), 0, dp(c, 8));
     parent.addView(t, p);
     return t;
   }
@@ -576,7 +552,7 @@ final class Views {
     LinearLayout row = new LinearLayout(c);
     row.setOrientation(LinearLayout.HORIZONTAL);
     row.setGravity(Gravity.CENTER_VERTICAL);
-    row.setMinimumHeight(dp(c, 52));
+    row.setMinimumHeight(dp(c, UiTokens.MIN_TOUCH_DP));
     LinearLayout words = new LinearLayout(c);
     words.setOrientation(LinearLayout.VERTICAL);
     TextView name = new TextView(c);
@@ -654,7 +630,7 @@ final class Views {
     Context c = parent.getContext();
     LinearLayout row = new LinearLayout(c);
     row.setGravity(Gravity.CENTER_VERTICAL);
-    row.setMinimumHeight(dp(c, 40));
+    row.setMinimumHeight(dp(c, UiTokens.MIN_TOUCH_DP));
     TextView name = new TextView(c);
     name.setText(label);
     textSize(name, BODY, FontScale.CONTROL_MAX);
@@ -683,8 +659,8 @@ final class Views {
         NarrowLayout.stackCheckPill(c.getResources().getConfiguration().screenWidthDp);
     LinearLayout row = new LinearLayout(c);
     row.setGravity(Gravity.CENTER_VERTICAL);
-    row.setMinimumHeight(dp(c, 46));
-    row.setPadding(dp(c, 6), dp(c, stacked ? 6 : 0), dp(c, 4), dp(c, stacked ? 6 : 0));
+    row.setMinimumHeight(dp(c, UiTokens.MIN_TOUCH_DP));
+    row.setPadding(dp(c, 8), dp(c, stacked ? 8 : 0), dp(c, 8), dp(c, stacked ? 8 : 0));
     row.setBackground(
         new RippleDrawable(
             ColorStateList.valueOf(color(c, R.color.op_outline)),
@@ -843,7 +819,7 @@ final class Views {
     LinearLayout cell = new LinearLayout(c);
     cell.setOrientation(LinearLayout.HORIZONTAL);
     cell.setGravity(Gravity.CENTER);
-    cell.setMinimumHeight(dp(c, 46));
+    cell.setMinimumHeight(dp(c, UiTokens.MIN_TOUCH_DP));
     cell.setPadding(dp(c, 8), dp(c, 8), dp(c, 8), dp(c, 8));
     // v1.2.1: every choice cell (theme dark/light/auto, language, auto) keeps a visible fill and
     // border when unselected, so light mode's second THEME button ("라이트") never looks gone.
@@ -1137,7 +1113,7 @@ final class Views {
     String pref = "open." + key;
     LinearLayout row = new LinearLayout(c);
     row.setGravity(Gravity.CENTER_VERTICAL);
-    row.setMinimumHeight(dp(c, 44));
+    row.setMinimumHeight(dp(c, UiTokens.MIN_TOUCH_DP));
     row.setBackground(
         new RippleDrawable(
             ColorStateList.valueOf(color(c, R.color.op_outline)),

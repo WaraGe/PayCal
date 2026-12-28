@@ -8,16 +8,16 @@
 
 カレンダーに勤務時間を記録し、韓国での給与・手当・控除額・手取りの目安を勤務先ごとに確認できます。
 
-現在のバージョン：**v0.4.1**（`versionCode 41`）· パッケージ `dev.warage.paycal` · ライセンス GPL-3.0-only
+現在のバージョン：**v0.4.2**（`versionCode 42`）· パッケージ `dev.warage.paycal` · ライセンス GPL-3.0-only
 
-**v0.4.1 の新機能**：UI/UX を全面的に刷新しました。**ネイティブのリキッドグラス浮遊ボトムタブバー**（`LiquidGlassTabBar`）を新設し、左右にドラッグすると選択ピルが指に追従し、つかむと 1.05 倍に大きくなり、離すと最も近いタブへスプリングでスナップします。純白／純黒のキャンバスと 0% グラデーションの単色サーフェス、同心円の角丸公式（28−4=24dp タブピル）、32sp のヒーロー手取り額（tabular-nums・−0.02em）、今日は円形リング・選択日は反転円・勤務日はミニドットのクリーンなカレンダー、右寄せ等幅数字の金額行に整えました。既存機能・権限 2 つ・不透明ダイアログ・アイコン 5 種はそのままです。
+**v0.4.2 の新機能**：Toss・Apple の金融アプリのように画面構造を一から作り直しました。ホームはカード枠と説明文をなくし、**38sp の超大型ヒーロー手取り額**・1 行の要約・**主 CTA 1 つ（`今日の勤務を記録`）**・1dp の区切り線だけのすっきりしたリストにしました。カレンダーはセルの枠線とグリッド線をなくし、日付・小さな点・予想金額だけを残し、長い案内は `?` ヘルプに折りたたみました。下部タブバーは**すりガラスぼかし 0%**、外側カプセルも選択ピルもすべて**鮮明な半透明クリスタルガラス**（細い白のスペキュラールリム・上部レンズハイライト、選択インク #111111/#FFFFFF、つかむと 1.07 倍・スプリングスナップ・ハプティクス）にしました。余白は 8/16/24dp のみ、ボタンのタッチ領域は 48×48dp 以上、隣接ボタンの間隔は 8dp に統一。既存機能・権限 2 つ・不透明ダイアログ・アイコン 5 種はそのままです。
 
 ## ダウンロードとインストール
 
 <div align="left">
 
-- リリース：<https://github.com/WaraGe/PayCal/releases/latest> — `PayCal-0.4.1.apk` と `PayCal-0.4.1.apk.sha256`
-- リリースノート：[docs/releases/v0.4.1.md](docs/releases/v0.4.1.md)
+- リリース：<https://github.com/WaraGe/PayCal/releases/latest> — `PayCal-0.4.2.apk` と `PayCal-0.4.2.apk.sha256`
+- リリースノート：[docs/releases/v0.4.2.md](docs/releases/v0.4.2.md)
 - インストール前に SHA-256 を確認してください。署名：APK Signature Scheme v3 のみ（minSdk 28）。
 
 </div>
@@ -93,7 +93,7 @@
 
 ```bash
 ./build.sh                 # → paycal-unsigned.apk（ANDROID_HOME か /workspace/.cache/toolchain/sdk を使用）
-sh tests/run-tests.sh      # デスクトップ JVM 単体テスト（2,707 チェック）
+sh tests/run-tests.sh      # デスクトップ JVM 単体テスト（2,724 チェック）
 ```
 
 </div>
@@ -107,7 +107,7 @@ set -a; . /workspace/paycal-keystore/keystore.env; set +a
 apksigner sign --ks "$PAYCAL_KEYSTORE" --ks-type JKS --ks-key-alias "$PAYCAL_KEY_ALIAS" \
   --ks-pass env:PAYCAL_STORE_PASS --key-pass env:PAYCAL_KEY_PASS \
   --v1-signing-enabled false --v2-signing-enabled false --v3-signing-enabled true \
-  --min-sdk-version 28 --out PayCal-0.4.1.apk paycal-unsigned.apk
+  --min-sdk-version 28 --out PayCal-0.4.2.apk paycal-unsigned.apk
 ```
 
 </div>

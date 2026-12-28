@@ -757,36 +757,53 @@ public final class MainActivity extends Activity {
 
   // ---------------------------------------------------------------- section / chips
 
-  /** 탭 안의 뚜렷하게 구분되는 섹션 머리글: 보조 라벨 + 제목 + 설명. */
+  /**
+   * v0.4.2 섹션 머리글 — 개발자식 영문 오버라인·장황한 설명문을 걷어 내고 굵은 한글 제목만 크게.
+   * 설명(summary)은 오른쪽 「?」 도움말을 누르면 펼쳐지는 접이식 안내로 옮긴다.
+   */
   private void section(LinearLayout page, String overline, String title, String summary) {
     LinearLayout box = new LinearLayout(this);
     box.setOrientation(LinearLayout.VERTICAL);
     LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(-1, -2);
-    lp.setMargins(dp(4), dp(18), dp(4), dp(10));
-    TextView ov = new TextView(this);
-    ov.setText(overline);
-    Views.pageText(ov, 12);
-    ov.setTypeface(Views.medium());
-    ov.setLetterSpacing(0.12f);
-    ov.setTextColor(ink(R.color.op_primary));
-    box.addView(ov);
+    lp.setMargins(0, dp(UiTokens.SPACE_24_DP), 0, dp(UiTokens.SPACE_8_DP));
+    LinearLayout row = horizontal();
     TextView tt = new TextView(this);
     tt.setText(title);
     Views.pageText(tt, Views.HEADING);
     tt.setTypeface(Views.medium());
     tt.setTextColor(ink(R.color.op_text));
-    LinearLayout.LayoutParams tlp = new LinearLayout.LayoutParams(-1, -2);
-    tlp.setMargins(0, dp(2), 0, 0);
-    box.addView(tt, tlp);
+    row.addView(tt, new LinearLayout.LayoutParams(0, -2, 1f));
+    final TextView detail;
     if (summary != null && !summary.isEmpty()) {
-      TextView ss = new TextView(this);
-      ss.setText(summary);
-      Views.pageText(ss, Views.CAPTION);
-      ss.setTextColor(ink(R.color.op_text_secondary));
-      ss.setLineSpacing(0, 1.15f);
-      LinearLayout.LayoutParams slp = new LinearLayout.LayoutParams(-1, -2);
-      slp.setMargins(0, dp(3), 0, 0);
-      box.addView(ss, slp);
+      final TextView help = new TextView(this);
+      help.setText("?");
+      help.setTextColor(ink(R.color.op_text_secondary));
+      Views.controlText(help, Views.CAPTION);
+      help.setTypeface(Views.medium());
+      help.setGravity(Gravity.CENTER);
+      help.setMinWidth(dp(UiTokens.MIN_TOUCH_DP));
+      help.setMinHeight(dp(UiTokens.MIN_TOUCH_DP));
+      help.setContentDescription(title + " 도움말 보기");
+      detail = new TextView(this);
+      detail.setText(summary);
+      Views.pageText(detail, Views.CAPTION);
+      detail.setTextColor(ink(R.color.op_text_secondary));
+      detail.setLineSpacing(0, 1.15f);
+      detail.setVisibility(View.GONE);
+      final String titleTxt = title;
+      help.setOnClickListener(v -> {
+        boolean show = detail.getVisibility() != View.VISIBLE;
+        detail.setVisibility(show ? View.VISIBLE : View.GONE);
+        help.setContentDescription(show ? titleTxt + " 도움말 접기" : titleTxt + " 도움말 보기");
+        help.setText(show ? "×" : "?");
+      });
+      row.addView(help, new LinearLayout.LayoutParams(dp(UiTokens.MIN_TOUCH_DP), dp(UiTokens.MIN_TOUCH_DP)));
+      box.addView(row);
+      LinearLayout.LayoutParams dlp = new LinearLayout.LayoutParams(-1, -2);
+      dlp.setMargins(0, dp(UiTokens.SPACE_8_DP), 0, 0);
+      box.addView(detail, dlp);
+    } else {
+      box.addView(row);
     }
     page.addView(box, lp);
   }
@@ -822,8 +839,8 @@ public final class MainActivity extends Activity {
       bg.setStroke(Math.max(1, dp(1)), ink(R.color.op_choice_stroke));
     }
     t.setBackground(new RippleDrawable(ColorStateList.valueOf(0x33000000), bg, null));
-    // v0.2.8: 칩 높이 42 → 38dp, 여백 14/9 → 12/6dp — 줄 높이를 잡아먹지 않는 알약 크기.
-    t.setPadding(dp(12), dp(6), dp(12), dp(6));
+    // v0.4.2 여백 5대 공식: 칩 터치 영역 48dp, 여백 16/8dp — 8·16·24dp만.
+    t.setPadding(dp(UiTokens.SPACE_16_DP), dp(UiTokens.SPACE_8_DP), dp(UiTokens.SPACE_16_DP), dp(UiTokens.SPACE_8_DP));
     t.setMinHeight(dp(DialogLayout.CHIP_HEIGHT_DP));
     t.setGravity(Gravity.CENTER);
     t.setSingleLine(true);
@@ -903,11 +920,11 @@ public final class MainActivity extends Activity {
     GradientDrawable bg = Views.rounded(this, ink(fillRes), 999);
     bg.setStroke(Math.max(1, dp(1)), ink(strokeRes));
     b.setBackground(new RippleDrawable(ColorStateList.valueOf(0x33000000), bg, null));
-    b.setMinHeight(dp(34));
-    b.setMinimumHeight(dp(34));
-    b.setMinWidth(dp(48));
-    b.setMinimumWidth(dp(48));
-    b.setPadding(dp(12), dp(6), dp(12), dp(6));
+    b.setMinHeight(dp(DialogLayout.COMPACT_BUTTON_HEIGHT_DP));
+    b.setMinimumHeight(dp(DialogLayout.COMPACT_BUTTON_HEIGHT_DP));
+    b.setMinWidth(dp(UiTokens.MIN_TOUCH_DP));
+    b.setMinimumWidth(dp(UiTokens.MIN_TOUCH_DP));
+    b.setPadding(dp(UiTokens.SPACE_16_DP), dp(UiTokens.SPACE_8_DP), dp(UiTokens.SPACE_16_DP), dp(UiTokens.SPACE_8_DP));
     b.setSingleLine(true);
     b.setEllipsize(TextUtils.TruncateAt.END);
     b.setGravity(Gravity.CENTER);
@@ -949,7 +966,7 @@ public final class MainActivity extends Activity {
     e.setTextColor(ink(R.color.op_text));
     e.setHintTextColor(ink(R.color.op_text_muted));
     e.setBackground(Views.rounded(this, ink(R.color.op_choice_fill), 12));
-    e.setPadding(dp(14), dp(12), dp(14), dp(12));
+    e.setPadding(dp(16), dp(16), dp(16), dp(16));
     e.setInputType(inputType);
     e.setSingleLine(true);
     e.setMinHeight(dp(48));
@@ -996,7 +1013,7 @@ public final class MainActivity extends Activity {
     GradientDrawable bg = Views.rounded(this, ink(R.color.op_choice_fill), 12);
     bg.setStroke(Math.max(1, dp(1)), ink(R.color.op_choice_stroke));
     b.setBackground(new RippleDrawable(ColorStateList.valueOf(0x33000000), bg, null));
-    b.setPadding(dp(14), dp(12), dp(14), dp(12));
+    b.setPadding(dp(16), dp(16), dp(16), dp(16));
     b.setGravity(Gravity.CENTER_VERTICAL | Gravity.START);
     b.setStateListAnimator(null);
     b.setBackgroundTintList(null);
@@ -1008,7 +1025,7 @@ public final class MainActivity extends Activity {
     b.setMinimumWidth(0);
     b.setCompoundDrawablesRelativeWithIntrinsicBounds(0, 0, iconRes, 0);
     b.setCompoundDrawableTintList(ColorStateList.valueOf(ink(R.color.op_text_secondary)));
-    b.setCompoundDrawablePadding(dp(6));
+    b.setCompoundDrawablePadding(dp(8));
     return b;
   }
 
@@ -1603,7 +1620,7 @@ public final class MainActivity extends Activity {
     navLp.bottomMargin = dp(Views.NAV_BAR_MARGIN_DP);
     frame.setClipChildren(false);
     frame.setClipToPadding(false);
-    frame.addView(GlassDock.wrap(scroll, bottomNav(), 0), navLp);
+    frame.addView(GlassDock.wrap(scroll, bottomNav()), navLp);
     lastRenderedTabIndex = tabIndex(tab);
     animateIndicator = false;
 
@@ -1688,9 +1705,9 @@ public final class MainActivity extends Activity {
   private LinearLayout calendarPage() {
     LinearLayout l = new LinearLayout(this);
     l.setOrientation(LinearLayout.VERTICAL);
-    // v0.4.1: 4dp 그리드 — 화면 좌우 20dp (넓은 화면 28dp).
-    int side = Views.wide(this) ? 28 : UiTokens.PAGE_SIDE_DP;
-    l.setPadding(dp(side), dp(2), dp(side), dp(Views.NAV_BAR_HEIGHT_DP + Views.NAV_BAR_MARGIN_DP + 8));
+    // v0.4.2 여백 5대 공식: 왼쪽 시작선 16dp (넓은 화면 24dp), 위 8dp — 8·16·24dp만.
+    int side = Views.wide(this) ? UiTokens.WIDE_PAGE_SIDE_DP : UiTokens.PAGE_SIDE_DP;
+    l.setPadding(dp(side), dp(UiTokens.SPACE_8_DP), dp(side), dp(Views.NAV_BAR_HEIGHT_DP + Views.NAV_BAR_MARGIN_DP + 8));
     return l;
   }
 
@@ -1706,7 +1723,7 @@ public final class MainActivity extends Activity {
     bar.setMinimumHeight(dp(48));
 
     ImageButton prev = slimIconButton(R.drawable.op_ic_chevron_left, "이전 달", () -> shiftMonth(-1));
-    FrameLayout.LayoutParams prevLp = new FrameLayout.LayoutParams(dp(40), dp(40));
+    FrameLayout.LayoutParams prevLp = new FrameLayout.LayoutParams(dp(48), dp(48));
     prevLp.gravity = Gravity.START | Gravity.CENTER_VERTICAL;
     bar.addView(prev, prevLp);
 
@@ -1768,7 +1785,7 @@ public final class MainActivity extends Activity {
     return pill;
   }
 
-  /** v0.1.3: 초슬림 상단 바용 40dp 아이콘 버튼(공용 48dp보다 작게). */
+  /** v0.4.2: 초슬림 상단 바 아이콘 버튼 — 터치 영역 최소 48×48dp. */
   private ImageButton slimIconButton(int res, String desc, Runnable action) {
     ImageButton b = new ImageButton(this);
     b.setImageResource(res);
@@ -1777,7 +1794,7 @@ public final class MainActivity extends Activity {
     b.setContentDescription(desc);
     b.setTooltipText(desc);
     b.setOnClickListener(v -> action.run());
-    b.setLayoutParams(new LinearLayout.LayoutParams(dp(40), dp(40)));
+    b.setLayoutParams(new LinearLayout.LayoutParams(dp(UiTokens.MIN_TOUCH_DP), dp(UiTokens.MIN_TOUCH_DP)));
     return b;
   }
 
@@ -1793,8 +1810,8 @@ public final class MainActivity extends Activity {
     bg.setColor(ink(selected ? R.color.op_primary : R.color.op_choice_fill));
     bg.setStroke(Math.max(1, dp(1)), ink(selected ? R.color.op_primary : R.color.op_choice_stroke));
     t.setBackground(new RippleDrawable(ColorStateList.valueOf(0x33000000), bg, null));
-    t.setPadding(dp(10), dp(7), dp(10), dp(7));
-    t.setMinHeight(dp(36));
+    t.setPadding(dp(16), dp(8), dp(16), dp(8));
+    t.setMinHeight(dp(UiTokens.MIN_TOUCH_DP));
     t.setGravity(Gravity.CENTER);
     t.setSingleLine(true);
     t.setClickable(true);
@@ -2016,25 +2033,22 @@ public final class MainActivity extends Activity {
     PayCalculator.Result monthResult = PayCalculator.calculate(shownWorkplaces, shownShifts,
         monthRange[0], monthRange[1], null, data.adjustments, PayAdjustment.monthKey(year, month));
 
-    // v0.2.6: 요약 줄 — [+ 근무 추가] [12월 예상 1,240,000원 · 근무 12일 / 1월 · 등록된 근무 없음] [테마].
-    // 좌우 버튼 폭이 같아(40dp) 요약 글이 화면 정확히 가운데에 오고, 한 줄 말줄임으로 넘치지 않는다.
+    // v0.4.2 화면 구조 전면 개편: 카드 박스·설명문 없이 순수 배경 위 히어로 + 핵심 CTA 1개.
     final String summary = monthSummaryLine(monthResult);
-    LinearLayout summaryRow = horizontal();
-    summaryRow.setGravity(Gravity.CENTER_VERTICAL);
-    summaryRow.addView(slimIconButton(R.drawable.op_ic_add, "근무 추가", this::onCalendarAddClick));
-    TextView line = new TextView(this);
-    line.setText(summary);
-    Views.controlText(line, 12);
-    line.setTypeface(Views.medium());
-    line.setTextColor(ink(R.color.op_text_secondary));
-    line.setSingleLine(true);
-    line.setEllipsize(TextUtils.TruncateAt.END);
-    line.setGravity(Gravity.CENTER);
-    line.setPadding(dp(6), 0, dp(6), 0);
-    line.setContentDescription(summary);
-    summaryRow.addView(line, new LinearLayout.LayoutParams(0, -2, 1f));
     final boolean dark = ThemePreference.dark(this);
-    summaryRow.addView(slimIconButton(
+    LinearLayout hero = new LinearLayout(this);
+    hero.setOrientation(LinearLayout.VERTICAL);
+    LinearLayout.LayoutParams heroLp = new LinearLayout.LayoutParams(-1, -2);
+    heroLp.setMargins(0, dp(UiTokens.SPACE_8_DP), 0, dp(UiTokens.SPACE_16_DP));
+    page.addView(hero, heroLp);
+
+    // 1줄 헤더: 근무지 이름(또는 내 급여) + 테마 전환(가벼운 아이콘 링크)
+    LinearLayout headerRow = horizontal();
+    TextView headTitle = textLabel(workplaceHeadline(shownWorkplaces), Views.HEADING, R.color.op_text, true);
+    headTitle.setSingleLine(true);
+    headTitle.setEllipsize(TextUtils.TruncateAt.END);
+    headerRow.addView(headTitle, new LinearLayout.LayoutParams(0, -2, 1f));
+    headerRow.addView(slimIconButton(
         dark ? R.drawable.op_ic_light_mode : R.drawable.op_ic_dark_mode,
         dark ? "라이트 모드로 전환" : "다크 모드로 전환",
         () -> {
@@ -2042,9 +2056,54 @@ public final class MainActivity extends Activity {
           ThemePreference.setDark(this, !dark);
           recreate();
         }));
-    LinearLayout.LayoutParams srlp = new LinearLayout.LayoutParams(-1, -2);
-    srlp.setMargins(0, 0, 0, dp(2));
-    page.addView(summaryRow, srlp);
+    hero.addView(headerRow, new LinearLayout.LayoutParams(-1, -2));
+
+    // 히어로 영역 — 카드 박스 없이 순수 배경 위에 작은 라벨 + 초대형 38sp 볼드 숫자 + 1줄 요약.
+    TextView heroLabel = textLabel("이번 달 예상 실수령액", Views.CAPTION, R.color.op_text_secondary, false);
+    LinearLayout.LayoutParams hllp = new LinearLayout.LayoutParams(-1, -2);
+    hllp.setMargins(0, dp(UiTokens.SPACE_16_DP), 0, 0);
+    hero.addView(heroLabel, hllp);
+    TextView heroAmount = new TextView(this);
+    heroAmount.setText(PayRules.won(monthResult.net) + "원");
+    Views.heroNumber(heroAmount);
+    heroAmount.setTextColor(ink(R.color.op_text));
+    heroAmount.setSingleLine(true);
+    heroAmount.setEllipsize(TextUtils.TruncateAt.END);
+    heroAmount.setContentDescription("이번 달 예상 실수령액 " + PayRules.won(monthResult.net) + "원");
+    hero.addView(heroAmount, new LinearLayout.LayoutParams(-1, -2));
+
+    StringBuilder heroLineText = new StringBuilder(summary);
+    if (monthResult.overtimeMinutes > 0) {
+      heroLineText.append(" · 연장 ").append(PayRules.hoursShort(monthResult.overtimeMinutes));
+    }
+    heroLineText.append(" · 입금 대조 전");
+    TextView line = new TextView(this);
+    line.setText(heroLineText.toString());
+    Views.controlText(line, 12);
+    line.setTypeface(Views.medium());
+    line.setTextColor(ink(R.color.op_text_secondary));
+    line.setSingleLine(true);
+    line.setEllipsize(TextUtils.TruncateAt.END);
+    line.setGravity(Gravity.START);
+    line.setContentDescription(summary);
+    LinearLayout.LayoutParams lllp = new LinearLayout.LayoutParams(-1, -2);
+    lllp.setMargins(0, dp(UiTokens.SPACE_8_DP), 0, 0);
+    hero.addView(line, lllp);
+
+    // 핵심 CTA 딱 1개 — 둥근 단색 캡슐 「오늘 근무 기록」. 나머지(근무 추가)는 가벼운 아이콘 링크.
+    LinearLayout ctaRow = horizontal();
+    LinearLayout.LayoutParams ctaLp = new LinearLayout.LayoutParams(-1, -2);
+    ctaLp.setMargins(0, dp(UiTokens.SPACE_24_DP), 0, 0);
+    hero.addView(ctaRow, ctaLp);
+    Button cta = Views.primaryButton(ctaRow, "오늘 근무 기록", this::onTodayRecordClick);
+    Views.controlText(cta, 16);
+    cta.setTypeface(Typeface.create("sans-serif-medium", Typeface.NORMAL));
+    cta.setContentDescription("오늘 근무 기록 — 오늘 근무 추가 또는 상세 보기");
+    LinearLayout.LayoutParams ctaBtnLp = new LinearLayout.LayoutParams(0, dp(56), 1f);
+    ctaBtnLp.setMargins(0, 0, dp(UiTokens.CONTROL_GAP_DP), 0);
+    cta.setLayoutParams(ctaBtnLp);
+    ImageButton addBtn = slimIconButton(R.drawable.op_ic_add, "근무 추가", this::onCalendarAddClick);
+    ctaRow.addView(addBtn);
     if (hasBothPayModes()) page.addView(calendarModeSwitcher());
     // v0.3.3: 출근 중이면 달력 위에 한 줄 컴팩트 실시간 수당 배지(LivePay) — 누르면 오늘 날짜 상세(퇴근 버튼).
     buildLivePayStrip(page);
@@ -2063,7 +2122,12 @@ public final class MainActivity extends Activity {
     HolidayPreview.Strip st = HolidayPreview.strip(shownWorkplaces, calendarLeaves(shownWorkplaces), shownShifts,
         LocalDate.now(), year, month);
     if (st.isEmpty()) return;
-    LinearLayout card = tightCard(page, 14, 8);
+    LinearLayout card = new LinearLayout(this);
+    card.setOrientation(LinearLayout.VERTICAL);
+    card.setPadding(0, dp(UiTokens.SPACE_8_DP), 0, dp(UiTokens.SPACE_8_DP));
+    LinearLayout.LayoutParams clp = new LinearLayout.LayoutParams(-1, -2);
+    clp.setMargins(0, 0, 0, dp(UiTokens.SPACE_8_DP));
+    page.addView(card, clp);
     card.setContentDescription(st.accessibilityLabel());
     if (st.hasOffLine()) {
       TextView off = textLabel(st.offLine, Views.BODY, R.color.op_text, true);
@@ -2079,9 +2143,6 @@ public final class MainActivity extends Activity {
       hlp.setMargins(0, dp(2), 0, 0);
       card.addView(hol, hlp);
     }
-    LinearLayout.LayoutParams lp = (LinearLayout.LayoutParams) card.getLayoutParams();
-    lp.setMargins(0, 0, 0, dp(6));
-    card.setLayoutParams(lp);
   }
 
   /**
@@ -2096,8 +2157,13 @@ public final class MainActivity extends Activity {
     if (w == null) return;
     LivePay.State st = LivePay.of(at, System.currentTimeMillis(), w);
     if (!st.active) return;
-    LinearLayout card = tightCard(page, 14, 8);
-    card.setBackground(LiquidGlassDrawable.card(this));
+    LinearLayout card = new LinearLayout(this);
+    card.setOrientation(LinearLayout.VERTICAL);
+    card.setPadding(dp(UiTokens.SPACE_16_DP), dp(UiTokens.SPACE_8_DP), dp(UiTokens.SPACE_16_DP), dp(UiTokens.SPACE_8_DP));
+    card.setBackground(Views.rounded(this, ink(R.color.op_primary_container), UiTokens.FIELD_RADIUS_DP));
+    LinearLayout.LayoutParams lclp = new LinearLayout.LayoutParams(-1, -2);
+    lclp.setMargins(0, 0, 0, dp(UiTokens.SPACE_8_DP));
+    page.addView(card, lclp);
     card.setClickable(true);
     card.setFocusable(true);
     card.setContentDescription(st.accessibilityLabel() + ", 눌러서 오늘 근무 상세");
@@ -2107,9 +2173,6 @@ public final class MainActivity extends Activity {
     livePayView.setEllipsize(TextUtils.TruncateAt.END);
     livePayView.setContentDescription(st.accessibilityLabel());
     card.addView(livePayView);
-    LinearLayout.LayoutParams lp = (LinearLayout.LayoutParams) card.getLayoutParams();
-    lp.setMargins(0, 0, 0, dp(6));
-    card.setLayoutParams(lp);
   }
 
   /** v0.2.6: 급여 모드 필터 값 정리 — "" / "HOURLY" / "SALARY"만 인정. */
@@ -2181,6 +2244,27 @@ public final class MainActivity extends Activity {
     lp.setMargins(0, 0, 0, dp(2));
     row.setLayoutParams(lp);
     return row;
+  }
+
+  /** v0.4.2 1줄 헤더: 근무지가 하나면 이름, 여러 곳이면 "첫 근무지 외 N곳", 없으면 "내 급여". */
+  private String workplaceHeadline(List<Workplace> workplaces) {
+    if (workplaces == null || workplaces.isEmpty()) return "내 급여";
+    Workplace first = workplaces.get(0);
+    String name = first == null || first.name == null || first.name.trim().isEmpty() ? "내 급여" : first.name.trim();
+    return workplaces.size() <= 1 ? name : name + " 외 " + (workplaces.size() - 1) + "곳";
+  }
+
+  /** v0.4.2 핵심 CTA: 오늘 근무가 있으면 오늘 상세, 없으면 오늘 날짜로 근무 추가. */
+  private void onTodayRecordClick() {
+    LocalDate today = LocalDate.now();
+    selectedDate = today.toString();
+    for (Shift s : data.shifts) {
+      if (s != null && today.toString().equals(s.date)) {
+        showDayDialog(today);
+        return;
+      }
+    }
+    openShiftEditor(null, today.toString());
   }
 
   /** v0.2.5: 달력 위 한 줄 요약 — 빈 달은 「1월 · 등록된 근무 없음」, 근무가 있으면 「12월 예상 1,240,000원 · 근무 12일」. */
@@ -2339,11 +2423,12 @@ public final class MainActivity extends Activity {
     holderLp.setMargins(0, 0, 0, dp(2));
     page.addView(holder, holderLp);
 
+    // v0.4.2 클린 달력: 카드 박스·격자선 없이 순수 배경 위 날짜와 작은 점/금액만.
     LinearLayout card = new LinearLayout(this);
     card.setOrientation(LinearLayout.VERTICAL);
-    card.setBackground(LiquidGlassDrawable.card(this));
-    int padH = wide ? 12 : NarrowLayout.calendarCardPadDp(widthDp);
-    card.setPadding(dp(padH), dp(8), dp(padH), dp(8));
+    card.setBackground(null);
+    int padH = NarrowLayout.calendarCardPadDp(widthDp);
+    card.setPadding(0, 0, 0, 0);
     int gridW = wide
         ? Math.min(dp(720), getResources().getDisplayMetrics().widthPixels - dp(2 * NarrowLayout.pageSideDp(widthDp)))
         : -1;
@@ -2362,7 +2447,7 @@ public final class MainActivity extends Activity {
       head.addView(t, new LinearLayout.LayoutParams(0, -2, 1f));
     }
     LinearLayout.LayoutParams hp = new LinearLayout.LayoutParams(-1, -2);
-    hp.setMargins(0, 0, 0, dp(4));
+    hp.setMargins(0, 0, 0, dp(UiTokens.SPACE_8_DP));
     card.addView(head, hp);
 
     // v0.2.6: 날짜 칸에 휴무·휴가 태그를 보여 주려고 LeaveEntry 목록도 넘긴다.
@@ -2384,9 +2469,6 @@ public final class MainActivity extends Activity {
         row.addView(buildDayCell(cell, fit, maxChips), new LinearLayout.LayoutParams(0, -1, 1f));
       }
       card.addView(row, new LinearLayout.LayoutParams(-1, 0, 1f));
-      View line = new View(this);
-      line.setBackgroundColor(ink(R.color.cal_cell_line));
-      card.addView(line, new LinearLayout.LayoutParams(-1, Math.max(1, dp(1))));
     }
   }
 
@@ -2478,74 +2560,18 @@ public final class MainActivity extends Activity {
       cellBox.addView(workDot, dotLp);
     }
 
-    // v0.2.6: 휴무·휴가 태그 — 휴무 / 추가휴무 / 연차 / 반차 / 유급 / 무급, 휴무일 출근이면 특근.
-    String leaveTag = LeaveBalance.cellTags(cell.leaves);
-    boolean offDay = false, paidLeave = false;
-    for (LeaveEntry le : cell.leaves) {
-      if (le == null) continue;
-      if (le.isOffDay()) offDay = true;
-      if (le.countsAsPaidLeave()) paidLeave = true;
-    }
-    boolean specialOnOff = offDay && cell.minutes > 0;
-    if (specialOnOff) leaveTag = leaveTag.isEmpty() ? "특근" : leaveTag + " 특근";
-    if (cell.inMonth && fit.showLeaveTag && !leaveTag.isEmpty()) {
-      TextView tag = new TextView(this);
-      tag.setText(leaveTag);
-      Views.controlText(tag, NarrowLayout.calendarLeaveTagTextSp(widthDp));
-      tag.setTypeface(Views.medium());
-      tag.setSingleLine(true);
-      tag.setEllipsize(TextUtils.TruncateAt.END);
-      tag.setGravity(Gravity.CENTER);
-      tag.setTextColor(ink(specialOnOff ? R.color.op_warning : (paidLeave ? R.color.op_primary : R.color.op_text_secondary)));
-      tag.setContentDescription(leaveTag);
-      LinearLayout.LayoutParams tglp = new LinearLayout.LayoutParams(-1, -2);
-      tglp.setMargins(0, 0, 0, dp(1));
-      cellBox.addView(tag, tglp);
-    }
-
-    // 공휴일 이름 — 자리가 부족하면(큰 글꼴·휴무/휴가 태그와 겹침) 휴무·휴가 태그를 남기고 이 줄을 접는다.
-    if (cell.inMonth && fit.showHoliday && cell.holidayName != null) {
-      TextView h = new TextView(this);
-      h.setText(cell.holidayName);
-      Views.controlText(h, NarrowLayout.calendarHolidayTextSp(widthDp));
-      h.setTextColor(ink(R.color.cal_holiday_text));
-      h.setTypeface(Views.medium());
-      h.setSingleLine(true);
-      h.setEllipsize(TextUtils.TruncateAt.END);
-      h.setGravity(Gravity.CENTER);
-      h.setMaxWidth(dp(NarrowLayout.calendarHolidayMaxWidthDp(widthDp)));
-      LinearLayout.LayoutParams hlp = new LinearLayout.LayoutParams(-1, -2);
-      hlp.setMargins(0, 0, 0, dp(1));
-      cellBox.addView(h, hlp);
-    }
-
-    // 근무 칩 (근무지 색 막대 + 시간)와 하루 예상 급여
-    if (cell.inMonth && !cell.shifts.isEmpty()) {
-      int shown = 0;
-      for (int i = 0; i < cell.shifts.size() && shown < maxChips; i++) {
-        Shift s = cell.shifts.get(i);
-        Workplace w = data.workplace(s.workplaceId);
-        cellBox.addView(shiftChip(s, w, fit), chipLp());
-        shown++;
-      }
-      if (fit.showMore && cell.shifts.size() > shown) {
-        TextView more = new TextView(this);
-        more.setText("+" + (cell.shifts.size() - shown));
-        Views.controlText(more, fit.chipTextSp);
-        more.setTextColor(ink(R.color.op_text_secondary));
-        more.setGravity(Gravity.CENTER);
-        cellBox.addView(more);
-      }
-      if (cell.minutes > 0 && fit.showPay) {
-        TextView pay = new TextView(this);
-        pay.setText(PayRules.manwon(cell.pay));
-        Views.controlText(pay, NarrowLayout.calendarPayTextSp(widthDp));
-        pay.setTypeface(Views.medium());
-        pay.setTextColor(ink(R.color.op_text_secondary));
-        pay.setSingleLine(true);
-        pay.setGravity(Gravity.CENTER);
-        cellBox.addView(pay);
-      }
+    // v0.4.2 클린 달력: 날짜 숫자 + 근무일 색 점 + 아주 작은 예상 금액(예: 12.5만)만.
+    // 휴무·휴가·공휴일·근무 시간 칩의 자세한 내용은 날짜를 눌러 여는 상세 창에 그대로 남아 있다.
+    if (cell.inMonth && cell.minutes > 0) {
+      TextView pay = new TextView(this);
+      pay.setText(PayRules.manwon(cell.pay));
+      Views.controlText(pay, Math.min(fit.chipTextSp, 9f));
+      pay.setTypeface(Views.medium());
+      pay.setTextColor(ink(R.color.op_text_secondary));
+      pay.setSingleLine(true);
+      pay.setGravity(Gravity.CENTER);
+      pay.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO);
+      cellBox.addView(pay);
     }
     return cellBox;
   }
@@ -5412,7 +5438,7 @@ public final class MainActivity extends Activity {
     body.addView(head, hlp);
     for (final DepositHistory.Row row : h.rows) {
       LinearLayout line = horizontal();
-      line.setMinimumHeight(dp(36));
+      line.setMinimumHeight(dp(UiTokens.MIN_TOUCH_DP));
       line.setGravity(Gravity.CENTER_VERTICAL);
       line.setClickable(true);
       line.setFocusable(true);
@@ -7912,7 +7938,7 @@ public final class MainActivity extends Activity {
     row.setOrientation(LinearLayout.HORIZONTAL);
     row.setGravity(Gravity.CENTER_VERTICAL);
     row.setMinimumHeight(dp(56));
-    row.setPadding(0, dp(10), 0, dp(10));
+    row.setPadding(0, dp(8), 0, dp(8));
     row.setClickable(true);
     row.setFocusable(true);
     row.setBackground(new RippleDrawable(ColorStateList.valueOf(ink(R.color.op_outline)), null, Views.rounded(this, 0xffffffff, 12)));
@@ -8403,9 +8429,9 @@ public final class MainActivity extends Activity {
       final int idx = i;
       View d = new View(this);
       colorDots.add(d);
-      colorRow.addView(d, new LinearLayout.LayoutParams(dp(36), dp(36)));
+      colorRow.addView(d, new LinearLayout.LayoutParams(dp(48), dp(48)));
       LinearLayout.LayoutParams dlp = (LinearLayout.LayoutParams) d.getLayoutParams();
-      dlp.setMargins(0, dp(2), dp(8), dp(2));
+      dlp.setMargins(0, 0, dp(8), 0);
       d.setOnClickListener(v -> {
         color[0] = idx;
         restyleColorDots(colorDots, color[0]);
@@ -9134,7 +9160,6 @@ public final class MainActivity extends Activity {
         if (dock) {
           LiquidGlassDrawable.saveDockPercent(MainActivity.this, pct);
           LiquidGlassDrawable.previewDockTransparency(pct);
-          GlassDock.previewTransparency(pct);
         } else {
           LiquidGlassDrawable.saveCardPercent(MainActivity.this, pct);
           LiquidGlassDrawable.previewCardTransparency(pct);
