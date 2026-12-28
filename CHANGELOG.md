@@ -1,5 +1,27 @@
 # PayCal — Changelog
 
+## v0.3.9 — 2026-12-28
+
+`versionCode 39`. 이슈 #1 「입금액 미입력과 실제 0원 구분 및 분할 입금 대조」 반영 — 실제 입금 대조를 **미입력 · 입금 없음 확인(0원) · 입금 기록** 3상태로 구분하고, **근무지·정산 기간별 분할 입금(`DepositLedger`)**(입금일 + 금액 여러 건 합계·차이)을 화면·문의 초안·명세서 이미지·명세서 텍스트·CSV/텍스트 내보내기·월별 입금 이력·연간 요약에 똑같이 반영했습니다. 기존 저장된 0원 값은 사용자가 `[입금 없음 확인 (0원)]`으로 확인하기 전까지 미입력으로 두며, 예상 차이를 미지급 확정으로 표현하지 않습니다. 권한 2개·단색 배경·불투명 다이얼로그·아이콘 5종·기존 서명키(v3 전용)는 그대로입니다.
+
+### 실제 입금 3상태 — `Payslip` · `DepositLedger` (신규 순수 Java)
+- **미입력**: `미입력 · 실제 입금액을 입력하면 차이를 보여 줍니다` — 안내만, tone 0, 문의 초안·이미지 입금 절 없음.
+- **입금 없음 확인(0원)**: 사용자가 `[입금 없음 확인 (0원)]`을 눌러 명시적으로 확인한 상태만 `입금 없음 확인(0원) · 덜 들어옴 (-1,000,000원)`처럼 예상액 전액 차이(tone 2)로 표시합니다. 문의 초안은 "입금 내역이 확인되지 않아(입금 없음 확인(0원)) … 차이가 있습니다. 혹시 입금 일정이나 명세서를 확인해 주실 수 있을까요?"라는 확인 요청으로 적습니다.
+- **입금 기록**: 합계 − 예상액. 완료 기준 예시(예상 100만 원) — 미입력 안내만 / 입금 없음 확인 100만 원 차이 / `60만+40만` → `입금 2건 합계 1,000,000원 · 일치 (0원)` / `110만` → `더 들어옴 (+100,000원)`.
+- **옛 0원 값**: v0.2.6~v0.3.8에서 저장된 `amount == 0`(`noDeposit == false`) 기록은 확인 전까지 미입력으로 보고 화면에 안내를 보여 줍니다. `Payslip.deltaLabel(expected, actual, confirmedNoDeposit)`·`deltaTone(…, confirmedNoDeposit)`·`diffText(…)` 추가(기존 2인자 API는 그대로).
+
+### 근무지·정산 기간별 분할 입금 대조 — `DepositLedger`
+- `실제 입금액 비교` 카드: 입금일(기존 `datePickerField` 달력 피커) + 입금 금액 + `[입금 기록 추가]`, 저장된 기록 목록(입금일 순)·건별 `[삭제]`, `[입금 없음 확인 (0원)]`/`[입금 없음 확인 취소]`.
+- 기록마다 `(month, workplaceId, periodStartDay, periodMode)` 범위를 저장해 다른 근무지·다른 정산 시작일/프리셋 기록과 합치지 않습니다. 옛 월별 기록(범위 없음)은 그 달에 새 형식 기록이 없을 때만 보여 주고, 새 기록을 저장하면 그 달 옛 기록은 옮겨집니다.
+- 반영: 화면·접근성 라벨 / `DepositInquiry.needed(Summary)`·`draft(…, Summary, …)`(분할 합계·`입금 내역:` 줄·0원 확인 초안) / `PayslipRenderer`·`PayslipImage.actualRows(Summary)`(건별 `입금 1 (12-10)` + 합계 + 차이) / `Payslip.text(…, Summary)` / `PayStore.exportSummaryText`·`exportCsv` 4인자(`[실제 입금 비교]` 절) / `DepositHistory`·`YearSummary`(분할 합계·입금 없음 확인(0원) 행·`입금 없음 확인 N개월`).
+- 저장: JSON `deposits`에 `id`·`date`·`workplaceId`·`periodStartDay`·`periodMode`·`noDeposit`(옛 형식은 예전 모양 유지), `PayData.newDepositId`, `PayData.copy` 필드 복사. 복원·`BackupValidator`가 같은 달 분할 유지·같은 id 새 id·잘못된 입금일/시작일/프리셋·없는 근무지·중복 id를 점검합니다.
+
+### 저장·검증
+- JVM 단위 테스트 **2,643/2,643 통과**(`sh tests/run-tests.sh`), v0.3.9 신규 `v039Audit`: 3상태·완료 기준 예시·옛 0원 미입력, 범위 분리·옛 기록 하위 호환·이동, 확인/취소/건별 삭제, 저장·복원 멱등·백업 검증·내용 지문, `DepositInquiry`·`PayslipImage`·`PayslipRenderer`·`Payslip.text`·CSV/텍스트·`DepositHistory`·`YearSummary`·UI 연결, 버전·문서·6개 언어 README.
+- 매니페스트 `versionCode 39` / `versionName 0.3.9`, `AppUpdater.USER_AGENT` `PayCal/0.3.9`, `AppFacts.FEATURE_SUMMARY`, `docs/releases/v0.3.9.md`, `docs/SOURCES.md` 36절, 6개 언어 README v0.3.9·`PayCal-0.3.9.apk`.
+- 릴리스 자산 `PayCal-0.3.9.apk` (9,909,017 bytes, SHA-256 `8b49f8ac8e1a4545b5de18a71d3a042d986bbb61d1454c1d35813066208cac6b`) · `PayCal-0.3.9.apk.sha256` (GitHub Releases `Latest`), 기존 `/workspace/paycal-keystore/` 서명키 재사용·APK Signature Scheme v3 전용.
+- 실기기 미검증: 입금일 달력 피커·`[입금 기록 추가]`·건별 `[삭제]`·`[입금 없음 확인 (0원)]`/취소 터치, 360dp 줄바꿈, 문의 미리보기·복사·공유, 분할 입금 명세서 이미지 5줄과 CSV/텍스트 내보내기 화면 표시는 이 빌드 환경(KVM 없음)에서 실행 검증하지 못했습니다.
+
 ## v0.3.8 — 2026-12-28
 
 `versionCode 38`. **퇴직금 계산기 풀 업그레이드(`Severance`)** — 입사일·예상 퇴직일 재직일수와 1년 미만 D-day, 최근 3개월 실제 근무 기록 불러오기, 연간 상여금·연차수당 3/12 가산, 예상 퇴직소득세·세후 실수령, 퇴직 시점 비교표(+3개월·다음 근속연수 올림 경계·절세 팁)와 월급 인상 시뮬레이터(연장수당 시급 연동), 급여소급분·일회성 정산금 제외, `[퇴직금 계산 결과 복사]`를 추가했습니다. 권한 2개·단색 배경·불투명 다이얼로그·아이콘 5종·기존 데이터 호환은 그대로이며, 간결하게 개편된 6개 언어 README에 맞춰 README 절 검사를 현재 README 기준(CHANGELOG·docs/releases/ 이력 참조)으로 정리했습니다.

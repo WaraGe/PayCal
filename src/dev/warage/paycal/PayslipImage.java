@@ -265,8 +265,47 @@ public final class PayslipImage {
     long diff = Payslip.diff(expectedNet, actualDeposit);
     out.add(section("실제 입금액 비교"));
     out.add(item("실제 입금액", actualDeposit));
-    out.add(item(diff == 0L ? "예상과 차이 (일치)" : (diff < 0L ? "예상과 차이 (덜 들어옴)" : "예상과 차이 (더 들어옴)"), diff));
+    out.add(item(diffRowLabel(diff), diff));
     return out;
+  }
+
+  /** v0.3.9: 차이 줄 이름 — "예상과 차이 (일치)" / "예상과 차이 (덜 들어옴)" / "예상과 차이 (더 들어옴)". */
+  public static String diffRowLabel(long diff) {
+    if (diff == 0L) return "예상과 차이 (일치)";
+    return diff < 0L ? "예상과 차이 (덜 들어옴)" : "예상과 차이 (더 들어옴)";
+  }
+
+  /**
+   * v0.3.9: 3상태·분할 입금 명세서 이미지 줄.
+   * 미입력(UNENTERED)이면 줄 없음(명세서에 차이를 지어내지 않는다) · 입금 없음 확인(0원)이면 0원 확인 줄과 전액 차이 ·
+   * 입금 기록이면 건별(입금일) 줄 + 합계 + 차이 줄(1건이고 입금일이 없으면 예전과 같은 3줄).
+   */
+  public static List<Row> actualRows(DepositLedger.Summary summary) {
+    List<Row> out = new ArrayList<>();
+    if (summary == null || summary.status == DepositLedger.STATUS_UNENTERED) return out;
+    out.add(section("실제 입금액 비교"));
+    if (summary.status == DepositLedger.STATUS_ABSENT) {
+      out.add(item(Payslip.CONFIRMED_NONE, 0L));
+      long diff = summary.diff;
+      out.add(item(diffRowLabel(diff), diff));
+      return out;
+    }
+    boolean plainSingle = summary.count == 1 && !(summary.records.size() == 1 && hasDate(summary.records.get(0)));
+    if (plainSingle) {
+      out.add(item("실제 입금액", summary.total));
+    } else {
+      for (int i = 0; i < summary.records.size(); i++) {
+        Payslip.ActualDeposit d = summary.records.get(i);
+        out.add(item(DepositLedger.recordRowLabel(d, i, summary.count), d.countedAmount()));
+      }
+      out.add(item("실제 입금 합계", summary.total));
+    }
+    out.add(item(diffRowLabel(summary.diff), summary.diff));
+    return out;
+  }
+
+  private static boolean hasDate(Payslip.ActualDeposit d) {
+    return d != null && d.date != null && !d.date.isEmpty();
   }
 
   // ---------------------------------------------------------------- layout size

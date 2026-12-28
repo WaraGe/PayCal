@@ -37,19 +37,16 @@ public final class PayslipRenderer {
    * 예상 급여명세서 PNG 바이트를 만든다. 실패(메모리 부족 등)하면 null.
    *
    * @param r 계산 결과(빈 달이면 null 가능)
-   * @param deposit 그 달의 실제 입금 기록(없으면 null)
+   * @param deposit 그 달·범위의 입금 대조 요약(없으면 null — 미입력으로 보고 실제 입금 절을 넣지 않는다)
    * @param rangeLabel 정산 기간 표시(예: "2026-12-01 ~ 2026-12-31")
    * @param scopeLabel 근무지 범위 표시(예: "전체 근무지" / 근무지 이름)
    */
-  public static byte[] renderPng(int year, int month, PayCalculator.Result r, Payslip.ActualDeposit deposit,
+  public static byte[] renderPng(int year, int month, PayCalculator.Result r, DepositLedger.Summary deposit,
       String rangeLabel, String scopeLabel) {
     Bitmap bmp = null;
     try {
       List<PayslipImage.Row> rows = new ArrayList<>(PayslipImage.rows(r));
-      long expectedNet = r == null ? 0L : r.net;
-      long actual = deposit == null ? 0L
-          : Math.max(0L, Math.min(PayStore.MAX_ADJUSTMENT_AMOUNT, deposit.amount));
-      rows.addAll(PayslipImage.actualRows(expectedNet, actual));
+      rows.addAll(PayslipImage.actualRows(deposit));
 
       int widthPx = PayslipImage.bitmapWidthPx();
       int heightPx = PayslipImage.bitmapHeightPx(rows);

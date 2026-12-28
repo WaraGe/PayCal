@@ -72,10 +72,17 @@ public final class DepositHistory {
     public String monthKey = "";
     /** 같은 조건으로 계산한 예상 실수령액. */
     public long expectedNet;
-    /** 저장된 실제 입금액(없으면 0). */
+    /** 저장된 실제 입금액(없으면 0). 입금 없음 확인(0원)이면 0. */
     public long actual;
+    /** 입금 기록(금액>0 합계)이 있는 달. */
     public boolean hasDeposit;
-    /** 입금 기록이 있는 달만 유효한 차이(입금액 − 예상). */
+    /** v0.3.9: 사용자가 "입금 없음 확인(0원)"으로 표시한 달(예상액 전액 차이). */
+    public boolean confirmedAbsent;
+    /** v0.3.9: 입금 기록 건수(분할 입금이면 2 이상). */
+    public int depositCount;
+    /** v0.3.9: DepositLedger 상태(0=미입력, 1=입금 없음 확인(0원), 2=입금 기록). */
+    public int status;
+    /** 입금 기록·입금 없음 확인이 있는 달만 유효한 차이(입금액 − 예상). */
     public long diff;
     /** 0=입금 전, 1=일치, 2=덜 들어옴, 3=더 들어옴 ({@link Payslip#deltaTone}). */
     public int tone;
@@ -100,14 +107,19 @@ public final class DepositHistory {
       return DepositHistory.amountCell(expectedNet);
     }
 
-    /** 실제 칸 글자 — 입금 기록이 없으면 "—". */
-    public String actualCell() {
-      return hasDeposit ? DepositHistory.amountCell(actual) : "—";
+    /** v0.3.9: 입금 기록 또는 입금 없음 확인(0원)이 있는 달인지. */
+    public boolean hasStatus() {
+      return hasDeposit || confirmedAbsent;
     }
 
-    /** 차이 칸 글자 — 입금 기록이 없으면 "—", 있으면 "0" / "+12,000" / "-50,000". */
+    /** 실제 칸 글자 — 입금 상태 기록이 없으면 "—", 입금 없음 확인이면 "0". */
+    public String actualCell() {
+      return hasStatus() ? DepositHistory.amountCell(actual) : "—";
+    }
+
+    /** 차이 칸 글자 — 입금 상태 기록이 없으면 "—", 있으면 "0" / "+12,000" / "-50,000". */
     public String diffCell() {
-      return hasDeposit ? DepositHistory.signedCell(diff) : "—";
+      return hasStatus() ? DepositHistory.signedCell(diff) : "—";
     }
 
     /** 화면 읽기용 한 줄 설명. */
@@ -115,7 +127,11 @@ public final class DepositHistory {
       StringBuilder sb = new StringBuilder(label());
       sb.append(" · 예상 ").append(PayRules.won(expectedNet)).append("원");
       if (hasDeposit) {
-        sb.append(" · 실제 ").append(PayRules.won(actual)).append("원 · ").append(Payslip.deltaLabel(expectedNet, actual));
+        sb.append(" · 실제 ").append(PayRules.won(actual)).append("원");
+        if (depositCount > 1) sb.append(" (입금 ").append(depositCount).append("건)");
+        sb.append(" · ").append(Payslip.deltaLabel(expectedNet, actual));
+      } else if (confirmedAbsent) {
+        sb.append(" · ").append(Payslip.CONFIRMED_NONE).append(" · ").append(Payslip.diffText(expectedNet, 0L));
       } else {
         sb.append(" · 입금 기록 없음");
       }
@@ -134,11 +150,13 @@ public final class DepositHistory {
     /** v0.3.2: 정산 기간 프리셋 모드({@link PayPeriod}). */
     public String periodMode = PayPeriod.MODE_DEFAULT;
     public int months;
-    /** 실제 입금액이 있는 달 수(합계에 들어간 달). */
+    /** 실제 입금액이 있는 달 수(합계에 들어간 달 — 입금 없음 확인(0원) 포함). */
     public int counted;
     public int matched;
     public int under;
     public int over;
+    /** v0.3.9: 그중 "입금 없음 확인(0원)"으로 표시한 달 수. */
+    public int absent;
     /** 입금 기록이 있는 달의 차이 합계. */
     public long totalDiff;
     /** 입금 기록이 있는 달의 예상 실수령액 합계. */
@@ -163,11 +181,12 @@ public final class DepositHistory {
           + " (" + PayPeriod.describe(startDay, periodMode) + ")";
     }
 
-    /** "입금 기록 3개월 · 일치 1 · 덜 들어옴 2 · 더 들어옴 0 · 차액 합계 -18,000원" */
+    /** "입금 기록 3개월 · 일치 1 · 덜 들어옴 2 · 더 들어옴 0 · 차액 합계 -18,000원" (입금 없음 확인이 있으면 덧붙임) */
     public String summaryLine() {
       if (counted == 0) return "입금 기록 없음";
       return "입금 기록 " + counted + "개월 · 일치 " + matched + " · 덜 들어옴 " + under + " · 더 들어옴 " + over
-          + " · 차액 합계 " + signedWon(totalDiff);
+          + " · 차액 합계 " + signedWon(totalDiff)
+          + (absent > 0 ? " · 입금 없음 확인 " + absent + "개월" : "");
     }
 
     /** "최근 12개월(2026년 1월~2026년 12월) · 실제 입금액이 있는 달만 합계에 포함" */
@@ -257,26 +276,32 @@ public final class DepositHistory {
       row.expectedNet = r.net;
       row.hasRecord = r.shiftCount > 0 || r.gross != 0L || r.net != 0L || r.adjustDeduct > 0L
           || r.appliedAdjustments.size() > 0 || r.workedDays > 0;
-      Payslip.ActualDeposit dep = findDeposit(deposits, key);
-      if (dep != null) {
-        long amt = Math.max(0L, Math.min(PayStore.MAX_ADJUSTMENT_AMOUNT, dep.amount));
-        if (amt > 0L) {
-          row.hasDeposit = true;
-          row.actual = amt;
-          row.diff = Payslip.diff(r.net, amt);
-          row.tone = Payslip.deltaTone(r.net, amt);
-        }
+      // v0.3.9: 근무지·정산 기간별 분할 입금 합계와 "입금 없음 확인(0원)"을 DepositLedger로 대조한다.
+      DepositLedger.Summary ds = DepositLedger.summarize(deposits, key, r.net, filter, h.startDay, h.periodMode);
+      row.status = ds.status;
+      row.depositCount = ds.count;
+      if (ds.status == DepositLedger.STATUS_RECORDED) {
+        row.hasDeposit = true;
+        row.actual = ds.total;
+        row.diff = ds.diff;
+        row.tone = ds.tone;
+      } else if (ds.status == DepositLedger.STATUS_ABSENT) {
+        row.confirmedAbsent = true;
+        row.actual = 0L;
+        row.diff = ds.diff;
+        row.tone = ds.tone;
       }
-      if (row.hasDeposit) {
+      if (row.hasStatus()) {
         h.counted++;
         if (row.tone == 1) h.matched++;
         else if (row.tone == 2) h.under++;
         else if (row.tone == 3) h.over++;
+        if (row.confirmedAbsent) h.absent++;
         h.totalDiff += row.diff;
         h.totalExpected += r.net;
         h.totalActual += row.actual;
       }
-      if (row.hasDeposit || row.hasRecord) h.rows.add(row);
+      if (row.hasStatus() || row.hasRecord) h.rows.add(row);
     }
     if (deposits != null) {
       java.util.Set<String> seen = new java.util.HashSet<>();
@@ -284,21 +309,10 @@ public final class DepositHistory {
         if (dep == null) continue;
         String key = PayAdjustment.normalizeMonth(dep.month);
         if (key.isEmpty() || !seen.add(key)) continue;
-        long amt = Math.max(0L, Math.min(PayStore.MAX_ADJUSTMENT_AMOUNT, dep.amount));
-        if (amt <= 0L) continue;
+        if (dep.countedAmount() <= 0L && !dep.noDeposit) continue;
         if (!windowKeys.contains(key)) h.depositsOutsideWindow++;
       }
     }
     return h;
-  }
-
-  /** 같은 달의 첫 유효 기록(0 초과). {@link PayData#deposit}과 같은 첫 기록 우선 규칙. */
-  private static Payslip.ActualDeposit findDeposit(List<Payslip.ActualDeposit> deposits, String monthKey) {
-    if (deposits == null || monthKey == null || monthKey.isEmpty()) return null;
-    for (Payslip.ActualDeposit dep : deposits) {
-      if (dep == null) continue;
-      if (monthKey.equals(PayAdjustment.normalizeMonth(dep.month))) return dep;
-    }
-    return null;
   }
 }

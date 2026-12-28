@@ -849,3 +849,14 @@ WorkersNote https://workersnote.com/alba_note · 하우머치 Google Play https:
   - 경계일까지 남은 일수가 31일(`BOUNDARY_TIP_DAYS`) 이내이고 근속연수가 실제로 올라가면 근속연수공제 증가분과 줄어드는 예상 퇴직소득세를 절세 팁 한 줄로 보여 줍니다.
 - **`Long` 오버플로 방어**: 모든 곱셈·나눗셈은 `BigInteger`로 계산하고 결과는 `Long.MAX_VALUE`에서 멈춥니다. 입력은 `PayStore.MAX_BASE_SALARY`(10억 원) 상한으로 자르고, 음수는 0으로 봅니다.
 - **README 개편 정리**: 2026-12-28 origin/main의 README 간결 개편(`docs: clarify project overview and streamline README` 등)으로 사라진 버전별 README 절 검사는 CHANGELOG·`docs/releases/` 이력과 현재 README 공통(버전·APK·릴리스 노트·릴리스 링크·상호 전환 링크·## 절) 검사로 정리했습니다. README 버전별 이력은 [이전 README 전문](https://github.com/WaraGe/PayCal/blob/903aa4d5773907715ff3578b938faa933b95e623/README.md)·CHANGELOG·`docs/releases/`에 있습니다.
+
+
+## 36. 입금 3상태 구분·근무지·정산 기간별 분할 입금 대조 (v0.3.9)
+
+- **요구 출처**: `WaraGe/PayCal` 이슈 #1 「[다음 빌드 참고] 입금액 미입력과 실제 0원 구분 및 분할 입금 대조」. 기존 `Payslip.deltaLabel`이 `actualDeposit <= 0`이면 입력 안내만 반환해 미입력과 실제 0원을 구분하지 못했고, 입금이 여러 번 들어오는 경우를 합쳐서 대조하지 못했습니다.
+- **우선 항목 — 3상태 (`Payslip.deltaLabel(expected, actual, confirmedNoDeposit)`·`DepositLedger`)**: 미입력(안내만, 차이를 확정하지 않음) · 입금 없음 확인(0원)(사용자가 `[입금 없음 확인 (0원)]`을 눌러 명시적으로 확인한 경우만 예상액 전액 차이로 표시) · 입금 기록(합계 − 예상액의 일치/덜 들어옴/더 들어옴). 옛 버전에서 저장된 `amount == 0` 값은 `noDeposit == false`라 확인 전까지 미입력으로 둡니다. 「예상 차이를 미지급 확정으로 표현하지 않는다」는 이슈의 요구에 맞춰 문의 초안도 "입금 내역이 확인되지 않아 … 확인해 주실 수 있을까요?"라는 확인 요청으로 적습니다.
+- **후속 항목 — 분할 입금 (`DepositLedger`)**: 입금일 + 금액을 여러 건 저장하고 합계와 차이를 계산합니다. 비교 대상 서비스로 이슈에 언급된 하우머치(알바 달력·여러 알바·수당 관리, https://play.google.com/store/apps/details?id=fac.doodle.howmuch)와 달리 PayCal은 명세서 OCR·차액 문의와 연결해 「입금이 없거나 여러 번 들어오는 경우」를 표현하는 데 집중합니다.
+  - 완료 판단 기준 예시(예상 100만 원): 미입력 → 안내만 / 입금 없음 확인(0원) → 100만 원 차이 / `60만 + 40만` → 차이 없음 / `110만` → 10만 원 초과.
+  - **분리 저장·조회**: 기록마다 `(month, workplaceId, periodStartDay, periodMode)` 범위를 저장하고 같은 범위의 기록만 합칩니다. 같은 달이라도 다른 근무지·다른 정산 시작일·다른 정산 기간 프리셋(`PayPeriod.MODE_PREV16`) 기록과 섞지 않습니다. 옛 버전의 월별 기록(범위 없음)은 그 달에 새 형식 기록이 하나도 없을 때만 첫 기록을 그대로 보여 주고(하위 호환), 새 기록을 저장하면 그 달 옛 기록은 새 기록으로 옮겨집니다.
+  - **일관 반영**: 화면(`실제 입금액 비교` 카드) · 문의 초안(`DepositInquiry`) · 명세서 이미지(`PayslipRenderer` → `PayslipImage.actualRows(Summary)`) · 명세서 텍스트(`Payslip.text(…, Summary)`) · CSV/텍스트 내보내기(`PayStore.exportCsv`/`exportSummaryText` 4인자) · 월별 입금 이력(`DepositHistory`) · 연간 요약(`YearSummary`).
+  - **저장·검증**: JSON 백업 `deposits`의 새 범위 필드(`id`, `date`, `workplaceId`, `periodStartDay`, `periodMode`, `noDeposit`)와 옛 형식(`month`, `amount`만) 공존. `BackupValidator`가 입금일·근무지·정산 시작일(1~28)·중복 id를 점검합니다.

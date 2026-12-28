@@ -139,9 +139,28 @@ public final class DepositInquiry {
     return actualDeposit != expectedNet;
   }
 
+  /**
+   * v0.3.9: 3상태 입금 대조 요약으로 문의 문구가 필요한지.
+   * 미입력은 false(안내만), 입금 기록은 합계가 예상과 다를 때, 입금 없음 확인(0원)은 예상액이 0원이 아닐 때 true.
+   */
+  public static boolean needed(DepositLedger.Summary s) {
+    if (s == null) return false;
+    if (s.status == DepositLedger.STATUS_RECORDED) return s.total != s.expectedNet;
+    if (s.status == DepositLedger.STATUS_ABSENT) return s.expectedNet != 0L;
+    return false;
+  }
+
   /** 덜 들어왔는지(입력된 입금액 < 예상 실수령액). */
   public static boolean underpaid(long expectedNet, long actualDeposit) {
     return actualDeposit > 0L && actualDeposit < expectedNet;
+  }
+
+  /** v0.3.9: 3상태 입금 대조 요약에서 덜 들어왔는지 — 입금 없음 확인(0원)도 덜 들어온 것으로 본다. */
+  public static boolean underpaid(DepositLedger.Summary s) {
+    if (s == null) return false;
+    if (s.status == DepositLedger.STATUS_RECORDED) return s.total < s.expectedNet;
+    if (s.status == DepositLedger.STATUS_ABSENT) return s.expectedNet > 0L;
+    return false;
   }
 
   /** 차액의 절댓값(원) — Long.MIN_VALUE도 넘치지 않는다. */
@@ -227,6 +246,61 @@ public final class DepositInquiry {
         .append(PayRules.won(actualDeposit)).append("원으로 ")
         .append(PayRules.won(difference(expectedNet, actualDeposit)))
         .append("원 차이가 있어 명세서 확인 가능할까요?");
+    appendClosing(sb, hours, evidence);
+    return sb.toString();
+  }
+
+  /**
+   * v0.3.9: 3상태 입금 대조 요약(분할 입금 합계·입금 없음 확인(0원))으로 만드는 문의 문구 초안.
+   * 미입력이거나 차액이 없으면 빈 문자열. 여러 건이거나 입금일이 있으면 "입금 내역: …" 줄로 건별 내역을 적는다.
+   */
+  public static String draft(int year, int month, PayCalculator.Result r, DepositLedger.Summary s,
+      boolean includeHours, boolean includeEvidence) {
+    if (r == null || !needed(s)) return "";
+    return draft(year, month, s, includeHours ? hoursSummary(r) : "", includeEvidence ? evidenceLine(evidence(r)) : "");
+  }
+
+  /** v0.3.9: 시간 요약·날짜별 근거 없이 요약만으로 만드는 문의 문구 초안. */
+  public static String draft(int year, int month, DepositLedger.Summary s) {
+    return draft(year, month, s, "", "");
+  }
+
+  /** v0.3.9: 3상태 입금 대조 요약·시간 요약·날짜별 근거로 만드는 문의 문구 초안. */
+  public static String draft(int year, int month, DepositLedger.Summary s, String hours, String evidence) {
+    if (!needed(s)) return "";
+    int y = Math.max(1900, Math.min(2999, year));
+    int m = Math.max(1, Math.min(12, month));
+    StringBuilder sb = new StringBuilder();
+    sb.append("안녕하세요, ").append(y).append("년 ").append(m).append("월 급여 입금 내역 확인 부탁드립니다. ");
+    if (s.status == DepositLedger.STATUS_ABSENT) {
+      sb.append("기록 기준 예상 금액은 ").append(PayRules.won(s.expectedNet))
+          .append("원인데 이번 달 입금 내역이 확인되지 않아(").append(Payslip.CONFIRMED_NONE).append(") ")
+          .append(PayRules.won(difference(s.expectedNet, 0L)))
+          .append("원 차이가 있습니다. 혹시 입금 일정이나 명세서를 확인해 주실 수 있을까요?");
+    } else {
+      boolean detailed = s.count > 1 || hasDate(s);
+      sb.append("기록 기준 예상 금액은 ").append(PayRules.won(s.expectedNet)).append("원, ")
+          .append(detailed ? "실제 입금액 합계는 " : "실제 입금액은 ")
+          .append(PayRules.won(s.total)).append("원으로 ")
+          .append(PayRules.won(difference(s.expectedNet, s.total)))
+          .append("원 차이가 있어 명세서 확인 가능할까요?");
+      if (detailed) {
+        sb.append('\n').append("입금 내역: ").append(s.breakdownLine());
+      }
+    }
+    appendClosing(sb, hours, evidence);
+    return sb.toString();
+  }
+
+  private static boolean hasDate(DepositLedger.Summary s) {
+    if (s == null) return false;
+    for (Payslip.ActualDeposit d : s.records) {
+      if (d != null && d.date != null && !d.date.isEmpty()) return true;
+    }
+    return false;
+  }
+
+  private static void appendClosing(StringBuilder sb, String hours, String evidence) {
     if (hours != null && !hours.isEmpty()) {
       sb.append('\n').append("참고로 기록상 ").append(hours).append("입니다.");
     }
@@ -234,6 +308,5 @@ public final class DepositInquiry {
       sb.append('\n').append(EVIDENCE_PREFIX).append(evidence);
     }
     sb.append('\n').append("확인 후 회신 부탁드립니다. 감사합니다.");
-    return sb.toString();
   }
 }

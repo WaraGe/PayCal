@@ -4952,40 +4952,125 @@ public final class MainActivity extends Activity {
     // v0.3.5: 자체 벤치마크 발굴 — 공제 방식별 실수령 비교(3.3% · 4대보험 · 공제 없음, 접이식)
     buildTaxCompareSection(card, r);
 
-    // 명세서 텍스트 복사·공유 (기존 복사·공유 도우미 재사용)
+    // 명세서 텍스트 복사·공유 (기존 복사·공유 도우미 재사용) — v0.3.9: 실제 입금 비교 절 포함
     LinearLayout exportRow = Views.actions(card);
     Views.button(exportRow, "명세서 텍스트 복사", () -> {
-      copyToClipboard(Payslip.text(payYear, payMonth, r), "PayCal 예상 급여명세서");
+      copyToClipboard(Payslip.text(payYear, payMonth, r, depositSummaryFor(r)), "PayCal 예상 급여명세서");
       toast("예상 급여명세서를 복사했습니다");
     });
-    Views.button(exportRow, "명세서 공유", () -> shareText("PayCal 예상 급여명세서", Payslip.text(payYear, payMonth, r)));
+    Views.button(exportRow, "명세서 공유", () -> shareText("PayCal 예상 급여명세서",
+        Payslip.text(payYear, payMonth, r, depositSummaryFor(r))));
     // v0.3.1: 명세서 이미지(PNG) 공유·저장 — 권한 추가 없이 앱 전용 캐시 + PayslipProvider 임시 읽기 권한 / SAF
     LinearLayout imageRow = Views.actions(card);
     Views.button(imageRow, "명세서 이미지 공유", this::sharePayslipImage);
     Views.button(imageRow, "이미지로 저장", this::savePayslipImageToSaf);
     Views.caption(card, "이미지는 흰 바탕 단색 예상 명세서이고, 공유·저장할 때만 만들어 집니다. 저장은 시스템 파일 선택 창(SAF)으로 하므로 저장소 권한이 필요 없습니다.");
 
-    // ---- v0.2.6: 실제 입금액 비교 (월별 저장 — PayStore·JSON 백업에 포함)
+    // ---- v0.3.9: 실제 입금 대조 — 미입력 / 입금 없음 확인(0원) / 근무지·정산 기간별 분할 입금(입금일+금액 여러 건)
     Views.divider(card);
     card.addView(textLabel("실제 입금액 비교", Views.LABEL, R.color.op_text_secondary, true));
     final String monthKey = PayAdjustment.monthKey(payYear, payMonth);
-    final Payslip.ActualDeposit saved = data.deposit(monthKey);
-    final EditText depositEdit = field("실제 입금된 금액 (원)", saved != null && saved.amount > 0 ? String.valueOf(saved.amount) : "", InputType.TYPE_CLASS_NUMBER);
-    LinearLayout.LayoutParams dlp = new LinearLayout.LayoutParams(-1, -2);
-    dlp.setMargins(0, dp(4), 0, 0);
-    card.addView(depositEdit, dlp);
-    final TextView deltaLine = textLabel("", Views.BODY, R.color.op_text_secondary, true);
+    final String depositScope = payFilter == null ? "" : payFilter;
+    final int depositStartDay = payStartDayFor(periodW);
+    final String depositPeriodMode = payPeriodModeFor(periodW);
+    final DepositLedger.Summary depSummary = DepositLedger.summarize(data.deposits, monthKey, r.net,
+        depositScope, depositStartDay, depositPeriodMode);
+    TextView depScopeLine = textLabel("범위: " + DepositLedger.scopeLabel(depositScope, data.workplaces)
+        + " · 정산 기간 " + PayPeriod.compactRange(r.from, r.toExclusive)
+        + " · 다른 근무지·다른 정산 기간 기록과 섞이지 않습니다.", Views.CAPTION, R.color.op_text_muted, false);
+    depScopeLine.setLineSpacing(0, 1.15f);
+    card.addView(depScopeLine);
+    final TextView deltaLine = textLabel(depSummary.deltaLabel(), Views.BODY, R.color.op_text_secondary, true);
+    deltaLine.setLineSpacing(0, 1.15f);
+    deltaLine.setContentDescription(depSummary.contentLabel());
+    int depToneColor = depSummary.tone == 1 ? R.color.op_success : (depSummary.tone == 2 ? R.color.op_danger
+        : (depSummary.tone == 3 ? R.color.op_primary : R.color.op_text_secondary));
+    deltaLine.setTextColor(ink(depToneColor));
     LinearLayout.LayoutParams dllp = new LinearLayout.LayoutParams(-1, -2);
     dllp.setMargins(dp(2), dp(8), 0, 0);
     card.addView(deltaLine, dllp);
-    // v0.3.5: 입금 차액 확인용 정중한 급여 문의 초안(DepositInquiry) — 차액이 있을 때만 보인다.
+
+    // 저장된 입금 기록 목록 — 입금일 + 금액(분할 입금 여러 건), 건별 [삭제]
+    for (int i = 0; i < depSummary.records.size(); i++) {
+      final Payslip.ActualDeposit rec = depSummary.records.get(i);
+      LinearLayout recRow = horizontal();
+      recRow.setGravity(Gravity.CENTER_VERTICAL);
+      TextView recText = textLabel((i + 1) + ". " + rec.recordLabel(), Views.BODY, R.color.op_text, false);
+      recText.setLineSpacing(0, 1.15f);
+      recText.setContentDescription("입금 기록 " + rec.recordLabel());
+      recRow.addView(recText, new LinearLayout.LayoutParams(0, -2, 1f));
+      Button del = smallButton("삭제", false, () -> {
+        DepositLedger.removeRecord(data, rec);
+        DepositLedger.Summary after = DepositLedger.summarize(data.deposits, monthKey, r.net,
+            depositScope, depositStartDay, depositPeriodMode);
+        toast("입금 기록을 지웠습니다 — " + after.deltaLabel());
+        saveData();
+        render();
+      });
+      del.setContentDescription(rec.recordLabel() + " 삭제");
+      recRow.addView(del);
+      LinearLayout.LayoutParams rlp = new LinearLayout.LayoutParams(-1, -2);
+      rlp.setMargins(0, dp(6), 0, 0);
+      card.addView(recRow, rlp);
+    }
+    if (depSummary.confirmedAbsent()) {
+      Views.caption(card, "이번 정산 월·범위에 입금이 없다고 확인했습니다. 실제로 들어오면 [입금 기록 추가]로 바꾸세요.");
+    } else if (depSummary.status == DepositLedger.STATUS_UNENTERED && depSummary.legacyFallback
+        && DepositLedger.hasLegacyZero(data.deposits, monthKey)) {
+      Views.caption(card, "예전 버전에서 저장된 0원 기록은 아직 확인 전이라 미입력으로 표시합니다. [입금 없음 확인 (0원)]을 눌러야 입금 없음으로 기록됩니다.");
+    }
+
+    // 입금일 + 금액 추가 — 날짜는 기존 달력 피커(datePickerField)를 그대로 쓴다.
+    final Button depDateField = datePickerField(LocalDate.now().toString());
+    depDateField.setContentDescription("입금일 선택");
+    card.addView(depDateField, new LinearLayout.LayoutParams(-1, -2));
+    final EditText depositEdit = field("입금 금액 (원)", "", InputType.TYPE_CLASS_NUMBER);
+    depositEdit.setContentDescription("입금 금액 (원)");
+    LinearLayout.LayoutParams dlp = new LinearLayout.LayoutParams(-1, -2);
+    dlp.setMargins(0, dp(4), 0, 0);
+    card.addView(depositEdit, dlp);
+    LinearLayout depositRow = Views.actions(card);
+    Views.primaryButton(depositRow, "입금 기록 추가", () -> {
+      long amt = Math.min(PayStore.MAX_ADJUSTMENT_AMOUNT, parseMoney(depositEdit.getText().toString()));
+      if (amt <= 0L) {
+        toast("입금 금액을 입력해 주세요");
+        return;
+      }
+      DepositLedger.addRecord(data, monthKey, pickerDateValue(depDateField), amt, depositScope,
+          depositStartDay, depositPeriodMode);
+      DepositLedger.Summary after = DepositLedger.summarize(data.deposits, monthKey, r.net,
+          depositScope, depositStartDay, depositPeriodMode);
+      toast("입금 기록을 추가했습니다 — " + after.deltaLabel());
+      saveData();
+      render();
+    });
+    if (depSummary.confirmedAbsent()) {
+      Views.button(depositRow, "입금 없음 확인 취소", () -> {
+        DepositLedger.clearScope(data, monthKey, depositScope, depositStartDay, depositPeriodMode);
+        toast("입금 없음 확인을 취소했습니다");
+        saveData();
+        render();
+      });
+    } else {
+      Views.button(depositRow, "입금 없음 확인 (0원)", () -> {
+        DepositLedger.confirmNone(data, monthKey, pickerDateValue(depDateField), depositScope,
+            depositStartDay, depositPeriodMode);
+        DepositLedger.Summary after = DepositLedger.summarize(data.deposits, monthKey, r.net,
+            depositScope, depositStartDay, depositPeriodMode);
+        toast("입금 없음(0원)으로 확인했습니다 — " + after.deltaLabel());
+        saveData();
+        render();
+      });
+    }
+    Views.caption(card, "입금은 정산 기간 합계로 대조합니다. 나눠 들어오면 입금일과 금액을 여러 건 추가하세요. 다른 근무지·다른 정산 기간 기록은 합치지 않습니다.");
+
+    // v0.3.5: 입금 차액 확인용 정중한 급여 문의 초안(DepositInquiry) — 3상태 중 차액이 있을 때만 보인다.
     final LinearLayout inquiryBox = new LinearLayout(this);
     inquiryBox.setOrientation(LinearLayout.VERTICAL);
     inquiryBox.setVisibility(View.GONE);
     // v0.3.7: 날짜별 근거(연장·야간·특근·공휴일이 있는 날) — 칩 토글로 기본 OFF, 켜면 문의 문구에 최대 5건을 덧붙인다.
     final java.util.List<DepositInquiry.Evidence> inquiryEvidence = DepositInquiry.evidence(r);
     final boolean[] includeEvidence = {false};
-    final Runnable[] refreshRef = new Runnable[1];
     final TextView inquiryPreview = textLabel("", Views.CAPTION, R.color.op_text_secondary, false);
     inquiryPreview.setLineSpacing(0, 1.15f);
     inquiryBox.addView(inquiryPreview);
@@ -4996,7 +5081,11 @@ public final class MainActivity extends Activity {
         includeEvidence[0] = !includeEvidence[0];
         styleChoiceChip(evidenceChip, includeEvidence[0]);
         evidenceChip.setContentDescription("날짜별 근거 포함 " + (includeEvidence[0] ? "켜짐" : "꺼짐"));
-        if (refreshRef[0] != null) refreshRef[0].run();
+        if (DepositInquiry.needed(depSummary)) {
+          String updated = DepositInquiry.draft(payYear, payMonth, r, depSummary, true, includeEvidence[0]);
+          inquiryPreview.setText(updated);
+          inquiryPreview.setContentDescription(updated);
+        }
       });
       LinearLayout evRow = chipRow();
       evRow.addView(evidenceChip);
@@ -5009,8 +5098,7 @@ public final class MainActivity extends Activity {
       Views.caption(inquiryBox, DepositInquiry.EVIDENCE_HINT);
     }
     Button inquiryCopy = compactActionButton("문의 문구 복사", ACTION_TONE_PRIMARY, () -> {
-      long amt = Math.min(PayStore.MAX_ADJUSTMENT_AMOUNT, parseMoney(depositEdit.getText().toString()));
-      String draft = DepositInquiry.draft(payYear, payMonth, r, amt, true, includeEvidence[0]);
+      String draft = DepositInquiry.draft(payYear, payMonth, r, depSummary, true, includeEvidence[0]);
       if (draft.isEmpty()) {
         toast("차액이 있을 때만 문의 문구를 만들 수 있습니다");
         return;
@@ -5020,8 +5108,7 @@ public final class MainActivity extends Activity {
     });
     inquiryCopy.setContentDescription("급여 확인 문의 문구 복사");
     Button inquiryShare = compactActionButton("문의 문구 공유", ACTION_TONE_TONAL, () -> {
-      long amt = Math.min(PayStore.MAX_ADJUSTMENT_AMOUNT, parseMoney(depositEdit.getText().toString()));
-      String draft = DepositInquiry.draft(payYear, payMonth, r, amt, true, includeEvidence[0]);
+      String draft = DepositInquiry.draft(payYear, payMonth, r, depSummary, true, includeEvidence[0]);
       if (draft.isEmpty()) {
         toast("차액이 있을 때만 문의 문구를 만들 수 있습니다");
         return;
@@ -5036,46 +5123,23 @@ public final class MainActivity extends Activity {
     LinearLayout.LayoutParams iboxlp = new LinearLayout.LayoutParams(-1, -2);
     iboxlp.setMargins(0, dp(6), 0, dp(2));
     card.addView(inquiryBox, iboxlp);
-    final Runnable refreshDelta = () -> {
-      // v0.2.9: 저장 때 잘리는 상한(100,000,000원)과 같은 값으로 미리 비교해 화면·토스트·저장값이 같게 한다.
-      long amt = Math.min(PayStore.MAX_ADJUSTMENT_AMOUNT, parseMoney(depositEdit.getText().toString()));
-      deltaLine.setText(Payslip.deltaLabel(r.net, amt));
-      int tone = Payslip.deltaTone(r.net, amt);
-      int colorRes = tone == 1 ? R.color.op_success : (tone == 2 ? R.color.op_danger : (tone == 3 ? R.color.op_primary : R.color.op_text_secondary));
-      deltaLine.setTextColor(ink(colorRes));
-      // v0.3.5: 차액이 있을 때만 정중한 문의 문구 미리보기·[문의 문구 복사]·[문의 문구 공유]를 보여 준다.
-      boolean needInquiry = DepositInquiry.needed(r.net, amt);
-      inquiryBox.setVisibility(needInquiry ? View.VISIBLE : View.GONE);
-      if (needInquiry) {
-        String draft = DepositInquiry.draft(payYear, payMonth, r, amt, true, includeEvidence[0]);
-        inquiryPreview.setText(draft);
-        inquiryPreview.setContentDescription(draft);
-      } else {
-        inquiryPreview.setText("");
-        inquiryPreview.setContentDescription("");
-      }
-    };
-    refreshRef[0] = refreshDelta;
-    refreshDelta.run();
-    depositEdit.addTextChangedListener(watcherOf(refreshDelta));
-    if (saved != null && saved.amount > 0) {
-      Views.caption(card, monthKey + " 저장된 입금액: " + PayRules.won(saved.amount) + "원");
+    // v0.3.9: 차액이 있을 때만 정중한 문의 문구 미리보기·[문의 문구 복사]·[문의 문구 공유]를 보여 준다.
+    boolean needInquiry = DepositInquiry.needed(depSummary);
+    inquiryBox.setVisibility(needInquiry ? View.VISIBLE : View.GONE);
+    if (needInquiry) {
+      String draft = DepositInquiry.draft(payYear, payMonth, r, depSummary, true, includeEvidence[0]);
+      inquiryPreview.setText(draft);
+      inquiryPreview.setContentDescription(draft);
     }
-    LinearLayout depositRow = Views.actions(card);
-    Views.primaryButton(depositRow, "입금액 저장", () -> {
-      long amt = Math.min(PayStore.MAX_ADJUSTMENT_AMOUNT, parseMoney(depositEdit.getText().toString()));
-      Payslip.ActualDeposit cur = data.deposit(monthKey);
-      if (amt <= 0) {
-        if (cur != null) data.deposits.remove(cur);
-        toast("실제 입금액을 지웠습니다");
-      } else {
-        if (cur != null) data.deposits.remove(cur);
-        data.deposits.add(new Payslip.ActualDeposit(monthKey, amt));
-        toast("실제 입금액을 저장했습니다 — " + Payslip.deltaLabel(r.net, amt));
-      }
-      saveData();
-      render();
-    });
+  }
+
+  /** v0.3.9: 지금 보고 있는 정산 월·근무지 필터·정산 기간의 입금 대조 요약(화면·문의·이미지·내보내기가 같은 값을 쓴다). */
+  private DepositLedger.Summary depositSummaryFor(PayCalculator.Result r) {
+    Workplace filterW = payFilter == null || payFilter.isEmpty() ? null : data.workplace(payFilter);
+    int startDay = payStartDayFor(filterW);
+    String mode = payPeriodModeFor(filterW);
+    return DepositLedger.summarize(data.deposits, PayAdjustment.monthKey(payYear, payMonth),
+        r == null ? 0L : r.net, payFilter == null ? "" : payFilter, startDay, mode);
   }
 
   // ================================================================ v0.3.1 payslip PNG · deposit history
@@ -5122,8 +5186,11 @@ public final class MainActivity extends Activity {
     int startDay = payStartDayFor(filterW);
     LocalDate[] range = PayPeriod.rangeFor(payYear, payMonth, startDay, payPeriodModeFor(filterW));
     PayCalculator.Result r = calcRange(range[0], range[1], payFilter, payYear, payMonth);
-    Payslip.ActualDeposit dep = data.deposit(PayAdjustment.monthKey(payYear, payMonth));
-    return PayslipRenderer.renderPng(payYear, payMonth, r, dep, PayCycle.rangeLabel(range[0], range[1]), payslipScopeLabel());
+    // v0.3.9: 화면·문의와 같은 입금 대조 요약(미입력 / 입금 없음 확인(0원) / 근무지·정산 기간별 분할 입금 합계)
+    DepositLedger.Summary depSummary = DepositLedger.summarize(data.deposits,
+        PayAdjustment.monthKey(payYear, payMonth), r.net, payFilter == null ? "" : payFilter,
+        startDay, payPeriodModeFor(filterW));
+    return PayslipRenderer.renderPng(payYear, payMonth, r, depSummary, PayCycle.rangeLabel(range[0], range[1]), payslipScopeLabel());
   }
 
   /**
@@ -5347,18 +5414,19 @@ public final class MainActivity extends Activity {
       LinearLayout.LayoutParams llp = new LinearLayout.LayoutParams(-1, -2);
       llp.setMargins(0, dp(2), 0, dp(2));
       line.setLayoutParams(llp);
+      // v0.3.9: 입금 없음 확인(0원)도 실제 0·차이 -전액으로 보여 준다(입금 기록 없음과 구분).
       line.addView(historyCell(row.shortLabel(h.anchorYear), DepositHistory.COL_MONTH_WEIGHT, Gravity.START,
-          row.hasDeposit ? R.color.op_text : R.color.op_text_secondary, row.hasDeposit));
+          row.hasStatus() ? R.color.op_text : R.color.op_text_secondary, row.hasStatus()));
       line.addView(historyCell(row.expectedCell(), DepositHistory.COL_AMOUNT_WEIGHT, Gravity.END, R.color.op_text, false));
       line.addView(historyCell(row.actualCell(), DepositHistory.COL_AMOUNT_WEIGHT, Gravity.END,
-          row.hasDeposit ? R.color.op_text : R.color.op_text_muted, row.hasDeposit));
+          row.hasStatus() ? R.color.op_text : R.color.op_text_muted, row.hasDeposit));
       int diffColor = row.tone == 1 ? R.color.op_success : (row.tone == 2 ? R.color.op_danger
           : (row.tone == 3 ? R.color.op_primary : R.color.op_text_muted));
       line.addView(historyCell(row.diffCell(), DepositHistory.COL_AMOUNT_WEIGHT, Gravity.END,
-          row.hasDeposit ? diffColor : R.color.op_text_muted, row.hasDeposit && row.tone == 2));
+          row.hasStatus() ? diffColor : R.color.op_text_muted, row.hasStatus() && row.tone == 2));
       body.addView(line);
     }
-    Views.caption(body, "금액 단위: 원 · 줄을 누르면 그 정산 월로 이동합니다. 실제 입금액은 「내 예상 급여명세서」 카드에서 저장합니다.");
+    Views.caption(body, "금액 단위: 원 · 줄을 누르면 그 정산 월로 이동합니다. 실제 입금(분할 입금 합계·입금 없음 확인 0원 포함)은 「내 예상 급여명세서」 카드에서 저장합니다.");
     Views.caption(card, "예상 금액은 「급여·통계」 정산 카드와 같은 정산 기간·근무지 필터·추가 지급·차감으로 계산합니다. 합계에는 실제 입금액이 있는 달만 들어갑니다.");
   }
 
@@ -6050,14 +6118,18 @@ public final class MainActivity extends Activity {
     LinearLayout ex = Views.card(page);
     final PayCalculator.Result exportResult = r;
     final String exportTitle = PayCycle.monthTitle(payYear, payMonth) + " 정산";
+    // v0.3.9: 내보내기(CSV·텍스트)에도 화면과 같은 입금 대조(미입력 / 입금 없음 확인(0원) / 분할 입금 합계)를 넣는다.
+    final DepositLedger.Summary exportDeposit = DepositLedger.summarize(data.deposits,
+        PayAdjustment.monthKey(payYear, payMonth), r.net, payFilter == null ? "" : payFilter,
+        startDay, payPeriodModeFor(filterW));
     LinearLayout er1 = Views.actions(ex);
     Views.primaryButton(er1, "CSV 급여명세서 복사", () -> {
-      String csv = PayStore.exportCsv(data, exportResult, exportTitle);
+      String csv = PayStore.exportCsv(data, exportResult, exportTitle, exportDeposit);
       copyToClipboard(csv, "PayCal 급여명세서");
       toast("CSV 급여명세서를 클립보드에 복사했습니다");
     });
     Views.button(er1, "CSV 파일로 저장", () -> {
-      String csv = "\uFEFF" + PayStore.exportCsv(data, exportResult, exportTitle);
+      String csv = "\uFEFF" + PayStore.exportCsv(data, exportResult, exportTitle, exportDeposit);
       if (!stagePendingExport("csv", csv)) {
         pendingCsvText = csv;
       }
@@ -6076,13 +6148,13 @@ public final class MainActivity extends Activity {
     });
     LinearLayout erShare = Views.actions(ex);
     Views.button(erShare, "CSV 급여명세서 공유", () -> shareText("PayCal " + exportTitle,
-        PayStore.exportCsv(data, exportResult, exportTitle)));
+        PayStore.exportCsv(data, exportResult, exportTitle, exportDeposit)));
     Views.button(erShare, "정산 내역 텍스트 공유", () -> shareText("PayCal " + exportTitle,
-        PayStore.exportSummaryText(data, exportResult, exportTitle)));
+        PayStore.exportSummaryText(data, exportResult, exportTitle, exportDeposit)));
     Views.divider(ex);
     LinearLayout erText = Views.actions(ex);
     Views.primaryButton(erText, "정산 내역 텍스트 복사", () -> {
-      String text = PayStore.exportSummaryText(data, exportResult, exportTitle);
+      String text = PayStore.exportSummaryText(data, exportResult, exportTitle, exportDeposit);
       copyToClipboard(text, "PayCal 정산 내역");
       toast("정산 내역 텍스트를 클립보드에 복사했습니다");
     });
@@ -6477,13 +6549,15 @@ public final class MainActivity extends Activity {
     if (ys.hasDepositRecord()) {
       TextView depDetail = textLabel("실제 입금 기록 " + ys.depositMonths + "개월 · 합계 " + PayRules.won(ys.actualDeposit)
           + "원 · 예상 실수령 합계 " + PayRules.won(ys.depositExpectedNet) + "원과의 차이 "
-          + YearSummary.signedWon(ys.depositDiff), Views.CAPTION, R.color.op_text_secondary, false);
+          + YearSummary.signedWon(ys.depositDiff)
+          + (ys.depositAbsent > 0 ? " · 입금 없음 확인(0원) " + ys.depositAbsent + "개월" : ""),
+          Views.CAPTION, R.color.op_text_secondary, false);
       depDetail.setLineSpacing(0, 1.15f);
       detailBody.addView(depDetail);
     }
     for (YearSummary.Month m : ys.monthRows) {
       TextView line = textLabel(m.line(), Views.CAPTION,
-          m.hasRecord || m.hasDeposit ? R.color.op_text_secondary : R.color.op_text_muted, false);
+          m.hasRecord || m.hasDeposit || m.confirmedAbsent ? R.color.op_text_secondary : R.color.op_text_muted, false);
       line.setLineSpacing(0, 1.15f);
       detailBody.addView(line);
     }

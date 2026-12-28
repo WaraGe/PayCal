@@ -451,9 +451,13 @@ public final class BackupValidator {
       if (!wid.isEmpty() && !workplaceIds.contains(wid)) unknownLeaveWorkplace++;
     }
 
-    // v0.2.8: 월별 실제 입금액(deposits) 점검 — 잘못된 귀속 월은 빠지고, 같은 달은 첫 기록만 남긴다.
+    // v0.2.8: 월별 실제 입금액(deposits) 점검 — 잘못된 귀속 월은 빠진다.
+    // v0.3.9: 옛 형식(month·amount만)은 같은 달 첫 기록만 남기고, 새 형식은 id 중복만 경고하며
+    // 입금일·근무지·정산 시작일·금액 범위를 점검한다.
     Set<String> seenDep = new HashSet<>();
+    Set<String> seenDepIds = new HashSet<>();
     int badD = 0, depositMonthBad = 0, depositAmountOut = 0, dupDeposit = 0;
+    int dupLegacyDeposit = 0, dupDepositId = 0, depositDateBad = 0, depositStartOut = 0, unknownDepositWorkplace = 0;
     for (Object o : dl) {
       if (!(o instanceof Map)) {
         badD++;
@@ -467,9 +471,28 @@ public final class BackupValidator {
         depositMonthBad++;
         continue;
       }
-      if (!seenDep.add(month)) dupDeposit++;
+      boolean scoped = m.containsKey("workplaceId") || m.containsKey("periodStartDay") || m.containsKey("periodMode")
+          || m.containsKey("id") || m.containsKey("noDeposit") || m.containsKey("date");
+      if (scoped) {
+        String rawId = str(m.get("id"));
+        unsafeChars += PayStore.unsafeCharCount(rawId);
+        String id = PayStore.cleanText(rawId);
+        if (!id.isEmpty() && !seenDepIds.add(id)) dupDepositId++;
+        String rawDate = str(m.get("date"));
+        unsafeChars += PayStore.unsafeCharCount(rawDate);
+        String cleanedDate = PayStore.cleanText(rawDate);
+        if (!cleanedDate.isEmpty() && Payslip.cleanDate(cleanedDate).isEmpty()) depositDateBad++;
+        String rawWid = str(m.get("workplaceId"));
+        unsafeChars += PayStore.unsafeCharCount(rawWid);
+        String wid = PayStore.cleanText(rawWid);
+        if (!wid.isEmpty() && !workplaceIds.contains(wid)) unknownDepositWorkplace++;
+        if (m.containsKey("periodStartDay") && outOfRange(Json.num(asMap(m), "periodStartDay", 1), 1, 28)) depositStartOut++;
+      } else if (!seenDep.add(month)) {
+        dupLegacyDeposit++;
+      }
       if (outOfRange(Json.num(asMap(m), "amount", 0), 0, PayStore.MAX_ADJUSTMENT_AMOUNT)) depositAmountOut++;
     }
+    dupDeposit = dupLegacyDeposit + dupDepositId;
 
     if (badW > 0) res.warnings.add("workplaces 항목 중 " + badW + "개가 객체가 아니라서 건너뜁니다.");
     if (badS > 0) res.warnings.add("shifts 항목 중 " + badS + "개가 객체가 아니라서 건너뜁니다.");
@@ -482,7 +505,11 @@ public final class BackupValidator {
     if (unknownLeaveWorkplace > 0) res.warnings.add("등록되지 않은 근무지를 가리키는 휴무·휴가 " + unknownLeaveWorkplace + "건은 어느 근무지에도 반영되지 않습니다.");
     if (dupL > 0) res.warnings.add("같은 id의 휴무·휴가가 " + dupL + "건 있습니다. 첫 기록만 id를 유지하고 나머지는 새 id로 바꿉니다.");
     if (depositMonthBad > 0) res.warnings.add("귀속 월(yyyy-MM)이 없거나 잘못된 입금액 " + depositMonthBad + "건은 복원에서 빠집니다.");
-    if (dupDeposit > 0) res.warnings.add("같은 달의 입금액이 " + dupDeposit + "번 있습니다. 첫 기록만 남깁니다.");
+    if (dupLegacyDeposit > 0) res.warnings.add("같은 달의 입금액이 " + dupLegacyDeposit + "번 있습니다. 첫 기록만 남깁니다.");
+    if (dupDepositId > 0) res.warnings.add("같은 id의 입금 기록이 " + dupDepositId + "건 있습니다. 뒤 기록은 새 id로 바꿉니다.");
+    if (depositDateBad > 0) res.warnings.add("입금일(yyyy-MM-dd)이 잘못된 입금 기록 " + depositDateBad + "건은 날짜 없음으로 읽습니다.");
+    if (unknownDepositWorkplace > 0) res.warnings.add("등록되지 않은 근무지를 가리키는 입금 기록 " + unknownDepositWorkplace
+        + "건은 그 근무지 범위에서 보이지 않습니다.");
     if (adjustMonthBad > 0) res.warnings.add("귀속 월(yyyy-MM)이 없거나 잘못된 추가 지급·차감 " + adjustMonthBad + "건은 복원에서 빠집니다.");
     if (unknownAdjustWorkplace > 0) res.warnings.add("등록되지 않은 근무지를 가리키는 추가 지급·차감 " + unknownAdjustWorkplace
         + "건은 어느 정산에도 반영되지 않습니다.");
@@ -514,6 +541,7 @@ public final class BackupValidator {
     if (fixedOut > 0) rangeNotes.add("월 고정 수당·식대 " + fixedOut + "건(최대 " + PayRules.won(PayStore.MAX_FIXED_ALLOWANCE) + "원)");
     if (adjustAmountOut > 0) rangeNotes.add("추가 지급·차감 금액 " + adjustAmountOut + "건(최대 " + PayRules.won(PayStore.MAX_ADJUSTMENT_AMOUNT) + "원)");
     if (depositAmountOut > 0) rangeNotes.add("실제 입금액 " + depositAmountOut + "건(최대 " + PayRules.won(PayStore.MAX_ADJUSTMENT_AMOUNT) + "원)");
+    if (depositStartOut > 0) rangeNotes.add("입금 정산 시작일 " + depositStartOut + "건(1~28일)");
     if (!rangeNotes.isEmpty()) {
       res.warnings.add("허용 범위를 벗어난 숫자를 보정합니다: " + join(rangeNotes, ", ") + ".");
     }
@@ -549,7 +577,7 @@ public final class BackupValidator {
     res.periodModeBad = periodModeBad;
     res.archivedWorkplaces = archivedCount;
     res.clampedNumbers = wageOut + breakOut + startDayOut + payDayOut + allowOut + goalOut + salaryOut + offDaysOut
-        + fixedOut + adjustAmountOut + leaveDaysOut + depositAmountOut;
+        + fixedOut + adjustAmountOut + leaveDaysOut + depositAmountOut + depositStartOut;
     res.unknownWorkplaceRefs = unknownWorkplace;
     res.defaultsAdded = wl.isEmpty() || tl.isEmpty();
     res.ok = res.errors.isEmpty();

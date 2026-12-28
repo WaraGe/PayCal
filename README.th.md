@@ -8,16 +8,16 @@
 
 บันทึกกะงานในปฏิทินเพื่อประมาณค่าจ้าง เงินเพิ่ม รายการหัก และรายรับสุทธิแยกตามสถานที่ทำงานในเกาหลีใต้
 
-เวอร์ชันปัจจุบัน: **v0.3.8** (`versionCode 38`) · แพ็กเกจ `dev.warage.paycal` · สัญญาอนุญาต GPL-3.0-only
+เวอร์ชันปัจจุบัน: **v0.3.9** (`versionCode 39`) · แพ็กเกจ `dev.warage.paycal` · สัญญาอนุญาต GPL-3.0-only
 
-**ใหม่ใน v0.3.8**: อัปเกรดเครื่องคิดเงินชดเชยเลิกจ้าง — คำนวณวันทำงานจากวันเข้าทำงาน·วันเลิกจ้างโดยประมาณพร้อม D-day กรณีต่ำกว่า 1 ปี (เหลือ D-N วันถึงวันจ่าย), โหลดบันทึกงาน 3 เดือนล่าสุด (หักเงินยอดค้างจ่ายย้อนหลัง·เงินก้อนครั้งเดียวออกได้), บวกโบนัสประจำปี·ค่าแรงวันลา ×3/12, ประมาณการภาษีเงินได้จากการเลิกจ้าง·เงินสุทธิ, ตารางเปรียบเทียบวันเลิกจ้าง (+3 เดือน·ขอบปัดปีทำงาน·คำแนะนำประหยัดภาษี) และจำลองการขึ้นเงินเดือน (เชื่อมค่าแรงล่วงเวลา), คัดลอกผลลัพธ์. ใช้เป็นข้อมูลอ้างอิงเท่านั้น
+**ใหม่ใน v0.3.9**: การเทียบเงินเข้าบัญชีแยกเป็น **ยังไม่กรอก · ยืนยันไม่มีเงินเข้า (0 วอน) · มีบันทึกเงินเข้า** 3 สถานะ และรองรับ**การบันทึกเงินเข้าแบบแบ่งหลายครั้ง** (วันที่·จำนวนเงิน) แยกตามสถานที่ทำงานและรอบการคำนวณ โดยแสดงยอดรวมและส่วนต่างเดียวกันในหน้าจอ ข้อความสอบถาม รูปสลิปเงินเดือน การส่งออก CSV/ข้อความ ประวัติเงินเข้ารายเดือน และสรุปรายปี ค่า 0 ที่บันทึกไว้ในเวอร์ชันก่อนถือว่ายังไม่กรอกจนกว่าจะยืนยัน
 
 ## ดาวน์โหลดและติดตั้ง
 
 <div align="left">
 
-- Releases: <https://github.com/WaraGe/PayCal/releases/latest> — `PayCal-0.3.8.apk` และ `PayCal-0.3.8.apk.sha256`
-- บันทึกการเปลี่ยนแปลง: [docs/releases/v0.3.8.md](docs/releases/v0.3.8.md)
+- Releases: <https://github.com/WaraGe/PayCal/releases/latest> — `PayCal-0.3.9.apk` และ `PayCal-0.3.9.apk.sha256`
+- บันทึกการเปลี่ยนแปลง: [docs/releases/v0.3.9.md](docs/releases/v0.3.9.md)
 - ตรวจสอบ SHA-256 ก่อนติดตั้ง. ลายเซ็น: APK Signature Scheme v3 เท่านั้น (minSdk 28)
 
 </div>
@@ -93,7 +93,7 @@
 
 ```bash
 ./build.sh                 # → paycal-unsigned.apk (ใช้ ANDROID_HOME หรือ /workspace/.cache/toolchain/sdk)
-sh tests/run-tests.sh      # การทดสอบหน่วย JVM บนเดสก์ท็อป (2,614 การตรวจ)
+sh tests/run-tests.sh      # การทดสอบหน่วย JVM บนเดสก์ท็อป (2,643 การตรวจ)
 ```
 
 </div>
@@ -107,7 +107,7 @@ set -a; . /workspace/paycal-keystore/keystore.env; set +a
 apksigner sign --ks "$PAYCAL_KEYSTORE" --ks-type JKS --ks-key-alias "$PAYCAL_KEY_ALIAS" \
   --ks-pass env:PAYCAL_STORE_PASS --key-pass env:PAYCAL_KEY_PASS \
   --v1-signing-enabled false --v2-signing-enabled false --v3-signing-enabled true \
-  --min-sdk-version 28 --out PayCal-0.3.8.apk paycal-unsigned.apk
+  --min-sdk-version 28 --out PayCal-0.3.9.apk paycal-unsigned.apk
 ```
 
 </div>

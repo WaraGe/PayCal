@@ -386,14 +386,29 @@ public final class PayStore {
           "reason", cleanText(e.reason),
           "memo", cleanText(e.memo)));
     }
-    // v0.2.6: 월별 실제 입금액.
+    // v0.2.6: 월별 실제 입금액. v0.3.9: 근무지·정산 기간·입금일·"입금 없음 확인" 기록은 범위 필드를 함께 적는다.
     sb.append("],\"deposits\":[");
     for (int i = 0; i < data.deposits.size(); i++) {
       Payslip.ActualDeposit dep = data.deposits.get(i);
-      if (i > 0) sb.append(',');
-      sb.append(Json.obj(
-          "month", PayAdjustment.normalizeMonth(dep.month),
-          "amount", clamp(dep.amount, 0, MAX_ADJUSTMENT_AMOUNT)));
+      if (dep == null) continue;
+      if (sb.charAt(sb.length() - 1) != '[') sb.append(',');
+      if (dep.legacyScope() && !dep.noDeposit && (dep.id == null || dep.id.isEmpty())
+          && (dep.date == null || dep.date.isEmpty())) {
+        // 옛 버전 월별 기록은 같은 모양(month·amount)으로 적어 예전 백업·내용 지문과 호환한다.
+        sb.append(Json.obj(
+            "month", PayAdjustment.normalizeMonth(dep.month),
+            "amount", clamp(dep.amount, 0, MAX_ADJUSTMENT_AMOUNT)));
+      } else {
+        sb.append(Json.obj(
+            "id", cleanText(dep.id == null ? "" : dep.id),
+            "month", PayAdjustment.normalizeMonth(dep.month),
+            "date", Payslip.cleanDate(dep.date),
+            "amount", dep.noDeposit ? 0L : clamp(dep.countedAmount(), 0, MAX_ADJUSTMENT_AMOUNT),
+            "workplaceId", cleanText(dep.workplaceId == null ? "" : dep.workplaceId),
+            "periodStartDay", PayCycle.normalizeStartDay(dep.periodStartDay),
+            "periodMode", PayPeriod.normalizeMode(dep.periodMode),
+            "noDeposit", dep.noDeposit));
+      }
     }
     sb.append("]}");
     return sb.toString();
@@ -547,14 +562,38 @@ public final class PayStore {
       e.memo = cleanText(Json.str(m, "memo", ""));
       data.leaves.add(e);
     }
-    // v0.2.6: 월별 실제 입금액 — 귀속 월이 잘못된 항목은 버리고, 같은 달이 두 번이면 첫 기록만 남긴다.
+    // v0.2.6: 월별 실제 입금액 — 귀속 월이 잘못된 항목은 버린다.
+    // v0.3.9: 옛 형식(month·amount만)은 같은 달 첫 기록만 남기고(하위 호환), 새 형식은 근무지·정산 기간·
+    // 입금일·"입금 없음 확인"을 그대로 읽어 분할 입금 여러 건을 유지한다.
+    IdAllocator idsD = new IdAllocator(DepositLedger.ID_PREFIX);
     for (Object o : Json.list(root, "deposits")) {
       if (!(o instanceof Map)) continue;
       @SuppressWarnings("unchecked")
       Map<String, Object> m = (Map<String, Object>) o;
       String month = PayAdjustment.normalizeMonth(cleanText(Json.str(m, "month", "")));
-      if (month.isEmpty() || data.deposit(month) != null) continue;
-      data.deposits.add(new Payslip.ActualDeposit(month, clamp(Json.num(m, "amount", 0), 0, MAX_ADJUSTMENT_AMOUNT)));
+      if (month.isEmpty()) continue;
+      boolean hasScopeKeys = m.containsKey("workplaceId") || m.containsKey("periodStartDay") || m.containsKey("periodMode");
+      boolean hasId = m.containsKey("id");
+      boolean noDeposit = Json.bool(m, "noDeposit", false);
+      String date = Payslip.cleanDate(cleanText(Json.str(m, "date", "")));
+      if (!hasScopeKeys && !hasId && !noDeposit && date.isEmpty()) {
+        boolean dup = false;
+        for (Payslip.ActualDeposit prev : data.deposits) {
+          if (prev != null && prev.legacyScope() && month.equals(PayAdjustment.normalizeMonth(prev.month))) {
+            dup = true;
+            break;
+          }
+        }
+        if (dup) continue;
+        data.deposits.add(new Payslip.ActualDeposit(month, clamp(Json.num(m, "amount", 0), 0, MAX_ADJUSTMENT_AMOUNT)));
+        continue;
+      }
+      String wid = hasScopeKeys ? cleanText(Json.str(m, "workplaceId", "")) : "";
+      int pday = hasScopeKeys ? (int) Math.max(1L, Math.min(28L, Json.num(m, "periodStartDay", 1))) : 1;
+      String pmode = hasScopeKeys ? PayPeriod.normalizeMode(cleanText(Json.str(m, "periodMode", ""))) : PayPeriod.MODE_DEFAULT;
+      String id = idsD.claimOrNext(cleanText(Json.str(m, "id", "")));
+      long amount = clamp(Json.num(m, "amount", 0), 0, MAX_ADJUSTMENT_AMOUNT);
+      data.deposits.add(new Payslip.ActualDeposit(id, month, date, noDeposit ? 0L : amount, wid, pday, pmode, noDeposit));
     }
     if (data.workplaces.isEmpty()) {
       // 백업에 근무지가 없으면 기본 근무지를 만들어 최소한 기록은 남길 수 있게 한다.
@@ -611,6 +650,14 @@ public final class PayStore {
    * BOM은 넣지 않는다(파일로 저장할 때 호출부에서 붙임).
    */
   public static String exportCsv(PayData data, PayCalculator.Result r, String title) {
+    return exportCsv(data, r, title, null);
+  }
+
+  /**
+   * v0.3.9: 실제 입금 비교(미입력 / 입금 없음 확인(0원) / 입금일·금액 분할 입금 합계와 차이)를 끝에 덧붙인 CSV.
+   * {@code deposit}이 null이면 v0.3.8과 같은 CSV다.
+   */
+  public static String exportCsv(PayData data, PayCalculator.Result r, String title, DepositLedger.Summary deposit) {
     StringBuilder sb = new StringBuilder();
     row(sb, "PayCal 급여명세서", title == null ? "" : title);
     row(sb, "기간", r.from == null ? "" : r.from.toString(), r.toExclusive == null ? "" : r.toExclusive.minusDays(1).toString());
@@ -720,6 +767,31 @@ public final class PayStore {
     }
     if (r.minWageSpanNotice != null) row(sb, "안내", r.minWageSpanNotice);
     for (String warn : r.warnings) row(sb, "안내", warn);
+    if (deposit != null) {
+      row(sb);
+      row(sb, "실제 입금 비교", deposit.stateLabel());
+      row(sb, "범위", DepositLedger.scopeLabel(deposit.workplaceId, data == null ? null : data.workplaces),
+          "정산 시작일 " + deposit.startDay + "일");
+      if (deposit.status == DepositLedger.STATUS_RECORDED) {
+        row(sb, "입금일", "금액(원)", "구분");
+        for (int i = 0; i < deposit.records.size(); i++) {
+          Payslip.ActualDeposit d = deposit.records.get(i);
+          row(sb, d.date == null ? "" : d.date, d.countedAmount(), "입금 " + (i + 1));
+        }
+        row(sb, "실제 입금 합계", deposit.total, deposit.count + "건");
+        row(sb, "예상 실수령액", deposit.expectedNet);
+        row(sb, "차이", deposit.diff, Payslip.diffText(deposit.expectedNet, deposit.total));
+      } else if (deposit.status == DepositLedger.STATUS_ABSENT) {
+        row(sb, "입금일", "금액(원)", "구분");
+        Payslip.ActualDeposit d = deposit.records.isEmpty() ? null : deposit.records.get(0);
+        row(sb, d == null || d.date == null ? "" : d.date, 0L, Payslip.CONFIRMED_NONE);
+        row(sb, "실제 입금 합계", 0L, Payslip.CONFIRMED_NONE);
+        row(sb, "예상 실수령액", deposit.expectedNet);
+        row(sb, "차이", deposit.diff, Payslip.diffText(deposit.expectedNet, 0L));
+      } else {
+        row(sb, "상태", DepositLedger.STATE_UNENTERED, Payslip.UNENTERED_HINT);
+      }
+    }
     return sb.toString();
   }
 
@@ -735,6 +807,11 @@ public final class PayStore {
    * CSV와 달리 쉼표 구분 없이 줄 단위 요약이라 길게 붙여넣어 읽기 좋다.
    */
   public static String exportSummaryText(PayData data, PayCalculator.Result r, String title) {
+    return exportSummaryText(data, r, title, null);
+  }
+
+  /** v0.3.9: "[실제 입금 비교]" 절(미입력 / 입금 없음 확인(0원) / 분할 입금 내역·합계·차이)을 덧붙인 정산 내역 텍스트. */
+  public static String exportSummaryText(PayData data, PayCalculator.Result r, String title, DepositLedger.Summary deposit) {
     if (r == null) return "";
     StringBuilder sb = new StringBuilder();
     sb.append("[PayCal] ").append(title == null || title.isEmpty() ? "정산 내역" : title).append('\n');
@@ -807,6 +884,7 @@ public final class PayStore {
     }
     if (r.minWageSpanNotice != null) sb.append("\n안내: ").append(r.minWageSpanNotice).append('\n');
     for (String warn : r.warnings) sb.append("안내: ").append(warn).append('\n');
+    if (deposit != null) sb.append('\n').append(deposit.textLines());
     sb.append("\n공제는 항목별 원 단위 버림 후 10원 미만 절사 기준입니다. 참고용 예상 금액입니다.");
     return sb.toString();
   }

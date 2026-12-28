@@ -63,8 +63,14 @@ public final class YearSummary {
     public long net;
     /** 그 달에 실제 입금 기록(> 0)이 있는지. */
     public boolean hasDeposit;
+    /** v0.3.9: 사용자가 "입금 없음 확인(0원)"으로 표시한 달. */
+    public boolean confirmedAbsent;
+    /** v0.3.9: 입금 기록 건수(분할 입금이면 2 이상). */
+    public int depositCount;
+    /** v0.3.9: DepositLedger 상태(0=미입력, 1=입금 없음 확인(0원), 2=입금 기록). */
+    public int depositStatus;
     public long actual;
-    /** 입금 기록이 있을 때만 유효한 차이(입금액 − 예상 실수령액). */
+    /** 입금 기록·입금 없음 확인이 있을 때만 유효한 차이(입금액 − 예상 실수령액). */
     public long depositDiff;
 
     /** "2026년 2월" */
@@ -81,6 +87,7 @@ public final class YearSummary {
         if (hasDeposit) {
           return label() + ": 근무 기록 없음 · 실제 입금 " + PayRules.won(actual) + "원";
         }
+        if (confirmedAbsent) return label() + ": 근무 기록 없음 · " + Payslip.CONFIRMED_NONE;
         return label() + ": 기록 없음";
       }
       StringBuilder sb = new StringBuilder();
@@ -90,7 +97,12 @@ public final class YearSummary {
           .append(" · 4대보험 ").append(PayRules.won(insurance)).append("원");
       if (adjustDeduct > 0L) sb.append(" · 추가 차감 ").append(PayRules.won(adjustDeduct)).append("원");
       sb.append(" · 실수령 ").append(PayRules.won(net)).append("원");
-      if (hasDeposit) sb.append(" · 실제 입금 ").append(PayRules.won(actual)).append("원");
+      if (hasDeposit) {
+        sb.append(" · 실제 입금 ").append(PayRules.won(actual)).append("원");
+        if (depositCount > 1) sb.append(" (입금 ").append(depositCount).append("건)");
+      } else if (confirmedAbsent) {
+        sb.append(" · ").append(Payslip.CONFIRMED_NONE);
+      }
       return sb.toString();
     }
   }
@@ -138,6 +150,8 @@ public final class YearSummary {
     public int depositMatched;
     public int depositUnder;
     public int depositOver;
+    /** v0.3.9: 그중 "입금 없음 확인(0원)"으로 표시한 달 수. */
+    public int depositAbsent;
     /** 실제 입금 기록 합계(원). */
     public long actualDeposit;
     /** 입금 기록이 있는 달의 예상 실수령 합계(원). */
@@ -239,7 +253,8 @@ public final class YearSummary {
       return "실제 입금 기록 " + depositMonths + "개월 · 합계 " + PayRules.won(actualDeposit)
           + "원 · 예상 실수령 합계 " + PayRules.won(depositExpectedNet) + "원 대비 "
           + signedWon(depositDiff) + " (일치 " + depositMatched + " · 덜 들어옴 " + depositUnder
-          + " · 더 들어옴 " + depositOver + ")";
+          + " · 더 들어옴 " + depositOver + ")"
+          + (depositAbsent > 0 ? " · 입금 없음 확인 " + depositAbsent + "개월" : "");
     }
 
     /** 복사·공유용 여러 줄 텍스트. */
@@ -308,6 +323,7 @@ public final class YearSummary {
       row(sb, "일치(개월)", depositMatched);
       row(sb, "덜 들어옴(개월)", depositUnder);
       row(sb, "더 들어옴(개월)", depositOver);
+      if (depositAbsent > 0) row(sb, "입금 없음 확인(0원)(개월)", depositAbsent);
       row(sb);
       row(sb, "월별 내역");
       row(sb, "월", "정산 시작일", "정산 끝일", "기록", "총 근무(분)", "연장(분)", "야간(분)", "특근(분)",
@@ -421,21 +437,30 @@ public final class YearSummary {
         s.mealAllowance = addLong(s.mealAllowance, Math.max(0L, r.mealAllowance));
       }
 
-      Payslip.ActualDeposit dep = firstDeposit(deposits, key);
-      if (dep != null) {
-        long amt = Math.max(0L, Math.min(PayStore.MAX_ADJUSTMENT_AMOUNT, dep.amount));
-        if (amt > 0L) {
-          row.hasDeposit = true;
-          row.actual = amt;
-          row.depositDiff = Payslip.diff(r.net, amt);
-          s.depositMonths++;
-          s.actualDeposit = addLong(s.actualDeposit, amt);
-          s.depositExpectedNet = addLong(s.depositExpectedNet, r.net);
-          s.depositDiff = addLong(s.depositDiff, row.depositDiff);
-          if (row.depositDiff == 0L) s.depositMatched++;
-          else if (row.depositDiff < 0L) s.depositUnder++;
-          else s.depositOver++;
-        }
+      // v0.3.9: 근무지·정산 기간별 분할 입금 합계와 "입금 없음 확인(0원)"을 DepositLedger로 대조한다.
+      DepositLedger.Summary ds = DepositLedger.summarize(deposits, key, r.net, filter, s.startDay, s.periodMode);
+      row.depositStatus = ds.status;
+      row.depositCount = ds.count;
+      if (ds.status == DepositLedger.STATUS_RECORDED) {
+        row.hasDeposit = true;
+        row.actual = ds.total;
+        row.depositDiff = ds.diff;
+        s.depositMonths++;
+        s.actualDeposit = addLong(s.actualDeposit, ds.total);
+        s.depositExpectedNet = addLong(s.depositExpectedNet, r.net);
+        s.depositDiff = addLong(s.depositDiff, row.depositDiff);
+        if (row.depositDiff == 0L) s.depositMatched++;
+        else if (row.depositDiff < 0L) s.depositUnder++;
+        else s.depositOver++;
+      } else if (ds.status == DepositLedger.STATUS_ABSENT) {
+        row.confirmedAbsent = true;
+        row.actual = 0L;
+        row.depositDiff = ds.diff;
+        s.depositMonths++;
+        s.depositAbsent++;
+        s.depositExpectedNet = addLong(s.depositExpectedNet, r.net);
+        s.depositDiff = addLong(s.depositDiff, row.depositDiff);
+        s.depositUnder++;
       }
       s.monthRows.add(row);
     }
@@ -502,8 +527,8 @@ public final class YearSummary {
     if (deposits != null) {
       for (Payslip.ActualDeposit dep : deposits) {
         if (dep == null) continue;
-        long amt = Math.max(0L, Math.min(PayStore.MAX_ADJUSTMENT_AMOUNT, dep.amount));
-        if (amt <= 0L) continue;
+        // v0.3.9: 입금 기록(금액>0)과 "입금 없음 확인(0원)" 둘 다 자료가 있는 해로 본다(옛 0원 미입력은 제외).
+        if (dep.countedAmount() <= 0L && !dep.noDeposit) continue;
         int y = yearOfMonth(dep.month);
         if (y < 0) continue;
         if (y < min) min = y;
@@ -526,15 +551,6 @@ public final class YearSummary {
     }
     int s = PayCycle.normalizeStartDay(startDay);
     return d.getDayOfMonth() < s ? d.minusMonths(1).getYear() : d.getYear();
-  }
-
-  /** 같은 달의 첫 입금 기록(0 초과 여부는 호출부에서 본다). {@link PayData#deposit(String)}·{@link DepositHistory}와 같은 규칙. */
-  private static Payslip.ActualDeposit firstDeposit(List<Payslip.ActualDeposit> deposits, String monthKey) {
-    if (deposits == null || monthKey == null || monthKey.isEmpty()) return null;
-    for (Payslip.ActualDeposit dep : deposits) {
-      if (dep != null && monthKey.equals(PayAdjustment.normalizeMonth(dep.month))) return dep;
-    }
-    return null;
   }
 
   /** 정규화한 월 키(yyyy-MM)에서 연도를 읽는다. 잘못된 값이면 -1. */

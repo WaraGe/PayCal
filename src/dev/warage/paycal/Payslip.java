@@ -12,14 +12,39 @@ public final class Payslip {
   /** 카드 아래 한 줄 안내. */
   public static final String CAPTION = "급여명세서 받기 전 예상 금액을 미리 확인하고 입금액과 비교할 수 있어요.";
 
-  /** 월별 실제 입금액 기록(예상 실수령액과 비교). */
+  /**
+   * 실제 입금 기록 한 건(예상 실수령액과 비교).
+   *
+   * <p>v0.3.9: 입금일·근무지·정산 기간별 분할 입금과 "입금 없음 확인(0원)"을 구분한다.
+   * <ul>
+   *   <li>{@code workplaceId == null && periodStartDay == 0 && periodMode == null}이면 <b>옛 버전의 월별 기록</b>이다
+   *       ({@link #ActualDeposit(String, long)}). 옛 기록은 그 달에 새 형식 기록이 하나도 없을 때만 그대로 보여 준다(하위 호환).</li>
+   *   <li>새 기록은 {@code workplaceId}("" = 전체 근무지, 그 밖 = 근무지 id)·{@code periodStartDay}(1~28)·{@code periodMode}를
+   *       함께 저장해 다른 근무지·다른 정산 기간 기록과 섞이지 않게 한다.</li>
+   *   <li>{@code noDeposit == true}는 사용자가 [입금 없음 확인 (0원)]을 명시적으로 누른 기록이다. 옛 버전에서 저장된
+   *       {@code amount == 0} 값은 {@code noDeposit == false}라 사용자가 확인하기 전까지 미입력으로 본다.</li>
+   * </ul>
+   */
   public static final class ActualDeposit {
     /** 귀속 월 키 yyyy-MM. */
     public String month = "";
     public long amount = 0L;
+    /** v0.3.9: 기록 id(예: dep1). 옛 기록은 "". */
+    public String id = "";
+    /** v0.3.9: 입금일 ISO yyyy-MM-dd. 비었으면 "". */
+    public String date = "";
+    /** v0.3.9: 근무지 범위 — null = 옛 기록(구분 없음), "" = 전체 근무지, 그 밖 = 근무지 id. */
+    public String workplaceId = null;
+    /** v0.3.9: 정산 시작일 1~28. 0 = 옛 기록(구분 없음). */
+    public int periodStartDay = 0;
+    /** v0.3.9: 정산 기간 프리셋(""=기본, "prev16"). null = 옛 기록(구분 없음). */
+    public String periodMode = null;
+    /** v0.3.9: 사용자가 명시적으로 "입금 없음 확인(0원)"을 누른 기록인지. */
+    public boolean noDeposit = false;
 
     public ActualDeposit() {}
 
+    /** 옛 버전의 월별 기록 — 근무지·정산 기간 구분 없음(하위 호환). */
     public ActualDeposit(String month, long amount) {
       this.month = PayAdjustment.normalizeMonth(month);
       // v0.2.8: 백업 저장 때 잘리는 상한(PayStore.MAX_ADJUSTMENT_AMOUNT)과 같은 값으로 바로 맞춰
@@ -27,31 +52,126 @@ public final class Payslip {
       this.amount = Math.max(0L, Math.min(PayStore.MAX_ADJUSTMENT_AMOUNT, amount));
     }
 
+    /** v0.3.9: 근무지·정산 기간이 붙은 입금 기록 한 건. {@code noDeposit}이면 금액은 0이다. */
+    public ActualDeposit(String id, String month, String date, long amount, String workplaceId,
+        int periodStartDay, String periodMode, boolean noDeposit) {
+      this.id = id == null ? "" : id;
+      this.month = PayAdjustment.normalizeMonth(month);
+      this.date = cleanDate(date);
+      this.workplaceId = workplaceId == null ? "" : workplaceId;
+      this.periodStartDay = PayCycle.normalizeStartDay(periodStartDay);
+      this.periodMode = PayPeriod.normalizeMode(periodMode);
+      this.noDeposit = noDeposit;
+      this.amount = noDeposit ? 0L : Math.max(0L, Math.min(PayStore.MAX_ADJUSTMENT_AMOUNT, amount));
+    }
+
     public ActualDeposit copy() {
-      return new ActualDeposit(month, amount);
+      ActualDeposit d = new ActualDeposit();
+      d.month = month;
+      d.amount = amount;
+      d.id = id == null ? "" : id;
+      d.date = date == null ? "" : date;
+      d.workplaceId = workplaceId;
+      d.periodStartDay = periodStartDay;
+      d.periodMode = periodMode;
+      d.noDeposit = noDeposit;
+      return d;
+    }
+
+    /** v0.3.9: 옛 버전의 월별 기록(근무지·정산 기간 구분 없음)인지. */
+    public boolean legacyScope() {
+      return workplaceId == null && periodStartDay == 0 && periodMode == null;
+    }
+
+    /** v0.3.9: 이 기록이 차지하는 금액 — "입금 없음 확인"은 0원. */
+    public long countedAmount() {
+      if (noDeposit) return 0L;
+      return Math.max(0L, Math.min(PayStore.MAX_ADJUSTMENT_AMOUNT, amount));
+    }
+
+    /** v0.3.9: 화면 한 줄 이름 — "2026-12-10 · 600,000원" / "날짜 없음 · 600,000원" / "입금 없음 확인(0원)". */
+    public String recordLabel() {
+      if (noDeposit) return "입금 없음 확인(0원)";
+      String when = date == null || date.isEmpty() ? "날짜 없음" : date;
+      return when + " · " + PayRules.won(countedAmount()) + "원";
     }
   }
+
+  /** v0.3.9: 미입력 상태의 안내 문구(차이를 지어내지 않는다). */
+  public static final String UNENTERED_HINT = "실제 입금액을 입력하면 차이를 보여 줍니다";
+  /** v0.3.9: 사용자가 명시적으로 확인한 "입금 없음(0원)" 상태의 이름. */
+  public static final String CONFIRMED_NONE = "입금 없음 확인(0원)";
 
   /** 실제 입금액 − 예상 실수령액. 음수면 덜 들어옴, 양수면 더 들어옴. */
   public static long diff(long expectedNet, long actualDeposit) {
     return actualDeposit - expectedNet;
   }
 
-  /** 차이 한 줄 — "일치 (0원)" / "덜 들어옴 (-XX,XXX원)" / "더 들어옴 (+XX,XXX원)". 입금액 0이면 안내. */
-  public static String deltaLabel(long expectedNet, long actualDeposit) {
-    if (actualDeposit <= 0L) return "실제 입금액을 입력하면 차이를 보여 줍니다";
+  /**
+   * v0.3.9: 차이 한 줄 — "일치 (0원)" / "덜 들어옴 (-XX,XXX원)" / "더 들어옴 (+XX,XXX원)".
+   * 입금액이 0이어도 <b>입금 기록</b>으로서의 차이를 그대로 적는다(미입력·입금 없음 확인 판정은 호출부/DepositLedger).
+   */
+  public static String diffText(long expectedNet, long actualDeposit) {
     long d = diff(expectedNet, actualDeposit);
     if (d == 0L) return "일치 (0원)";
-    if (d < 0L) return "덜 들어옴 (-" + PayRules.won(-d) + "원)";
+    if (d < 0L) return "덜 들어옴 (-" + PayRules.won(d == Long.MIN_VALUE ? Long.MAX_VALUE : -d) + "원)";
     return "더 들어옴 (+" + PayRules.won(d) + "원)";
+  }
+
+  /**
+   * 차이 한 줄 — "일치 (0원)" / "덜 들어옴 (-XX,XXX원)" / "더 들어옴 (+XX,XXX원)".
+   * 입금액 0 이하면 안내(미입력).
+   */
+  public static String deltaLabel(long expectedNet, long actualDeposit) {
+    return deltaLabel(expectedNet, actualDeposit, false);
+  }
+
+  /**
+   * v0.3.9: 미입력 / 입금 없음 확인(0원) / 입금 기록 3상태를 구분하는 차이 한 줄.
+   * {@code confirmedNoDeposit}이 true이고 입금액이 0 이하면 "입금 없음 확인(0원) · 덜 들어옴 (-전액)"으로 적고,
+   * 아니면 입금액이 0 이하일 때 안내만 보여 준다(예상 차이를 미지급 확정으로 표현하지 않는다).
+   */
+  public static String deltaLabel(long expectedNet, long actualDeposit, boolean confirmedNoDeposit) {
+    if (actualDeposit <= 0L) {
+      if (confirmedNoDeposit) return CONFIRMED_NONE + " · " + diffText(expectedNet, 0L);
+      return UNENTERED_HINT;
+    }
+    return diffText(expectedNet, actualDeposit);
   }
 
   /** 상태 색 구분용: 0=입력 전, 1=일치, 2=덜 들어옴(경고), 3=더 들어옴. */
   public static int deltaTone(long expectedNet, long actualDeposit) {
-    if (actualDeposit <= 0L) return 0;
+    return deltaTone(expectedNet, actualDeposit, false);
+  }
+
+  /** v0.3.9: 3상태 색 구분 — 입금 없음 확인(0원)은 차이(전액 부족)로 본다. */
+  public static int deltaTone(long expectedNet, long actualDeposit, boolean confirmedNoDeposit) {
+    if (actualDeposit <= 0L && !confirmedNoDeposit) return 0;
     long d = diff(expectedNet, actualDeposit);
     if (d == 0L) return 1;
     return d < 0L ? 2 : 3;
+  }
+
+  /** v0.3.9: 입금일 ISO yyyy-MM-dd 정리 — 잘못된 날짜는 ""(1900~2999만). */
+  public static String cleanDate(String raw) {
+    if (raw == null) return "";
+    String s = raw.trim();
+    if (s.length() != 10 || s.charAt(4) != '-' || s.charAt(7) != '-') return "";
+    for (int i = 0; i < 10; i++) {
+      if (i == 4 || i == 7) continue;
+      char c = s.charAt(i);
+      if (c < '0' || c > '9') return "";
+    }
+    try {
+      int y = Integer.parseInt(s.substring(0, 4));
+      int m = Integer.parseInt(s.substring(5, 7));
+      int d = Integer.parseInt(s.substring(8, 10));
+      if (y < 1900 || y > 2999) return "";
+      java.time.LocalDate.of(y, m, d);
+      return s;
+    } catch (RuntimeException e) {
+      return "";
+    }
   }
 
   /**
@@ -142,6 +262,14 @@ public final class Payslip {
    * 예: "2026년 12월 예상 급여명세서\n[지급] 기본급 …\n[공제] …\n[실수령] …".
    */
   public static String text(int year, int month, PayCalculator.Result r) {
+    return text(year, month, r, null);
+  }
+
+  /**
+   * v0.3.9: 실제 입금 비교(미입력 / 입금 없음 확인(0원) / 분할 입금 합계·차이)를 덧붙인 명세서 텍스트.
+   * {@code deposit}이 null이면 v0.3.8과 같은 명세서(실제 입금 절 없음)다.
+   */
+  public static String text(int year, int month, PayCalculator.Result r, DepositLedger.Summary deposit) {
     StringBuilder sb = new StringBuilder();
     sb.append(year).append("년 ").append(month).append("월 예상 급여명세서\n");
     if (r == null) return sb.toString();
@@ -173,6 +301,9 @@ public final class Payslip {
     line(sb, "추가 차감 (가불 등)", r.adjustDeduct);
     line(sb, "공제 합계", r.deduction + r.adjustDeduct);
     sb.append("[예상 실수령액] ").append(PayRules.won(r.net)).append("원\n");
+    if (deposit != null) {
+      sb.append(deposit.textLines());
+    }
     return sb.toString();
   }
 

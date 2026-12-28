@@ -67,7 +67,14 @@ public final class PayData {
     return out;
   }
 
-  /** v0.2.6: 그 달(yyyy-MM)의 실제 입금액 기록. 없으면 null. */
+  /** v0.3.9: 겹치지 않는 입금 기록 id(dep1, dep2…). */
+  public String newDepositId() {
+    java.util.Set<String> used = new java.util.HashSet<>();
+    for (Payslip.ActualDeposit d : deposits) if (d != null && d.id != null && !d.id.isEmpty()) used.add(d.id);
+    return newId(DepositLedger.ID_PREFIX, used);
+  }
+
+  /** v0.2.6: 그 달(yyyy-MM)의 첫 실제 입금 기록. 없으면 null. (v0.3.9 화면·대조는 DepositLedger.summarize 사용) */
   public Payslip.ActualDeposit deposit(String monthKey) {
     String m = PayAdjustment.normalizeMonth(monthKey);
     if (m.isEmpty()) return null;
