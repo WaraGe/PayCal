@@ -36,6 +36,7 @@ mkdir -p build/test-classes
   src/dev/warage/paycal/PayAdjustment.java \
   src/dev/warage/paycal/PayFormula.java \
   src/dev/warage/paycal/PayEstimate.java \
+  src/dev/warage/paycal/Severance.java \
   src/dev/warage/paycal/ShiftTemplate.java \
   src/dev/warage/paycal/PayCycle.java \
   src/dev/warage/paycal/PaydayCountdown.java \

@@ -8,12 +8,16 @@
 
 Record shifts on a calendar to estimate wages, allowances, deductions and take-home pay for each workplace in South Korea.
 
+Current version: **v0.3.8** (`versionCode 38`) · package `dev.warage.paycal` · license GPL-3.0-only
+
+**New in v0.3.8**: full severance calculator upgrade — service days from join and expected leave dates with a D-day under one year, load the last 3 months of shifts (excluding retroactive or one-off payments), annual bonus and unused-leave allowance × 3/12, estimated severance income tax and take-home pay, a leave-date comparison (entered date, +3 months, next rounding boundary with a tax tip) and a raise simulator (with overtime-rate linkage), and copy result. Reference only.
+
 ## Download & install
 
 <div align="left">
 
-- Releases: <https://github.com/WaraGe/PayCal/releases/latest> — `PayCal-0.3.7.apk` and `PayCal-0.3.7.apk.sha256`
-- Release notes: [docs/releases/v0.3.7.md](docs/releases/v0.3.7.md)
+- Releases: <https://github.com/WaraGe/PayCal/releases/latest> — `PayCal-0.3.8.apk` and `PayCal-0.3.8.apk.sha256`
+- Release notes: [docs/releases/v0.3.8.md](docs/releases/v0.3.8.md)
 - Verify SHA-256 before installing. Signature: APK Signature Scheme v3 only (minSdk 28).
 
 </div>
@@ -90,7 +94,7 @@ Requirements: JDK 17, Android SDK platform 35 + build-tools 35.0.0 (`aapt2`, `d8
 
 ```bash
 ./build.sh                 # → paycal-unsigned.apk (uses ANDROID_HOME or /workspace/.cache/toolchain/sdk)
-sh tests/run-tests.sh      # desktop JVM unit tests (2,422 checks)
+sh tests/run-tests.sh      # desktop JVM unit tests (2,614 checks)
 ```
 
 </div>
@@ -104,7 +108,7 @@ set -a; . /workspace/paycal-keystore/keystore.env; set +a
 apksigner sign --ks "$PAYCAL_KEYSTORE" --ks-type JKS --ks-key-alias "$PAYCAL_KEY_ALIAS" \
   --ks-pass env:PAYCAL_STORE_PASS --key-pass env:PAYCAL_KEY_PASS \
   --v1-signing-enabled false --v2-signing-enabled false --v3-signing-enabled true \
-  --min-sdk-version 28 --out PayCal-0.3.7.apk paycal-unsigned.apk
+  --min-sdk-version 28 --out PayCal-0.3.8.apk paycal-unsigned.apk
 ```
 
 </div>

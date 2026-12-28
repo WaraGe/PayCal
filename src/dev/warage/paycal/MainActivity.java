@@ -963,9 +963,14 @@ public final class MainActivity extends Activity {
    * 저장값·검증 포맷은 예전과 같은 ISO(yyyy-MM-dd)이며 필드 태그에 둔다.
    */
   private Button datePickerField(String rawDate) {
+    return datePickerField(rawDate, null);
+  }
+
+  /** v0.3.8: 날짜를 고른 뒤 값을 확인해 다른 칸(퇴직금 카드의 1일 평균임금 등)을 다시 계산할 콜백을 붙인 변형. */
+  private Button datePickerField(String rawDate, Runnable onPicked) {
     final Button f = pickerField(R.drawable.op_ic_calendar);
     setDatePickerValue(f, DateTimeInput.normalizeDate(rawDate));
-    f.setOnClickListener(v -> openDatePicker(f));
+    f.setOnClickListener(v -> openDatePicker(f, onPicked));
     return f;
   }
 
@@ -1046,6 +1051,11 @@ public final class MainActivity extends Activity {
    * (오늘·선택·공휴일 표시), [오늘] 빠른 버튼, 하단 고정 [취소]/[확인]. 확인하면 필드 값을 ISO(yyyy-MM-dd)로 바꾼다.
    */
   private void openDatePicker(final Button field) {
+    openDatePicker(field, null);
+  }
+
+  /** v0.3.8: 확인을 누른 뒤 콜백(onPicked)을 불러 날짜에 따라 다른 계산 칸을 다시 채운다. */
+  private void openDatePicker(final Button field, final Runnable onPicked) {
     if (!alive()) return;
     LocalDate start = DateTimeInput.dateOr(pickerDateValue(field), LocalDate.now());
     final LocalDate[] chosen = {start};
@@ -1175,7 +1185,10 @@ public final class MainActivity extends Activity {
       int m = chosen[0].getMonthValue();
       int d = chosen[0].getDayOfMonth();
       String iso = DateTimeInput.formatDate(y, m, d);
-      if (iso != null) setDatePickerValue(field, iso);
+      if (iso != null) {
+        setDatePickerValue(field, iso);
+        if (onPicked != null) onPicked.run();
+      }
     });
   }
 
@@ -5695,7 +5708,7 @@ public final class MainActivity extends Activity {
    * 월급 × 12 연봉 환산, 평균 월급·재직 개월 수로 예상 퇴직금(1일 평균임금 × 30일 × 재직일수 ÷ 365) 참고치.
    */
   private void buildPayExtrasCard(LinearLayout page, PayCalculator.Result r) {
-    section(page, "EXTRAS", "연봉·퇴직금 간편 계산", "월급을 연봉·통상시급으로 환산하고, 평균 월급·재직 개월 수로 예상 퇴직금을 계산해 봅니다(참고용). 받고 싶은 실수령액(목표)에서 필요한 세전 금액을 역산하고, 시급에서 주휴 포함 시급·일급·주급·월 환산도 구해 봅니다.");
+    section(page, "EXTRAS", "연봉·퇴직금 간편 계산", "월급을 연봉·통상시급으로 환산하고, 평균 월급·재직 개월 수로 예상 퇴직금을 계산해 봅니다(참고용). 아래 퇴직금 정밀 계산에서는 입사일·예상 퇴직일로 재직일수와 1년 미만 D-day를 구하고, 최근 3개월 근무 기록·연간 상여금·연차수당(3/12)으로 1일 평균임금·예상 퇴직금·예상 퇴직소득세를 계산합니다. 받고 싶은 실수령액(목표)에서 필요한 세전 금액을 역산하고, 시급에서 주휴 포함 시급·일급·주급·월 환산도 구해 봅니다.");
     LinearLayout card = Views.card(page);
     LinearLayout body = Views.disclosure(card, "연봉·퇴직금 간편 계산 펼치기", "pay_extras", false);
 
@@ -5742,6 +5755,216 @@ public final class MainActivity extends Activity {
     monthlyEdit.addTextChangedListener(watcherOf(refresh));
     monthsEdit.addTextChangedListener(watcherOf(refresh));
     refresh.run();
+
+    // ---- v0.3.8: 퇴직금 계산기 풀 업그레이드(Severance) — 입사일·예상 퇴직일 재직일수 + 1년 미만 D-day,
+    //      최근 3개월 실제 근무 기록 불러오기, 연간 상여금·연차수당 3/12 가산, 예상 퇴직소득세·세후 실수령, 결과 복사.
+    Views.divider(body);
+    body.addView(formLabel("퇴직금 정밀 계산 — 입사일 · 예상 퇴직일"));
+    final LocalDate severanceToday = LocalDate.now();
+    final LocalDate defaultLeaveDate = severanceToday;
+    // 기본값: 오늘 퇴직 가정의 정확히 1년(365일 — 입사일·퇴직일 양 끝 포함) 전 입사일.
+    final LocalDate defaultJoinDate = severanceToday.minusYears(1).plusDays(1);
+    final boolean[] severanceSyncing = {false};
+    final Severance.Quote[] severanceQuoteRef = {null};
+    final Severance.Comparison[] severanceComparisonRef = {null};
+    final Severance.RecentThreeMonths[] loadedRecRef = {null};
+    final boolean[] linkOvertime = {false};
+    final Runnable[] syncSeveranceDailyRef = new Runnable[1];
+    final Runnable[] refreshSeveranceRef = new Runnable[1];
+    final Runnable[] applyRecentLoadRef = new Runnable[1];
+    final Runnable afterSeveranceDatePick = () -> {
+      if (syncSeveranceDailyRef[0] != null) syncSeveranceDailyRef[0].run();
+      if (refreshSeveranceRef[0] != null) refreshSeveranceRef[0].run();
+    };
+    final Button joinDateField = datePickerField(defaultJoinDate.toString(), afterSeveranceDatePick);
+    joinDateField.setContentDescription("입사일 선택");
+    body.addView(formLabel("입사일"));
+    body.addView(joinDateField);
+    final Button leaveDateField = datePickerField(defaultLeaveDate.toString(), afterSeveranceDatePick);
+    leaveDateField.setContentDescription("예상 퇴직일 선택");
+    body.addView(formLabel("예상 퇴직일"));
+    body.addView(leaveDateField);
+    Views.caption(body, Severance.RECENT_CAPTION);
+
+    // 입력칸은 [내 최근 3개월 불러오기] 버튼보다 먼저 만들어 버튼이 값을 채울 수 있게 한다(화면 순서는 안내·버튼 → 입력칸).
+    final EditText avgMonthlyEdit = field("예: 2500000", r.gross > 0 ? String.valueOf(r.gross) : "", InputType.TYPE_CLASS_NUMBER);
+    avgMonthlyEdit.setContentDescription("퇴직금 평균 월급 입력");
+    final EditText avgDailyEdit = field("자동 계산 · 직접 입력 가능", "", InputType.TYPE_CLASS_NUMBER);
+    avgDailyEdit.setContentDescription("1일 평균임금 입력");
+    final EditText annualBonusEdit = field("예: 1200000", "", InputType.TYPE_CLASS_NUMBER);
+    annualBonusEdit.setContentDescription("연간 상여금 입력");
+    final EditText annualLeaveEdit = field("예: 600000", "", InputType.TYPE_CLASS_NUMBER);
+    annualLeaveEdit.setContentDescription("연간 연차수당 입력");
+    // v0.3.8: 급여소급분·일회성 정산금 제외 입력 — 최근 3개월 세전 합계에서 뺀다.
+    final EditText excludeEdit = field("예: 500000", "", InputType.TYPE_CLASS_NUMBER);
+    excludeEdit.setContentDescription("제외할 소급·일회성 금액 입력");
+
+    body.addView(formLabel(Severance.EXCLUDE_LABEL));
+    body.addView(excludeEdit);
+    Views.caption(body, Severance.EXCLUDE_NOTE);
+
+    final TextView loadInfo = textLabel("", Views.CAPTION, R.color.op_text_secondary, false);
+    loadInfo.setLineSpacing(0, 1.15f);
+    loadInfo.setVisibility(View.GONE);
+    LinearLayout.LayoutParams loadInfoLp = new LinearLayout.LayoutParams(-1, -2);
+    loadInfoLp.setMargins(0, dp(6), 0, 0);
+    body.addView(loadInfo, loadInfoLp);
+    final Runnable applyRecentLoad = () -> {
+      LocalDate leave = DateTimeInput.dateOr(pickerDateValue(leaveDateField), severanceToday);
+      long exclude = Math.min(PayStore.MAX_BASE_SALARY, parseMoney(excludeEdit.getText().toString()));
+      Severance.RecentThreeMonths rec = Severance.recentThreeMonths(data.workplaces, data.shifts, leave, payFilter, exclude);
+      String line = rec.loadLine();
+      loadInfo.setVisibility(View.VISIBLE);
+      loadInfo.setText(line);
+      loadInfo.setContentDescription(line);
+      loadedRecRef[0] = rec.recordedMonths > 0 ? rec : null;
+      if (rec.recordedMonths <= 0) {
+        if (refreshSeveranceRef[0] != null) refreshSeveranceRef[0].run();
+        return;
+      }
+      severanceSyncing[0] = true;
+      avgMonthlyEdit.setText(String.valueOf(rec.avgMonthlyWage));
+      severanceSyncing[0] = false;
+      if (syncSeveranceDailyRef[0] != null) syncSeveranceDailyRef[0].run();
+      if (refreshSeveranceRef[0] != null) refreshSeveranceRef[0].run();
+    };
+    applyRecentLoadRef[0] = applyRecentLoad;
+    Button loadRecentBtn = smallButton(Severance.LOAD_LABEL, true, () -> {
+      if (applyRecentLoadRef[0] != null) applyRecentLoadRef[0].run();
+    });
+    loadRecentBtn.setContentDescription(Severance.LOAD_LABEL);
+    LinearLayout.LayoutParams loadBtnLp = new LinearLayout.LayoutParams(-1, -2);
+    loadBtnLp.setMargins(0, dp(8), 0, 0);
+    body.addView(actionPair(loadRecentBtn), loadBtnLp);
+    excludeEdit.addTextChangedListener(watcherOf(() -> {
+      // 이미 불러온 뒤 제외 금액을 바꾸면 같은 퇴직일로 다시 불러와 평균 월급을 갱신한다.
+      if (severanceSyncing[0]) return;
+      if (loadedRecRef[0] != null && applyRecentLoadRef[0] != null) applyRecentLoadRef[0].run();
+    }));
+
+    body.addView(formLabel("평균 월급 (원/월)"));
+    body.addView(avgMonthlyEdit);
+    body.addView(formLabel("1일 평균임금 (원/일)"));
+    body.addView(avgDailyEdit);
+    Views.caption(body, "평균 월급·연간 상여금·연차수당과 퇴직일이 속한 달 직전 3개월 일수(89~92일)로 1일 평균임금을 자동 계산해 채웁니다. 1일 평균임금을 직접 고쳐도 됩니다.");
+    body.addView(formLabel("연간 상여금 (원/년, 선택)"));
+    body.addView(annualBonusEdit);
+    body.addView(formLabel("연간 연차수당 (원/년, 선택)"));
+    body.addView(annualLeaveEdit);
+    Views.caption(body, Severance.ACCURACY_NOTE);
+
+    final TextView severanceOut = textLabel("", Views.BODY, R.color.op_text, true);
+    severanceOut.setLineSpacing(0, 1.15f);
+    LinearLayout.LayoutParams severanceOutLp = new LinearLayout.LayoutParams(-1, -2);
+    severanceOutLp.setMargins(0, dp(10), 0, 0);
+    body.addView(severanceOut, severanceOutLp);
+
+    // v0.3.8: 월급 인상 시뮬레이터 — 월급 인상 예정액 + 연장수당 시급 연동 토글 + 퇴직 시점 비교표.
+    body.addView(formLabel(Severance.RAISE_LABEL));
+    final EditText raiseEdit = field("예: 100000", "", InputType.TYPE_CLASS_NUMBER);
+    raiseEdit.setContentDescription("월급 인상 예정액 입력");
+    body.addView(raiseEdit);
+    final TextView linkToggleChip = choiceChip(Severance.LINK_TOGGLE_LABEL, false, () -> {});
+    linkToggleChip.setContentDescription(Severance.LINK_TOGGLE_LABEL + " 꺼짐");
+    linkToggleChip.setOnClickListener(v -> {
+      linkOvertime[0] = !linkOvertime[0];
+      styleChoiceChip(linkToggleChip, linkOvertime[0]);
+      linkToggleChip.setContentDescription(Severance.LINK_TOGGLE_LABEL + (linkOvertime[0] ? " 켜짐" : " 꺼짐"));
+      if (refreshSeveranceRef[0] != null) refreshSeveranceRef[0].run();
+    });
+    LinearLayout linkToggleRow = chipRow();
+    linkToggleRow.addView(linkToggleChip);
+    LinearLayout.LayoutParams linkToggleLp = new LinearLayout.LayoutParams(-1, -2);
+    linkToggleLp.setMargins(0, dp(6), 0, 0);
+    body.addView(scrollRow(linkToggleRow), linkToggleLp);
+    Views.caption(body, Severance.LINK_TOGGLE_CAPTION);
+
+    final TextView comparisonOut = textLabel("", Views.CAPTION, R.color.op_text_secondary, true);
+    comparisonOut.setLineSpacing(0, 1.15f);
+    LinearLayout.LayoutParams comparisonLp = new LinearLayout.LayoutParams(-1, -2);
+    comparisonLp.setMargins(0, dp(10), 0, 0);
+    body.addView(comparisonOut, comparisonLp);
+    Views.caption(body, Severance.COMPARE_CAPTION);
+
+    final Runnable syncSeveranceDaily = () -> {
+      LocalDate leave = DateTimeInput.dateOr(pickerDateValue(leaveDateField), severanceToday);
+      int periodDays = Severance.threeMonthDays(leave);
+      long avgMonthly = Math.min(PayStore.MAX_BASE_SALARY, parseMoney(avgMonthlyEdit.getText().toString()));
+      long bonus = Math.min(PayStore.MAX_BASE_SALARY, parseMoney(annualBonusEdit.getText().toString()));
+      long leaveAllow = Math.min(PayStore.MAX_BASE_SALARY, parseMoney(annualLeaveEdit.getText().toString()));
+      if (avgMonthly <= 0L) return;
+      long daily = Severance.dailyAverageFromMonthly(avgMonthly, bonus, leaveAllow, periodDays);
+      String next = daily > 0L ? String.valueOf(daily) : "";
+      if (next.equals(avgDailyEdit.getText().toString())) return;
+      severanceSyncing[0] = true;
+      avgDailyEdit.setText(next);
+      severanceSyncing[0] = false;
+    };
+    final Runnable refreshSeverance = () -> {
+      LocalDate join = DateTimeInput.dateOr(pickerDateValue(joinDateField), severanceToday);
+      LocalDate leave = DateTimeInput.dateOr(pickerDateValue(leaveDateField), severanceToday);
+      long avgMonthly = Math.min(PayStore.MAX_BASE_SALARY, parseMoney(avgMonthlyEdit.getText().toString()));
+      long avgDaily = Math.min(PayStore.MAX_BASE_SALARY, parseMoney(avgDailyEdit.getText().toString()));
+      long bonus = Math.min(PayStore.MAX_BASE_SALARY, parseMoney(annualBonusEdit.getText().toString()));
+      long leaveAllow = Math.min(PayStore.MAX_BASE_SALARY, parseMoney(annualLeaveEdit.getText().toString()));
+      long monthlyForOrdinary = Math.min(PayStore.MAX_BASE_SALARY, parseMoney(monthlyEdit.getText().toString()));
+      Severance.Quote quote = Severance.calculate(join, leave, avgMonthly, avgDaily, bonus, leaveAllow, monthlyForOrdinary);
+      severanceQuoteRef[0] = quote;
+      String text = quote.uiText();
+      severanceOut.setText(text);
+      severanceOut.setContentDescription(text.replace('\n', ' '));
+      // v0.3.8: 퇴직 시점 비교표 + 월급 인상 시뮬레이터 — 입력한 퇴직일·+3개월 뒤·다음 근속연수 올림 경계.
+      long raise = Math.min(PayStore.MAX_BASE_SALARY, parseMoney(raiseEdit.getText().toString()));
+      Severance.RecentThreeMonths loadedRec = loadedRecRef[0];
+      long linkedMonthly = (loadedRec != null && loadedRec.recordedMonths > 0 && loadedRec.avgMonthlyWage == avgMonthly)
+          ? loadedRec.linkedMonthlyWage() : 0L;
+      Severance.Comparison comparison = Severance.compareLeaveDates(join, leave, avgMonthly, bonus, leaveAllow, raise,
+          linkOvertime[0], linkedMonthly);
+      severanceComparisonRef[0] = comparison;
+      String comparisonText = comparison.text();
+      comparisonOut.setText(comparisonText);
+      comparisonOut.setContentDescription(comparisonText.replace('\n', ' '));
+    };
+    syncSeveranceDailyRef[0] = syncSeveranceDaily;
+    refreshSeveranceRef[0] = refreshSeverance;
+    final Runnable onSeveranceInput = () -> {
+      if (severanceSyncing[0]) return;
+      syncSeveranceDaily.run();
+      refreshSeverance.run();
+    };
+    avgMonthlyEdit.addTextChangedListener(watcherOf(onSeveranceInput));
+    annualBonusEdit.addTextChangedListener(watcherOf(onSeveranceInput));
+    annualLeaveEdit.addTextChangedListener(watcherOf(onSeveranceInput));
+    avgDailyEdit.addTextChangedListener(watcherOf(() -> {
+      if (!severanceSyncing[0]) refreshSeverance.run();
+    }));
+    raiseEdit.addTextChangedListener(watcherOf(() -> {
+      if (!severanceSyncing[0]) refreshSeverance.run();
+    }));
+    monthlyEdit.addTextChangedListener(watcherOf(refreshSeverance));
+
+    Button copySeveranceBtn = smallButton(Severance.COPY_LABEL, false, () -> {
+      Severance.Quote quote = severanceQuoteRef[0];
+      if (quote == null || quote.dailyAvgWage <= 0L || quote.serviceDays <= 0L) {
+        toast("평균 월급이나 1일 평균임금을 입력하면 결과를 복사할 수 있습니다");
+        return;
+      }
+      String copyText = quote.summaryText();
+      Severance.Comparison comparison = severanceComparisonRef[0];
+      if (comparison != null && comparison.rows.length > 0) {
+        copyText += "\n[퇴직 시점 비교]\n" + comparison.text() + "\n";
+      }
+      copyToClipboard(copyText, "PayCal 퇴직금 계산");
+      toast("퇴직금 계산 결과를 클립보드에 복사했습니다");
+    });
+    copySeveranceBtn.setContentDescription(Severance.COPY_LABEL);
+    LinearLayout.LayoutParams copySeveranceLp = new LinearLayout.LayoutParams(-1, -2);
+    copySeveranceLp.setMargins(0, dp(8), 0, 0);
+    body.addView(actionPair(copySeveranceBtn), copySeveranceLp);
+    Views.caption(body, Severance.ORDINARY_WAGE_NOTE);
+    Views.caption(body, Severance.NOTE + " " + Severance.TAX_NOTE);
+    syncSeveranceDaily.run();
+    refreshSeverance.run();
 
     // ---- v0.3.4: 목표 실수령액 역산(NetTarget) — 원하는 실수령액을 받으려면 세전이 얼마여야 하나
     Views.divider(body);

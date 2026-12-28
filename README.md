@@ -8,12 +8,16 @@
 
 <img src="docs/icon.png" width="120" alt="PayCal 아이콘">
 
+현재 버전: **v0.3.8** (`versionCode 38`) · 패키지 `dev.warage.paycal` · 라이선스 GPL-3.0-only
+
+**v0.3.8 새 기능**: 퇴직금 계산기 풀 업그레이드 — 입사일·예상 퇴직일 재직일수와 1년 미만 D-day(퇴직금 지급까지 D-N일), `[내 최근 3개월 불러오기]` 버튼(급여소급분·일회성 정산금 제외), 연간 상여금·연차수당 3/12 가산, 예상 퇴직소득세·세후 실수령, 퇴직 시점 비교표(+3개월 뒤·다음 근속연수 올림 경계·절세 팁)와 월급 인상 시뮬레이터(연장수당 시급 연동), [퇴직금 계산 결과 복사]. 참고용이며 실제 퇴직금·세액은 명세서와 상담으로 확인하세요.
+
 ## 다운로드 · 설치
 
 <div align="left">
 
-- 릴리스: <https://github.com/WaraGe/PayCal/releases/latest> — `PayCal-0.3.7.apk` 와 `PayCal-0.3.7.apk.sha256`
-- 릴리스 노트: [docs/releases/v0.3.7.md](docs/releases/v0.3.7.md)
+- 릴리스: <https://github.com/WaraGe/PayCal/releases/latest> — `PayCal-0.3.8.apk` 와 `PayCal-0.3.8.apk.sha256`
+- 릴리스 노트: [docs/releases/v0.3.8.md](docs/releases/v0.3.8.md)
 - SHA-256 확인 후 설치하세요. 서명: APK Signature Scheme v3 전용(minSdk 28).
 - 앱 안 `[근무지 · 설정] → 앱 업데이트`에서 새 버전을 확인할 수 있습니다(GitHub `WaraGe/PayCal`, SHA-256 검증 후 설치 화면).
 
@@ -102,7 +106,7 @@ Gemini OCR은 선택 사항입니다. 본인 API 키를 등록하고 전송을 �
 
 ```bash
 ./build.sh                 # → paycal-unsigned.apk (ANDROID_HOME 또는 /workspace/.cache/toolchain/sdk 사용)
-sh tests/run-tests.sh      # 데스크톱 JVM 단위 테스트 (2,422개 검사)
+sh tests/run-tests.sh      # 데스크톱 JVM 단위 테스트 (2,614개 검사)
 ```
 
 </div>
@@ -116,7 +120,7 @@ set -a; . /workspace/paycal-keystore/keystore.env; set +a
 apksigner sign --ks "$PAYCAL_KEYSTORE" --ks-type JKS --ks-key-alias "$PAYCAL_KEY_ALIAS" \
   --ks-pass env:PAYCAL_STORE_PASS --key-pass env:PAYCAL_KEY_PASS \
   --v1-signing-enabled false --v2-signing-enabled false --v3-signing-enabled true \
-  --min-sdk-version 28 --out PayCal-0.3.7.apk paycal-unsigned.apk
+  --min-sdk-version 28 --out PayCal-0.3.8.apk paycal-unsigned.apk
 ```
 
 </div>
@@ -178,7 +182,7 @@ src/dev/warage/paycal/
 res/                       values(-night) colors/styles, vector icons, 5종 mipmap 아이콘
 assets/tessdata/           번들 OCR 언어 데이터 kor·eng (tessdata_fast, Apache-2.0)
 libs/tesseract4android/   Tesseract4Android 4.9.0 classes.jar + arm64-v8a·armeabi-v7a JNI .so
-tests/                     PayCalTest.java + run-tests.sh (2,422개 검사)
+tests/                     PayCalTest.java + run-tests.sh (2,614개 검사)
 tools/make_icons.py        5종 아이콘 생성 스크립트(PIL)
 docs/SOURCES.md            공식 출처·공휴일 표·벤치마크 기록
 docs/OCR_DECISION.md       OCR 결정: v0.1.1 온디바이스 Tesseract 도입 근거·파일 해시·선택형 Gemini API 키 모드

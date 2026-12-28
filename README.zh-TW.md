@@ -8,12 +8,16 @@
 
 在月曆記錄班次，依工作地點估算韓國的薪資、津貼、扣款和實領金額。
 
+目前版本：**v0.3.8**（`versionCode 38`）· 套件名稱 `dev.warage.paycal` · 授權 GPL-3.0-only
+
+**v0.3.8 新功能**：退職金計算器全面升級 — 依到職日·預計離職日計算在職天數與未滿1年的 D-day（距退職金給付 D-N 天），讀取最近3個月工作紀錄（可剔除補發薪資·一次性結算金），年獎金·年假津貼按 3/12 加算，預計退職所得稅·稅後實領，離職時點比較表（+3個月後·工齡進位邊界·節稅提示）與調薪模擬（加班時薪連動），複製計算結果。僅供參考。
+
 ## 下載與安裝
 
 <div align="left">
 
-- Releases：<https://github.com/WaraGe/PayCal/releases/latest> — `PayCal-0.3.7.apk` 與 `PayCal-0.3.7.apk.sha256`
-- 版本說明：[docs/releases/v0.3.7.md](docs/releases/v0.3.7.md)
+- Releases：<https://github.com/WaraGe/PayCal/releases/latest> — `PayCal-0.3.8.apk` 與 `PayCal-0.3.8.apk.sha256`
+- 版本說明：[docs/releases/v0.3.8.md](docs/releases/v0.3.8.md)
 - 安裝前請驗證 SHA-256。簽章：僅 APK Signature Scheme v3（minSdk 28）。
 
 </div>
@@ -89,7 +93,7 @@
 
 ```bash
 ./build.sh                 # → paycal-unsigned.apk（使用 ANDROID_HOME 或 /workspace/.cache/toolchain/sdk）
-sh tests/run-tests.sh      # 桌面 JVM 單元測試（2,422 項檢查）
+sh tests/run-tests.sh      # 桌面 JVM 單元測試（2,614 項檢查）
 ```
 
 </div>
@@ -103,7 +107,7 @@ set -a; . /workspace/paycal-keystore/keystore.env; set +a
 apksigner sign --ks "$PAYCAL_KEYSTORE" --ks-type JKS --ks-key-alias "$PAYCAL_KEY_ALIAS" \
   --ks-pass env:PAYCAL_STORE_PASS --key-pass env:PAYCAL_KEY_PASS \
   --v1-signing-enabled false --v2-signing-enabled false --v3-signing-enabled true \
-  --min-sdk-version 28 --out PayCal-0.3.7.apk paycal-unsigned.apk
+  --min-sdk-version 28 --out PayCal-0.3.8.apk paycal-unsigned.apk
 ```
 
 </div>
