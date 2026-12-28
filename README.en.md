@@ -8,16 +8,16 @@
 
 Record shifts on a calendar to estimate wages, allowances, deductions and take-home pay for each workplace in South Korea.
 
-Current version: **v0.3.9** (`versionCode 39`) · package `dev.warage.paycal` · license GPL-3.0-only
+Current version: **v0.4.0** (`versionCode 40`) · package `dev.warage.paycal` · license GPL-3.0-only
 
-**New in v0.3.9**: deposit checks now distinguish **unentered**, **confirmed no deposit (0)**, and **recorded deposits**, and support **split deposits** (date + amount, several entries) per workplace and settlement period — with the same total and difference shown on screen, in the inquiry draft, the payslip image, CSV/text exports, the monthly deposit history, and the annual summary. Older saved 0 values stay unentered until you confirm them.
+**New in v0.4.0**: the deep audit of split deposits and severance fixed real defects (1900-boundary deposit history, damaged-backup deposit record format, quoted secret masking in Gemini error text, annual-summary confirmed-no-deposit classification and CSV, year range for deposits), and adds **weekly estimated pay (weekly pay)**: each Monday–Sunday week's daily pay plus weekly holiday allowance, with the trailing partial week noted as carried to the next settlement period.
 
 ## Download & install
 
 <div align="left">
 
-- Releases: <https://github.com/WaraGe/PayCal/releases/latest> — `PayCal-0.3.9.apk` and `PayCal-0.3.9.apk.sha256`
-- Release notes: [docs/releases/v0.3.9.md](docs/releases/v0.3.9.md)
+- Releases: <https://github.com/WaraGe/PayCal/releases/latest> — `PayCal-0.4.0.apk` and `PayCal-0.4.0.apk.sha256`
+- Release notes: [docs/releases/v0.4.0.md](docs/releases/v0.4.0.md)
 - Verify SHA-256 before installing. Signature: APK Signature Scheme v3 only (minSdk 28).
 
 </div>
@@ -108,7 +108,7 @@ set -a; . /workspace/paycal-keystore/keystore.env; set +a
 apksigner sign --ks "$PAYCAL_KEYSTORE" --ks-type JKS --ks-key-alias "$PAYCAL_KEY_ALIAS" \
   --ks-pass env:PAYCAL_STORE_PASS --key-pass env:PAYCAL_KEY_PASS \
   --v1-signing-enabled false --v2-signing-enabled false --v3-signing-enabled true \
-  --min-sdk-version 28 --out PayCal-0.3.9.apk paycal-unsigned.apk
+  --min-sdk-version 28 --out PayCal-0.4.0.apk paycal-unsigned.apk
 ```
 
 </div>

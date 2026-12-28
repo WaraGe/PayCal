@@ -8,16 +8,16 @@
 
 在日历中记录排班，按工作地点估算韩国的工资、津贴、扣款和实发金额。
 
-当前版本：**v0.3.9**（`versionCode 39`）· 包名 `dev.warage.paycal` · 许可证 GPL-3.0-only
+当前版本：**v0.4.0**（`versionCode 40`）· 包名 `dev.warage.paycal` · 许可证 GPL-3.0-only
 
-**v0.3.9 新功能**：实际入账对照区分为**未输入 · 确认无入账(0元) · 入账记录**三种状态，并按工作地点·结算期间记录**分期入账**（入账日·金额多笔合计与差额），在画面、问询草稿、工资单图片、CSV/文本导出、月度入账记录、年度汇总中一致反映。以前保存的0元值在您用 `[确认无入账 (0元)]` 确认前仍视为未输入。
+**v0.4.0 新功能**：通过分期入账·退职金深度审计修复了实际缺陷（1900年边界入账记录、损坏备份的入账格式判定、秘密值引号遮罩、年度汇总的确认无入账分类与 CSV、入账年度范围），并新增**按周预计工资（周薪）**：按周一至周日汇总每日预计工资与周休津贴，期间末尾延续的一周标注为计入下一结算期间。
 
 ## 下载与安装
 
 <div align="left">
 
-- Releases：<https://github.com/WaraGe/PayCal/releases/latest> — `PayCal-0.3.9.apk` 与 `PayCal-0.3.9.apk.sha256`
-- 发行说明：[docs/releases/v0.3.9.md](docs/releases/v0.3.9.md)
+- Releases：<https://github.com/WaraGe/PayCal/releases/latest> — `PayCal-0.4.0.apk` 与 `PayCal-0.4.0.apk.sha256`
+- 发行说明：[docs/releases/v0.4.0.md](docs/releases/v0.4.0.md)
 - 安装前请校验 SHA-256。签名：仅 APK Signature Scheme v3（minSdk 28）。
 
 </div>
@@ -107,7 +107,7 @@ set -a; . /workspace/paycal-keystore/keystore.env; set +a
 apksigner sign --ks "$PAYCAL_KEYSTORE" --ks-type JKS --ks-key-alias "$PAYCAL_KEY_ALIAS" \
   --ks-pass env:PAYCAL_STORE_PASS --key-pass env:PAYCAL_KEY_PASS \
   --v1-signing-enabled false --v2-signing-enabled false --v3-signing-enabled true \
-  --min-sdk-version 28 --out PayCal-0.3.9.apk paycal-unsigned.apk
+  --min-sdk-version 28 --out PayCal-0.4.0.apk paycal-unsigned.apk
 ```
 
 </div>

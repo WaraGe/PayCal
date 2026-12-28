@@ -4565,6 +4565,24 @@ public final class MainActivity extends Activity {
     addStatsSummary(sum, r, payFilter);
     if (r.minWageSpanNotice != null) Views.callout(sum, Views.Tone.INFO, "연도별 최저임금", r.minWageSpanNotice);
     for (String w : r.warnings) Views.callout(sum, Views.Tone.WARNING, "최저임금 확인", w);
+    // v0.4.0: 자체 벤치마크 발굴 — 주차별 예상 급여(주급): 월~일 주차별 날짜 급여 합 + 주휴수당(WeeklyPay, 접이식)
+    WeeklyPay.Summary weeklyPay = WeeklyPay.of(r, payYear, payMonth);
+    if (weeklyPay.hasRecord()) {
+      LinearLayout wpBody = Views.disclosure(sum, WeeklyPay.TITLE, "weekly_pay", false);
+      TextView wpHead = textLabel(weeklyPay.headline(), Views.BODY, R.color.op_text, true);
+      wpHead.setLineSpacing(0, 1.15f);
+      wpHead.setContentDescription(weeklyPay.headline());
+      wpBody.addView(wpHead);
+      for (WeeklyPay.Row wrow : weeklyPay.rows) {
+        TextView wline = textLabel(wrow.line(), Views.CAPTION, R.color.op_text_secondary, false);
+        wline.setLineSpacing(0, 1.15f);
+        LinearLayout.LayoutParams wlp = new LinearLayout.LayoutParams(-1, -2);
+        wlp.setMargins(0, dp(4), 0, 0);
+        wpBody.addView(wline, wlp);
+      }
+      Views.caption(wpBody, weeklyPay.note());
+      Views.caption(wpBody, WeeklyPay.CAPTION);
+    }
     // v0.0.7: 최근 6개월 급여·근무시간 비교와 연간 누적 미니 카드(같은 SUMMARY 구역 안)
     // v0.3.2: 주 52시간 누적 진행 바·연장 주의 배지 + 근무 겹침·짧은 휴식 점검
     buildWeekLimitCard(page, payFilter);

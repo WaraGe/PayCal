@@ -296,6 +296,7 @@ public final class PayslipImage {
     } else {
       for (int i = 0; i < summary.records.size(); i++) {
         Payslip.ActualDeposit d = summary.records.get(i);
+        if (d == null) continue;
         out.add(item(DepositLedger.recordRowLabel(d, i, summary.count), d.countedAmount()));
       }
       out.add(item("실제 입금 합계", summary.total));

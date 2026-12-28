@@ -573,10 +573,13 @@ public final class PayStore {
       String month = PayAdjustment.normalizeMonth(cleanText(Json.str(m, "month", "")));
       if (month.isEmpty()) continue;
       boolean hasScopeKeys = m.containsKey("workplaceId") || m.containsKey("periodStartDay") || m.containsKey("periodMode");
-      boolean hasId = m.containsKey("id");
+      // v0.4.0: 옛 형식(month·amount만) 판정은 값이 아니라 '키가 있는지'로 한다 — BackupValidator의 scoped 판정과 같은 기준이다.
+      // 예전에는 date 키가 잘못된 날짜라 정리된 뒤 비거나 noDeposit 값이 false이면 새 형식 기록을 옛 형식으로 내려
+      // 검증기는 '날짜 없음으로 읽습니다'라고 하는데 복원은 그 달의 다른 옛 기록을 같은 달 중복으로 버리는 불일치가 났다.
+      boolean scopedFormat = hasScopeKeys || m.containsKey("id") || m.containsKey("noDeposit") || m.containsKey("date");
       boolean noDeposit = Json.bool(m, "noDeposit", false);
       String date = Payslip.cleanDate(cleanText(Json.str(m, "date", "")));
-      if (!hasScopeKeys && !hasId && !noDeposit && date.isEmpty()) {
+      if (!scopedFormat) {
         boolean dup = false;
         for (Payslip.ActualDeposit prev : data.deposits) {
           if (prev != null && prev.legacyScope() && month.equals(PayAdjustment.normalizeMonth(prev.month))) {
@@ -588,6 +591,7 @@ public final class PayStore {
         data.deposits.add(new Payslip.ActualDeposit(month, clamp(Json.num(m, "amount", 0), 0, MAX_ADJUSTMENT_AMOUNT)));
         continue;
       }
+      // v0.4.0: 근무지·정산 기간 키가 없는 새 형식(id·date·noDeposit만 있는 기록)은 전체 근무지·기본 정산 기간으로 읽는다.
       String wid = hasScopeKeys ? cleanText(Json.str(m, "workplaceId", "")) : "";
       int pday = hasScopeKeys ? (int) Math.max(1L, Math.min(28L, Json.num(m, "periodStartDay", 1))) : 1;
       String pmode = hasScopeKeys ? PayPeriod.normalizeMode(cleanText(Json.str(m, "periodMode", ""))) : PayPeriod.MODE_DEFAULT;

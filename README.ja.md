@@ -8,16 +8,16 @@
 
 カレンダーに勤務時間を記録し、韓国での給与・手当・控除額・手取りの目安を勤務先ごとに確認できます。
 
-現在のバージョン：**v0.3.9**（`versionCode 39`）· パッケージ `dev.warage.paycal` · ライセンス GPL-3.0-only
+現在のバージョン：**v0.4.0**（`versionCode 40`）· パッケージ `dev.warage.paycal` · ライセンス GPL-3.0-only
 
-**v0.3.9 の新機能**：実際の入金額の照合を**未入力・入金なし確認(0円)・入金記録**の3状態に分け、勤務先・精算期間ごとの**分割入金**（入金日・金額を複数件記録し合計と差額を計算）を画面・問い合わせ文面・給与明細画像・CSV/テキスト出力・月別入金履歴・年間サマリーに同じく反映します。以前保存された0円の値は `[入金なし確認 (0円)]` で確認するまで未入力として扱います。
+**v0.4.0 の新機能**：分割入金・退職金の深層監査で見つかった不具合（1900年境界の入金履歴、破損バックアップの入金形式判定、秘密値の引用符マスキング、年次サマリーの入金なし確認の分類とCSV、入金記録の対象年範囲）を修正し、**週ごとの予想給与（週給）**を追加しました。月〜日の各週で日別予想給与と週休手当を合計して表示し、期間末尾の続く週は次の精算期間に反映されることを示します。
 
 ## ダウンロードとインストール
 
 <div align="left">
 
-- リリース：<https://github.com/WaraGe/PayCal/releases/latest> — `PayCal-0.3.9.apk` と `PayCal-0.3.9.apk.sha256`
-- リリースノート：[docs/releases/v0.3.9.md](docs/releases/v0.3.9.md)
+- リリース：<https://github.com/WaraGe/PayCal/releases/latest> — `PayCal-0.4.0.apk` と `PayCal-0.4.0.apk.sha256`
+- リリースノート：[docs/releases/v0.4.0.md](docs/releases/v0.4.0.md)
 - インストール前に SHA-256 を確認してください。署名：APK Signature Scheme v3 のみ（minSdk 28）。
 
 </div>
@@ -107,7 +107,7 @@ set -a; . /workspace/paycal-keystore/keystore.env; set +a
 apksigner sign --ks "$PAYCAL_KEYSTORE" --ks-type JKS --ks-key-alias "$PAYCAL_KEY_ALIAS" \
   --ks-pass env:PAYCAL_STORE_PASS --key-pass env:PAYCAL_KEY_PASS \
   --v1-signing-enabled false --v2-signing-enabled false --v3-signing-enabled true \
-  --min-sdk-version 28 --out PayCal-0.3.9.apk paycal-unsigned.apk
+  --min-sdk-version 28 --out PayCal-0.4.0.apk paycal-unsigned.apk
 ```
 
 </div>

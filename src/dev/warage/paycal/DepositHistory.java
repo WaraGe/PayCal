@@ -263,6 +263,9 @@ public final class DepositHistory {
     java.util.Set<String> windowKeys = new java.util.HashSet<>();
     for (int i = 0; i < n; i++) {
       LocalDate d = anchor.minusMonths(i);
+      // v0.4.0: 1900년 경계 — 1900-01보다 앞선 달은 표시하지 않는다. 예전에는 PayPeriod.rangeFor가 연도를 1900으로
+      // 보정해 1899-12 행이 1900-12의 근무·예상 급여를 그대로 보여 주었다(PeriodTotals·RecentMonths의 v0.3.6 수정과 같은 규칙).
+      if (d.getYear() < 1900 || d.getYear() > 2999) continue;
       String key = PayAdjustment.monthKey(d.getYear(), d.getMonthValue());
       windowKeys.add(key);
       LocalDate[] range = PayPeriod.rangeFor(d.getYear(), d.getMonthValue(), h.startDay, h.periodMode);

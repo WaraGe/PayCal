@@ -274,11 +274,13 @@ public final class DepositLedger {
   }
 
   private static long safeDiff(long actual, long expected) {
+    // v0.4.0: actual·expected 모두 0 이상이면 actual − expected는 long 범위를 넘지 않는다(양수 쪽은 그대로, 음수 쪽은 −(expected−actual)).
+    // 예전에는 actual > Long.MAX_VALUE − expected일 때 Long.MAX_VALUE로 자르는 틀린 검사를 두어 expected·actual이 큰 값에서
+    // 차이가 0이어도 Long.MAX_VALUE가 되는 구간이 있었다.
     if (expected >= 0L && actual < expected) {
       long gap = expected - actual;
       return gap < 0L ? Long.MIN_VALUE : -gap;
     }
-    if (actual > Long.MAX_VALUE - expected) return Long.MAX_VALUE;
     return actual - expected;
   }
 
@@ -411,8 +413,10 @@ public final class DepositLedger {
 
   /** 명세서 이미지 줄 이름 — "실제 입금액 (12-10)" / "입금 1 (12-10)" / "입금 1". */
   public static String recordRowLabel(Payslip.ActualDeposit d, int index, int count) {
-    String when = d == null || d.date == null || d.date.isEmpty() ? ""
-        : " (" + d.date.substring(5) + ")";
+    // v0.4.0: 손상된 기록의 날짜가 10자 ISO 형식이 아니면(예: "2026") substring(5)가 StringIndexOutOfBoundsException을 내
+    // 명세서 이미지 전체가 실패했다. 표시할 수 있는 정상 날짜만 (MM-DD)로 붙이고 아니면 날짜를 빼고 이름만 돌려준다.
+    String dt = d == null ? "" : Payslip.cleanDate(d.date);
+    String when = dt.isEmpty() ? "" : " (" + dt.substring(5) + ")";
     if (count == 1) return "실제 입금액" + when;
     return "입금 " + (index + 1) + when;
   }

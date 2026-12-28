@@ -8,16 +8,16 @@
 
 <img src="docs/icon.png" width="120" alt="PayCal 아이콘">
 
-현재 버전: **v0.3.9** (`versionCode 39`) · 패키지 `dev.warage.paycal` · 라이선스 GPL-3.0-only
+현재 버전: **v0.4.0** (`versionCode 40`) · 패키지 `dev.warage.paycal` · 라이선스 GPL-3.0-only
 
-**v0.3.9 새 기능**: 실제 입금 대조를 **미입력 · 입금 없음 확인(0원) · 입금 기록** 3상태로 구분하고, **근무지·정산 기간별 분할 입금**(입금일·금액 여러 건 합계와 차이)을 화면·문의 초안·명세서 이미지·CSV/텍스트 내보내기·월별 이력·연간 요약에 똑같이 반영합니다. 예전에 저장된 0원 값은 사용자가 `[입금 없음 확인 (0원)]`으로 확인하기 전까지 미입력으로 둡니다.
+**v0.4.0 새 기능**: 분할 입금·퇴직금 심층 감사로 찾은 결함(1900년 경계 입금 이력, 손상 백업 입금 형식, 비밀 값 따옴표 마스킹, 연간 요약 입금 없음 확인 CSV·연도 범위)을 고치고, **주차별 예상 급여(주급)**를 더했습니다. 월~일 주차별 날짜 급여 합계와 주휴수당을 함께 보여 주고, 기간 끝의 이어지는 주는 다음 정산 기간에 반영됨을 표시합니다.
 
 ## 다운로드 · 설치
 
 <div align="left">
 
-- 릴리스: <https://github.com/WaraGe/PayCal/releases/latest> — `PayCal-0.3.9.apk` 와 `PayCal-0.3.9.apk.sha256`
-- 릴리스 노트: [docs/releases/v0.3.9.md](docs/releases/v0.3.9.md)
+- 릴리스: <https://github.com/WaraGe/PayCal/releases/latest> — `PayCal-0.4.0.apk` 와 `PayCal-0.4.0.apk.sha256`
+- 릴리스 노트: [docs/releases/v0.4.0.md](docs/releases/v0.4.0.md)
 - SHA-256 확인 후 설치하세요. 서명: APK Signature Scheme v3 전용(minSdk 28).
 - 앱 안 `[근무지 · 설정] → 앱 업데이트`에서 새 버전을 확인할 수 있습니다(GitHub `WaraGe/PayCal`, SHA-256 검증 후 설치 화면).
 
@@ -120,7 +120,7 @@ set -a; . /workspace/paycal-keystore/keystore.env; set +a
 apksigner sign --ks "$PAYCAL_KEYSTORE" --ks-type JKS --ks-key-alias "$PAYCAL_KEY_ALIAS" \
   --ks-pass env:PAYCAL_STORE_PASS --key-pass env:PAYCAL_KEY_PASS \
   --v1-signing-enabled false --v2-signing-enabled false --v3-signing-enabled true \
-  --min-sdk-version 28 --out PayCal-0.3.9.apk paycal-unsigned.apk
+  --min-sdk-version 28 --out PayCal-0.4.0.apk paycal-unsigned.apk
 ```
 
 </div>

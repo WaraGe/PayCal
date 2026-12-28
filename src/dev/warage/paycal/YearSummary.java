@@ -78,6 +78,13 @@ public final class YearSummary {
       return year + "년 " + month + "월";
     }
 
+    /** v0.4.0: 월별 CSV '입금 상태' 칸 — "입금 기록 (2건)" / "입금 없음 확인(0원)" / "미입력". */
+    public String depositStateCell() {
+      if (hasDeposit) return "입금 기록" + (depositCount > 1 ? " (" + depositCount + "건)" : "");
+      if (confirmedAbsent) return Payslip.CONFIRMED_NONE;
+      return DepositLedger.STATE_UNENTERED;
+    }
+
     /**
      * 한 줄 요약 — "2026년 2월: 총 근무 32시간 30분 · 세전 430,360원 · 세금 0원 · 4대보험 3,470원 · 실수령 426,890원 · 실제 입금 426,890원".
      * 근무 기록이 없으면 "2026년 1월: 기록 없음" (입금 기록만 있으면 "근무 기록 없음 · 실제 입금 …원").
@@ -328,8 +335,11 @@ public final class YearSummary {
       row(sb, "월별 내역");
       row(sb, "월", "정산 시작일", "정산 끝일", "기록", "총 근무(분)", "연장(분)", "야간(분)", "특근(분)",
           "특근(일)", "공휴일(분)", "세전(원)", "세금(원)", "4대보험(원)", "추가 차감(원)", "실수령(원)",
-          "실제 입금(원)", "차이(원)");
+          "실제 입금(원)", "차이(원)", "입금 상태");
       for (Month m : monthRows) {
+        // v0.4.0: "입금 없음 확인(0원)" 달도 실제 입금 0원·차이 −예상으로 적고 입금 상태 칸으로 구분한다(예전에는 빈 칸이라
+        // 위 요약의 입금 개월·차이 합계와 월별 줄이 서로 맞지 않았다).
+        boolean depCounted = m.hasDeposit || m.confirmedAbsent;
         row(sb, m.year + "-" + twoDigits(m.month),
             m.from == null ? "" : m.from.toString(),
             m.toExclusive == null ? "" : m.toExclusive.minusDays(1).toString(),
@@ -338,7 +348,7 @@ public final class YearSummary {
             m.holidayMinutes, m.hasRecord ? m.gross : "", m.hasRecord ? m.tax : "",
             m.hasRecord ? m.insurance : "", m.hasRecord ? m.adjustDeduct : "",
             m.hasRecord ? m.net : "",
-            m.hasDeposit ? m.actual : "", m.hasDeposit ? m.depositDiff : "");
+            depCounted ? m.actual : "", depCounted ? m.depositDiff : "", m.depositStateCell());
       }
       return sb.toString();
     }
@@ -460,7 +470,10 @@ public final class YearSummary {
         s.depositAbsent++;
         s.depositExpectedNet = addLong(s.depositExpectedNet, r.net);
         s.depositDiff = addLong(s.depositDiff, row.depositDiff);
-        s.depositUnder++;
+        // v0.4.0: 입금 없음 확인도 차이 부호로 분류한다 — 예상 실수령액이 0원인 달(차이 0원)은 '일치'로 센다(DepositHistory.tone과 같은 규칙).
+        if (row.depositDiff == 0L) s.depositMatched++;
+        else if (row.depositDiff < 0L) s.depositUnder++;
+        else s.depositOver++;
       }
       s.monthRows.add(row);
     }
@@ -525,10 +538,17 @@ public final class YearSummary {
       }
     }
     if (deposits != null) {
+      String filterScope = filter == null ? "" : filter;
       for (Payslip.ActualDeposit dep : deposits) {
         if (dep == null) continue;
         // v0.3.9: 입금 기록(금액>0)과 "입금 없음 확인(0원)" 둘 다 자료가 있는 해로 본다(옛 0원 미입력은 제외).
         if (dep.countedAmount() <= 0L && !dep.noDeposit) continue;
+        // v0.4.0: 지금 보고 있는 근무지 필터의 범위에 드는 입금 기록만 해 범위에 넣는다 — 다른 근무지·전체 근무지 범위 기록이
+        // 필터의 연도 선택 범위를 늘려 기록 없는 해로 넘어가게 하지 않는다(옛 기록은 그 달에 새 기록이 없으면 어느 범위에나 보이므로 포함).
+        if (!dep.legacyScope()) {
+          String wid = dep.workplaceId == null ? "" : dep.workplaceId;
+          if (!filterScope.equals(wid)) continue;
+        }
         int y = yearOfMonth(dep.month);
         if (y < 0) continue;
         if (y < min) min = y;

@@ -114,6 +114,9 @@ public final class GeminiOcr {
    * ({@code my_password=}, {@code self_token=}, {@code x-session-id:}, {@code x-access-token:})도 가린다.
    * 영문·숫자가 바로 붙은 다른 낱말({@code mytoken=})은 그대로 둔다. 구분자 공백은 가로 공백([ \\t])만 허용해
    * {@code token\n= 값}이나 {@code Authorization: Bearer\n값}처럼 줄바꿈을 넘어 다음 줄을 삼키지 않는다.
+   * v0.4.0: 따옴표로 감싼 값({@code password="my secret"}, {@code token='abc def'},
+   * {@code Authorization: Bearer "a b"})은 공백·한글·구두점이 들어 있어도 닫는 따옴표(없으면 줄 끝)까지 통째로 가린다.
+   * 예전에는 첫 공백에서 값이 끊겨 {@code password="•••• secret"}처럼 뒷부분이 그대로 노출됐다.
    */
   private static final Pattern PREFIX_SECRET_VALUE =
       Pattern.compile(
@@ -123,8 +126,24 @@ public final class GeminiOcr {
               + "|x-session-id|x-session-token|session-token|csrf_token|csrf-token|x-csrf-token"
               + "|x-auth-token|x-access-token|x-secret-key|cookie|set-cookie|authorization"
               + "|x-goog-api-key|x-api-key|api_key|apikey|api-key)"
-              + "[ \\t]*[=:][ \\t]*(?:(?:Bearer|Basic)[ \\t]+)?[\"']?)"
-              + "((?:[^\\s&;,)\\]\"'<>])+)");
+              + "[ \\t]*[=:][ \\t]*(?:(?:Bearer|Basic)[ \\t]+)?)"
+              + "(?:([\"'])((?:\\\\.|(?!\\2)[^\\r\\n])+)(\\2|(?=\\r|\\n|$))"
+              + "|((?:[^\\s&;,)\\]\"'<>])+))");
+
+  /**
+   * v0.4.0: 작은따옴표 JSON·JS 객체 리터럴·로그의 비밀 키-값 — {@code 'password': 'my secret'},
+   * {@code "password": 'abcd'}, {@code 'token': "a b"}처럼 키나 값의 따옴표가 큰따옴표가 아니거나 서로 다른 경우를 가린다.
+   * 값은 키와 같은 따옴표가 나올 때까지(이스케이프 {@code \'} 포함) 또는 줄 끝까지 MASK로 바꾼다.
+   * 예전에는 큰따옴표로 감싼 키-값({@link #SECRET_KEY_VALUE})만 처리해 작은따옴표 값의 비밀번호·토큰이 그대로 남았다.
+   */
+  private static final Pattern ALT_QUOTED_SECRET_KEY_VALUE =
+      Pattern.compile(
+          "(?i)([\"'](?:[A-Za-z0-9_-]*)(?:password|passwd|pwd|passcode|secret_key|secret-key"
+              + "|client_secret|client-secret|private_key|private-key|secret"
+              + "|access_token|access-token|refresh_token|refresh-token|id_token|id-token|token"
+              + "|api_key|apikey|api-key|session_id|sessionid|session-id|cookie|set-cookie"
+              + "|session|authorization)[\"'][ \\t]*:[ \\t]*)"
+              + "([\"'])((?:\\\\.|(?!\\2)[^\\r\\n])+)(\\2|(?=\\r|\\n|$))");
 
   /** Gemini 호출 결과. ok=false이면 error에 키를 지운 안내 문구가 들어 있다. */
   public static final class Result {
@@ -208,7 +227,11 @@ public final class GeminiOcr {
     return Json.stripLoneSurrogates(out);
   }
 
-  /** v0.3.4: PREFIX_SECRET_VALUE 패턴에 맞는 값 부분만 MASK로 바꾼다. */
+  /**
+   * v0.3.4: PREFIX_SECRET_VALUE 패턴에 맞는 값 부분만 MASK로 바꾼다.
+   * v0.4.0: 따옴표로 감싼 값은 여는·닫는 따옴표를 그대로 남기고 안쪽(공백·한글 포함)을 통째로 MASK로 바꾼다.
+   * 닫는 따옴표가 없는 값(줄 끝까지)은 여는 따옴표만 남기고 MASK로 바꾼다.
+   */
   static String redactPrefixedSecrets(String text) {
     if (text == null || text.isEmpty()) return "";
     java.util.regex.Matcher m = PREFIX_SECRET_VALUE.matcher(text);
@@ -216,18 +239,42 @@ public final class GeminiOcr {
     boolean any = false;
     while (m.find()) {
       any = true;
-      m.appendReplacement(sb, java.util.regex.Matcher.quoteReplacement(m.group(1) + MASK));
+      String quote = m.group(2);
+      String masked;
+      if (quote != null) {
+        masked = m.group(1) + quote + MASK + (m.group(4) == null ? "" : m.group(4));
+      } else {
+        masked = m.group(1) + MASK;
+      }
+      m.appendReplacement(sb, java.util.regex.Matcher.quoteReplacement(masked));
     }
     if (!any) return text;
     m.appendTail(sb);
     return sb.toString();
   }
 
-  /** v0.3.3: SECRET_KEY_VALUE·v0.3.7 ESCAPED_SECRET_KEY_VALUE 패턴에 맞는 값 부분만 MASK로 바꾼다. */
+  /** v0.3.3: SECRET_KEY_VALUE·v0.3.7 ESCAPED_SECRET_KEY_VALUE·v0.4.0 ALT_QUOTED_SECRET_KEY_VALUE 패턴에 맞는 값 부분만 MASK로 바꾼다. */
   static String redactSecretKeyValues(String text) {
     if (text == null || text.isEmpty()) return "";
     String out = redactSecretKeyValuesWith(SECRET_KEY_VALUE, text);
-    return redactSecretKeyValuesWith(ESCAPED_SECRET_KEY_VALUE, out);
+    out = redactSecretKeyValuesWith(ESCAPED_SECRET_KEY_VALUE, out);
+    return redactAltQuotedSecretKeyValues(out);
+  }
+
+  /** v0.4.0: 작은따옴표·서로 다른 따옴표로 감싼 JSON/JS 비밀 키-값 — 여는 따옴표와 닫는 따옴표를 그대로 남기고 값만 MASK. */
+  private static String redactAltQuotedSecretKeyValues(String text) {
+    if (text == null || text.isEmpty()) return "";
+    java.util.regex.Matcher m = ALT_QUOTED_SECRET_KEY_VALUE.matcher(text);
+    StringBuffer sb = new StringBuffer();
+    boolean any = false;
+    while (m.find()) {
+      any = true;
+      m.appendReplacement(sb, java.util.regex.Matcher.quoteReplacement(
+          m.group(1) + m.group(2) + MASK + (m.group(4) == null ? "" : m.group(4))));
+    }
+    if (!any) return text;
+    m.appendTail(sb);
+    return sb.toString();
   }
 
   private static String redactSecretKeyValuesWith(Pattern pattern, String text) {
