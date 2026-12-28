@@ -22,6 +22,7 @@ import android.graphics.Matrix;
 import android.graphics.Typeface;
 import android.graphics.drawable.ColorDrawable;
 import android.graphics.drawable.GradientDrawable;
+import android.graphics.drawable.LayerDrawable;
 import android.graphics.drawable.RippleDrawable;
 import android.net.Uri;
 import android.os.Build;
@@ -234,7 +235,7 @@ public final class MainActivity extends Activity {
     super.onCreate(state);
     if (Build.VERSION.SDK_INT >= 30) getWindow().setDecorFitsSystemWindows(false);
     frame = new FrameLayout(this);
-    // 단색 무채색 배경만 사용한다 (#F5F6F8 라이트 / #0E1014 다크). 그라데이션·오브 없음.
+    // v0.4.1: 순수 단색 캔버스(#FFFFFF 라이트 / #000000 다크) + 표면 단차 + 헤어라인. 그라데이션·오브 없음.
     frame.setBackgroundColor(ink(R.color.op_background));
     if (Build.VERSION.SDK_INT >= 30) {
       frame.setOnApplyWindowInsetsListener((v, insets) -> {
@@ -1594,11 +1595,15 @@ public final class MainActivity extends Activity {
     shell.addView(scroll, new LinearLayout.LayoutParams(-1, 0, 1f));
     frame.addView(shell, new FrameLayout.LayoutParams(-1, -1));
 
-    int navWidth = Math.min(dp(520), getResources().getDisplayMetrics().widthPixels - dp(40));
+    // v0.4.1: 플로팅 리퀴드 글래스 탭 바 — 좌우 18dp 여백, 아래 14dp(+시스템 내비게이션 인셋).
+    int navWidth = Math.min(dp(520),
+        getResources().getDisplayMetrics().widthPixels - dp(2 * UiTokens.TAB_MARGIN_H_DP));
     FrameLayout.LayoutParams navLp = new FrameLayout.LayoutParams(navWidth, dp(Views.NAV_BAR_HEIGHT_DP));
     navLp.gravity = Gravity.BOTTOM | Gravity.CENTER_HORIZONTAL;
     navLp.bottomMargin = dp(Views.NAV_BAR_MARGIN_DP);
-    frame.addView(GlassDock.wrap(scroll, bottomNav(), 7), navLp);
+    frame.setClipChildren(false);
+    frame.setClipToPadding(false);
+    frame.addView(GlassDock.wrap(scroll, bottomNav(), 0), navLp);
     lastRenderedTabIndex = tabIndex(tab);
     animateIndicator = false;
 
@@ -1683,7 +1688,8 @@ public final class MainActivity extends Activity {
   private LinearLayout calendarPage() {
     LinearLayout l = new LinearLayout(this);
     l.setOrientation(LinearLayout.VERTICAL);
-    int side = NarrowLayout.pageSideDp(getResources().getConfiguration().screenWidthDp);
+    // v0.4.1: 4dp 그리드 — 화면 좌우 20dp (넓은 화면 28dp).
+    int side = Views.wide(this) ? 28 : UiTokens.PAGE_SIDE_DP;
     l.setPadding(dp(side), dp(2), dp(side), dp(Views.NAV_BAR_HEIGHT_DP + Views.NAV_BAR_MARGIN_DP + 8));
     return l;
   }
@@ -1937,47 +1943,16 @@ public final class MainActivity extends Activity {
     render();
   }
 
+  /**
+   * v0.4.1: 네이티브 리퀴드 글래스 플로팅 탭 바 — 동심원 알약(28 − 4 = 24dp), 드래그 탭 이동,
+   * 잡는 순간 1.05배 확대, 손을 떼면 스프링 스냅. TABS · TAB_LABELS · TAB_ICONS를 그대로 쓴다.
+   */
   private View bottomNav() {
     final int current = tabIndex(tab);
-    final LiquidGlassDrawable glass = LiquidGlassDrawable.capsule(this, lastRenderedTabIndex, TABS.length);
-    glass.setIndicator(current, TABS.length, animateIndicator);
-    FrameLayout bar = new FrameLayout(this);
-    bar.setBackground(glass);
-    bar.setClipToPadding(false);
-    bar.setClipChildren(false);
-    LinearLayout row = new LinearLayout(this);
-    row.setOrientation(LinearLayout.HORIZONTAL);
-    row.setPadding(dp(4), dp(4), dp(4), dp(4));
-    bar.addView(row, new FrameLayout.LayoutParams(-1, -1));
-    for (int i = 0; i < TABS.length; i++) {
-      final String id = TABS[i];
-      final boolean selected = i == current;
-      LinearLayout cell = new LinearLayout(this);
-      cell.setOrientation(LinearLayout.VERTICAL);
-      cell.setGravity(Gravity.CENTER);
-      cell.setClickable(true);
-      cell.setFocusable(true);
-      cell.setContentDescription(TAB_LABELS[i] + (selected ? " 탭 (선택됨)" : " 탭"));
-      cell.setForeground(new RippleDrawable(ColorStateList.valueOf(ink(R.color.op_outline)), null, Views.rounded(this, 0xffffffff, 28)));
-      cell.setOnClickListener(v -> selectTab(id));
-      ImageView icon = new ImageView(this);
-      icon.setImageResource(TAB_ICONS[i]);
-      icon.setImageTintList(ColorStateList.valueOf(ink(selected ? R.color.op_primary : R.color.op_text_secondary)));
-      icon.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO);
-      cell.addView(icon, new LinearLayout.LayoutParams(dp(22), dp(22)));
-      TextView text = new TextView(this);
-      text.setText(TAB_LABELS[i]);
-      Views.controlText(text, 11);
-      text.setTypeface(Views.medium());
-      text.setSingleLine(true);
-      text.setEllipsize(TextUtils.TruncateAt.END);
-      text.setGravity(Gravity.CENTER);
-      text.setTextColor(ink(selected ? R.color.op_primary : R.color.op_text_secondary));
-      LinearLayout.LayoutParams tp = new LinearLayout.LayoutParams(-2, -2);
-      tp.setMargins(0, dp(2), 0, 0);
-      cell.addView(text, tp);
-      row.addView(cell, new LinearLayout.LayoutParams(0, -1, 1f));
-    }
+    LiquidGlassTabBar bar = new LiquidGlassTabBar(
+        this, TABS, TAB_LABELS, TAB_ICONS, lastRenderedTabIndex,
+        index -> selectTab(TABS[index]));
+    bar.setSelectedIndex(current, animateIndicator);
     return bar;
   }
 
@@ -2340,6 +2315,7 @@ public final class MainActivity extends Activity {
     TextView v = textLabel(value, Views.BODY, R.color.op_text, true);
     v.setSingleLine(true);
     v.setEllipsize(TextUtils.TruncateAt.END);
+    Views.tabular(v);
     cell.addView(v);
     return cell;
   }
@@ -2425,17 +2401,10 @@ public final class MainActivity extends Activity {
     cellBox.setPadding(dp(cellPad), dp(3), dp(cellPad), dp(2));
     cellBox.setGravity(Gravity.TOP | Gravity.CENTER_HORIZONTAL);
     cellBox.setClipChildren(true);
+    // v0.4.1 클린 달력: 칸 배경은 투명 — 오늘은 원형 링, 선택일만 반전 원, 근무일은 미니 점(아래).
     GradientDrawable bg = new GradientDrawable();
-    bg.setCornerRadius(dp(10));
-    if (cell.today && cell.inMonth) {
-      bg.setColor(ink(R.color.cal_cell_today_bg));
-    } else if (selected) {
-      bg.setColor(ink(R.color.op_choice_fill));
-    } else {
-      bg.setColor(0x00000000);
-    }
-    // v0.1.3: 선택한 날짜 테두리 — 탭한 날이 달력에 그대로 표시된다.
-    if (selected) bg.setStroke(Math.max(2, dp(2)), ink(R.color.op_primary));
+    bg.setCornerRadius(dp(UiTokens.CARD_INNER_RADIUS_DP));
+    bg.setColor(0x00000000);
     cellBox.setBackground(bg);
     if (cell.inMonth) {
       cellBox.setClickable(true);
@@ -2472,18 +2441,42 @@ public final class MainActivity extends Activity {
     int size = dp(fit.dayCircleDp);
     day.setWidth(size);
     day.setHeight(size);
-    if (cell.today && cell.inMonth) {
+    if (selected) {
+      // v0.4.1: 선택일만 반전 솔리드 원 — 잉크 채움(op_primary) + on_primary 글자.
       GradientDrawable circle = new GradientDrawable();
       circle.setShape(GradientDrawable.OVAL);
-      circle.setColor(ink(R.color.cal_today_bg));
+      circle.setColor(ink(R.color.op_primary));
       day.setBackground(circle);
-      day.setTextColor(ink(R.color.cal_today_text));
+      day.setTextColor(ink(R.color.op_on_primary));
+    } else if (cell.today && cell.inMonth) {
+      // v0.4.1: 오늘은 투명 채움 + 2dp 원형 링.
+      GradientDrawable ring = new GradientDrawable();
+      ring.setShape(GradientDrawable.OVAL);
+      ring.setColor(0x00000000);
+      ring.setStroke(Math.max(2, dp(2)), ink(R.color.op_primary));
+      day.setBackground(ring);
+      day.setTextColor(ink(colorRes));
     } else if (!cell.inMonth) {
       day.setAlpha(0.35f);
     }
     LinearLayout.LayoutParams dlp = new LinearLayout.LayoutParams(size, size);
     dlp.setMargins(0, 0, 0, dp(1));
     cellBox.addView(day, dlp);
+
+    // v0.4.1: 근무일 미니 점 — 근무가 있는 날은 날짜 아래 4dp 도트 하나(세로 예산이 빠듯한
+    // 6주 달·짧은 가로 화면에서는 접어 칩과 겹치지 않는다).
+    boolean workday = cell.inMonth && (cell.minutes > 0 || !cell.shifts.isEmpty());
+    if (workday && fit.dayCircleDp >= 20 && fit.heightTier <= 1) {
+      View workDot = new View(this);
+      GradientDrawable dotBg = new GradientDrawable();
+      dotBg.setShape(GradientDrawable.OVAL);
+      dotBg.setColor(ink(R.color.op_primary));
+      workDot.setBackground(dotBg);
+      workDot.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO);
+      LinearLayout.LayoutParams dotLp = new LinearLayout.LayoutParams(dp(4), dp(4));
+      dotLp.setMargins(0, 0, 0, dp(1));
+      cellBox.addView(workDot, dotLp);
+    }
 
     // v0.2.6: 휴무·휴가 태그 — 휴무 / 추가휴무 / 연차 / 반차 / 유급 / 무급, 휴무일 출근이면 특근.
     String leaveTag = LeaveBalance.cellTags(cell.leaves);
@@ -4484,11 +4477,13 @@ public final class MainActivity extends Activity {
       sumHead.addView(badge);
     }
     sum.addView(sumHead);
+    // v0.4.1 히어로 숫자: 32sp Bold + 자간 −0.02em + tabular-nums(tnum) — 카드 최상단에 시원하게.
     TextView net = new TextView(this);
     net.setText(PayRules.won(r.net) + "원");
-    Views.pageText(net, 30);
-    net.setTypeface(Typeface.create("sans-serif", Typeface.BOLD));
+    Views.heroNumber(net);
     net.setTextColor(ink(R.color.op_text));
+    net.setSingleLine(true);
+    net.setEllipsize(TextUtils.TruncateAt.END);
     sum.addView(net);
     LinearLayout deltaRow = horizontal();
     LinearLayout.LayoutParams drlp = new LinearLayout.LayoutParams(-1, -2);
@@ -6327,16 +6322,15 @@ public final class MainActivity extends Activity {
     recentBox.setOrientation(LinearLayout.VERTICAL);
     final LinearLayout yearBox = new LinearLayout(this);
     yearBox.setOrientation(LinearLayout.VERTICAL);
-    final TextView recentChip = choiceChip("최근 6개월", !startInYear, () -> {});
-    final TextView yearChip = choiceChip("연간", startInYear, () -> {});
+    // v0.4.1: 동심원 세그먼트 컨트롤 — 바깥 20dp − 패딩 4dp = 안쪽 알약 16dp.
+    final LinearLayout toggleRow = Views.segmentedTrack(card);
+    final TextView recentChip = Views.segmentedSegment(toggleRow, "최근 6개월", !startInYear, () -> {});
+    final TextView yearChip = Views.segmentedSegment(toggleRow, "연간", startInYear, () -> {});
     recentChip.setContentDescription("최근 6개월 누적 요약" + (!startInYear ? " 선택됨" : ""));
     yearChip.setContentDescription("연간 누적 요약" + (startInYear ? " 선택됨" : ""));
-    LinearLayout toggleRow = chipRow();
-    toggleRow.addView(recentChip);
-    toggleRow.addView(yearChip);
     LinearLayout.LayoutParams trlp = new LinearLayout.LayoutParams(-1, -2);
-    trlp.setMargins(0, 0, 0, dp(4));
-    card.addView(scrollRow(toggleRow), trlp);
+    trlp.setMargins(0, 0, 0, dp(8));
+    card.addView(toggleRow, trlp);
     card.addView(recentBox, new LinearLayout.LayoutParams(-1, -2));
     card.addView(yearBox, new LinearLayout.LayoutParams(-1, -2));
     recentBox.setVisibility(startInYear ? View.GONE : View.VISIBLE);
@@ -6350,8 +6344,8 @@ public final class MainActivity extends Activity {
     recentChip.setOnClickListener(v -> {
       if (PERIOD_VIEW_RECENT.equals(normalizePeriodTotalsView(periodTotalsView))) return;
       periodTotalsView = PERIOD_VIEW_RECENT;
-      styleChoiceChip(recentChip, true);
-      styleChoiceChip(yearChip, false);
+      Views.styleSegment(recentChip, true);
+      Views.styleSegment(yearChip, false);
       recentChip.setContentDescription("최근 6개월 누적 요약 선택됨");
       yearChip.setContentDescription("연간 누적 요약");
       recentBox.setVisibility(View.VISIBLE);
@@ -6360,8 +6354,8 @@ public final class MainActivity extends Activity {
     yearChip.setOnClickListener(v -> {
       if (PERIOD_VIEW_YEAR.equals(normalizePeriodTotalsView(periodTotalsView))) return;
       periodTotalsView = PERIOD_VIEW_YEAR;
-      styleChoiceChip(recentChip, false);
-      styleChoiceChip(yearChip, true);
+      Views.styleSegment(recentChip, false);
+      Views.styleSegment(yearChip, true);
       recentChip.setContentDescription("최근 6개월 누적 요약");
       yearChip.setContentDescription("연간 누적 요약 선택됨");
       buildYearBox.run();
@@ -6792,9 +6786,21 @@ public final class MainActivity extends Activity {
       s.setLineSpacing(0, 1.12f);
       words.addView(s);
     }
+    // v0.4.1: 우측 정렬 tabular-nums 금액 + 아래 1dp 얇은 구분선만.
     TextView amt = textLabel(PayRules.won(amount) + "원", strong ? Views.HEADING : Views.BODY, R.color.op_text, strong);
     amt.setSingleLine(true);
+    amt.setGravity(Gravity.END);
+    Views.tabular(amt);
     row.addView(amt);
+    row.setPadding(0, dp(6), 0, dp(8));
+    GradientDrawable base = new GradientDrawable();
+    base.setColor(0x00000000);
+    GradientDrawable hairline = new GradientDrawable();
+    hairline.setColor(ink(R.color.op_outline));
+    LayerDrawable underline = new LayerDrawable(new android.graphics.drawable.Drawable[] {base, hairline});
+    underline.setLayerGravity(1, Gravity.BOTTOM);
+    underline.setLayerHeight(1, Math.max(1, dp(1)));
+    row.setBackground(underline);
     return row;
   }
 

@@ -1,20 +1,21 @@
 <?xml version="1.0" encoding="utf-8"?>
 <!-- SPDX-License-Identifier: GPL-3.0-only -->
-<!-- PayCal light palette: pure neutral solid background (#F5F6F8) — no gradients, no orbs,
-     no colored background tints. Workplace color chips and holiday red/blue accents live
-     only inside calendar cells and badges. -->
+<!-- PayCal v0.4.1 light palette: pure neutral solid canvas (#FFFFFF) with a subtle solid surface
+     step (#F5F6F8) and 1dp hairlines (#E8EAED) — 0% gradients, no orbs, no colored background
+     tints. One monochrome inverted ink accent (op_primary) for the single key CTA and selected
+     states; semantic success/warning/danger exist only inside small badges and callouts. -->
 <resources>
-  <color name="op_background">#FFF5F6F8</color>
-  <color name="op_surface">#FFFFFFFF</color>
-  <color name="op_surface_high">#FFEDEFF2</color>
-  <color name="op_outline">#FFD5DAE1</color>
+  <color name="op_background">#FFFFFFFF</color>
+  <color name="op_surface">#FFF5F6F8</color>
+  <color name="op_surface_high">#FFECEEF1</color>
+  <color name="op_outline">#FFE8EAED</color>
   <color name="op_text">#FF10161D</color>
   <color name="op_text_secondary">#FF434E5C</color>
   <color name="op_text_muted">#FF5C6776</color>
-  <color name="op_primary">#FF1B5FA8</color>
+  <color name="op_primary">#FF111418</color>
   <color name="op_on_primary">#FFFFFFFF</color>
-  <color name="op_primary_container">#FFDCE8F7</color>
-  <color name="op_on_primary_container">#FF0D2E55</color>
+  <color name="op_primary_container">#FFE9EBEE</color>
+  <color name="op_on_primary_container">#FF14181F</color>
   <color name="op_success">#FF1D7A48</color>
   <color name="op_success_container">#FFDDF3E6</color>
   <color name="op_danger">#FFB3261E</color>
@@ -22,15 +23,15 @@
   <color name="op_warning">#FF8A5A00</color>
   <color name="op_warning_container">#FFFDF0D5</color>
   <color name="op_scrim">#80000000</color>
-  <!-- Calendar accents (Naver-Calendar inspired high-contrast date colors). -->
-  <!-- v0.0.4: WCAG AA on every surface incl. op_surface_high (#EDEFF2): #C62828 = 4.88:1 -->
+  <!-- Calendar accents (small date text only — Sunday red / Saturday blue). -->
+  <!-- v0.0.4: WCAG AA on every surface incl. op_surface_high: #C62828 = 4.88:1 -->
   <color name="cal_sunday">#FFC62828</color>
   <color name="cal_saturday">#FF1E5BB8</color>
   <color name="cal_holiday_text">#FFC62828</color>
-  <color name="cal_today_bg">#FF1B5FA8</color>
+  <color name="cal_today_bg">#FF111418</color>
   <color name="cal_today_text">#FFFFFFFF</color>
-  <color name="cal_cell_line">#FFE3E7EC</color>
-  <color name="cal_cell_today_bg">#FFF1F6FD</color>
+  <color name="cal_cell_line">#FFE8EAED</color>
+  <color name="cal_cell_today_bg">#FFF5F6F8</color>
   <color name="icon_bg">#FF0E1014</color>
   <!-- Adaptive launcher icon backgrounds for the five selectable icon variants. -->
   <color name="icon_bg_classic">#FF16263D</color>
@@ -38,9 +39,9 @@
   <color name="icon_bg_light">#FFF5F6F8</color>
   <color name="icon_bg_calendar">#FF03C75A</color>
   <color name="icon_bg_ledger">#FF16324F</color>
-  <color name="op_choice_fill">#FFEBF0F6</color>
+  <color name="op_choice_fill">#FFF2F3F5</color>
   <color name="op_choice_stroke">#FF74879D</color>
-  <!-- v0.0.4: non-text UI contrast >= 3:1 on op_surface and op_choice_fill (#6E8096 = 4.05 / 3.53) -->
+  <!-- v0.0.4: non-text UI contrast >= 3:1 on op_surface and op_choice_fill -->
   <color name="op_slider_track">#FF6E8096</color>
   <color name="op_slider_thumb_ring">#FFFFFFFF</color>
 </resources>

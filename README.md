@@ -8,16 +8,16 @@
 
 <img src="docs/icon.png" width="120" alt="PayCal 아이콘">
 
-현재 버전: **v0.4.0** (`versionCode 40`) · 패키지 `dev.warage.paycal` · 라이선스 GPL-3.0-only
+현재 버전: **v0.4.1** (`versionCode 41`) · 패키지 `dev.warage.paycal` · 라이선스 GPL-3.0-only
 
-**v0.4.0 새 기능**: 분할 입금·퇴직금 심층 감사로 찾은 결함(1900년 경계 입금 이력, 손상 백업 입금 형식, 비밀 값 따옴표 마스킹, 연간 요약 입금 없음 확인 CSV·연도 범위)을 고치고, **주차별 예상 급여(주급)**를 더했습니다. 월~일 주차별 날짜 급여 합계와 주휴수당을 함께 보여 주고, 기간 끝의 이어지는 주는 다음 정산 기간에 반영됨을 표시합니다.
+**v0.4.1 새 기능**: UI/UX를 전면 개편했습니다. **네이티브 리퀴드 글래스 플로팅 하단 탭 바**(`LiquidGlassTabBar`)를 새로 만들어 좌우로 끌면 선택 알약이 손가락을 따라오고, 잡으면 1.05배 커지며, 손을 떼면 가장 가까운 탭으로 스프링 스냅합니다. 순수 화이트/블랙 캔버스 위 0% 그라데이션 단색 표면과 동심원 모서리 공식(28−4=24dp 탭 알약), 32sp 히어로 실수령액(tabular-nums·−0.02em), 오늘 원형 링·선택일 반전 원·근무일 미니 점의 클린 달력, 우측 정렬 고정폭 금액 줄로 정리했습니다. 기존 기능(입금 없음 확인·분할 입금·주차별 예상 급여 등)·권한 2개·불투명 다이얼로그·아이콘 5종은 그대로입니다.
 
 ## 다운로드 · 설치
 
 <div align="left">
 
-- 릴리스: <https://github.com/WaraGe/PayCal/releases/latest> — `PayCal-0.4.0.apk` 와 `PayCal-0.4.0.apk.sha256`
-- 릴리스 노트: [docs/releases/v0.4.0.md](docs/releases/v0.4.0.md)
+- 릴리스: <https://github.com/WaraGe/PayCal/releases/latest> — `PayCal-0.4.1.apk` 와 `PayCal-0.4.1.apk.sha256`
+- 릴리스 노트: [docs/releases/v0.4.1.md](docs/releases/v0.4.1.md)
 - SHA-256 확인 후 설치하세요. 서명: APK Signature Scheme v3 전용(minSdk 28).
 - 앱 안 `[근무지 · 설정] → 앱 업데이트`에서 새 버전을 확인할 수 있습니다(GitHub `WaraGe/PayCal`, SHA-256 검증 후 설치 화면).
 
@@ -106,7 +106,7 @@ Gemini OCR은 선택 사항입니다. 본인 API 키를 등록하고 전송을 �
 
 ```bash
 ./build.sh                 # → paycal-unsigned.apk (ANDROID_HOME 또는 /workspace/.cache/toolchain/sdk 사용)
-sh tests/run-tests.sh      # 데스크톱 JVM 단위 테스트 (2,643개 검사)
+sh tests/run-tests.sh      # 데스크톱 JVM 단위 테스트 (2,707개 검사)
 ```
 
 </div>
@@ -120,7 +120,7 @@ set -a; . /workspace/paycal-keystore/keystore.env; set +a
 apksigner sign --ks "$PAYCAL_KEYSTORE" --ks-type JKS --ks-key-alias "$PAYCAL_KEY_ALIAS" \
   --ks-pass env:PAYCAL_STORE_PASS --key-pass env:PAYCAL_KEY_PASS \
   --v1-signing-enabled false --v2-signing-enabled false --v3-signing-enabled true \
-  --min-sdk-version 28 --out PayCal-0.4.0.apk paycal-unsigned.apk
+  --min-sdk-version 28 --out PayCal-0.4.1.apk paycal-unsigned.apk
 ```
 
 </div>
@@ -182,7 +182,7 @@ src/dev/warage/paycal/
 res/                       values(-night) colors/styles, vector icons, 5종 mipmap 아이콘
 assets/tessdata/           번들 OCR 언어 데이터 kor·eng (tessdata_fast, Apache-2.0)
 libs/tesseract4android/   Tesseract4Android 4.9.0 classes.jar + arm64-v8a·armeabi-v7a JNI .so
-tests/                     PayCalTest.java + run-tests.sh (2,643개 검사)
+tests/                     PayCalTest.java + run-tests.sh (2,707개 검사)
 tools/make_icons.py        5종 아이콘 생성 스크립트(PIL)
 docs/SOURCES.md            공식 출처·공휴일 표·벤치마크 기록
 docs/OCR_DECISION.md       OCR 결정: v0.1.1 온디바이스 Tesseract 도입 근거·파일 해시·선택형 Gemini API 키 모드

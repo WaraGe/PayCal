@@ -33,6 +33,9 @@ final class GlassDock {
 
   static View wrap(ScrollView page, View bar, int insetDp) {
     FrameLayout dock = new FrameLayout(page.getContext());
+    // v0.4.1: the floating tab bar's 4dp elevation shadow draws outside its own bounds.
+    dock.setClipChildren(false);
+    dock.setClipToPadding(false);
     float d = page.getResources().getDisplayMetrics().density;
     final Backdrop backdrop =
         Build.VERSION.SDK_INT >= 31 ? new Backdrop(page, d * insetDp) : null;
@@ -165,8 +168,8 @@ final class GlassDock {
 
     protected void onSizeChanged(int w, int h, int oldW, int oldH) {
       mask.reset();
-      // v1.2: match the Liquid Glass capsule's inner glass rect (inset 7dp, radius = glass height / 2).
-      float r = Math.max(0f, (h - 2 * inset) / 2f);
+      // v0.4.1: match the LiquidGlassTabBar capsule (full bounds, radius 28dp on a 56dp bar).
+      float r = Math.max(0f, Math.min((h - 2 * inset) / 2f, 28f * density));
       mask.addRoundRect(inset, inset, w-inset, h-inset, r, r, Path.Direction.CW);
       node.setPosition(0,0,w,h);
       dirty = true;

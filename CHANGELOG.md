@@ -1,5 +1,32 @@
 # PayCal — Changelog
 
+## v0.4.1 — 2026-12-28
+
+`versionCode 41`. **UI/UX 전면 개편 + 네이티브 리퀴드 글래스 플로팅 하단 탭 바** — 성욱님 피드백("uiux가 전체적으로 너무 후져보여 특히 paycal")과 `@leem0gi` 릴스 레퍼런스, `Kashifstar151/rn-liquid-glass-bottom-tabs`의 드래그·물방울 알약 원리를 순수 Android Java로 옮겨 "기능은 하나도 잃지 않으면서 눈으로 볼 때 확 세련되고 비싸 보이는 모노크롬 순수 화이트/블랙 앱"으로 탈바꿈했습니다. 새 권한·외부 의존성·서비스는 없고, 기존 기능·데이터·백업·서명키(v3 전용)·불투명 다이얼로그·아이콘 5종은 그대로입니다.
+
+### 1. 네이티브 리퀴드 글래스 플로팅 탭 바 — `LiquidGlassTabBar` (신규, 순수 Android Java)
+- **플로팅 캡슐 바**: 화면 아래에서 14dp(+시스템 내비게이션 인셋) 띄운 56dp 높이 pill 바, 좌우 18dp 여백, 바깥 반지름 **28dp**, 내부 패딩 **4dp**, 선택 알약 반지름 **24dp = 28 − 4 동심원 공식**(`UiTokens.tabPillRadiusDp()`).
+- **드래그해서 탭 이동(`onTouchEvent`)**: 탭 바를 누르면 알약이 **1.05배**(1.04~1.06) 커지고, 좌우로 끌면 알약이 손가락을 따라 연속 이동(`TabBarMath.dragPosition`)하며 지나가는 탭 아이콘·라벨이 탄성 있게 커집니다(`TabBarMath.elasticScale`, 최대 +8%). 손을 떼면 가장 가까운 탭으로 **스프링 스냅**(`TabBarMath.springFraction`·`snapValue`, 260ms)과 함께 탭이 전환되고, 일반 탭 클릭은 즉시 전환(`indexAtX`)됩니다.
+- **유리 질감 + 3단계 폴백(그라데이션 0%)**: API 31+ 하드웨어 가속에서는 `GlassDock`의 `RenderEffect.createBlurEffect` 배경 블러 + 낮은 알파 **단색** 레이어, 블러를 못 쓰면 반투명 단색 레이어, 소프트웨어 렌더링에서는 불투명 표면색 폴백(`UiTokens.glassTier`) — 어느 경로도 크래시 없이 같은 1dp 유리 헤어라인(`#E8EAED` / `#262626`)을 그립니다. 알약은 반전 솔리드 잉크(op_primary: 라이트 `#111418` / 다크 `#F5F6F8`)로 앱의 유일한 강조색.
+- **하단 가림 방지**: 페이지 아래 여백 136dp 유지(`clipToPadding=false`), 달력 페이지는 탭 바 56 + 아래 여백 14 + 8dp.
+- **동심원 세그먼트 컨트롤**: `[최근 6개월 | 연간]` 전환을 바깥 20dp − 패딩 4dp = 안쪽 알약 **16dp** 세그먼트(`Views.segmentedTrack`·`segmentedSegment`·`styleSegment`)로 통일했습니다.
+
+### 2. UI/UX 전면 개편 — 모노크롬 핀테크 디테일 (`UiTokens`, 신규 순수 Java 토큰)
+- **순수 화이트/블랙 캔버스 + 0% 그라데이션**: 라이트 캔버스 `#FFFFFF` · 표면 단차 `#F5F6F8` · 헤어라인 `#E8EAED` / 다크 캔버스 `#000000` · 표면 `#141414` · 헤어라인 `#262626`. `LiquidGlassDrawable`에서 모든 그라데이션 셰이더를 제거해 카드·다이얼로그·캡슐을 **단색 채움 + 1dp 헤어라인**으로 다시 썼습니다(투명도 슬라이더는 그대로: 0% 불투명, 100% 테두리만 남는 클리어).
+- **동심원 모서리 공식**: `UiTokens.concentric(바깥, 패딩) = max(0, 바깥 − 패딩)` — 탭 알약 28−4=24dp, 세그먼트 20−4=16dp, 카드 24−12=12dp(안쪽 요소), 버튼 16−4=12dp(리플 안쪽). 안팎에 같은 반지름을 쓰지 않습니다.
+- **타이포 위계 & 히어로 숫자**: 급여·통계 정산 요약 카드 최상단 예상 실수령액을 **32sp Bold + 자간 −0.02em + `fontFeatureSettings="tnum"`(고정폭 숫자)**(`Views.heroNumber`)로 키우고, 보조 라벨은 12~13sp 차분한 회색으로 낮췄습니다.
+- **숨통 트이는 여백 & 중첩 박스 제거**: 4dp 그리드 — 화면 좌우 20dp, 카드 내부 20/20dp, 섹션 간격 20dp. 카드 그림자 0dp(플랫+헤어라인), 플로팅 탭 바만 4dp 엘리베이션(2단계 통일).
+- **단일 강조색 & 아이콘 통일**: `op_primary`를 파란색에서 반전 잉크(라이트 `#111418` / 다크 `#F5F6F8`)로 바꿔 핵심 CTA·선택 상태·알약만 강조하고, 카드·칩·입력칸은 무채색 표면/헤어라인으로 정리했습니다. 탭 아이콘은 22dp 동일 톤. 의미색(성공·주의·위험)은 작은 배지·콜아웃에만 유지.
+- **클린 달력**: 칸 배경을 투명으로 걷어 내고 **오늘은 2dp 원형 링**, **선택일만 반전 솔리드 원**, **근무일은 날짜 아래 4dp 미니 점**(세로 예산이 빠듯한 6주 달·짧은 가로 화면에서는 접음)으로 정돈했습니다.
+- **리스트 리듬**: 급여/공제 `detailRow`는 좌측 항목 라벨 + 우측 정렬 `tabular-nums` 금액 + 1dp 얇은 구분선만. `statCell` 숫자에도 tabular-nums.
+
+### 3. 보존·검증
+- 기존 기능(`WeeklyPay`, `DepositLedger`, `DepositInquiry`, `Severance`, `YearSummary`, `PayslipImage`, 접이식 아코디언 설정, 글꼴 배율 상한·실시간 리핏, `AppUpdater`, `GeminiOcr` 등)은 그대로이며 v0.4.0까지의 회귀 검사를 유지했습니다.
+- JVM 단위 테스트 **2707/2707 통과**(`sh tests/run-tests.sh`), v0.4.1 신규 `v041UiOverhaul`: UiTokens(캔버스·표면·헤어라인·4dp 그리드·동심원 공식·히어로 32sp tnum·그림자 2단계·유리 3단계 폴백), TabBarMath(슬롯·알약 위치·드래그·가장 가까운 탭·잡기 1.05배·탄성 반응·스프링 스냅·터치 슬롭·360dp 슬롯 79dp), LiquidGlassTabBar 소스(순수 Android Java·onTouchEvent 드래그·그라데이션 없음), 클린 달력·tabular 금액 줄·세그먼트·README 6개 언어·버전·문서.
+- 매니페스트 `versionCode 41` / `versionName 0.4.1`, `AppUpdater.USER_AGENT` `PayCal/0.4.1`, `AppFacts.FEATURE_SUMMARY`, `docs/releases/v0.4.1.md`, `docs/SOURCES.md` 38절, 6개 언어 README v0.4.1·`PayCal-0.4.1.apk`.
+- 릴리스 자산 `PayCal-0.4.1.apk` (9,917,209 bytes, SHA-256 `0a4a6545e7dfcf4273be0819b9ad542246fdc655b1d6926fd516cd5dc722b605`) · `PayCal-0.4.1.apk.sha256` (GitHub Releases `Latest`), 기존 `/workspace/paycal-keystore/` 서명키 재사용·APK Signature Scheme v3 전용·권한 2개(`INTERNET`, `REQUEST_INSTALL_PACKAGES`) 그대로.
+- **실기기 미검증**: 이 빌드 환경(KVM 없음)에는 Android 에뮬레이터·실기기가 없어 OPD2515에서의 탭 바 드래그 감각·1.05배 확대·스프링 스냅·API 31+ 배경 블러·클린 달력 링/반전 원/미니 점·히어로 숫자 360dp 표시·다크/라이트 전환 화면은 직접 실행 검증하지 못했습니다. APK 빌드·서명 검증·순수 Java 수학/토큰/소스 회귀만 확인했습니다.
+
 ## v0.4.0 — 2026-12-28
 
 `versionCode 40`. v0.3.9 분할 입금·0원 구분과 v0.3.8 퇴직금을 중심으로 전체 코드를 심층 감사해 찾은 실제 결함을 고치고, 자체 벤치마크 발굴로 **주차별 예상 급여(주급) — `WeeklyPay`**를 더했습니다. 새 권한·서비스 없이 권한 2개·단색 배경·불투명 다이얼로그·아이콘 5종·접이식 설정·기존 서명키(v3 전용)는 그대로입니다.

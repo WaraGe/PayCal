@@ -8,16 +8,16 @@
 
 บันทึกกะงานในปฏิทินเพื่อประมาณค่าจ้าง เงินเพิ่ม รายการหัก และรายรับสุทธิแยกตามสถานที่ทำงานในเกาหลีใต้
 
-เวอร์ชันปัจจุบัน: **v0.4.0** (`versionCode 40`) · แพ็กเกจ `dev.warage.paycal` · สัญญาอนุญาต GPL-3.0-only
+เวอร์ชันปัจจุบัน: **v0.4.1** (`versionCode 41`) · แพ็กเกจ `dev.warage.paycal` · สัญญาอนุญาต GPL-3.0-only
 
-**ใหม่ใน v0.4.0**: การตรวจสอบเชิงลึกของการบันทึกเงินเข้าแบบแบ่งและเงินชดเชยเลิกจ้างได้แก้ข้อบกพร่องจริง (ประวัติเงินเข้าที่ขอบปี 1900, การตัดสินรูปแบบเงินเข้าจากข้อมูลสำรองที่เสียหาย, การปิดบังค่าลับในเครื่องหมายคำพูด, การจัดประเภทและ CSV ของ "ยืนยันไม่มีเงินเข้า" ในสรุปรายปี, ช่วงปีของบันทึกเงินเข้า) และเพิ่ม**ค่าจ้างคาดหมายรายสัปดาห์ (ค่าจ้างรายสัปดาห์)**: รวมค่าจ้างรายวันและค่าชดเชยวันหยุดรายสัปดาห์ของแต่ละสัปดาห์จันทร์–อาทิตย์ พร้อมระบุว่าสัปดาห์บางส่วนท้ายรอบจะไปคิดในรอบถัดไป
+**ใหม่ใน v0.4.1**: ปรับปรุง UI/UX ใหม่ทั้งหมด เพิ่ม**แถบแท็บล่างลอยแบบลิควิดกลาส native** (`LiquidGlassTabBar`) ลากซ้ายขวาแล้วแคปซูลที่เลือกจะตามนิ้ว กดค้างจะขยายเป็น 1.05 เท่า และเมื่อปล่อยจะสปริงไปยังแท็บที่ใกล้ที่สุด ใช้พื้นหลังขาว/ดำล้วนกับพื้นผิวสีทึบไร้ไล่สี 0% สูตรมุมโค้งร่วมศูนย์ (28−4=24dp) ตัวเลขเงินสุทธิขนาด 32sp (tabular-nums·−0.02em) ปฏิทินสะอาด (วันนี้เป็นวงแหวน วันที่เลือกเป็นวงกลมกลับสี วันทำงานมีจุดเล็ก) และแถวจำนวนเงินชิดขวาแบบตัวเลขความกว้างคงที่ ฟีเจอร์เดิม สิทธิ์ 2 รายการ กล่องโต้ตอบทึบ และไอคอน 5 แบบยังคงเหมือนเดิม
 
 ## ดาวน์โหลดและติดตั้ง
 
 <div align="left">
 
-- Releases: <https://github.com/WaraGe/PayCal/releases/latest> — `PayCal-0.4.0.apk` และ `PayCal-0.4.0.apk.sha256`
-- บันทึกการเปลี่ยนแปลง: [docs/releases/v0.4.0.md](docs/releases/v0.4.0.md)
+- Releases: <https://github.com/WaraGe/PayCal/releases/latest> — `PayCal-0.4.1.apk` และ `PayCal-0.4.1.apk.sha256`
+- บันทึกการเปลี่ยนแปลง: [docs/releases/v0.4.1.md](docs/releases/v0.4.1.md)
 - ตรวจสอบ SHA-256 ก่อนติดตั้ง. ลายเซ็น: APK Signature Scheme v3 เท่านั้น (minSdk 28)
 
 </div>
@@ -93,7 +93,7 @@
 
 ```bash
 ./build.sh                 # → paycal-unsigned.apk (ใช้ ANDROID_HOME หรือ /workspace/.cache/toolchain/sdk)
-sh tests/run-tests.sh      # การทดสอบหน่วย JVM บนเดสก์ท็อป (2,643 การตรวจ)
+sh tests/run-tests.sh      # การทดสอบหน่วย JVM บนเดสก์ท็อป (2,707 การตรวจ)
 ```
 
 </div>
@@ -107,7 +107,7 @@ set -a; . /workspace/paycal-keystore/keystore.env; set +a
 apksigner sign --ks "$PAYCAL_KEYSTORE" --ks-type JKS --ks-key-alias "$PAYCAL_KEY_ALIAS" \
   --ks-pass env:PAYCAL_STORE_PASS --key-pass env:PAYCAL_KEY_PASS \
   --v1-signing-enabled false --v2-signing-enabled false --v3-signing-enabled true \
-  --min-sdk-version 28 --out PayCal-0.4.0.apk paycal-unsigned.apk
+  --min-sdk-version 28 --out PayCal-0.4.1.apk paycal-unsigned.apk
 ```
 
 </div>

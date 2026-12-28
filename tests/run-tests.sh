@@ -20,6 +20,8 @@ mkdir -p build/test-classes
   src/dev/warage/paycal/ThemeMode.java \
   src/dev/warage/paycal/GlassOpacity.java \
   src/dev/warage/paycal/GlassSliderTrack.java \
+  src/dev/warage/paycal/UiTokens.java \
+  src/dev/warage/paycal/TabBarMath.java \
   src/dev/warage/paycal/NarrowLayout.java \
   src/dev/warage/paycal/FontScale.java \
   src/dev/warage/paycal/IconChoice.java \

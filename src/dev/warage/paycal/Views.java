@@ -46,14 +46,14 @@ final class Views {
 
   private static final int READABLE_WIDTH = 960;
 
-  /** Floating Liquid Glass capsule navigation bar (v1.0.0, spacing refined in v1.2) metrics, in dp. */
-  static final int NAV_BAR_HEIGHT_DP = 64;
-  static final int NAV_BAR_MARGIN_DP = 14;
+  /** Floating Liquid Glass capsule tab bar (v0.4.1 {@link UiTokens}) metrics, in dp. */
+  static final int NAV_BAR_HEIGHT_DP = UiTokens.TAB_HEIGHT_DP;
+  static final int NAV_BAR_MARGIN_DP = UiTokens.TAB_MARGIN_BOTTOM_DP;
   /**
-   * Bottom padding of every tab page so content scrolls clear of the floating capsule bar with
-   * generous breathing room under the footer (v1.2: 108 → 136 dp).
+   * Bottom padding of every tab page so content scrolls clear of the floating tab bar
+   * (bar 56 + margin 14 + shadow room + breathing room).
    */
-  static final int PAGE_BOTTOM_DP = 136;
+  static final int PAGE_BOTTOM_DP = UiTokens.PAGE_BOTTOM_DP;
 
   enum Tone {
     INFO,
@@ -157,6 +157,72 @@ final class Views {
     textSize(t, sp, FontScale.PAGE_MAX);
   }
 
+  /** v0.4.1: 금액·숫자에 고정폭 숫자(tabular-nums, "tnum")를 적용한다. */
+  static void tabular(TextView t) {
+    if (t != null) t.setFontFeatureSettings(UiTokens.TABULAR_FEATURES);
+  }
+
+  /**
+   * v0.4.1: 히어로 숫자(이번 달 예상 실수령액 등) — 32sp Bold + 자간 −0.02em + tabular-nums.
+   */
+  static void heroNumber(TextView t) {
+    if (t == null) return;
+    pageText(t, UiTokens.HERO_SP);
+    t.setTypeface(Typeface.create("sans-serif", Typeface.BOLD));
+    t.setLetterSpacing(UiTokens.HERO_LETTER_SPACING);
+    t.setFontFeatureSettings(UiTokens.TABULAR_FEATURES);
+  }
+
+  /** v0.4.1: 동심원 세그먼트 컨트롤 바깥 트랙(반지름 20dp, 패딩 4dp). */
+  static LinearLayout segmentedTrack(LinearLayout parent) {
+    Context c = parent.getContext();
+    LinearLayout row = new LinearLayout(c);
+    row.setOrientation(LinearLayout.HORIZONTAL);
+    int pad = dp(c, UiTokens.SEGMENT_INSET_DP);
+    row.setPadding(pad, pad, pad, pad);
+    GradientDrawable bg = rounded(c, color(c, R.color.op_choice_fill), UiTokens.SEGMENT_RADIUS_DP);
+    bg.setStroke(Math.max(1, dp(c, 1)), color(c, R.color.op_outline));
+    row.setClipToOutline(true);
+    row.setBackground(bg);
+    return row;
+  }
+
+  /** v0.4.1: 세그먼트 알약 — 반지름 16dp = 20 − 4 (동심원), 선택 시 반전 솔리드 잉크. */
+  static TextView segmentedSegment(LinearLayout track, String label, boolean selected, Runnable onClick) {
+    final Context c = track.getContext();
+    TextView t = new TextView(c);
+    t.setText(label);
+    textSize(t, CAPTION + 1, FontScale.CONTROL_MAX);
+    t.setTypeface(medium());
+    t.setSingleLine(true);
+    t.setEllipsize(TextUtils.TruncateAt.END);
+    t.setGravity(Gravity.CENTER);
+    int padH = dp(c, 16), padV = dp(c, 8);
+    t.setPadding(padH, padV, padH, padV);
+    t.setMinHeight(dp(c, 36));
+    styleSegment(t, selected);
+    t.setClickable(true);
+    t.setFocusable(true);
+    t.setOnClickListener(v -> onClick.run());
+    LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(0, -2, 1f);
+    track.addView(t, lp);
+    return t;
+  }
+
+  /** v0.4.1: 세그먼트 선택 모양 — 안쪽 반지름 16dp(= 20 − 4) 동심원 알약. */
+  static void styleSegment(TextView t, boolean selected) {
+    if (t == null) return;
+    Context c = t.getContext();
+    int r = UiTokens.segmentPillRadiusDp();
+    t.setTextColor(color(c, selected ? R.color.op_on_primary : R.color.op_text_secondary));
+    if (selected) {
+      t.setBackground(rounded(c, color(c, R.color.op_primary), r));
+    } else {
+      t.setBackground(rounded(c, 0x00000000, r));
+    }
+    t.setSelected(selected);
+  }
+
   /**
    * v0.2.9: 플랫폼 위젯(NumberPicker)을 만들 때 쓰는 글꼴 배율 제한 Context.
    * 시스템 글꼴이 커도 피커 휠 글자가 상한(maxScale) 안에서만 커지게 Configuration.fontScale을 자른다.
@@ -187,9 +253,10 @@ final class Views {
   static LinearLayout page(Context c) {
     LinearLayout l = new Clamped(c, dp(c, READABLE_WIDTH));
     l.setOrientation(LinearLayout.VERTICAL);
-    int side = wide(c) ? 28 : 16;
-    // v1.0.0: reserve the height of the floating Liquid Glass capsule navigation bar.
-    l.setPadding(dp(c, side), dp(c, 10), dp(c, side), dp(c, PAGE_BOTTOM_DP));
+    // v0.4.1: 4dp 그리드 — 화면 좌우 20dp (넓은 화면 28dp).
+    int side = wide(c) ? 28 : UiTokens.PAGE_SIDE_DP;
+    // Reserve the height of the floating Liquid Glass tab bar (+ shadow room).
+    l.setPadding(dp(c, side), dp(c, 12), dp(c, side), dp(c, PAGE_BOTTOM_DP));
     return l;
   }
 
@@ -269,11 +336,14 @@ final class Views {
     Context c = parent.getContext();
     LinearLayout card = new LinearLayout(c);
     card.setOrientation(LinearLayout.VERTICAL);
-    // v1.0.0: Liquid Glass card surface (translucent tint, sheen, 1dp specular border, soft shadow).
+    // v0.4.1: flat solid surface (#F5F6F8 light / #141414 dark) + 1dp hairline, radius 24dp,
+    // elevation 0dp — no gradient, no nested box borders.
     card.setBackground(LiquidGlassDrawable.card(c));
-    card.setPadding(dp(c, 20), dp(c, 18), dp(c, 20), dp(c, 20));
+    card.setElevation(0f);
+    card.setPadding(dp(c, UiTokens.CARD_PAD_H_DP), dp(c, UiTokens.CARD_PAD_V_DP),
+        dp(c, UiTokens.CARD_PAD_H_DP), dp(c, UiTokens.CARD_PAD_V_DP));
     LinearLayout.LayoutParams p = new LinearLayout.LayoutParams(-1, -2);
-    p.setMargins(0, 0, 0, dp(c, 18));
+    p.setMargins(0, 0, 0, dp(c, UiTokens.SECTION_GAP_DP));
     parent.addView(card, p);
     return card;
   }
@@ -443,11 +513,12 @@ final class Views {
     b.setTextColor(textColor);
     b.setStateListAnimator(null);
     b.setBackgroundTintList(null);
+    // v0.4.1 동심원: 바깥 버튼 16dp, 리플(안쪽) 16 − 4 = 12dp.
     b.setBackground(
         new RippleDrawable(
             ColorStateList.valueOf((textColor & 0x00ffffff) | 0x33000000),
-            rounded(c, fill, 16),
-            null));
+            rounded(c, fill, UiTokens.BUTTON_RADIUS_DP),
+            rounded(c, 0xffffffff, UiTokens.concentric(UiTokens.BUTTON_RADIUS_DP, UiTokens.BUTTON_INSET_DP))));
     b.setMinHeight(dp(c, DialogLayout.BUTTON_HEIGHT_DP));
     b.setMinimumHeight(dp(c, DialogLayout.BUTTON_HEIGHT_DP));
     b.setPadding(dp(c, DialogLayout.BUTTON_PAD_H_DP), dp(c, DialogLayout.BUTTON_PAD_V_DP),
@@ -1007,7 +1078,7 @@ final class Views {
         glyph = R.drawable.op_ic_info;
     }
     LinearLayout box = new LinearLayout(c);
-    box.setBackground(rounded(c, color(c, bg), 14));
+    box.setBackground(rounded(c, color(c, bg), UiTokens.CARD_INNER_RADIUS_DP));
     box.setPadding(dp(c, 14), dp(c, 12), dp(c, 14), dp(c, 12));
     ImageView i = icon(c, glyph, color(c, fg), 20);
     ((LinearLayout.LayoutParams) i.getLayoutParams()).setMargins(0, dp(c, 1), dp(c, 12), 0);

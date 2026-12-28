@@ -1,18 +1,19 @@
 <?xml version="1.0" encoding="utf-8"?>
 <!-- SPDX-License-Identifier: GPL-3.0-only -->
-<!-- PayCal dark palette: pure neutral solid background (#0E1014). -->
+<!-- PayCal v0.4.1 dark palette: pure #000000 solid canvas, surface step #141414, 1dp hairlines
+     #262626 — 0% gradients. Monochrome inverted ink accent (op_primary = near-white). -->
 <resources>
-  <color name="op_background">#FF0E1014</color>
-  <color name="op_surface">#FF15181E</color>
-  <color name="op_surface_high">#FF1E232B</color>
-  <color name="op_outline">#FF333C48</color>
+  <color name="op_background">#FF000000</color>
+  <color name="op_surface">#FF141414</color>
+  <color name="op_surface_high">#FF1F1F1F</color>
+  <color name="op_outline">#FF262626</color>
   <color name="op_text">#FFE8EDF3</color>
   <color name="op_text_secondary">#FFB4BECC</color>
   <color name="op_text_muted">#FF93A0B1</color>
-  <color name="op_primary">#FF8AB4F8</color>
-  <color name="op_on_primary">#FF0B1B33</color>
-  <color name="op_primary_container">#FF213656</color>
-  <color name="op_on_primary_container">#FFD6E3FF</color>
+  <color name="op_primary">#FFF5F6F8</color>
+  <color name="op_on_primary">#FF10161D</color>
+  <color name="op_primary_container">#FF262626</color>
+  <color name="op_on_primary_container">#FFF2F4F7</color>
   <color name="op_success">#FF5BD69A</color>
   <color name="op_success_container">#FF143426</color>
   <color name="op_danger">#FFFF8A80</color>
@@ -23,18 +24,17 @@
   <color name="cal_sunday">#FFFF7B72</color>
   <color name="cal_saturday">#FF7CB3FF</color>
   <color name="cal_holiday_text">#FFFF7B72</color>
-  <color name="cal_today_bg">#FF8AB4F8</color>
-  <color name="cal_today_text">#FF0B1B33</color>
-  <color name="cal_cell_line">#FF2A323D</color>
-  <color name="cal_cell_today_bg">#FF182538</color>
+  <color name="cal_today_bg">#FFF5F6F8</color>
+  <color name="cal_today_text">#FF10161D</color>
+  <color name="cal_cell_line">#FF262626</color>
+  <color name="cal_cell_today_bg">#FF141414</color>
   <color name="icon_bg">#FF0E1014</color>
   <color name="icon_bg_classic">#FF16263D</color>
   <color name="icon_bg_dark">#FF000000</color>
   <color name="icon_bg_light">#FFF5F6F8</color>
   <color name="icon_bg_calendar">#FF03C75A</color>
   <color name="icon_bg_ledger">#FF16324F</color>
-  <color name="op_choice_fill">#FF1B222C</color>
-  <!-- v0.0.4: non-text UI contrast >= 3:1 on op_choice_fill (#64758C = 3.40), op_slider_track (#667790 = 3.51) -->
+  <color name="op_choice_fill">#FF1C1C1C</color>
   <color name="op_choice_stroke">#FF64758C</color>
   <color name="op_slider_track">#FF667790</color>
   <color name="op_slider_thumb_ring">#FF101419</color>
