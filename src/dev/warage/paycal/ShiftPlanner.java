@@ -76,8 +76,16 @@ public final class ShiftPlanner {
 
   /** 날짜의 7일 전 근무들을 그 날짜로 복사한다. 새로 추가한 건수를 돌려준다. */
   public static int copySameWeekdayLastWeek(PayData data, LocalDate date) {
-    if (data == null || date == null) return 0;
-    return copyDay(data, date.minusDays(7), date);
+    return copySameWeekdayLastWeekIds(data, date).size();
+  }
+
+  /**
+   * v0.4.8: {@link #copySameWeekdayLastWeek}와 같은 복사를 하되 새로 추가한 근무 id 목록을 돌려준다 —
+   * 홈의 5초 [되돌리기] 막대가 복사한 근무들을 한 번에 되돌릴 수 있게 한다.
+   */
+  public static java.util.List<String> copySameWeekdayLastWeekIds(PayData data, LocalDate date) {
+    if (data == null || date == null) return new java.util.ArrayList<>();
+    return copyDayIds(data, date.minusDays(7), date);
   }
 
   /**
@@ -88,7 +96,16 @@ public final class ShiftPlanner {
    * @return 새로 추가한 건수
    */
   public static int copyDay(PayData data, LocalDate source, LocalDate target) {
-    if (data == null || source == null || target == null || source.equals(target)) return 0;
+    return copyDayIds(data, source, target).size();
+  }
+
+  /**
+   * v0.4.8: {@link #copyDay}와 같은 복사를 하되 새로 추가한 근무 id 목록을 돌려준다(복사 순서).
+   * 되돌리기(Undo) 스냅샷을 만들 때 쓴다.
+   */
+  public static java.util.List<String> copyDayIds(PayData data, LocalDate source, LocalDate target) {
+    java.util.List<String> added = new java.util.ArrayList<>();
+    if (data == null || source == null || target == null || source.equals(target)) return added;
     String src = source.toString();
     String tgt = target.toString();
     java.util.List<Shift> sources = new java.util.ArrayList<>();
@@ -96,7 +113,6 @@ public final class ShiftPlanner {
       if (s != null && src.equals(s.date)) sources.add(s);
     }
     IdGen ids = new IdGen(data);
-    int added = 0;
     for (Shift s : sources) {
       if (data.workplace(s.workplaceId) == null) continue;
       if (hasShift(data, tgt, s.workplaceId, s.startMin, s.endMin, s.absent)) continue;
@@ -104,7 +120,7 @@ public final class ShiftPlanner {
       copy.id = ids.next();
       copy.date = tgt;
       data.shifts.add(copy);
-      added++;
+      added.add(copy.id);
     }
     return added;
   }

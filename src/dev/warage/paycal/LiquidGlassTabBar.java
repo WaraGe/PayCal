@@ -272,9 +272,11 @@ public final class LiquidGlassTabBar extends LinearLayout {
       case MotionEvent.ACTION_MOVE: {
         float x = ev.getX();
         // v0.4.6 경계 안전: NaN 터치 좌표는 알약을 첫 탭으로 끌어당기지 않는다(dragPosition의 clampPos 0f 회피).
-        if (Float.isNaN(x) || Float.isNaN(ev.getY())) return true;
+        // v0.4.8: 무한대 좌표도 무시한다.
+        if (Float.isNaN(x) || Float.isNaN(ev.getY()) || Float.isInfinite(x) || Float.isInfinite(ev.getY())) return true;
         float dx = x - downX;
         float dy = ev.getY() - downY;
+        boolean wasDragging = dragging;
         if (!dragging && TabBarMath.exceedsSlop(downX, x, touchSlop)
             && Math.abs(dx) >= Math.abs(dy)) {
           dragging = true;
@@ -285,13 +287,15 @@ public final class LiquidGlassTabBar extends LinearLayout {
           if (next != pillPos) {
             // v0.4.6 (PadCTS v1.3.0·PadFont v1.3.0 교차 패치): 실제로 탭 경계를 넘을 때만(같은 칸 안 이동은
             // 제외 — crossedBoundary가 floor 변경 시에만 경계를 돌려준다) 가벼운 CLOCK_TICK 햅틱.
-            int crossed = TabBarMath.crossedBoundary(pillPos, next);
-            long now = android.os.SystemClock.uptimeMillis();
-            if (crossed >= 1
-                && (lastBoundaryTickMs == 0L
-                    || now - lastBoundaryTickMs >= TabBarMath.BOUNDARY_HAPTIC_MIN_MS)) {
-              performHapticFeedback(HapticFeedbackConstants.CLOCK_TICK);
-              lastBoundaryTickMs = now;
+            // v0.4.8 (PadGuard v0.2.7·NextStop v0.1.23 교차 패치): 드래그를 시작한 바로 그 동작은 이미
+            // CLOCK_TICK을 한 번 울렸으므로(wasDragging) 경계 햅틱을 겹쳐 울리지 않는다(이중 햅틱 방지).
+            if (wasDragging) {
+              int crossed = TabBarMath.crossedBoundary(pillPos, next);
+              long now = android.os.SystemClock.uptimeMillis();
+              if (crossed >= 1 && TabBarMath.boundaryHapticDue(lastBoundaryTickMs, now)) {
+                performHapticFeedback(HapticFeedbackConstants.CLOCK_TICK);
+                lastBoundaryTickMs = now;
+              }
             }
             pillPos = next;
             glass.setIndicatorPosition(pillPos);

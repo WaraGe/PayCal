@@ -683,6 +683,56 @@ final class UpdateCenter {
     return out;
   }
 
+  /**
+   * v0.4.8 (PadCTS v1.3.2 교차 패치): 설치된 앱의 서명 인증서 짧은 지문(앞 8…뒤 6 hex) — 앞으로
+   * 받을 업데이트가 덮어쓰기로 맞춰야 할 키. 모르면 빈 문자열.
+   */
+  static String installedSignerFingerprint(Context c) {
+    try {
+      PackageManager pm = c.getPackageManager();
+      PackageInfo info =
+          Build.VERSION.SDK_INT >= 33
+              ? pm.getPackageInfo(
+                  c.getPackageName(),
+                  PackageManager.PackageInfoFlags.of(PackageManager.GET_SIGNING_CERTIFICATES))
+              : pm.getPackageInfo(c.getPackageName(), PackageManager.GET_SIGNING_CERTIFICATES);
+      return currentSignerFingerprint(info);
+    } catch (PackageManager.NameNotFoundException | RuntimeException e) {
+      return "";
+    }
+  }
+
+  /** v0.4.8: 검증된 대기 APK의 서명 인증서 짧은 지문 — 읽지 못하면 빈 문자열. */
+  static String pendingSignerFingerprint(Context c, String fileName) {
+    if (!UpdateProvider.isSafeName(fileName)) return "";
+    File f = new File(UpdateProvider.updatesDir(c), fileName);
+    if (!f.isFile()) return "";
+    try {
+      PackageManager pm = c.getPackageManager();
+      PackageInfo info =
+          Build.VERSION.SDK_INT >= 33
+              ? pm.getPackageArchiveInfo(
+                  f.getAbsolutePath(),
+                  PackageManager.PackageInfoFlags.of(PackageManager.GET_SIGNING_CERTIFICATES))
+              : pm.getPackageArchiveInfo(
+                  f.getAbsolutePath(), PackageManager.GET_SIGNING_CERTIFICATES);
+      return currentSignerFingerprint(info);
+    } catch (RuntimeException e) {
+      return "";
+    }
+  }
+
+  /** v0.4.8: APK 내용에 서명한 현재 인증서의 짧은 지문(앞 8…뒤 6 hex), 없으면 빈 문자열. */
+  private static String currentSignerFingerprint(PackageInfo info) {
+    if (info == null || info.signingInfo == null) return "";
+    Signature[] signers = info.signingInfo.getApkContentsSigners();
+    if (signers == null || signers.length == 0) {
+      signers = info.signingInfo.getSigningCertificateHistory();
+    }
+    if (signers == null || signers.length == 0) return "";
+    return AppUpdater.shortFingerprint(AppUpdater.sha256Hex(signers[0].toByteArray()));
+  }
+
   // ---------------------------------------------------------------- install
 
   /** True when the user already allowed PayCal to open APK install screens. */

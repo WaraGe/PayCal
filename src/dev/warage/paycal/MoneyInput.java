@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-only
 // PayCal v0.3.1 — 금액 입력칸 글자 → long (순수 Java, Android 의존 없음).
 // v0.4.6 — 상한 초과·음수·비숫자 금액을 조용히 자르지 않고 상태·오류 문장·초안(Draft)으로 알린다.
+// v0.4.8 — "-0"/"-000" 부호 붙은 0 거부 · 초안 draftText 공백 trim 후 길이 상한(교차 패치).
 package dev.warage.paycal;
 
 /**
@@ -130,6 +131,7 @@ public final class MoneyInput {
       out.value = neg ? Long.MIN_VALUE : Long.MAX_VALUE;
       return out;
     }
+    if (rejectSignedZero(neg, v, out)) return out;
     if (neg) v = -v;
     out.value = v;
     out.negative = v < 0L;
@@ -146,6 +148,18 @@ public final class MoneyInput {
     }
     out.state = STATE_VALID;
     return out;
+  }
+
+  /**
+   * v0.4.8 (PadGuard v0.2.7 교차 패치): "-0" / "-000"처럼 부호를 붙인 0은 금액이 아니다 — 예전에는
+   * 0원으로 읽혀 0원 이상 칸에서 유효한 금액으로 통과했다. 참이면 out.state가 INVALID로 바뀐다.
+   */
+  private static boolean rejectSignedZero(boolean neg, long v, Scan out) {
+    if (neg && v == 0L) {
+      out.state = STATE_INVALID;
+      return true;
+    }
+    return false;
   }
 
   /** 원시 글자를 [min, max]와 견줘 EMPTY / VALID / INVALID / RANGE로 분류한다. */
@@ -314,15 +328,18 @@ public final class MoneyInput {
     return "금액 " + amount + (delta < 0L ? " 빼기" : " 더하기");
   }
 
-  /** 입력 초안으로 보관할 글자를 다듬는다 — C0/DEL 제어 문자를 버리고 최대 {@value #MAX_DRAFT_CHARS}글자. */
+  /** 입력 초안으로 보관할 글자를 다듬는다 — 앞뒤 공백을 먼저 지운 뒤 C0/DEL 제어 문자를 버리고 최대 {@value #MAX_DRAFT_CHARS}글자. */
   public static String draftText(String raw) {
     if (raw == null) return "";
+    // v0.4.8 (NextStop v0.1.23 교차 패치): 앞 공백이 21자 예산을 차지해 뒤의 금액 글자가 잘리던 것을 고친다.
+    String s = raw.trim();
     StringBuilder sb = new StringBuilder();
-    for (int i = 0; i < raw.length() && sb.length() < MAX_DRAFT_CHARS; i++) {
-      char c = raw.charAt(i);
+    for (int i = 0; i < s.length() && sb.length() < MAX_DRAFT_CHARS * 2; i++) {
+      char c = s.charAt(i);
       if (c < 0x20 || c == 0x7f) continue;
       sb.append(c);
     }
-    return sb.toString();
+    String t = sb.toString().trim();
+    return t.length() > MAX_DRAFT_CHARS ? t.substring(0, MAX_DRAFT_CHARS) : t;
   }
 }

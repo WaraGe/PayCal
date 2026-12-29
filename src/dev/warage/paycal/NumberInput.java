@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-only
-// PayCal v0.4.5 → v0.4.7 — 숫자 입력칸의 엄격한 정수 판정·범위 상태·한 칸 증감 규칙 (순수 Java, Android 의존 없음).
+// PayCal v0.4.5 → v0.4.8 — 숫자 입력칸의 엄격한 정수 판정·범위 상태·한 칸 증감 규칙 (순수 Java, Android 의존 없음).
 // v0.4.7 — 금액 칸 보정 스텝(MoneyInput.step)·입력 초안(NumberInput.Draft)과 같은 상태 상수를 공유한다.
+// v0.4.8 — "-0"/"-000"/"+0" 부호 붙은 0 거부 · 초안 draftText 공백 trim 후 길이 상한(교차 패치).
 package dev.warage.paycal;
 
 /**
@@ -39,11 +40,14 @@ public final class NumberInput {
     if (s.isEmpty()) return Integer.MIN_VALUE;
     int i = 0;
     boolean neg = false;
+    boolean signed = false;
     if (s.charAt(0) == '-') {
       neg = true;
+      signed = true;
       i = 1;
       if (s.length() == 1) return Integer.MIN_VALUE;
     } else if (s.charAt(0) == '+') {
+      signed = true;
       i = 1;
       if (s.length() == 1) return Integer.MIN_VALUE;
     }
@@ -54,6 +58,9 @@ public final class NumberInput {
       if (c < '0' || c > '9') return Integer.MIN_VALUE;
       v = v * 10 + (c - '0');
     }
+    // v0.4.8 (PadGuard v0.2.7 교차 패치): "-0" / "-000" / "+0"은 정수가 아니다 — 예전에는 0으로 읽혀
+    // 0~600 같은 칸에 유효한 0으로 통과했다(조용한 클램프 없이 INVALID).
+    if (signed && v == 0) return Integer.MIN_VALUE;
     if (neg) v = -v;
     if (v > Integer.MAX_VALUE || v < Integer.MIN_VALUE + 1L) return Integer.MIN_VALUE;
     return (int) v;
@@ -201,12 +208,16 @@ public final class NumberInput {
    */
   public static String draftText(String raw) {
     if (raw == null) return "";
+    // v0.4.8 (NextStop v0.1.23 교차 패치): 앞뒤 공백을 먼저 지운 뒤 길이 상한을 적용한다 — 예전에는 앞의
+    // 공백이 18자 예산을 차지해 뒤의 숫자가 잘렸다("                 42" → ""). 제어 문자는 버리고 결과를 다시 trim한다.
+    String s = raw.trim();
     StringBuilder sb = new StringBuilder();
-    for (int i = 0; i < raw.length() && sb.length() < MAX_DRAFT_CHARS; i++) {
-      char c = raw.charAt(i);
+    for (int i = 0; i < s.length() && sb.length() < MAX_DRAFT_CHARS * 2; i++) {
+      char c = s.charAt(i);
       if (c < 0x20 || c == 0x7f) continue;
       sb.append(c);
     }
-    return sb.toString();
+    String t = sb.toString().trim();
+    return t.length() > MAX_DRAFT_CHARS ? t.substring(0, MAX_DRAFT_CHARS) : t;
   }
 }

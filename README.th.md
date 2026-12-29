@@ -8,18 +8,18 @@
 
 บันทึกกะงานในปฏิทินเพื่อประมาณค่าจ้าง เงินเพิ่ม รายการหัก และรายรับสุทธิแยกตามสถานที่ทำงานในเกาหลีใต้
 
-เวอร์ชันปัจจุบัน: **v0.4.7** (`versionCode 47`) · แพ็กเกจ `dev.warage.paycal` · สัญญาอนุญาต GPL-3.0-only
+เวอร์ชันปัจจุบัน: **v0.4.8** (`versionCode 48`) · แพ็กเกจ `dev.warage.paycal` · สัญญาอนุญาต GPL-3.0-only
 
-**ใหม่ใน v0.4.7**：ช่องจำนวนเงินทุกช่องมีชิปปรับยอดและชิปจำนวนเงินลัดอยู่เหนือ `MoneyCheck` — `[−10만] [−1만] [+1만] [+5만] [+10만]` (ช่องค่าจ้างรายชั่วโมง: `[−100] [+100] [+500] [+1,000]`) แตะครั้งเดียวก็ปรับยอดได้ เกินช่วงหรือติดลบยังแสดงข้อผิดพลาดในบรรทัดทันทีและบล็อกการบันทึกเหมือนเดิม การ์ดอัปเดตมีปุ่ม `[릴리스 페이지 열기]` เปิด `UpdateCenter.latestUrl` ที่ตรวจสอบแล้ว และสรุปการติดตั้งหนึ่งบรรทัด (`SHA-256 00421180c6e7… · 서명 일치`) และ `formatBytes` ปัด 999,999 B ขึ้นเป็น `1.00 MB` แผงวันที่เลือกบนหน้าหลักมีปุ่ม「지난주 복사」(คัดลอกวันเดียวกันสัปดาห์ก่อน) และแถบสรุปรายเดือนมีป้าย D-day วันจ่ายเงินที่แตะแล้วไปแท็บเงินเดือน·สถิติ
+**ใหม่ใน v0.4.8**：หลังกด 「지난주 복사」 (คัดลอกวันเดียวกันของสัปดาห์ก่อน) ที่หน้าแรก จะมีแถบ [되돌리기] 5 วินาทีให้ย้อนกะที่คัดลอกทั้งหมดได้ในครั้งเดียว การ์ดอัปเดตมีปุ่ม [주소 복사]·[공유] ข้าง [릴리스 페이지 열기] แสดงลายนิ้วมือใบรับรองการลงนามของแอปที่ติดตั้งและ APK ที่รอติดตั้ง (`ace365e5…a06470`) โน้ต 릴리스ยาวมีปุ่ม [더 보기]/[접기] (จำสถานะเปิด) และ SHA-256 เต็มของ APK รอติดตั้งแบบพับได้ ([SHA-256 전문 보기]) แพตช์ข้าม (PadCTS v1.3.2·PadGuard v0.2.7·NextStop v0.1.23·SmoothOS v0.4.2) — การดาวน์โหลดอัปเดตอนุญาตเฉพาะ path รีลีสของรีโปนี้และ `*.githubusercontent.com` ตรวจทุกฮ็อปตามนโยบายภายใน 5 ฮ็อป แถบแท็บไม่สั่นซ้ำตอนเริ่มลาก และช่องตัวเลข·จำนวนเงินปฏิเสธ `-0`·`-000` ฉบับร่างตัดช่องว่างก่อนจำกัดความยาว ปฏิทินหลักเต็มจอ·บันทึกแตะเดียว·ย้อนกลับ(Undo)·แถบแท็บกระจกคริสตัลคมชัด·สูตรระยะห่าง 5 ข้อ·ยืนยันว่าไม่มีการฝาก·เงินฝากแยกงวด·ค่าจ้างรายสัปดาห์·ค่าชดเชย·OCR·สำรองข้อมูล·การตั้งค่าความโปร่งใสของลิควิดกลาส·สิทธิ์ 2 รายการ·ไดอะลอกทึบแสง·ไอคอน 5 แบบ·พื้นหลังสีเดียว `#FFFFFF`/`#000000` คงเดิม
 
-**เพิ่มใน v0.4.7**：แพตช์ข้าม (PadCTS v1.3.1·PadFont v1.3.0·PadRemote v0.1.20) — จำกัด `AppUpdater.isAllowedCheckUrl` ไว้เฉพาะ path ของรีโปนี้ (`api.github.com/repos/WaraGe/PayCal`·`github.com/WaraGe/PayCal`) การตรวจ API ตรวจทุกฮ็อปรวม URL แรกตามนโยบาย และ fallback 200 HTML อ่านเฉพาะแท็กของรีโปนี้ผ่าน `tagFromLatestPageBody` แถบแท็บคริสตัลใส·สูตรระยะห่าง 5 ข้อ·สิทธิ์ 2 รายการ·ไดอะล็อกทึบแสง·ไอคอน 5 แบบ·ผืนผ้าใบสีเดี่ยว `#FFFFFF`/`#000000` ยังเหมือนเดิม
+**เพิ่มใน v0.4.8**：แพตช์ข้าม — `AppUpdater.isAllowedDownloadUrl` (จำกัด path ของรีโปนี้·`hasSafePath`·`hasUrlSafeChars`·ขีดจำกัด 2,048 อักขระ·ตรวจ path แบบตรงตัวของ `*.githubusercontent.com`) และนโยบาย 5 ฮ็อปของ `downloadBytes(url, allowed)`; `TabBarMath.boundaryHapticDue` (จำกัด 45ms) และการป้องกันการสั่นซ้ำด้วย `wasDragging`; NumberInput/MoneyInput ปฏิเสธ `-0`·`-000` และ `draftText` ตัดช่องว่างก่อนจำกัดความยาว; ลายนิ้วมือการลงนามของ UpdateCenter (`shortFingerprint`) และ `notesCollapsible`/`notesFull` ฟีเจอร์เดิม·สิทธิ์ 2 รายการ·ลายเซ็น v3 เท่านั้นคงเดิม
 
 ## ดาวน์โหลดและติดตั้ง
 
 <div align="left">
 
-- Releases: <https://github.com/WaraGe/PayCal/releases/latest> — `PayCal-0.4.7.apk` และ `PayCal-0.4.7.apk.sha256`
-- บันทึกการเปลี่ยนแปลง: [docs/releases/v0.4.7.md](docs/releases/v0.4.7.md)
+- Releases: <https://github.com/WaraGe/PayCal/releases/latest> — `PayCal-0.4.8.apk` และ `PayCal-0.4.8.apk.sha256`
+- บันทึกการเปลี่ยนแปลง: [docs/releases/v0.4.8.md](docs/releases/v0.4.8.md)
 - ตรวจสอบ SHA-256 ก่อนติดตั้ง. ลายเซ็น: APK Signature Scheme v3 เท่านั้น (minSdk 28)
 
 </div>
@@ -109,7 +109,7 @@ set -a; . /workspace/paycal-keystore/keystore.env; set +a
 apksigner sign --ks "$PAYCAL_KEYSTORE" --ks-type JKS --ks-key-alias "$PAYCAL_KEY_ALIAS" \
   --ks-pass env:PAYCAL_STORE_PASS --key-pass env:PAYCAL_KEY_PASS \
   --v1-signing-enabled false --v2-signing-enabled false --v3-signing-enabled true \
-  --min-sdk-version 28 --out PayCal-0.4.7.apk paycal-unsigned.apk
+  --min-sdk-version 28 --out PayCal-0.4.8.apk paycal-unsigned.apk
 ```
 
 </div>

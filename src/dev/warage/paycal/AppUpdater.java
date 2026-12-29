@@ -47,7 +47,7 @@ public final class AppUpdater {
   public static final String RELEASES_DOWNLOAD_BASE =
       "https://github.com/" + REPO + "/releases/download/";
   /** User-Agent sent with every update request. */
-  public static final String USER_AGENT = "PayCal/0.4.7";
+  public static final String USER_AGENT = "PayCal/0.4.8";
   /** v0.4.6: 리다이렉트를 직접 따라갈 때 최대 홉 수 — API 확인·태그 확인·다운로드 모두 같은 상한(5홉). */
   public static final int MAX_REDIRECT_HOPS = 5;
   /** Connect/read timeout for the release check. */
@@ -2534,6 +2534,50 @@ public final class AppUpdater {
     return out;
   }
 
+  // ---------------------------------------------------------------- v0.4.8 release notes collapsible
+
+  /** v0.4.8: 업데이트 카드에 접어서 보여 주는 릴리스 노트 한 줄 요약 길이(글자) — PayCal 카드 요약과 같은 값. */
+  public static final int NOTES_SUMMARY_CHARS = 140;
+  /** v0.4.8: 펼친 릴리스 노트의 안전 상한(글자, 서로게이트 안전). */
+  public static final int NOTES_FULL_MAX_CHARS = 4000;
+  /** v0.4.8: 펼친 릴리스 노트의 최대 줄 수. */
+  public static final int NOTES_FULL_MAX_LINES = 200;
+
+  /**
+   * v0.4.8 (PadCTS v1.3.2 교차 패치): 정제한 릴리스 노트가 한 줄 요약({@link #NOTES_SUMMARY_CHARS})보다
+   * 길면 참 — 카드에 [더 보기]/[접기] 토글을 붙인다. 짧은 노트에는 토글이 붙지 않는다.
+   */
+  public static boolean notesCollapsible(String body) {
+    String full = notesFull(body);
+    return !full.isEmpty() && full.length() > NOTES_SUMMARY_CHARS;
+  }
+
+  /**
+   * v0.4.8 (PadCTS v1.3.2 교차 패치): 카드에서 펼쳐 보여 줄 릴리스 노트 전문 — 대화상자와 같은
+   * 마크다운 정리 글을 {@link #NOTES_FULL_MAX_CHARS}자·{@link #NOTES_FULL_MAX_LINES}줄 안으로
+   * 자른다(자르면 서로게이트를 깨지 않고 {@code …}). 비었으면 빈 문자열.
+   */
+  public static String notesFull(String body) {
+    if (body == null) return "";
+    String full = summarizeBody(body, NOTES_FULL_MAX_CHARS);
+    if (full.isEmpty()) return "";
+    String[] lines = full.split("\n", -1);
+    if (lines.length <= NOTES_FULL_MAX_LINES) return full;
+    StringBuilder sb = new StringBuilder();
+    for (int i = 0; i < NOTES_FULL_MAX_LINES; i++) {
+      if (i > 0) sb.append('\n');
+      sb.append(lines[i]);
+    }
+    String out = sb.toString();
+    if (out.length() > NOTES_FULL_MAX_CHARS - 1) out = out.substring(0, NOTES_FULL_MAX_CHARS - 1);
+    if (out.length() > 0 && Character.isHighSurrogate(out.charAt(out.length() - 1))) {
+      out = out.substring(0, out.length() - 1);
+    }
+    out = out.trim();
+    if (!out.endsWith("\u2026")) out = out + "\u2026";
+    return out.length() > NOTES_FULL_MAX_CHARS ? out.substring(0, NOTES_FULL_MAX_CHARS) : out;
+  }
+
   /**
    * v0.4.6: 십진수 용량 표기 — {@code KB}/{@code MB}/{@code GB}/{@code TB}만 쓴다(1,000 B = 1 KB,
    * 1,000,000 B = 1 MB). 음수는 빈 문자열. 이진 단위(KiB/MiB/GiB)는 내지 않는다.
@@ -2574,6 +2618,16 @@ public final class AppUpdater {
     if (signerState == SIGNER_MATCH) return "서명 일치";
     if (signerState == SIGNER_MISMATCH) return "서명 불일치";
     return "서명 확인 불가";
+  }
+
+  /**
+   * v0.4.8 (PadCTS v1.3.2 교차 패치): 서명 인증서 지문 짧은 요약 — 64자 hex SHA-256의 앞 8자,
+   * {@code …}, 뒤 6자(예: {@code ace365e5…a06470}). 64자 hex가 아니면 빈 문자열.
+   */
+  public static String shortFingerprint(String sha256) {
+    if (!isSha256Hex(sha256)) return "";
+    String s = sha256.toLowerCase(Locale.ROOT);
+    return s.substring(0, 8) + "\u2026" + s.substring(s.length() - 6);
   }
 
   /**
@@ -3001,6 +3055,59 @@ public final class AppUpdater {
     return false;
   }
 
+  /**
+   * v0.4.8 (PadCTS v1.3.2 교차 패치): URL 글자가 안전한지 — 백슬래시·공백·제어 문자·FORMAT 문자가
+   * 없어야 참. null은 거절한다.
+   */
+  static boolean hasUrlSafeChars(String s) {
+    return s != null && !hasUnsafeUrlChars(s);
+  }
+
+  /**
+   * v0.4.8 (PadCTS v1.3.2·SmoothOS v0.4.2 교차 패치): 업데이트 다운로드(APK·.sha256)와 모든
+   * 리다이렉트 홉이 허용되는 주소인지. 예전에는 호스트만 보았지만 이제 확인 URL과 같은 글자·경로
+   * 규칙을 적용한다 — {@link #hasUrlSafeChars}, 2,048자 상한, {@link #hasSafePath}(dot segment·%
+   * 인코딩·공백 금지) — 그리고 github.com / api.github.com 경로는 이 저장소
+   * ({@code /WaraGe/PayCal/releases/download/...}, {@code /repos/WaraGe/PayCal/...})만 허용한다.
+   *
+   * <p>GitHub가 발급하는 서명된 {@code *.githubusercontent.com} 자산 주소는 쿼리(만료·서명·jwt)를
+   * 그대로 두고 경로만 리터럴로 검사한다(실제 302 Location은 약 946자로 2,048자 안에 든다).
+   * http loopback은 데스크톱 테스트 서버 이음새 전용이다(GitHub 리다이렉트는 loopback을 가리키지 않는다).
+   */
+  public static boolean isAllowedDownloadUrl(String url) {
+    if (url == null) return false;
+    String raw = url.trim();
+    if (raw.isEmpty() || raw.length() > 2048 || !raw.equals(url)) return false;
+    if (!hasUrlSafeChars(raw)) return false;
+    try {
+      URL u = new URL(url);
+      if (u.getUserInfo() != null) return false;
+      String host = u.getHost();
+      if (host == null || host.isEmpty()) return false;
+      host = host.toLowerCase(Locale.ROOT);
+      String path = u.getPath();
+      if (!hasSafePath(path)) return false;
+      String proto = u.getProtocol() == null ? "" : u.getProtocol().toLowerCase(Locale.ROOT);
+      if (isLoopbackHost(host)) return "http".equals(proto) || "https".equals(proto);
+      int port = u.getPort();
+      if (port != -1 && port != 443) return false;
+      if (!"https".equals(proto)) return false;
+      if (host.equals("github.com")) {
+        return path.startsWith("/" + REPO + "/releases/download/");
+      }
+      if (host.equals("api.github.com")) {
+        return path.equals("/repos/" + REPO) || path.startsWith("/repos/" + REPO + "/");
+      }
+      String suffix = ".githubusercontent.com";
+      return host.equals("objects.githubusercontent.com")
+          || host.equals("release-assets.githubusercontent.com")
+          || (host.endsWith(suffix) && host.length() > suffix.length()
+              && host.charAt(host.length() - suffix.length() - 1) != '.');
+    } catch (Exception e) {
+      return false;
+    }
+  }
+
   /** v0.3.0: 내려받기 진행 콜백 — 받은 바이트와 전체 바이트(Content-Length를 모르면 0 이하). */
   public interface ProgressListener {
     void onProgress(long bytesRead, long totalBytes);
@@ -3008,22 +3115,41 @@ public final class AppUpdater {
 
   /** Downloads a URL into memory (redirects followed, timeout, size cap). Never throws. */
   public static byte[] downloadBytes(String url) {
-    return downloadBytes(url, null);
+    return downloadBytes(url, (ProgressListener) null);
   }
 
   /**
    * v0.3.0: {@code listener}가 있으면 받은 양·전체 크기(Content-Length, 모르면 -1)를 알린다.
    * 콜백은 {@link UpdateProgress#shouldEmit}로 제한해 보내되, 마지막 100%({@code done >= total})는
    * 제한과 상관없이 반드시 한 번 보낸다.
+   *
+   * <p>v0.4.8: 첫 주소와 모든 리다이렉트 홉을 {@link #isAllowedDownloadUrl(String)} 정책으로 검증한다.
    */
   public static byte[] downloadBytes(String url, ProgressListener listener) {
+    return downloadBytes(url, listener, AppUpdater::isAllowedDownloadUrl);
+  }
+
+  /**
+   * v0.4.8 test seam: {@link #downloadBytes(String)} with an injectable hop policy (the desktop
+   * tests run a local HTTP server and permit only their own 127.0.0.1 URLs, so every blocked hop
+   * can be observed). The policy is checked for the first URL and for every resolved Location
+   * before any connection to that hop is opened; at most {@link #MAX_REDIRECT_HOPS} requests are
+   * made (a redirect loop stops after the fifth, with no sixth request).
+   */
+  static byte[] downloadBytes(String url, java.util.function.Predicate<String> allowed) {
+    return downloadBytes(url, null, allowed);
+  }
+
+  /** v0.4.8: 진행 콜백과 홉 정책을 함께 받는 다운로드 본체. */
+  static byte[] downloadBytes(
+      String url, ProgressListener listener, java.util.function.Predicate<String> allowed) {
     HttpURLConnection conn = null;
     try {
       String target = url;
       for (int hop = 0; hop < MAX_REDIRECT_HOPS; hop++) {
+        // v0.4.8: 첫 주소와 모든 홉을 정책으로 검증한다 — 막힌 홉에는 연결 자체를 열지 않는다.
+        if (allowed == null || target == null || !allowed.test(target)) return null;
         URL u = new URL(target);
-        // v0.4.4: 첫 주소와 모든 리다이렉트 홉은 https GitHub 호스트(또는 로컬 테스트 서버)만 허용한다.
-        if (!isAllowedUpdateUrl(u)) return null;
         conn = (HttpURLConnection) u.openConnection();
         conn.setConnectTimeout(TIMEOUT_MS);
         conn.setReadTimeout(DOWNLOAD_TIMEOUT_MS);
@@ -3033,12 +3159,15 @@ public final class AppUpdater {
         int code = conn.getResponseCode();
         if (code == 301 || code == 302 || code == 303 || code == 307 || code == 308) {
           String loc = conn.getHeaderField("Location");
+          if (loc == null) loc = conn.getHeaderField("location");
           conn.disconnect();
           conn = null;
-          // v0.2.9: 리다이렉트는 http/https만 따른다(다른 스킴·빈 주소·잘못된 URL은 거절).
-          String next = safeRedirectUrl(target, loc);
-          if (next == null) return null;
-          target = next;
+          // v0.2.9/v0.4.8: 리다이렉트는 http/https만, 원문 Location의 글자부터 검사한 뒤 현재 주소
+          // 기준으로 풀어 다음 홉 정책 검사에 맡긴다.
+          if (loc == null) return null;
+          String rawLoc = loc.trim();
+          if (rawLoc.isEmpty() || !hasUrlSafeChars(rawLoc)) return null;
+          target = new URL(u, rawLoc).toString();
           continue;
         }
         if (code != HttpURLConnection.HTTP_OK) return null;

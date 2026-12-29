@@ -2981,19 +2981,22 @@ public final class MainActivity extends Activity {
   }
 
   /**
-   * v0.4.7: 선택한 날에 지난주 같은 요일 근무를 복사한다(ShiftPlanner.copySameWeekdayLastWeek 재사용).
-   * 추가한 건수가 있으면 저장·다시 그리기·토스트, 없으면 안내만 한다.
+   * v0.4.7: 선택한 날에 지난주 같은 요일 근무를 복사한다(ShiftPlanner.copySameWeekdayLastWeekIds 재사용).
+   * v0.4.8: 복사한 근무는 5초 [되돌리기] 막대로 한 번에 되돌릴 수 있다.
    */
   private void copyLastWeekToSelected(LocalDate date) {
     if (data.workplaces.isEmpty()) {
       toast("먼저 근무지를 추가해 주세요");
       return;
     }
-    int copied = ShiftPlanner.copySameWeekdayLastWeek(data, date);
-    if (copied > 0) {
+    List<String> copiedIds = ShiftPlanner.copySameWeekdayLastWeekIds(data, date);
+    if (!copiedIds.isEmpty()) {
       saveData();
       render();
-      toast("지난주 같은 요일 근무 " + copied + "건을 복사했습니다");
+      // v0.4.8: 복사 직후 5초 [되돌리기] 막대 — render()가 이전 기회를 지운 뒤이므로 그 다음에 띄운다.
+      pendingUndo = HomeCalendar.copyLastWeekUndo(data, copiedIds);
+      if (pendingUndo.canUndo()) showUndoBar("지난주 같은 요일 근무 " + copiedIds.size() + "건을 복사했습니다");
+      else toast("지난주 같은 요일 근무 " + copiedIds.size() + "건을 복사했습니다");
     } else {
       toast("지난주 같은 요일에 복사할 근무가 없습니다");
     }
@@ -3116,7 +3119,8 @@ public final class MainActivity extends Activity {
     if (reverted) {
       saveData();
       render();
-      toast((u.label == null || u.label.isEmpty() ? "방금 기록" : u.label) + "을(를) 되돌렸습니다");
+      toast(u.doneText != null && !u.doneText.isEmpty() ? u.doneText
+          : (u.label == null || u.label.isEmpty() ? "방금 기록" : u.label) + "을(를) 되돌렸습니다");
     } else {
       toast("이미 바뀐 기록이라 되돌릴 수 없습니다");
     }
@@ -4601,11 +4605,14 @@ public final class MainActivity extends Activity {
     });
     Views.button(buttons, "지난주 복사 (같은 요일)", () -> {
       dialog.dismiss();
-      int copied = ShiftPlanner.copySameWeekdayLastWeek(data, date);
-      if (copied > 0) {
+      // v0.4.8: 날짜 상세에서도 복사 직후 5초 [되돌리기] 막대를 띄운다(복사한 근무 일괄 되돌리기).
+      List<String> copiedIds = ShiftPlanner.copySameWeekdayLastWeekIds(data, date);
+      if (!copiedIds.isEmpty()) {
         saveData();
-        toast("지난주 같은 요일 근무 " + copied + "건을 복사했습니다");
         render();
+        pendingUndo = HomeCalendar.copyLastWeekUndo(data, copiedIds);
+        if (pendingUndo.canUndo()) showUndoBar("지난주 같은 요일 근무 " + copiedIds.size() + "건을 복사했습니다");
+        else toast("지난주 같은 요일 근무 " + copiedIds.size() + "건을 복사했습니다");
       } else {
         toast("지난주 같은 요일에 복사할 근무가 없습니다");
       }
@@ -10435,7 +10442,11 @@ public final class MainActivity extends Activity {
   // ---- UPDATE
 
   /** v0.4.6: UPDATE 카드 릴리스 노트 한 줄 요약 길이(글자). */
-  private static final int UPDATE_NOTES_MAX_CHARS = 140;
+  private static final int UPDATE_NOTES_MAX_CHARS = AppUpdater.NOTES_SUMMARY_CHARS;
+  /** v0.4.8: 업데이트 카드의 긴 릴리스 노트 펼침 상태를 기억하는 ui prefs 키. */
+  private static final String KEY_UPDATE_NOTES_OPEN = "update_notes_open";
+  /** v0.4.8: 대기 APK SHA-256 전문 펼침 상태를 기억하는 ui prefs 키. */
+  private static final String KEY_UPDATE_SHA_OPEN = "update_sha_open";
 
   private void buildUpdateCard(LinearLayout page) {
     LinearLayout card = Views.card(page);
@@ -10467,9 +10478,27 @@ public final class MainActivity extends Activity {
     // (십진 KB/MB/GB — MiB 금지) — 새 버전이 있을 때만 보여 준다.
     if (UpdateCenter.available(this) && !latest.isEmpty()) {
       String notes = AppUpdater.summarizeLine(UpdateCenter.latestBody(this), UPDATE_NOTES_MAX_CHARS);
-      if (!notes.isEmpty()) Views.body(card, "릴리스 노트: " + notes);
+      if (!notes.isEmpty()) {
+        // v0.4.8 (PadCTS v1.3.2 교차 패치): 긴 릴리스 노트는 요약 한 줄과 [더 보기]/[접기] 토글 —
+        // 펼친 상태는 ui prefs에 기억해 다시 그리기·언어 전환 뒤에도 유지한다.
+        final String notesBody = UpdateCenter.latestBody(this);
+        final SharedPreferences uiPrefs = getSharedPreferences("ui", MODE_PRIVATE);
+        final boolean collapsible = AppUpdater.notesCollapsible(notesBody);
+        final boolean expanded = collapsible && uiPrefs.getBoolean(KEY_UPDATE_NOTES_OPEN, false);
+        if (expanded) notes = AppUpdater.notesFull(notesBody);
+        Views.body(card, "릴리스 노트: " + notes);
+        if (collapsible) {
+          Views.button(Views.actions(card), expanded ? "접기" : "더 보기", () -> {
+            uiPrefs.edit().putBoolean(KEY_UPDATE_NOTES_OPEN, !expanded).apply();
+            render();
+          });
+        }
+      }
       long apkSize = UpdateCenter.latestApkSize(this);
       if (apkSize > 0L) Views.caption(card, "APK 크기: " + AppUpdater.formatBytes(apkSize));
+      // v0.4.8 (PadCTS v1.3.2 교차 패치): 설치된 앱의 서명 인증서 지문 요약(앞 8…뒤 6 hex).
+      String installedFp = UpdateCenter.installedSignerFingerprint(this);
+      if (!installedFp.isEmpty()) Views.caption(card, "설치 서명 키: " + installedFp);
     }
 
     String pending = UpdateCenter.pendingApk(this);
@@ -10478,10 +10507,17 @@ public final class MainActivity extends Activity {
       String sha = UpdateCenter.pendingSha(this);
       int signer = UpdateCenter.signerState(this, pending);
       if (sha != null && !sha.isEmpty()) {
-        Views.caption(card, "SHA-256 검증 통과: " + sha);
+        // v0.4.8: SHA-256 전문은 접이식 — 기본은 짧은 요약(shortSha), [SHA-256 전문 보기]로 펼친다.
+        final SharedPreferences uiPrefs = getSharedPreferences("ui", MODE_PRIVATE);
+        final boolean shaOpen = uiPrefs.getBoolean(KEY_UPDATE_SHA_OPEN, false);
+        Views.caption(card, "SHA-256 검증 통과: " + (shaOpen ? sha : AppUpdater.shortSha(sha)));
         // v0.4.7 (PadCTS v1.2.9 교차 패치): 한 줄 설치 요약 — 짧은 SHA-256 + 서명 일치 비교.
         Views.caption(card, "설치 요약: SHA-256 " + AppUpdater.shortSha(sha) + " · "
             + AppUpdater.signerSummaryText(signer));
+        Views.button(Views.actions(card), shaOpen ? "SHA-256 접기" : "SHA-256 전문 보기", () -> {
+          uiPrefs.edit().putBoolean(KEY_UPDATE_SHA_OPEN, !shaOpen).apply();
+          render();
+        });
       }
       // v0.4.6: 받아 둔 검증 APK 파일에서 직접 읽은 메타 정보(버전·버전 코드·최소 SDK·용량).
       UpdateCenter.PendingMeta meta = UpdateCenter.pendingMeta(this, pending);
@@ -10492,6 +10528,9 @@ public final class MainActivity extends Activity {
         Views.caption(card, "대기 APK 정보: " + vName + " · 버전 코드 " + codeText + " · 최소 SDK " + minText
             + " · " + AppUpdater.formatBytes(meta.sizeBytes));
       }
+      // v0.4.8 (PadCTS v1.3.2 교차 패치): 대기 APK의 서명 인증서 지문 요약(앞 8…뒤 6 hex).
+      String pendingFp = UpdateCenter.pendingSignerFingerprint(this, pending);
+      if (!pendingFp.isEmpty()) Views.caption(card, "대기 APK 서명 키: " + pendingFp);
       if (signer == UpdateCenter.SIGNER_MISMATCH) {
         Views.callout(card, Views.Tone.WARNING, "서명 키가 다릅니다",
             "이전 버전과 서명 키가 다른 APK라서 덮어쓰기 설치가 안 됩니다. 앱 정보에서 제거한 뒤 새로 설치하세요.");
@@ -10527,6 +10566,16 @@ public final class MainActivity extends Activity {
     if (AppUpdater.isAllowedReleasePageUrl(releasePage)) {
       LinearLayout rr = Views.actions(card);
       Views.button(rr, "릴리스 페이지 열기", () -> openReleasePage(releasePage));
+      // v0.4.8: 릴리스 페이지 주소를 클립보드로 복사하거나 다른 앱으로 공유한다(둘 다 같은 검증을 거친다).
+      Views.button(rr, "주소 복사", () -> {
+        if (!AppUpdater.isAllowedReleasePageUrl(releasePage)) return;
+        copyToClipboard(releasePage, "PayCal 릴리스 페이지");
+        toast("릴리스 페이지 주소를 복사했습니다");
+      });
+      Views.button(rr, "공유", () -> {
+        if (!AppUpdater.isAllowedReleasePageUrl(releasePage)) return;
+        shareText("PayCal 릴리스 페이지", releasePage);
+      });
       Views.caption(card, "릴리스 페이지: " + releasePage);
     }
     Views.caption(card, "하루 한 번 자동으로 확인하며, 받은 APK는 SHA-256을 검증한 뒤에만 설치 화면을 엽니다.");

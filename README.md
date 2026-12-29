@@ -8,18 +8,18 @@
 
 <img src="docs/icon.png" width="120" alt="PayCal 아이콘">
 
-현재 버전: **v0.4.7** (`versionCode 47`) · 패키지 `dev.warage.paycal` · 라이선스 GPL-3.0-only
+현재 버전: **v0.4.8** (`versionCode 48`) · 패키지 `dev.warage.paycal` · 라이선스 GPL-3.0-only
 
-**v0.4.7 새 기능**: 모든 금액 입력칸 `MoneyCheck` 바로 위에 금액 보정 스텝·단축 금액 칩이 붙습니다 — `[−10만] [−1만] [+1만] [+5만] [+10만]`(시급 칸은 `[−100] [+100] [+500] [+1,000]`). 누르면 금액이 원탭으로 바뀌고, 범위를 넘거나 음수가 되면 기존처럼 즉시 인라인 오류로 알리고 저장을 막습니다. 업데이트 카드에는 검증된 `UpdateCenter.latestUrl`을 여는 `[릴리스 페이지 열기]` 버튼과 `설치 요약: SHA-256 00421180c6e7… · 서명 일치` 한 줄이 추가됐고, `formatBytes`는 999,999 B를 `1.00 MB`로 올려 표기합니다. 홈 선택일 패널에는 「지난주 복사」 버튼, 월 요약 띠에는 누르면 급여·통계 탭으로 가는 급여일 D-day 배지가 붙습니다.
+**v0.4.8 새 기능**: 홈 「지난주 복사」 직후 5초 [되돌리기] 막대가 떠서 복사한 근무를 한 번에 되돌릴 수 있습니다. 업데이트 카드에는 [릴리스 페이지 열기] 옆 [주소 복사]·[공유] 버튼, 설치된 앱과 대기 APK의 서명 키 지문(`ace365e5…a06470`), 긴 릴리스 노트 [더 보기]/[접기](펼침 상태 유지), 대기 APK SHA-256 전문 접이식([SHA-256 전문 보기])이 붙습니다. 교차 패치(PadCTS v1.3.2·PadGuard v0.2.7·NextStop v0.1.23·SmoothOS v0.4.2) — 업데이트 다운로드는 이 저장소 릴리스 경로와 `*.githubusercontent.com`만 허용하고 모든 홉을 5홉 안에서 정책으로 검증하며, 탭 바는 드래그 시작 이중 햅틱을 없애고, 숫자·금액 칸은 `-0`·`-000`을 거부하고 입력 초안은 앞뒤 공백을 지운 뒤 길이를 제한합니다. 꽉 찬 메인 캘린더·원탭 기록·되돌리기(Undo)·선명한 크리스탈 유리 탭바·여백 5대 공식·입금 없음 확인·분할 입금·주차별 예상 급여·퇴직금·OCR·백업·리퀴드 글래스 투명도 설정, 권한 2개·불투명 다이얼로그·아이콘 5종·단색 `#FFFFFF`/`#000000` 캔버스는 그대로입니다.
 
-**v0.4.7 추가**: 교차 패치(PadCTS v1.3.1·PadFont v1.3.0·PadRemote v0.1.20) — `AppUpdater.isAllowedCheckUrl`을 이 저장소 경로(`api.github.com/repos/WaraGe/PayCal`·`github.com/WaraGe/PayCal`)로 제한하고, API 확인은 첫 URL을 포함한 모든 홉을 정책으로 검증하며, 200 HTML 폴백은 `tagFromLatestPageBody`로 이 저장소 태그만 읽습니다. 꽉 찬 메인 캘린더·원탭 기록·되돌리기(Undo)·선명한 크리스탈 유리 탭바·여백 5대 공식·입금 없음 확인·분할 입금·주차별 예상 급여·퇴직금·OCR·백업·리퀴드 글래스 투명도 설정, 권한 2개·불투명 다이얼로그·아이콘 5종·단색 `#FFFFFF`/`#000000` 캔버스는 그대로입니다.
+**v0.4.8 추가**: 교차 패치 — AppUpdater `isAllowedDownloadUrl`(저장소 경로 한정·`hasSafePath`·`hasUrlSafeChars`·2,048자 상한·`*.githubusercontent.com` 리터럴 경로 검사)과 `downloadBytes(url, allowed)` 5홉 정책, `TabBarMath.boundaryHapticDue`(45ms 스로틀)·`wasDragging` 드래그 시작 이중 햅틱 방지, NumberInput·MoneyInput `-0`/`-000` 거부와 `draftText` 공백 trim 후 길이 상한, UpdateCenter 서명 지문(`shortFingerprint`)·`notesCollapsible`/`notesFull` 릴리스 노트 접기. 기존 기능과 권한 2개·v3 전용 서명은 그대로입니다.
 
 ## 다운로드 · 설치
 
 <div align="left">
 
-- 릴리스: <https://github.com/WaraGe/PayCal/releases/latest> — `PayCal-0.4.7.apk` 와 `PayCal-0.4.7.apk.sha256`
-- 릴리스 노트: [docs/releases/v0.4.7.md](docs/releases/v0.4.7.md)
+- 릴리스: <https://github.com/WaraGe/PayCal/releases/latest> — `PayCal-0.4.8.apk` 와 `PayCal-0.4.8.apk.sha256`
+- 릴리스 노트: [docs/releases/v0.4.8.md](docs/releases/v0.4.8.md)
 - SHA-256 확인 후 설치하세요. 서명: APK Signature Scheme v3 전용(minSdk 28).
 - 앱 안 `[근무지 · 설정] → 앱 업데이트`에서 새 버전을 확인할 수 있습니다(GitHub `WaraGe/PayCal`, SHA-256 검증 후 설치 화면).
 
@@ -122,7 +122,7 @@ set -a; . /workspace/paycal-keystore/keystore.env; set +a
 apksigner sign --ks "$PAYCAL_KEYSTORE" --ks-type JKS --ks-key-alias "$PAYCAL_KEY_ALIAS" \
   --ks-pass env:PAYCAL_STORE_PASS --key-pass env:PAYCAL_KEY_PASS \
   --v1-signing-enabled false --v2-signing-enabled false --v3-signing-enabled true \
-  --min-sdk-version 28 --out PayCal-0.4.7.apk paycal-unsigned.apk
+  --min-sdk-version 28 --out PayCal-0.4.8.apk paycal-unsigned.apk
 ```
 
 </div>

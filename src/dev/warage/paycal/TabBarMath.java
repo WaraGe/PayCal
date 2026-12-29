@@ -174,11 +174,22 @@ public final class TabBarMath {
    */
   public static int crossedBoundary(float prevPos, float nextPos) {
     if (Float.isNaN(prevPos) || Float.isNaN(nextPos) || prevPos == nextPos) return -1;
+    if (Float.isInfinite(prevPos) || Float.isInfinite(nextPos)) return -1; // v0.4.8: 무한대 좌표도 경계 아님
     int a = (int) Math.floor(prevPos);
     int b = (int) Math.floor(nextPos);
     if (a == b) return -1;
     int boundary = Math.max(a, b);
     return boundary >= 1 ? boundary : -1;
+  }
+
+  /**
+   * v0.4.8 (PadGuard v0.2.7·NextStop v0.1.23 교차 패치): 경계 햅틱을 울려도 되는 순간인지 —
+   * 제스처의 첫 경계(lastMs 0)이거나 지난 경계 햅틱에서 {@link #BOUNDARY_HAPTIC_MIN_MS}(45ms) 이상
+   * 지났을 때만 참. 시계가 뒤로 간 경우(음수 간격)는 허용하지 않는다.
+   */
+  public static boolean boundaryHapticDue(long lastTickMs, long nowMs) {
+    if (lastTickMs <= 0L) return true;
+    return nowMs - lastTickMs >= BOUNDARY_HAPTIC_MIN_MS;
   }
 
   /**

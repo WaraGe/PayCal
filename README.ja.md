@@ -8,18 +8,18 @@
 
 カレンダーに勤務時間を記録し、韓国での給与・手当・控除額・手取りの目安を勤務先ごとに確認できます。
 
-現在のバージョン：**v0.4.7**（`versionCode 47`）· パッケージ `dev.warage.paycal` · ライセンス GPL-3.0-only
+現在のバージョン：**v0.4.8**（`versionCode 48`）· パッケージ `dev.warage.paycal` · ライセンス GPL-3.0-only
 
-**v0.4.7 の新機能**：すべての金額入力欄の `MoneyCheck` 直上に金額補正ステップ・短縮金額チップが付きます — `[−10만] [−1만] [+1만] [+5만] [+10만]`（時給欄は `[−100] [+100] [+500] [+1,000]`）。タップで金額を補正し、範囲超過・負の数は従来どおり即座にインラインエラーで知らせ保存を止めます。更新カードには検証済み `UpdateCenter.latestUrl` を開く `[릴리스 페이지 열기]` ボタンと `설치 요약: SHA-256 00421180c6e7… · 서명 일치` の1行が加わり、`formatBytes` は 999,999 B を `1.00 MB` に繰り上げます。ホームの選択日パネルには「지난주 복사」（先週の同じ曜日をコピー）ボタン、月サマリー帯には押すと給与・統計タブへ移動する給与日 D-day バッジが付きました。
+**v0.4.8 の新機能**：ホームの「지난주 복사」（先週の同じ曜日をコピー）直後に 5 秒間の [되돌리기] バーが表示され、コピーした勤務をまとめて元に戻せます。更新カードには [릴리스 페이지 열기] の横に [주소 복사]・[공유] ボタン、インストール済みアプリと待機中 APK の署名証明書フィンガープリント（`ace365e5…a06470`）、長いリリースノートの [더 보기]/[접기]（開閉状態を保持）、待機中 APK の SHA-256 全文の折りたたみ（[SHA-256 전문 보기]）が付きます。クロスパッチ（PadCTS v1.3.2・PadGuard v0.2.7・NextStop v0.1.23・SmoothOS v0.4.2）— 更新ダウンロードはこのリポジトリのリリースパスと `*.githubusercontent.com` のみ許可し全ホップを 5 ホップ以内でポリシー検証、タブバーはドラッグ開始時の二重ハプティックを解消、数値・金額欄は `-0`・`-000` を拒否し入力ドラフトは前後の空白を除いてから長さを制限します。満杯のメインカレンダー・ワンタップ記録・取り消し(Undo)・鮮明なクリスタルガラスのタブバー・余白 5 大公式・権限 2 つ・不透明ダイアログ・アイコン 5 種・単色 `#FFFFFF`/`#000000` キャンバスはそのままです。
 
-**v0.4.7 追加**：クロスパッチ（PadCTS v1.3.1・PadFont v1.3.0・PadRemote v0.1.20）— `AppUpdater.isAllowedCheckUrl` をこのリポジトリのパス（`api.github.com/repos/WaraGe/PayCal`・`github.com/WaraGe/PayCal`）に限定し、API 確認は最初の URL を含む全ホップをポリシーで検証、200 HTML フォールバックは `tagFromLatestPageBody` でこのリポジトリのタグだけを読みます。鮮やかなクリスタルガラスのタブバー・5 大余白公式・権限 2 つ・不透明ダイアログ・アイコン 5 種・純粋な `#FFFFFF`/`#000000` キャンバスはそのままです。
+**v0.4.8 追加**：クロスパッチ — `AppUpdater.isAllowedDownloadUrl`（このリポジトリのパス限定・`hasSafePath`・`hasUrlSafeChars`・2,048 文字上限・`*.githubusercontent.com` のリテラルパス検査）と `downloadBytes(url, allowed)` の 5 ホップ方針、`TabBarMath.boundaryHapticDue`（45ms スロットル）と `wasDragging` による二重ハプティック防止、NumberInput/MoneyInput の `-0`・`-000` 拒否と `draftText` の trim 後上限、UpdateCenter の署名フィンガープリント（`shortFingerprint`）・`notesCollapsible`/`notesFull`。既存機能・権限 2 つ・v3 専用署名はそのままです。
 
 ## ダウンロードとインストール
 
 <div align="left">
 
-- リリース：<https://github.com/WaraGe/PayCal/releases/latest> — `PayCal-0.4.7.apk` と `PayCal-0.4.7.apk.sha256`
-- リリースノート：[docs/releases/v0.4.7.md](docs/releases/v0.4.7.md)
+- リリース：<https://github.com/WaraGe/PayCal/releases/latest> — `PayCal-0.4.8.apk` と `PayCal-0.4.8.apk.sha256`
+- リリースノート：[docs/releases/v0.4.8.md](docs/releases/v0.4.8.md)
 - インストール前に SHA-256 を確認してください。署名：APK Signature Scheme v3 のみ（minSdk 28）。
 
 </div>
@@ -109,7 +109,7 @@ set -a; . /workspace/paycal-keystore/keystore.env; set +a
 apksigner sign --ks "$PAYCAL_KEYSTORE" --ks-type JKS --ks-key-alias "$PAYCAL_KEY_ALIAS" \
   --ks-pass env:PAYCAL_STORE_PASS --key-pass env:PAYCAL_KEY_PASS \
   --v1-signing-enabled false --v2-signing-enabled false --v3-signing-enabled true \
-  --min-sdk-version 28 --out PayCal-0.4.7.apk paycal-unsigned.apk
+  --min-sdk-version 28 --out PayCal-0.4.8.apk paycal-unsigned.apk
 ```
 
 </div>

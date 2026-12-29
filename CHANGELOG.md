@@ -1,5 +1,37 @@
 # PayCal — Changelog
 
+## v0.4.8 — 2026-12-29
+
+`versionCode 48`. **홈 「지난주 복사」 직후 5초 [되돌리기](복사한 근무 일괄 되돌리기) + 업데이트 카드 마무리(릴리스 주소 복사·공유·서명 키 지문·긴 릴리스 노트 [더 보기]/[접기]·대기 APK SHA-256 접이식) + 교차 패치(AppUpdater isAllowedDownloadUrl·downloadBytes 홉 정책 5홉·탭 바 드래그 시작 이중 햅틱 방지·45ms 스로틀·NumberInput/MoneyInput 「-0」 거부·초안 공백 trim)** — v0.4.7 보고의 v0.4.8 후보 ①②③을 모두 반영하고 심층 감사를 수행했습니다. 기존 기능·데이터·권한 2개·불투명 다이얼로그·아이콘 5종·서명키(v3 전용)·순수 `#FFFFFF`/`#000000` 단색 배경·선명한 크리스탈 유리 하단바는 그대로입니다.
+
+### 1. 「지난주 복사」 일괄 되돌리기 — `ShiftPlanner.copySameWeekdayLastWeekIds` · `HomeCalendar.copyLastWeekUndo`
+- **`ShiftPlanner.copyDayIds`·`copySameWeekdayLastWeekIds`**: 복사 규칙(중복·없어진 근무지 건너뜀, 같은 날짜 복사 안 함)은 그대로 새로 추가한 근무 id 목록을 돌려줍니다. 기존 `copyDay`·`copySameWeekdayLastWeek`(건수)는 그 목록의 크기로 남습니다.
+- **`HomeCalendar.Undo.addedShifts`·`copyLastWeekUndo`**: 복사 직후 스냅샷(시작·종료·휴게·특근·결근)을 담고, `undo`는 **하나라도 바뀌었으면 아무것도 지우지 않고 거절**(경합 보호), 복사본 일부가 이미 사라졌으면 남은 복사본만 지웁니다. `doneText`로 "지난주 복사를 되돌렸습니다"를 안내합니다.
+- **홈·날짜 상세 배선**: `copyLastWeekToSelected`와 「지난주 복사 (같은 요일)」 모두 `render()` 뒤 `pendingUndo = HomeCalendar.copyLastWeekUndo(data, copiedIds)`로 5초 [되돌리기] 막대(`UNDO_SHOW_MS = 5000L`)를 띄웁니다.
+
+### 2. 업데이트 카드 마무리 — 주소 복사·공유 · 서명 키 지문 · 릴리스 노트 접기 · SHA-256 접이식
+- **`[주소 복사]`·`[공유]`**: `[릴리스 페이지 열기]`와 같은 줄. 둘 다 `isAllowedReleasePageUrl(releasePage)`를 다시 확인하고 복사는 클립보드+토스트, 공유는 `shareText("PayCal 릴리스 페이지", releasePage)`로 넘깁니다.
+- **`AppUpdater.shortFingerprint`**: 64자 hex SHA-256의 앞 8자·`…`·뒤 6자(`ace365e5…a06470`), 아니면 빈 문자열. `UpdateCenter.installedSignerFingerprint`·`pendingSignerFingerprint`가 카드에 `설치 서명 키:`·`대기 APK 서명 키:`를 보여 줍니다.
+- **`AppUpdater.notesCollapsible`·`notesFull`**: 정제한 노트가 `NOTES_SUMMARY_CHARS = 140`보다 길면 [더 보기]/[접기] 토글. 펼친 글은 `NOTES_FULL_MAX_CHARS = 4000`자·`NOTES_FULL_MAX_LINES = 200`줄 상한(서로게이트 안전, `…`). 펼침 상태는 `ui` prefs `update_notes_open`에 유지합니다.
+- **대기 APK SHA-256 전문 접이식**: 기본은 `shortSha`, `[SHA-256 전문 보기]`/`[SHA-256 접기]`로 64자 전문을 펼칩니다(`ui` prefs `update_sha_open`).
+
+### 3. 교차 패치·감사 (PadCTS v1.3.2·PadGuard v0.2.7·NextStop v0.1.23·SmoothOS v0.4.2)
+- **`AppUpdater.isAllowedDownloadUrl`·`hasUrlSafeChars`**: 다운로드(APK·`.sha256`)와 모든 홉에 `hasUrlSafeChars`·2,048자 상한·`hasSafePath`를 적용하고, `github.com`은 `/WaraGe/PayCal/releases/download/…`, `api.github.com`은 `/repos/WaraGe/PayCal…`, `*.githubusercontent.com`은 리터럴 경로만 허용(서명 쿼리는 허용 — 실제 302 `Location` 약 946자). loopback http는 테스트 서버 이음새 전용입니다.
+- **`downloadBytes(url, allowed)` 홉 정책**: 공개 진입점은 `AppUpdater::isAllowedDownloadUrl` 정책으로 위임, 테스트 이음새가 첫 URL·모든 홉을 연결 전에 검사합니다. 원문 `Location` 글자 검사 후 현재 주소 기준으로 풀고, `MAX_REDIRECT_HOPS = 5`번 요청에서 멈춥니다.
+- **탭 바**: `TabBarMath.boundaryHapticDue`(45ms 스로틀)·`crossedBoundary` 무한대 방어, `LiquidGlassTabBar` `wasDragging`으로 드래그 시작 동작의 이중 `CLOCK_TICK` 방지, 무한대 좌표 무시.
+- **`NumberInput`·`MoneyInput`**: `-0`·`-000`(·`+0`)을 정수가 아닌 값으로 거부, `draftText`는 앞뒤 공백을 먼저 지운 뒤 길이 상한(18·21자)을 적용해 앞 공백 때문에 뒤 숫자가 잘리던 문제를 수정.
+
+### 4. 저장·검증
+- JVM 단위 테스트 **2,952/2,952 PASS** (기존 2,911 유지 + v0.4.8 회귀, `v048Audit`).
+- 매니페스트 `versionCode 48` / `versionName 0.4.8`, `AppUpdater.USER_AGENT` `PayCal/0.4.8`, `AppFacts.FEATURE_SUMMARY`, `docs/releases/v0.4.8.md`, `docs/SOURCES.md` 45절, 6개 언어 README v0.4.8·`PayCal-0.4.8.apk`.
+- 릴리스 자산 `PayCal-0.4.8.apk`(9,949,977 bytes = 9.95 MB, 1 MB = 1,000,000 B, SHA-256 `10d9358c19e0620e3532d7a1e0e572c8464bdaa81b82716b7203a79b777d61ff`) — GitHub Releases `Latest`. 기존 서명키 재사용(SHA-256 `ace365e5…6470`)·v3 전용·권한 2개 그대로. 용량 표기는 `KB`/`MB`/`GB`만 사용합니다.
+- **실기기 미검증**: OPD2515에서의 복사 되돌리기 막대·업데이트 카드 새 버튼·서명 지문·탭 바 햅틱·`-0` 인라인 오류는 이 빌드 환경(KVM·에뮬레이터 없음)에서 실행 검증하지 못했습니다.
+
+### v0.4.9 개선 후보
+1. **실기기 확인과 되돌리기 감각 다듬기**: OPD2515에서 「지난주 복사」→[되돌리기] 막대 위치·5초·TalkBack 낭독, 업데이트 카드 버튼 3개(태블릿 420dp 3분할 줄바꿈 여부) 확인.
+2. **업데이트 확인 기록·체인지로그 보기**: 마지막 확인 결과 이력 3줄과 릴리스 노트 전문 다이얼로그 `[체인지로그 보기]`.
+3. **홈 반복 기록 묶음**: 「지난주 복사」와 요일 반복 칩을 한 줄로 묶고, 되돌리기 뒤 "다시 복사" 재시도 버튼.
+
 ## v0.4.7 — 2026-12-29
 
 `versionCode 47`. **금액 칸 보정 스텝·단축 금액 칩 + 업데이트 카드 릴리스 페이지 열기·대기 APK 설치 요약 + 홈 「지난주 복사」·급여일 D-day 배지 탭 이동 + 교차 패치(AppUpdater API 첫 URL 포함 전 홉 경로 제한·tagFromLatestPageBody 저장소 스코프·formatBytes 999,999 B→1.00 MB 경계)** — v0.4.6 보고의 v0.4.7 후보 ①②③을 모두 반영했습니다. 기존 기능·데이터·권한 2개·불투명 다이얼로그·아이콘 5종·서명키(v3 전용)·순수 `#FFFFFF`/`#000000` 단색 배경·선명한 크리스탈 유리 하단바는 그대로입니다.

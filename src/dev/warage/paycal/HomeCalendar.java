@@ -326,8 +326,15 @@ public final class HomeCalendar {
   public static final class Undo {
     /** 되돌릴 기록 종류 — "정상 근무 추가" / "연장 +2시간" / "휴무 기록". */
     public String label = "";
+    /** v0.4.8: [되돌리기] 뒤 안내 문장을 따로 정할 때(예: "지난주 복사를 되돌렸습니다"). 비면 label로 만든다. */
+    public String doneText = "";
     /** 새로 추가한 근무 id — 되돌리면 지운다. */
     public String addedShiftId = "";
+    /**
+     * v0.4.8: 지난주 복사처럼 한 번에 여러 근무를 추가했을 때의 스냅샷 — 각 근무가 복사 직후 값
+     * 그대로일 때만 지운다(그 뒤 편집된 근무는 남긴다).
+     */
+    public final List<AddedShift> addedShifts = new ArrayList<>();
     /** 새로 추가한 휴무 id — 되돌리면 지운다. */
     public String addedLeaveId = "";
     /** 종료 시각·휴게·특근 표시를 바꾼 기존 근무 id — 되돌리면 아래 이전 값을 되살린다. */
@@ -347,9 +354,49 @@ public final class HomeCalendar {
     public int newBreakMinutes;
     public boolean newSpecialWork;
 
-    public boolean canUndo() {
-      return !addedShiftId.isEmpty() || !addedLeaveId.isEmpty() || !changedShiftId.isEmpty();
+    /** v0.4.8: 한 번에 추가한(지난주 복사) 근무 하나의 복사 직후 스냅샷. */
+    public static final class AddedShift {
+      public final String id;
+      public final int startMin;
+      public final int endMin;
+      public final int breakMinutes;
+      public final boolean specialWork;
+      public final boolean absent;
+
+      AddedShift(Shift s) {
+        this.id = s.id == null ? "" : s.id;
+        this.startMin = s.startMin;
+        this.endMin = s.endMin;
+        this.breakMinutes = s.breakMinutes;
+        this.specialWork = s.specialWork;
+        this.absent = s.absent;
+      }
     }
+
+    public boolean canUndo() {
+      return !addedShiftId.isEmpty() || !addedLeaveId.isEmpty() || !changedShiftId.isEmpty()
+          || !addedShifts.isEmpty();
+    }
+  }
+
+  /** v0.4.8: 지난주 복사 되돌리기의 기록 이름. */
+  public static final String COPY_LAST_WEEK_LABEL = "지난주 복사";
+
+  /**
+   * v0.4.8: 지난주 복사가 추가한 근무 id 목록으로 한 번에 되돌릴 Undo 스냅샷을 만든다. 복사 직후의
+   * 시작·종료·휴게·특근·결근 값을 그대로 담고, 그 뒤 바뀐 근무는 [되돌리기]가 건드리지 않는다.
+   */
+  public static Undo copyLastWeekUndo(PayData data, List<String> copiedIds) {
+    Undo undo = new Undo();
+    undo.label = COPY_LAST_WEEK_LABEL;
+    undo.doneText = "지난주 복사를 되돌렸습니다";
+    if (data == null || copiedIds == null) return undo;
+    for (String id : copiedIds) {
+      if (id == null || id.isEmpty()) continue;
+      Shift s = data.shift(id);
+      if (s != null) undo.addedShifts.add(new Undo.AddedShift(s));
+    }
+    return undo;
   }
 
   /** 원탭 기록 결과 — 성공 여부와 토스트 문구, 되돌리기 정보. */
@@ -392,6 +439,31 @@ public final class HomeCalendar {
           }
           data.shifts.remove(i);
           changed = true;
+        }
+      }
+    }
+    // v0.4.8: 지난주 복사처럼 한 번에 추가한 근무들 — 하나라도 복사 뒤 다른 입력·편집으로 바뀌었으면
+    // 아무것도 지우지 않고 거절한다(경합 보호). 그대로인 근무만 있으면 전부 지운다.
+    if (!undo.addedShifts.isEmpty()) {
+      for (int k = 0; k < undo.addedShifts.size(); k++) {
+        Undo.AddedShift a = undo.addedShifts.get(k);
+        if (a == null || a.id.isEmpty()) continue;
+        Shift s = data.shift(a.id);
+        if (s == null) continue;
+        if (s.startMin != a.startMin || s.endMin != a.endMin || s.breakMinutes != a.breakMinutes
+            || s.specialWork != a.specialWork || s.absent != a.absent) {
+          return false;
+        }
+      }
+      for (int k = 0; k < undo.addedShifts.size(); k++) {
+        Undo.AddedShift a = undo.addedShifts.get(k);
+        if (a == null || a.id.isEmpty()) continue;
+        for (int i = data.shifts.size() - 1; i >= 0; i--) {
+          Shift s = data.shifts.get(i);
+          if (s != null && a.id.equals(s.id)) {
+            data.shifts.remove(i);
+            changed = true;
+          }
         }
       }
     }
