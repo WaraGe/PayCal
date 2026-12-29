@@ -36,9 +36,9 @@
 
 - JVM 단위 테스트: 기존 3,357 유지 + `v061Audit` 21개 회귀 추가 — **3,378/3,378 PASS**.
 - 매니페스트 `versionCode 61` / `versionName 0.6.1`, `AppUpdater.USER_AGENT` `PayCal/0.6.1`, `AppFacts.FEATURE_SUMMARY`, `docs/SOURCES.md` 58절, 6개 언어 README v0.6.1, `docs/releases/v0.6.1.md`.
-- 릴리스 자산 `PayCal-0.6.1.apk` **TBD bytes = TBD MB** · SHA-256 `TBD` · `.apk.sha256` 83 B — GitHub Releases `Latest` (릴리스 id `TBD`, 자산 id apk `TBD` · sha256 `TBD`).
-- 커밋 `TBD` · annotated tag `v0.6.1` 객체 `TBD`.
-- 라이브 `AppUpdater` 확인(TBD ms): `fetchLatest()` ok·tag `v0.6.1`·`isNewer("0.6.0")=true`·`isNewer("0.6.1")=false`, 실제 GitHub 302 `Location`(TBD자, `release-assets.githubusercontent.com`)·`downloadVerified` TBD B · `.part` 없음 · SHA/구조 일치. 상세 값은 `docs/releases/v0.6.1.md`와 완료 보고에 기록.
+- 릴리스 자산 `PayCal-0.6.1.apk` **9,999,751 bytes = 10.00 MB** (9,999.75 KB) · SHA-256 `33d1a61ebbc732868e3af2296b4890407222535418acdb34d10728b1bc3d2bab` · `.apk.sha256` 83 B — GitHub Releases `Latest` (릴리스 id `502535900`, 자산 id apk `965652427` · sha256 `965652581`).
+- 커밋 `700b366bf2eff55dcdb242966002bbeb21e847a3` · annotated tag `v0.6.1` 객체 `686fa53dd2e4aa0a7d5658a02c9218981f10c160` (docs 후속 커밋이 main을 이어감).
+- 라이브 `AppUpdater` 확인(768 ms, 2026-12-29 23:48 KST 실제 GitHub 응답): `fetchLatest()` ok·tag `v0.6.1`·`isNewer("0.6.0")=true`·`isNewer("0.6.1")=false`·`isNewer("0.6.2")=false`, 실제 GitHub 302 `Location` 947자(서명 쿼리 823자, `release-assets.githubusercontent.com`)·`isAllowedDownloadUrl(location)=true`·`releaseDownloadPath=true`·다른 자산 거절 true·`downloadVerified` 9,999,751 B · 332 ms · `.part` 없음 · SHA/구조 일치 · 재시도 0회. 상세 값은 `docs/releases/v0.6.1.md`와 완료 보고에 기록.
 
 ## v0.6.0 — 2026-12-29
 
