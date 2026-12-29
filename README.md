@@ -8,18 +8,18 @@
 
 <img src="docs/icon.png" width="120" alt="PayCal 아이콘">
 
-현재 버전: **v0.4.9** (`versionCode 49`) · 패키지 `dev.warage.paycal` · 라이선스 GPL-3.0-only
+현재 버전: **v0.5.0** (`versionCode 50`) · 패키지 `dev.warage.paycal` · 라이선스 GPL-3.0-only
 
-**v0.4.9 새 기능**: 업데이트 카드에 최근 확인 결과 3줄(성공/실패·시각·사유)이 남고, 릴리스 노트 전문을 높이 85% 다이얼로그로 여는 [체인지로그 보기] 버튼이 붙습니다. [릴리스 페이지 열기]는 단독 줄, [주소 복사]·[공유]는 둘째 줄로 나눠 600dp 가로 화면에서도 잘리지 않습니다. 홈 선택일 패널의 「지난주 복사」 옆에 월~일 요일 반복 칩이 한 줄로 붙어 선택한 날 근무를 같은 주의 그 요일로 복사하고, 5초 [되돌리기] 뒤에는 [다시 복사] 재시도 막대를 띄웁니다. 교차 패치(PadCTS v1.3.4·PadFont v1.3.2·NextStop v0.1.24) — 업데이트 다운로드 자산 호스트를 `objects.githubusercontent.com`·`release-assets.githubusercontent.com` 정확 일치로 축소(`*.githubusercontent.com` 제거), `DOWNLOAD_URL_MAX` 2,048, 릴리스 노트 마커 선형 정제, 탭 바 햅틱 시계 역행 오버플로 방지, 설치 서명 지문 프로세스 캐시, 대기 SHA-256 64자 hex 검증, 확인 예외 실패 기록, 겹친 Undo 경합 사전 검증. 꽉 찬 메인 캘린더·원탭 기록·되돌리기(Undo)·선명한 크리스탈 유리 탭바·여백 5대 공식·입금 없음 확인·분할 입금·주차별 예상 급여·퇴직금·OCR·백업·리퀴드 글래스 투명도 설정, 권한 2개·불투명 다이얼로그·아이콘 5종·단색 `#FFFFFF`/`#000000` 캔버스는 그대로입니다.
+**v0.5.0 새 기능**: 홈 화면 위젯이 추가됩니다 — 이번 달 예상 실수령액과 급여일 D-day를 요약하고 오늘 [정상]·[휴무]를 위젯에서 바로 원탭 기록합니다(새 권한 0개: PendingIntent + 앱 내부 비공개 리시버 브로드캐스트, 5초 중복 탭 방어, 오늘 이미 기록된 상태 안내). 홈 선택일 패널에는 [월~금] 한 번에 복사 칩이 붙어 같은 주 평일로 근무를 채우고, 이미 기록된 날은 덮어쓰지 않고 건너뛰며 복사한 날·건수와 건너뛴 날 수를 안내하고 5초 [되돌리기]를 띄웁니다. 교차 패치(PadCTS v1.3.5·SmoothOS v0.4.4·PadRemote v0.1.23) — `AppUpdater.isValidAssetSize`/`cleanAssetSize` 자산 크기 상한 검증(0·음수·거대값 거부), `copyToClipboard` null/빈 값 선거부와 반환값에 따른 성공/실패 토스트 구분, 업데이트 노트·SHA-256 펼침 상태 pref 위생. 꽉 찬 메인 캘린더·원탭 기록·되돌리기(Undo)·선명한 크리스탈 유리 탭바·여백 5대 공식·입금 없음 확인·분할 입금·주차별 예상 급여·퇴직금·OCR·백업·리퀴드 글래스 투명도 설정, 권한 2개·불투명 다이얼로그·아이콘 5종·단색 `#FFFFFF`/`#000000` 캔버스는 그대로입니다.
 
-**v0.4.9 추가**: 교차 패치 — `AppUpdater.isAllowedDownloadUrl`·`isTrustedUpdateHost` 정확 호스트 일치(raw/user-images/gist 등 거절, 실제 302 서명 Location 약 945자 통과), `stripLeadingMarker` 선형 마커 스캔, `TabBarMath.boundaryHapticDue` 시계 역행 선검사, `UpdateCenter.installedSignerFingerprint` 프로세스 캐시·`pendingSha` 64자 hex 검증·`startCheck` 예외 기록, `HomeCalendar.undo` 경합 사전 검증, 순수 Java `UpdateHistory`(최신 3건, 손상 값 거절 4KB 상한). 기존 기능과 권한 2개·v3 전용 서명은 그대로입니다.
+**v0.5.0 추가**: 감사 수정 — 잘못된 요일의 복사 되돌리기에서 [다시 복사]가 엉뚱하게 지난주 복사를 실행하던 문제, 위젯 기록과 열려 있던 화면의 데이터 경합(위젯 데이터 변경 표시·내부 브로드캐스트로 다시 읽기), JSON 백업 복사가 실패해도 성공 토스트·백업 시각이 남던 문제. 기존 기능과 권한 2개·v3 전용 서명은 그대로입니다.
 
 ## 다운로드 · 설치
 
 <div align="left">
 
-- 릴리스: <https://github.com/WaraGe/PayCal/releases/latest> — `PayCal-0.4.9.apk` 와 `PayCal-0.4.9.apk.sha256`
-- 릴리스 노트: [docs/releases/v0.4.9.md](docs/releases/v0.4.9.md)
+- 릴리스: <https://github.com/WaraGe/PayCal/releases/latest> — `PayCal-0.5.0.apk` 와 `PayCal-0.5.0.apk.sha256`
+- 릴리스 노트: [docs/releases/v0.5.0.md](docs/releases/v0.5.0.md)
 - SHA-256 확인 후 설치하세요. 서명: APK Signature Scheme v3 전용(minSdk 28).
 - 앱 안 `[근무지 · 설정] → 앱 업데이트`에서 새 버전을 확인할 수 있습니다(GitHub `WaraGe/PayCal`, SHA-256 검증 후 설치 화면).
 
@@ -122,7 +122,7 @@ set -a; . /workspace/paycal-keystore/keystore.env; set +a
 apksigner sign --ks "$PAYCAL_KEYSTORE" --ks-type JKS --ks-key-alias "$PAYCAL_KEY_ALIAS" \
   --ks-pass env:PAYCAL_STORE_PASS --key-pass env:PAYCAL_KEY_PASS \
   --v1-signing-enabled false --v2-signing-enabled false --v3-signing-enabled true \
-  --min-sdk-version 28 --out PayCal-0.4.9.apk paycal-unsigned.apk
+  --min-sdk-version 28 --out PayCal-0.5.0.apk paycal-unsigned.apk
 ```
 
 </div>

@@ -8,18 +8,18 @@
 
 在月曆記錄班次，依工作地點估算韓國的薪資、津貼、扣款和實領金額。
 
-目前版本：**v0.4.9**（`versionCode 49`）· 套件名稱 `dev.warage.paycal` · 授權 GPL-3.0-only
+目前版本：**v0.5.0**（`versionCode 50`）· 套件名稱 `dev.warage.paycal` · 授權 GPL-3.0-only
 
-**v0.4.9 新功能**：更新卡片顯示最近 3 筆檢查結果（成功/失敗·時間·原因），並新增 [체인지로그 보기] 按鈕，在高度上限 85% 的對話框中開啟完整更新說明。[릴리스 페이지 열기] 單獨一行，[주소 복사]·[공유] 放在第二行，在 600 dp 橫向螢幕上也不會被截斷。首頁「지난주 복사」旁新增週一至週日星期重複晶片（單行橫向捲動），可把所選日期的班次複製到同一週的那一天；5 秒 [되돌리기] 之後會出現 [다시 복사] 重試列。交叉補丁（PadCTS v1.3.4·PadFont v1.3.2·NextStop v0.1.24）— 更新下載主機精確限定為 `objects.githubusercontent.com`·`release-assets.githubusercontent.com`（移除 `*.githubusercontent.com`），`DOWNLOAD_URL_MAX` 2,048，更新說明標記線性清理，底欄震動時鐘倒退溢位防護，已安裝簽章指紋行程快取，待安裝 SHA-256 64 位十六進位驗證，檢查例外失敗記錄，重疊 Undo 衝突預先驗證。清晰水晶玻璃底欄·5 大留白公式·2 個權限·不透明對話框·5 種圖示·純 `#FFFFFF`/`#000000` 畫布保持不變。
+**v0.5.0 新功能**：新增主畫面小工具 — 彙整本月預估實領金額與發薪日 D-day，並可在小工具中一鍵記錄今天的 [정상] 或 [휴무]（不新增權限：PendingIntent 到應用內非公開接收器的廣播，5 秒防重複點擊，顯示今天已記錄狀態）。首頁所選日期面板新增 [월~금] 週一至週五一次複製晶片，填滿同一週工作日；已有記錄的日期不覆蓋而是略過，並說明複製天數/件數與略過天數，5 秒 [되돌리기] 可復原。交叉補丁（PadCTS v1.3.5·SmoothOS v0.4.4·PadRemote v0.1.23）— `AppUpdater.isValidAssetSize`/`cleanAssetSize` 資產大小上限驗證（拒絕 0、負數、超大值），`copyToClipboard` 空值預先拒絕並依回傳值區分成功/失敗提示，更新說明與 SHA-256 展開狀態 pref 清理。清晰水晶玻璃底欄·5 大留白公式·2 個權限·不透明對話框·5 種圖示·純 `#FFFFFF`/`#000000` 畫布保持不變。
 
-**v0.4.9 補充**：交叉補丁 — `AppUpdater.isAllowedDownloadUrl`·`isTrustedUpdateHost` 精確主機比對（拒絕 raw/user-images/gist 等，實際約 945 字元的 302 簽章 Location 通過）、`stripLeadingMarker` 線性掃描、`TabBarMath.boundaryHapticDue` 先比較 now<last、`UpdateCenter.installedSignerFingerprint` 行程快取·`pendingSha` 64 位十六進位驗證·`startCheck` 例外記錄、`HomeCalendar.undo` 衝突預檢、純 Java `UpdateHistory`（最近 3 筆、拒絕損壞值、4 KB 上限）。現有功能、2 個權限與 v3 專用簽章保持不變。
+**v0.5.0 補充**：稽核修正 — 無效星期的複製復原後 [다시 복사] 誤執行上週複製的問題；小工具記錄與已開啟畫面之間的資料競爭（髒標記 + 內部廣播重新讀取）；JSON 備份複製失敗仍顯示成功提示與備份時間的問題。現有功能、2 個權限與 v3 專用簽章保持不變。
 
 ## 下載與安裝
 
 <div align="left">
 
-- Releases：<https://github.com/WaraGe/PayCal/releases/latest> — `PayCal-0.4.9.apk` 與 `PayCal-0.4.9.apk.sha256`
-- 版本說明：[docs/releases/v0.4.9.md](docs/releases/v0.4.9.md)
+- Releases：<https://github.com/WaraGe/PayCal/releases/latest> — `PayCal-0.5.0.apk` 與 `PayCal-0.5.0.apk.sha256`
+- 版本說明：[docs/releases/v0.5.0.md](docs/releases/v0.5.0.md)
 - 安裝前請驗證 SHA-256。簽章：僅 APK Signature Scheme v3（minSdk 28）。
 
 </div>
@@ -109,7 +109,7 @@ set -a; . /workspace/paycal-keystore/keystore.env; set +a
 apksigner sign --ks "$PAYCAL_KEYSTORE" --ks-type JKS --ks-key-alias "$PAYCAL_KEY_ALIAS" \
   --ks-pass env:PAYCAL_STORE_PASS --key-pass env:PAYCAL_KEY_PASS \
   --v1-signing-enabled false --v2-signing-enabled false --v3-signing-enabled true \
-  --min-sdk-version 28 --out PayCal-0.4.9.apk paycal-unsigned.apk
+  --min-sdk-version 28 --out PayCal-0.5.0.apk paycal-unsigned.apk
 ```
 
 </div>

@@ -8,18 +8,18 @@
 
 カレンダーに勤務時間を記録し、韓国での給与・手当・控除額・手取りの目安を勤務先ごとに確認できます。
 
-現在のバージョン：**v0.4.9**（`versionCode 49`）· パッケージ `dev.warage.paycal` · ライセンス GPL-3.0-only
+現在のバージョン：**v0.5.0**（`versionCode 50`）· パッケージ `dev.warage.paycal` · ライセンス GPL-3.0-only
 
-**v0.4.9 の新機能**：更新カードに直近 3 件の確認結果（成功/失敗・時刻・理由）が残り、リリースノート全文を高さ上限 85% のダイアログで開く [체인지로그 보기] ボタンが付きます。[릴리스 페이지 열기] は単独の行、[주소 복사]・[공유] は 2 行目に分け、600 dp 横向き画面でも切れません。ホームの「지난주 복사」横に月〜日の曜日リピートチップが 1 行で並び（横スクロール）、選択した日の勤務を同じ週のその曜日へコピーします。5 秒の [되돌리기] の後には [다시 복사] 再試行バーが出ます。クロスパッチ（PadCTS v1.3.4・PadFont v1.3.2・NextStop v0.1.24）— 更新ダウンロードのホストを `objects.githubusercontent.com`・`release-assets.githubusercontent.com` の完全一致に縮小（`*.githubusercontent.com` を削除）、`DOWNLOAD_URL_MAX` 2,048、リリースノートのマーカーを線形処理、タブバーのハプティック時計逆行オーバーフロー防止、インストール済み署名フィンガープリントのプロセスキャッシュ、待機中 SHA-256 の 64 桁 hex 検証、確認例外の失敗記録、重なった Undo の競合事前検証。満杯のメインカレンダー・ワンタップ記録・取り消し(Undo)・鮮明なクリスタルガラスのタブバー・余白 5 大公式・権限 2 つ・不透明ダイアログ・アイコン 5 種・単色 `#FFFFFF`/`#000000` キャンバスはそのままです。
+**v0.5.0 の新機能**：ホーム画面ウィジェットを追加 — 今月の予想手取り額と給料日 D-day をまとめ、今日の [정상]・[휴무] をウィジェットからワンタップで記録します（権限追加 0：PendingIntent からアプリ内の非公開レシーバーへのブロードキャスト、5 秒の連打防止、今日の記録済み状態を表示）。ホームの選択日パネルには [월~금] 月〜金の一括コピーチップが付き、同じ週の平日へ勤務を埋めます。記録済みの日は上書きせずスキップし、コピーした日数・件数とスキップした日数を案内して 5 秒 [되돌리기] を出します。クロスパッチ（PadCTS v1.3.5・SmoothOS v0.4.4・PadRemote v0.1.23）— `AppUpdater.isValidAssetSize`/`cleanAssetSize` の資産サイズ上限検証（0・負数・巨大値を拒否）、`copyToClipboard` の null/空文字の事前拒否と戻り値による成功/失敗トーストの区別、更新ノート・SHA-256 展開状態の pref 整理。満杯のメインカレンダー・ワンタップ記録・取り消し(Undo)・鮮明なクリスタルガラスのタブバー・余白 5 大公式・権限 2 つ・不透明ダイアログ・アイコン 5 種・単色 `#FFFFFF`/`#000000` キャンバスはそのままです。
 
-**v0.4.9 追加**：クロスパッチ — `AppUpdater.isAllowedDownloadUrl`・`isTrustedUpdateHost` の完全ホスト一致（raw/user-images/gist などを拒否、実際の約 945 文字の 302 署名 Location は通過）、`stripLeadingMarker` の線形スキャン、`TabBarMath.boundaryHapticDue` の now<last 先比較、`UpdateCenter.installedSignerFingerprint` プロセスキャッシュ・`pendingSha` 64 桁 hex 検証・`startCheck` 例外記録、`HomeCalendar.undo` 競合事前検証、純粋 Java `UpdateHistory`（直近 3 件・破損値拒否・4 KB 上限）。既存機能・権限 2 つ・v3 専用署名はそのままです。
+**v0.5.0 追加**：監査修正 — 不正な曜日のコピー取り消し後に [다시 복사] が誤って先週コピーを実行していた問題、ウィジェット記録と開いていた画面のデータ競合（変更フラグ + 内部ブロードキャストで再読込）、JSON バックアップのコピーが失敗しても成功トーストとバックアップ時刻が残っていた問題。既存機能・権限 2 つ・v3 専用署名はそのままです。
 
 ## ダウンロードとインストール
 
 <div align="left">
 
-- リリース：<https://github.com/WaraGe/PayCal/releases/latest> — `PayCal-0.4.9.apk` と `PayCal-0.4.9.apk.sha256`
-- リリースノート：[docs/releases/v0.4.9.md](docs/releases/v0.4.9.md)
+- リリース：<https://github.com/WaraGe/PayCal/releases/latest> — `PayCal-0.5.0.apk` と `PayCal-0.5.0.apk.sha256`
+- リリースノート：[docs/releases/v0.5.0.md](docs/releases/v0.5.0.md)
 - インストール前に SHA-256 を確認してください。署名：APK Signature Scheme v3 のみ（minSdk 28）。
 
 </div>
@@ -109,7 +109,7 @@ set -a; . /workspace/paycal-keystore/keystore.env; set +a
 apksigner sign --ks "$PAYCAL_KEYSTORE" --ks-type JKS --ks-key-alias "$PAYCAL_KEY_ALIAS" \
   --ks-pass env:PAYCAL_STORE_PASS --key-pass env:PAYCAL_KEY_PASS \
   --v1-signing-enabled false --v2-signing-enabled false --v3-signing-enabled true \
-  --min-sdk-version 28 --out PayCal-0.4.9.apk paycal-unsigned.apk
+  --min-sdk-version 28 --out PayCal-0.5.0.apk paycal-unsigned.apk
 ```
 
 </div>

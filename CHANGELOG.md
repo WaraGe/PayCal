@@ -1,5 +1,39 @@
 # PayCal — Changelog
 
+## v0.5.0 — 2026-12-29
+
+`versionCode 50`. **홈 화면 위젯·오늘 [정상]·[휴무] 원탭 기록 + 「월~금」 한 번에 복사 + 교차 패치(자산 size 상한 검증·copyToClipboard null/빈 값 거부와 반환값 토스트·업데이트 펼침 상태 pref 위생) + 심층 감사 수정** — v0.4.9 보고의 v0.5.0 후보(홈 화면 위젯·오늘 원탭 기록, 월~금 한 번에 복사)를 반영했습니다. 새 권한 0개(그대로 2개)·기존 데이터·불투명 다이얼로그·아이콘 5종·서명키(v3 전용)·순수 `#FFFFFF`/`#000000` 단색 배경·선명한 크리스탈 유리 하단바는 그대로입니다.
+
+### 1. 홈 화면 위젯 — 이번 달 예상 실수령·급여일 D-day·오늘 원탭 기록
+- **`PayWidget.java` 신설(순수 Java)**: `model(data, today, lastStatus, lastStatusAt, nowMs)`가 이번 달 예상 실수령액(`PayCalculator.calculate` + 이번 달 `PayAdjustment`), 급여일 D-day(`PaydayCountdown.nearest`), 오늘 상태(정상·휴무·휴가·결근·없음), 안내 문장, 접근성 문장을 만듭니다. 마지막 탭 안내는 5분(`STATUS_SHOW_MS = 300_000`) 안에서만 보이고 지나면 오늘 상태 안내로 돌아갑니다. `sanitizeStatus`는 제어·ANSI·FORMAT 문자를 걷어 내고 줄바꿈을 공백으로 접어 80자(서로게이트 안전, `…`)로 자릅니다.
+- **`handleTap(data, today, kind, workplaceId, nowMs, lastTapMs)`**: 기존 `HomeCalendar.addNormal`·`addOff` 규칙을 그대로 쓰고, 5초(`DUP_TAP_MS = 5000`) 안의 중복 탭은 `blockedByCooldown`으로 거절해 아무것도 바꾸지 않습니다(시계 역행·0·음수·`Long.MIN_VALUE` 안전). 마지막으로 쓰던 기본 근무지(`active_workplace_id`)를 기억해 같은 근무지에 기록합니다.
+- **`PayCalWidget`(AppWidgetProvider) · `WidgetActionReceiver`(exported=false)**: `RemoteViews` 레이아웃 `res/layout/widget_paycal.xml`(요약·금액·D-day 배지·오늘 상태·[정상]·[휴무] 버튼 wrap_content + minHeight 48dp·상태 줄), `res/xml/paycal_widget_info.xml`(4×2, 250×110dp, 최소 180×100dp, 30분 갱신 `updatePeriodMillis=1800000`, home_screen). 요약을 누르면 `PendingIntent.getActivity(MainActivity)`로 앱이 열리고, 버튼은 `PendingIntent.getBroadcast(WidgetActionReceiver)` + `FLAG_IMMUTABLE`(새 권한 0). 버튼은 액션 `WIDGET_NORMAL`·`WIDGET_OFF`만 받아 `PayStore.save`·`paycal_widget` prefs(마지막 탭 시각·상태 문장)·`widget_data_dirty` 표시·패키지 한정 `WIDGET_DATA_CHANGED` 내부 브로드캐스트를 남기고 위젯을 다시 그립니다.
+- **MainActivity 연동**: `onResume`에서 내부 브로드캐스트 등록(`RECEIVER_NOT_EXPORTED`), `onPause`에서 해제. `reloadIfWidgetChanged()`가 `widget_data_dirty`를 `SafePrefs`로 읽어 `PayStore.load`·`render`로 다시 읽고(입력 다이얼로그 중엔 미루고 다이얼로그가 닫히면 반영), `saveData()`·`onResume`에서 위젯을 갱신합니다.
+- **위젯 디자인**: `res/drawable/widget_bg.xml`(단색 `op_background`, 1dp `op_outline`, 20dp 모서리), `widget_badge_bg.xml`(`op_primary_container`), `widget_btn_primary_bg.xml`(`op_primary`), `widget_btn_choice_bg.xml`(`op_choice_fill`) — 그라데이션 0%, 누르는 곳마다 48dp 이상 터치, TalkBack `contentDescription`.
+
+### 2. 요일 반복 칩 확장 — `[월~금]` 한 번에 복사
+- **`ShiftPlanner.MON_FRI_MASK`(31) · `maskDayCount` · `WeekdayCopyResult` · `copyToWeekdaysIds(data, source, mask)` · `hasRecordOn`**: 선택한 날 근무를 같은 주의 켜진 요일로 복사합니다. 이미 근무·휴무·휴가가 있는 날은 덮어쓰지 않고 `skippedDates`에 세어 건너뛰고, 실제로 채운 날·건수를 돌려줍니다.
+- **홈 선택일 패널**: 「지난주 복사」 옆에 `[월~금]` 칩(`선택한 날 근무를 이번 주 월~금요일로 한 번에 복사`)을 추가. `copySelectedToWeekdays`가 복사 결과를 `이번 주 N일에 근무 N건을 복사했습니다 · 이미 기록된 N일은 건너뜀`으로 알리고 5초 [되돌리기] 막대를 띄웁니다. `HomeCalendar.copyWeekdaysUndo`·`Undo.retryMask`·`RETRY_WEEKDAYS(-2)`로 되돌린 뒤 [다시 복사]도 같은 요일 묶음을 다시 실행합니다.
+
+### 3. 교차 패치 (PadCTS v1.3.5 · SmoothOS v0.4.4 · PadRemote v0.1.23)
+- **`AppUpdater.MAX_ASSET_BYTES`(=`MAX_APK_BYTES`, 20,971,520 B) · `isValidAssetSize` · `cleanAssetSize`**: 릴리스 자산 `size`가 1~상한 밖(0·음수·거대값)이면 `parseReleaseJson`에서 그 자산을 버리고, `UpdateCenter.latestApkSize`·`startCheck`는 검증된 값만 저장·표시합니다.
+- **`copyToClipboard` null/빈 문자열 선거부 + 반환값**: `boolean`을 돌려주도록 바꾸고 모든 호출부가 `toastCopied(copied, 성공 문구)`로 성공/실패 토스트를 구분합니다. 실패 시 "복사할 내용이 없거나 클립보드에 복사하지 못했습니다".
+- **업데이트 펼침 상태 pref 위생**: `update_notes_version`·`update_sha_apk`를 두어 새 버전이 없거나 버전·대기 APK가 바뀌면 `update_notes_open`·`update_sha_open`을 지웁니다.
+
+### 4. 발견·수정한 실제 버그 (파일 / 원인 / 영향 / 테스트)
+1. **잘못된 요일의 복사 되돌리기 [다시 복사]가 지난주 복사를 실행** (`HomeCalendar.copyWeekdayUndo`): 범위 밖 요일이 `-1`(지난주 복사)로 저장되어 재시도가 엉뚱한 날짜를 복사했습니다 → 유효하지 않은 요일은 `retryDate`를 비워 재시도를 끕니다. 테스트: `v050Audit` 잘못된 요일 재시도 불가.
+2. **위젯 기록과 열려 있던 화면의 데이터 경합** (`MainActivity`): 홈 화면에서 위젯으로 기록한 사이 앱 화면이 옛 데이터를 들고 있으면 다음 `saveData()`가 위젯 기록을 덮어썼습니다 → `widget_data_dirty` 표시 + 패키지 한정 내부 브로드캐스트로 다시 읽고, 입력 다이얼로그 중엔 다이얼로그가 닫힌 뒤 반영합니다.
+3. **자산 size 0·음수·거대값 통과** (`AppUpdater.parseReleaseJson`·`UpdateCenter.latestApkSize`): 음수·`Long.MAX_VALUE` 둔갑(1e300 등)이 업데이트 카드에 그대로 찍히던 문제 → `isValidAssetSize`/`cleanAssetSize`로 거부·정리.
+4. **JSON 백업 복사 실패에도 성공 토스트·백업 시각 기록** (`MainActivity`): `copyToClipboard`가 예외를 조용히 삼키고 호출부는 무조건 성공을 알려 실패한 복사가 성공으로 보이고 `rememberBackupStamp`까지 남았습니다 → 반환값 확인 뒤에만 성공 토스트·스탬프.
+5. **이전 버전 펼침 상태가 새 버전에서도 유지** (`MainActivity`): 새 릴리스 노트가 예전 `update_notes_open=true` 때문에 저절로 길게 펼쳐지고 대기 SHA가 없어도 펼침 키가 남았습니다 → 버전·APK 키로 확인해 정리.
+6. **위젯 5초 방어 시계 역행·수 대입(신규 코드 자체 점검)**: `Long.MIN_VALUE` 마지막 시각에서 `now - last`가 넘쳐 막을 수 있던 경로 → `now < last` 선검사로 방어하고 테스트로 고정.
+
+### 5. 검증
+- JVM 단위 테스트 **3,035/3,035 PASS** (기존 2,980 유지 + v0.5.0 회귀 55개, `v050Audit`).
+- 매니페스트 `versionCode 50` / `versionName 0.5.0`, `AppUpdater.USER_AGENT` `PayCal/0.5.0`, `AppFacts.FEATURE_SUMMARY`, `docs/SOURCES.md` 47절, 6개 언어 README v0.5.0, `docs/releases/v0.5.0.md`.
+- 릴리스 자산 `PayCal-0.5.0.apk` (SHA-256 은 GitHub 릴리스·`downloads/PayCal-0.5.0.apk.sha256` 참조) — GitHub Releases `Latest`.
+- 기존 `/workspace/paycal-keystore/` 서명키 재사용(SHA-256 `ace365e5…6470`)·APK Signature Scheme v3 전용·권한 2개(`INTERNET`, `REQUEST_INSTALL_PACKAGES`) 그대로. 용량 표기는 `KB`/`MB`/`GB`/`TB`만 씁니다.
+
 ## v0.4.9 — 2026-12-29
 
 `versionCode 49`. **업데이트 확인 기록 3줄·[체인지로그 보기] + 업데이트 카드 버튼 2줄 분리 + 홈 반복 기록 묶음(요일 반복 칩·되돌리기 뒤 [다시 복사]) + 교차 패치(다운로드 자산 호스트 objects·release-assets 정확 일치·DOWNLOAD_URL_MAX 2,048·summarizeBody 마커 선형 스캔·boundaryHapticDue 시계 역행 오버플로 방지·설치 서명 지문 프로세스 캐시·대기 SHA-256 64자 hex 검증·확인 예외 실패 기록)** — v0.4.8 보고의 v0.4.9 후보 ①②③을 모두 반영하고 심층 감사를 수행했습니다(겹친 Undo 경합 사전 검증 포함). 기존 기능·데이터·권한 2개·불투명 다이얼로그·아이콘 5종·서명키(v3 전용)·순수 `#FFFFFF`/`#000000` 단색 배경·선명한 크리스탈 유리 하단바는 그대로입니다.

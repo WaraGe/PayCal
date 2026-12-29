@@ -1,0 +1,227 @@
+// SPDX-License-Identifier: GPL-3.0-only
+// PayCal v0.5.0 — 홈 화면 위젯(이번 달 예상 실수령·급여일 D-day·오늘 [정상]/[휴무] 원탭 기록)의
+// 표시 모델과 기록 규칙 (순수 Java, Android 의존 없음).
+package dev.warage.paycal;
+
+import java.time.LocalDate;
+import java.util.ArrayList;
+import java.util.List;
+
+/**
+ * v0.5.0 홈 화면 위젯의 계산·문구·원탭 기록 규칙을 한곳에 모은 순수 Java 로직이다.
+ *
+ * <ul>
+ *   <li>{@link #model} — 이번 달 예상 실수령액({@link PayCalculator}), 급여일 D-day({@link PaydayCountdown}),
+ *       오늘의 기록 상태(정상·휴무·휴가·결근·없음)와 안내 문장을 만든다.</li>
+ *   <li>{@link #handleTap} — 위젯의 [정상]·[휴무] 버튼이 부르는 기록. 기존 {@link HomeCalendar#addNormal}·
+ *       {@link HomeCalendar#addOff} 규칙을 그대로 쓰고, 5초 안의 중복 탭은 아무것도 바꾸지 않고 거절한다.</li>
+ * </ul>
+ *
+ * <p>위젯 버튼은 새 권한 없이 앱 안의 비공개 리시버로 가는 {@code PendingIntent} 브로드캐스트만 쓴다.
+ */
+public final class PayWidget {
+  private PayWidget() {}
+
+  /** 위젯 [정상] 버튼 브로드캐스트 액션. */
+  public static final String ACTION_NORMAL = "dev.warage.paycal.action.WIDGET_NORMAL";
+  /** 위젯 [휴무] 버튼 브로드캐스트 액션. */
+  public static final String ACTION_OFF = "dev.warage.paycal.action.WIDGET_OFF";
+  /** 위젯이 데이터를 바꾼 뒤 열려 있는 화면에 알리는 앱 내부 브로드캐스트 액션(패키지 한정). */
+  public static final String ACTION_DATA_CHANGED = "dev.warage.paycal.action.WIDGET_DATA_CHANGED";
+  /** 위젯 요약을 눌러 MainActivity를 여는 액션. */
+  public static final String ACTION_OPEN = "dev.warage.paycal.action.WIDGET_OPEN";
+
+  /** v0.5.0: 위젯 버튼 5초 중복 탭 방어 창(ms). */
+  public static final long DUP_TAP_MS = 5000L;
+  /** v0.4.9: 마지막 탭 안내 문장을 위젯에 보여 주는 시간(ms). 지나면 오늘 상태 안내로 돌아간다. */
+  public static final long STATUS_SHOW_MS = 300_000L;
+  /** v0.5.0: 위젯 상태 줄 글자 상한. */
+  public static final int STATUS_MAX_CHARS = 80;
+
+  /** 기존 앱 데이터 prefs 이름({@link PayStore#PREFS_APP})과 위젯 자체 상태 prefs 이름. */
+  public static final String PREFS_WIDGET = "paycal_widget";
+  /** 마지막 위젯 버튼 탭 시각(ms). */
+  public static final String KEY_LAST_TAP_MS = "last_tap_ms";
+  /** 마지막 탭 결과 안내 문장. */
+  public static final String KEY_STATUS_TEXT = "status_text";
+  /** 마지막 탭 결과 안내 시각(ms). */
+  public static final String KEY_STATUS_AT = "status_at";
+  /** MainActivity가 마지막으로 쓰던 기본 근무지 id(위젯 원탭 기록이 같은 근무지를 쓴다). */
+  public static final String KEY_ACTIVE_WORKPLACE = "active_workplace_id";
+  /** 위젯이 데이터를 바꿨음을 열려 있는 MainActivity에 알리는 앱 데이터 prefs 표시. */
+  public static final String KEY_WIDGET_DIRTY = "widget_data_dirty";
+
+  public static final String KIND_NORMAL = "normal";
+  public static final String KIND_OFF = "off";
+
+  /** 오늘 기록 상태. */
+  public static final int STATE_NONE = 0;
+  public static final int STATE_NORMAL = 1;
+  public static final int STATE_OFF = 2;
+  public static final int STATE_LEAVE = 3;
+  public static final int STATE_ABSENT = 4;
+
+  /** 위젯이 그리는 한 벌의 문구. */
+  public static final class Model {
+    public String monthLabel = "";
+    public String amount = "";
+    public String dday = "";
+    public String today = "";
+    public String status = "";
+    public String a11y = "";
+    public int todayState = STATE_NONE;
+
+    public boolean hasDday() {
+      return dday != null && !dday.isEmpty();
+    }
+  }
+
+  /** 위젯 버튼 탭 결과. */
+  public static final class TapResult {
+    public final boolean changed;
+    public final boolean blocked;
+    public final String message;
+
+    TapResult(boolean changed, boolean blocked, String message) {
+      this.changed = changed;
+      this.blocked = blocked;
+      this.message = message == null ? "" : message;
+    }
+  }
+
+  private static final String[] WEEKDAY_KO = {"월", "화", "수", "목", "금", "토", "일"};
+
+  /**
+   * v0.5.0: 위젯에 보여 줄 이번 달 예상 실수령액·급여일 D-day·오늘 상태·안내 문장을 만든다.
+   *
+   * @param lastStatus 마지막 버튼 탭 결과 문장(없으면 null/빈 값)
+   * @param lastStatusAt 그 문장이 만들어진 시각(ms)
+   * @param nowMs 지금 시각(ms) — 5분({@link #STATUS_SHOW_MS}) 안의 탭 결과만 보여 준다
+   */
+  public static Model model(PayData data, LocalDate today, String lastStatus, long lastStatusAt, long nowMs) {
+    Model m = new Model();
+    LocalDate day = today == null ? LocalDate.now() : today;
+    List<Workplace> workplaces = data == null ? new ArrayList<Workplace>() : data.workplaces;
+    List<Shift> shifts = data == null ? new ArrayList<Shift>() : data.shifts;
+    List<PayAdjustment> adjustments = data == null ? null : data.adjustments;
+
+    LocalDate[] range = PayCycle.calendarMonth(day.getYear(), day.getMonthValue());
+    PayCalculator.Result r = PayCalculator.calculate(workplaces, shifts, range[0], range[1], null,
+        adjustments, PayAdjustment.monthKey(day.getYear(), day.getMonthValue()));
+    long net = r == null ? 0L : Math.max(0L, r.net);
+    m.monthLabel = day.getMonthValue() + "월 예상 실수령";
+    m.amount = PayRules.won(net) + "원";
+    PaydayCountdown pc = PaydayCountdown.nearest(workplaces, day);
+    m.dday = pc == null ? "" : pc.badgeLabel();
+
+    String iso = day.toString();
+    List<Shift> dayShifts = new ArrayList<>();
+    for (Shift s : shifts) if (s != null && iso.equals(s.date)) dayShifts.add(s);
+    List<LeaveEntry> dayLeaves = data == null ? new ArrayList<LeaveEntry>() : data.leavesOn(iso);
+    Shift work = HomeCalendar.firstWorkingShift(dayShifts);
+    Shift leaveShift = HomeCalendar.firstLeaveShift(dayShifts);
+    int absent = 0;
+    int workCount = 0;
+    for (Shift s : dayShifts) {
+      if (s == null) continue;
+      if (s.absent) absent++;
+      else if (!s.isLeave()) workCount++;
+    }
+    String dateLabel = "오늘 " + day.getMonthValue() + "/" + day.getDayOfMonth() + " ("
+        + WEEKDAY_KO[day.getDayOfWeek().getValue() - 1] + ")";
+
+    if (work != null) {
+      m.todayState = STATE_NORMAL;
+      String tag = work.specialWork ? "특근 " : "정상 ";
+      String time = work.timeLabel();
+      if (workCount > 1) time = time + " 외 " + (workCount - 1) + "건";
+      m.today = dateLabel + " · " + tag + time;
+    } else if (leaveShift != null) {
+      m.todayState = STATE_LEAVE;
+      m.today = dateLabel + " · " + leaveShift.leaveLabel();
+    } else if (absent > 0) {
+      m.todayState = STATE_ABSENT;
+      m.today = dateLabel + " · 결근";
+    } else if (LeaveBalance.hasOffEntry(dayLeaves, iso)) {
+      m.todayState = STATE_OFF;
+      m.today = dateLabel + " · 휴무";
+    } else if (!dayLeaves.isEmpty()) {
+      m.todayState = STATE_LEAVE;
+      m.today = dateLabel + " · " + dayLeaves.get(0).kindLabel();
+    } else {
+      m.todayState = STATE_NONE;
+      m.today = dateLabel + " · 아직 기록 없음";
+    }
+
+    String guide;
+    if (m.todayState == STATE_NORMAL) guide = "오늘은 이미 정상 근무가 기록되어 있습니다";
+    else if (m.todayState == STATE_OFF) guide = "오늘은 이미 휴무로 기록되어 있습니다";
+    else if (m.todayState == STATE_LEAVE) guide = "오늘은 휴가로 기록되어 있습니다 · 앱에서 확인하세요";
+    else if (m.todayState == STATE_ABSENT) guide = "오늘은 결근으로 기록되어 있습니다 · 앱에서 수정하세요";
+    else guide = "오늘 [정상] 또는 [휴무]를 눌러 바로 기록하세요";
+
+    String status = sanitizeStatus(lastStatus);
+    if (!status.isEmpty() && statusFresh(lastStatusAt, nowMs)) m.status = status;
+    else m.status = guide;
+
+    StringBuilder a11y = new StringBuilder();
+    a11y.append(m.monthLabel).append(' ').append(m.amount);
+    if (m.hasDday()) a11y.append(", 급여일 ").append(m.dday);
+    a11y.append(", ").append(m.today).append(", ").append(m.status);
+    m.a11y = a11y.toString();
+    return m;
+  }
+
+  /** v0.5.0: 마지막 탭 안내 시각이 지금부터 {@link #STATUS_SHOW_MS} 안인지(시계 역행·0 이하는 버림). */
+  public static boolean statusFresh(long statusAtMs, long nowMs) {
+    return statusAtMs > 0L && nowMs >= statusAtMs && nowMs - statusAtMs < STATUS_SHOW_MS;
+  }
+
+  /** v0.5.0: 위젯 상태 줄 정리 — 제어·ANSI·FORMAT 문자 제거(cleanText), 줄바꿈 공백, 80자 상한(서로게이트 안전). */
+  public static String sanitizeStatus(String raw) {
+    if (raw == null) return "";
+    String s = AppUpdater.cleanText(raw).replace('\n', ' ').replace('\t', ' ').trim();
+    while (s.contains("  ")) s = s.replace("  ", " ");
+    if (s.length() <= STATUS_MAX_CHARS) return s;
+    int cut = STATUS_MAX_CHARS - 1;
+    if (cut > 0 && Character.isHighSurrogate(s.charAt(cut - 1))) cut--;
+    return s.substring(0, Math.max(0, cut)) + "\u2026";
+  }
+
+  /**
+   * v0.5.0: 위젯 버튼 5초 중복 탭 방어. 마지막 처리 시각에서 5초({@link #DUP_TAP_MS}) 안이면 참.
+   * 시계가 뒤로 간 경우(now &lt; last)와 0·음수 값은 막지 않는다.
+   */
+  public static boolean blockedByCooldown(long nowMs, long lastTapMs) {
+    if (lastTapMs <= 0L || nowMs <= 0L) return false;
+    if (nowMs < lastTapMs) return false;
+    return nowMs - lastTapMs < DUP_TAP_MS;
+  }
+
+  /**
+   * v0.5.0: 위젯 [정상]·[휴무] 원탭 기록. 기존 {@link HomeCalendar#addNormal}·{@link HomeCalendar#addOff}를
+   * 그대로 쓰고, 5초 안의 중복 탭은 아무것도 바꾸지 않고 {@code blocked=true}로 돌려준다.
+   *
+   * @param kind {@link #KIND_NORMAL} 또는 {@link #KIND_OFF}
+   * @param workplaceId 마지막으로 쓰던 기본 근무지(없거나 보관됐으면 첫 비보관 근무지)
+   */
+  public static TapResult handleTap(PayData data, LocalDate today, String kind, String workplaceId,
+      long nowMs, long lastTapMs) {
+    if (data == null || today == null) return new TapResult(false, false, "기록할 수 없습니다");
+    boolean normal = KIND_NORMAL.equals(kind);
+    boolean off = KIND_OFF.equals(kind);
+    if (!normal && !off) return new TapResult(false, false, "알 수 없는 요청입니다");
+    if (blockedByCooldown(nowMs, lastTapMs)) {
+      return new TapResult(false, true, "방금 눌렀습니다 · 5초 뒤에 다시 눌러 주세요");
+    }
+    String wid = HomeCalendar.quickWorkplaceId(data.workplaces, workplaceId);
+    if (wid == null) return new TapResult(false, false, "먼저 근무지를 추가해 주세요");
+    HomeCalendar.QuickResult qr = normal
+        ? HomeCalendar.addNormal(data, today.toString(), wid)
+        : HomeCalendar.addOff(data, today.toString(), wid);
+    if (qr == null || !qr.ok) {
+      return new TapResult(false, false, qr == null ? "기록할 수 없습니다" : qr.message);
+    }
+    return new TapResult(true, false, qr.message);
+  }
+}

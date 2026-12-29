@@ -171,7 +171,8 @@ final class UpdateCenter {
   /** v0.4.6: 마지막 확인이 알려 준 APK 자산 크기(바이트). 모르면 0. */
   static long latestApkSize(Context c) {
     long v = num(c, KEY_LATEST_SIZE, 0L);
-    return v < 0L ? 0L : v;
+    // v0.5.0 교차 패치: 0·음수·상한(MAX_ASSET_BYTES) 초과는 저장된 값이라도 믿지 않는다.
+    return AppUpdater.isValidAssetSize(v) ? v : 0L;
   }
 
   /** v0.4.6: 캐시에 받아 둔 검증된 대기 APK 파일에서 읽은 메타데이터(네트워크·설치 없이). */
@@ -437,7 +438,7 @@ final class UpdateCenter {
                 ok = true;
                 release = r.release;
                 AppUpdater.Asset apkAsset = AppUpdater.pickApkAsset(r.release, r.release.version);
-                long apkSize = apkAsset == null ? 0L : apkAsset.size;
+                long apkSize = apkAsset == null ? 0L : AppUpdater.cleanAssetSize(apkAsset.size);
                 prefs(app)
                     .edit()
                     .putLong(KEY_LAST_CHECK, now)

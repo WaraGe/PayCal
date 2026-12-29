@@ -128,6 +128,35 @@ public final class ShiftPlanner {
   /** v0.4.9: 홈 요일 반복 복사 칩 라벨(0=월 … 6=일). */
   public static final String[] WEEKDAY_CHIPS_KO = {"월", "화", "수", "목", "금", "토", "일"};
 
+  /** v0.5.0: 「월~금」 한 번에 복사 비트 마스크(0=월 … 4=금). */
+  public static final int MON_FRI_MASK = (1 << 0) | (1 << 1) | (1 << 2) | (1 << 3) | (1 << 4);
+
+  /** v0.5.0: 월~금 한 번에 복사 결과 — 복사한 근무 id·채운 날짜·이미 기록이 있어 건너뛴 날짜. */
+  public static final class WeekdayCopyResult {
+    /** 새로 추가한 근무 id(복사 순서). */
+    public final java.util.List<String> addedIds = new java.util.ArrayList<>();
+    /** 실제로 근무를 채운 대상 날짜(ISO). */
+    public final java.util.List<String> filledDates = new java.util.ArrayList<>();
+    /** 이미 근무·휴무 기록이 있어 건너뛴 대상 날짜(ISO) — 덮어쓰지 않는다. */
+    public final java.util.List<String> skippedDates = new java.util.ArrayList<>();
+
+    public int copiedShifts() {
+      return addedIds.size();
+    }
+
+    public int copiedDays() {
+      return filledDates.size();
+    }
+
+    public int skippedDays() {
+      return skippedDates.size();
+    }
+
+    public boolean anyCopied() {
+      return !addedIds.isEmpty();
+    }
+  }
+
   /**
    * v0.4.9: {@code source}가 속한 주(월~일)에서 {@code weekdayMon0}(0=월 … 6=일) 요일의 날짜.
    * 잘못된 요일이거나 이미 같은 날이면 null.
@@ -147,6 +176,57 @@ public final class ShiftPlanner {
     LocalDate target = weekdayTarget(source, weekdayMon0);
     if (data == null || source == null || target == null) return new java.util.ArrayList<>();
     return copyDayIds(data, source, target);
+  }
+
+  /**
+   * v0.5.0: 「월~금」 한 번에 복사 — {@code mask}에 켜진 요일(0=월 … 6=일) 중 선택한 날과 같은 요일을
+   * 뺀 같은 주의 날짜에 선택한 날 근무를 복사한다. 이미 근무나 휴무·휴가 기록이 있는 날은 덮어쓰지 않고
+   * 건너뛰어 {@link WeekdayCopyResult#skippedDates}에 센다. 복사 규칙은 기존 {@link #copyDayIds} 그대로다.
+   */
+  public static WeekdayCopyResult copyToWeekdaysIds(PayData data, LocalDate source, int mask) {
+    WeekdayCopyResult out = new WeekdayCopyResult();
+    if (data == null || source == null) return out;
+    boolean hasSource = false;
+    String srcIso = source.toString();
+    for (Shift s : data.shifts) {
+      if (s != null && srcIso.equals(s.date)) { hasSource = true; break; }
+    }
+    if (!hasSource) return out;
+    for (int wd = 0; wd < 7; wd++) {
+      if ((mask & (1 << wd)) == 0) continue;
+      LocalDate target = weekdayTarget(source, wd);
+      if (target == null) continue;
+      String tgtIso = target.toString();
+      if (hasRecordOn(data, tgtIso)) {
+        out.skippedDates.add(tgtIso);
+        continue;
+      }
+      java.util.List<String> added = copyDayIds(data, source, target);
+      if (!added.isEmpty()) {
+        out.addedIds.addAll(added);
+        out.filledDates.add(tgtIso);
+      }
+    }
+    return out;
+  }
+
+  /** v0.5.0: 그 날짜에 근무·휴무·휴가 기록이 하나라도 있는지 — 「월~금」 복사가 덮어쓰지 않도록 거르는 기준. */
+  public static boolean hasRecordOn(PayData data, String dateIso) {
+    if (data == null || dateIso == null) return false;
+    for (Shift s : data.shifts) {
+      if (s != null && dateIso.equals(s.date)) return true;
+    }
+    for (LeaveEntry e : data.leaves) {
+      if (e != null && dateIso.equals(e.date)) return true;
+    }
+    return false;
+  }
+
+  /** v0.5.0: 비트 마스크에서 켜진 요일 수(0=월 … 6=일, 범위 밖 비트는 무시). */
+  public static int maskDayCount(int mask) {
+    int n = 0;
+    for (int wd = 0; wd < 7; wd++) if ((mask & (1 << wd)) != 0) n++;
+    return n;
   }
 
   /**

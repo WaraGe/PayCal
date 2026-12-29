@@ -3,4 +3,15 @@
 <resources>
   <string name="app_name">PayCal</string>
   <string name="app_tagline">근무시간 · 시급 · 주휴수당 캘린더</string>
+  <!-- v0.5.0 홈 화면 위젯 -->
+  <string name="widget_label">PayCal 오늘 기록</string>
+  <string name="widget_description">이번 달 예상 실수령액·급여일 D-day와 오늘 정상·휴무 원탭 기록</string>
+  <string name="widget_title_default">이번 달 예상 실수령</string>
+  <string name="widget_amount_default">0원</string>
+  <string name="widget_today_default">오늘 · 아직 기록 없음</string>
+  <string name="widget_status_default">오늘 [정상] 또는 [휴무]를 눌러 바로 기록하세요</string>
+  <string name="widget_btn_normal">정상</string>
+  <string name="widget_btn_off">휴무</string>
+  <string name="widget_btn_normal_desc">오늘 정상 근무로 기록</string>
+  <string name="widget_btn_off_desc">오늘 휴무로 기록</string>
 </resources>

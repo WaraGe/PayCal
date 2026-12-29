@@ -359,10 +359,13 @@ public final class HomeCalendar {
      */
     public String retryDate = "";
     /**
-     * v0.4.9: 재시도 종류 — {@code -1}이면 「지난주 복사」(같은 요일 7일 전), {@code 0…6}(월…일)이면
-     * 선택한 날 근무를 이번 주 그 요일로 복사. 범위 밖 값은 -1로 본다.
+     * v0.4.9: 재시도 종류 — {@link #RETRY_LAST_WEEK}이면 「지난주 복사」(같은 요일 7일 전), {@code 0…6}(월…일)이면
+     * 선택한 날 근무를 이번 주 그 요일로 복사, {@link #RETRY_WEEKDAYS}이면 이번 주 여러 요일({@link #retryMask})로
+     * 한 번에 복사. 범위 밖 값은 재시도 불가로 본다.
      */
     public int retryWeekday = -1;
+    /** v0.5.0: {@link #RETRY_WEEKDAYS} 재시도가 복사할 요일 비트 마스크(0=월 … 6=일). */
+    public int retryMask = 0;
 
     /** v0.4.8: 한 번에 추가한(지난주 복사) 근무 하나의 복사 직후 스냅샷. */
     public static final class AddedShift {
@@ -391,6 +394,10 @@ public final class HomeCalendar {
 
   /** v0.4.8: 지난주 복사 되돌리기의 기록 이름. */
   public static final String COPY_LAST_WEEK_LABEL = "지난주 복사";
+  /** v0.4.9: [다시 복사] 종류 — 지난주 같은 요일 복사. */
+  public static final int RETRY_LAST_WEEK = -1;
+  /** v0.5.0: [다시 복사] 종류 — 이번 주 여러 요일(월~금 등) 한 번에 복사. */
+  public static final int RETRY_WEEKDAYS = -2;
 
   /**
    * v0.4.8: 지난주 복사가 추가한 근무 id 목록으로 한 번에 되돌릴 Undo 스냅샷을 만든다. 복사 직후의
@@ -425,7 +432,29 @@ public final class HomeCalendar {
     undo.label = "요일 반복 복사";
     undo.doneText = "요일 복사를 되돌렸습니다";
     undo.retryDate = sourceDateIso == null ? "" : sourceDateIso.trim();
-    undo.retryWeekday = weekdayMon0 >= 0 && weekdayMon0 <= 6 ? weekdayMon0 : -1;
+    // v0.5.0 감사: 잘못된 요일(-1·7 등)은 재시도를 끈다 — 예전에는 -1이 되어 [다시 복사]가
+    // 엉뚱하게 「지난주 복사」를 실행했다.
+    if (weekdayMon0 >= 0 && weekdayMon0 <= 6) {
+      undo.retryWeekday = weekdayMon0;
+    } else {
+      undo.retryWeekday = RETRY_LAST_WEEK;
+      undo.retryDate = "";
+    }
+    return undo;
+  }
+
+  /**
+   * v0.5.0: 「월~금」 한 번에 복사한 근무들의 되돌리기 + [다시 복사](같은 요일 비트 마스크로 다시 복사).
+   * mask에 유효한 요일이 없으면 재시도 날짜를 비워 [다시 복사]를 띄우지 않는다.
+   */
+  public static Undo copyWeekdaysUndo(PayData data, List<String> copiedIds, String sourceDateIso, int mask) {
+    Undo undo = copyLastWeekUndo(data, copiedIds);
+    int cleanMask = mask & 0x7F;
+    undo.label = "요일 반복 복사";
+    undo.doneText = "요일 복사를 되돌렸습니다";
+    undo.retryWeekday = RETRY_WEEKDAYS;
+    undo.retryMask = cleanMask;
+    undo.retryDate = (sourceDateIso == null || cleanMask == 0) ? "" : sourceDateIso.trim();
     return undo;
   }
 

@@ -13,6 +13,8 @@ import java.util.Set;
 /** 기기 저장(SharedPreferences 문자열 한 칸)과 JSON 백업·CSV 내보내기. */
 public final class PayStore {
   public static final String KEY_DATA = "paycal_data_v1";
+  /** v0.5.0: 앱 데이터 prefs 파일 이름 — MainActivity와 홈 화면 위젯(WidgetActionReceiver)이 함께 쓴다. */
+  public static final String PREFS_APP = "paycal";
   public static final String APP_ID = "PayCal";
   /** v0.0.8: JSON 백업 파일 제안 이름 접두·접미. */
   public static final String BACKUP_FILE_PREFIX = "PayCal-backup-";

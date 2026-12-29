@@ -7,10 +7,12 @@ import android.Manifest;
 import android.app.Activity;
 import android.app.Dialog;
 import android.content.ActivityNotFoundException;
+import android.content.BroadcastReceiver;
 import android.content.ClipData;
 import android.content.ClipboardManager;
 import android.content.Context;
 import android.content.Intent;
+import android.content.IntentFilter;
 import android.content.SharedPreferences;
 import android.content.pm.PackageManager;
 import android.content.res.ColorStateList;
@@ -86,7 +88,7 @@ public final class MainActivity extends Activity {
   };
   private static final String[] TAB_LABELS = {"캘린더", "급여·통계", "스캔", "설정"};
 
-  private static final String PREFS_APP = "paycal";
+  private static final String PREFS_APP = PayStore.PREFS_APP;
   private static final String KEY_CLOCKIN_AT = "clockin_at";
   private static final String KEY_CLOCKIN_WORKPLACE = "clockin_workplace";
 
@@ -225,6 +227,10 @@ public final class MainActivity extends Activity {
   /** v0.4.4: 되돌리기 막대가 보이는 시간(ms). */
   private static final long UNDO_SHOW_MS = 5000L;
 
+  // v0.5.0: 홈 화면 위젯 원탭 기록을 열려 있는 화면에 바로 반영하는 앱 내부 브로드캐스트 수신기.
+  private BroadcastReceiver widgetDataReceiver;
+  private boolean widgetReceiverRegistered;
+
   /** 근무 편집 입력칸을 인스턴스 상태용 Bundle로 뽑는다. */
   private interface ShiftDraftCapture {
     Bundle capture();
@@ -332,6 +338,12 @@ public final class MainActivity extends Activity {
     lastNightMode = getResources().getConfiguration().uiMode & Configuration.UI_MODE_NIGHT_MASK;
     lastFontScale = getResources().getConfiguration().fontScale;
     lastDensity = getResources().getDisplayMetrics().density;
+    // v0.5.0: 새로 시작했을 때(상태 없음) 마지막으로 쓰던 기본 근무지를 되살린다 — 홈 화면 위젯의
+    // [정상]·[휴무] 원탭 기록도 같은 근무지를 쓴다.
+    if (state == null) {
+      String savedWid = SafePrefs.getString(appPrefs().getAll(), PayWidget.KEY_ACTIVE_WORKPLACE, "");
+      if (savedWid != null && !savedWid.isEmpty() && data.workplace(savedWid) != null) activeWorkplaceId = savedWid;
+    }
     if (activeWorkplaceId == null || data.workplace(activeWorkplaceId) == null) {
       activeWorkplaceId = data.workplaces.isEmpty() ? "" : data.workplaces.get(0).id;
     }
@@ -446,6 +458,8 @@ public final class MainActivity extends Activity {
     setIntent(intent);
     handleIncomingShare(intent);
     consumePendingShare();
+    // v0.5.0: 위젯 버튼으로 데이터가 바뀌었으면 화면을 최신으로 다시 그린다.
+    reloadIfWidgetChanged();
   }
 
   @Override
@@ -510,6 +524,11 @@ public final class MainActivity extends Activity {
       launchPendingInstall();
     }
     scheduleTimerTick();
+    // v0.5.0: 홈 화면 위젯 — 열려 있는 동안 위젯 원탭 기록을 바로 반영하도록 내부 브로드캐스트를 받고,
+    // 자리를 비운 사이 위젯이 바꾼 기록이 있으면 불러와 다시 그린다. 위젯도 지금 달· 오늘로 새로 그린다.
+    registerWidgetReceiver();
+    reloadIfWidgetChanged();
+    PayCalWidget.updateAll(this);
     // v0.1.3: 복사한 문서 글자 배너는 스캔 탭 카드에 있다.
     boolean clipChanged = refreshClipboardDoc();
     // v0.2.1: 다른 앱에 다녀오는 사이 날짜가 바뀌었으면(자정) 달력의 '오늘' 표시·'오늘' 버튼 선택·급여일 D-day·요약을
@@ -522,7 +541,54 @@ public final class MainActivity extends Activity {
   protected void onPause() {
     super.onPause();
     resumed = false;
+    unregisterWidgetReceiver();
     main.removeCallbacks(timerTick);
+  }
+
+  /** v0.5.0: 위젯 데이터 변경 내부 브로드캐스트(패키지 한정·비공개 수신기)를 등록한다. */
+  private void registerWidgetReceiver() {
+    if (widgetReceiverRegistered) return;
+    if (widgetDataReceiver == null) {
+      widgetDataReceiver = new BroadcastReceiver() {
+        @Override public void onReceive(Context context, Intent intent) {
+          if (intent == null || !PayWidget.ACTION_DATA_CHANGED.equals(intent.getAction())) return;
+          reloadIfWidgetChanged();
+        }
+      };
+    }
+    IntentFilter filter = new IntentFilter(PayWidget.ACTION_DATA_CHANGED);
+    try {
+      if (Build.VERSION.SDK_INT >= 33) registerReceiver(widgetDataReceiver, filter, Context.RECEIVER_NOT_EXPORTED);
+      else registerReceiver(widgetDataReceiver, filter);
+      widgetReceiverRegistered = true;
+    } catch (RuntimeException ignored) {
+    }
+  }
+
+  private void unregisterWidgetReceiver() {
+    if (!widgetReceiverRegistered) return;
+    widgetReceiverRegistered = false;
+    try {
+      unregisterReceiver(widgetDataReceiver);
+    } catch (RuntimeException ignored) {
+    }
+  }
+
+  /**
+   * v0.5.0: 홈 화면 위젯이 데이터를 바꿨으면(표시가 true) 저장소에서 다시 읽어 화면을 갱신한다.
+   * 입력 다이얼로그가 열려 있는 동안에는 기존 입력 객체를 건드리지 않도록 다음 기회로 미룬다.
+   */
+  private void reloadIfWidgetChanged() {
+    if (!alive()) return;
+    if (!SafePrefs.getBoolean(appPrefs().getAll(), PayWidget.KEY_WIDGET_DIRTY, false)) return;
+    if (activeDialog != null && activeDialog.isShowing()) return;
+    appPrefs().edit().putBoolean(PayWidget.KEY_WIDGET_DIRTY, false).apply();
+    data = PayStore.load(storage());
+    if (!payFilter.isEmpty() && data.workplace(payFilter) == null) payFilter = "";
+    if (activeWorkplaceId == null || data.workplace(activeWorkplaceId) == null) {
+      activeWorkplaceId = data.workplaces.isEmpty() ? "" : data.workplaces.get(0).id;
+    }
+    render();
   }
 
   @Override
@@ -659,6 +725,9 @@ public final class MainActivity extends Activity {
 
   private void saveData() {
     PayStore.save(storage(), data);
+    // v0.5.0: 위젯 원탭 기록이 같은 기본 근무지를 쓰도록 기억하고, 홈 화면 위젯을 지금 데이터로 새로 그린다.
+    appPrefs().edit().putString(PayWidget.KEY_ACTIVE_WORKPLACE, activeWorkplaceId == null ? "" : activeWorkplaceId).apply();
+    PayCalWidget.updateAll(this);
   }
 
   private long clockInAt() {
@@ -711,12 +780,25 @@ public final class MainActivity extends Activity {
     return pendingScrollY;
   }
 
-  private void copyToClipboard(String text, String label) {
+  /**
+   * v0.5.0: 클립보드 복사 — null·빈 문자열은 시도하지 않고 false. 클립보드를 얻지 못하거나 복사 중
+   * 예외가 나도 false를 돌려줘 호출부가 성공/실패 토스트를 구분한다(예전에는 조용히 삼키고 성공 토스트를 띄웠다).
+   */
+  private boolean copyToClipboard(String text, String label) {
+    if (text == null || text.isEmpty()) return false;
     try {
       ClipboardManager cm = (ClipboardManager) getSystemService(Context.CLIPBOARD_SERVICE);
-      if (cm != null) cm.setPrimaryClip(ClipData.newPlainText(label, text));
-    } catch (RuntimeException ignored) {
+      if (cm == null) return false;
+      cm.setPrimaryClip(ClipData.newPlainText(label == null ? "PayCal" : label, text));
+      return true;
+    } catch (RuntimeException e) {
+      return false;
     }
+  }
+
+  /** v0.5.0: copyToClipboard 결과에 따라 성공/실패 토스트를 구분한다. */
+  private void toastCopied(boolean copied, String successMessage) {
+    toast(copied ? successMessage : "복사할 내용이 없거나 클립보드에 복사하지 못했습니다");
   }
 
   /** 다른 앱으로 텍스트를 공유한다(v0.0.3 — 정산 내역·CSV를 메신저·메모앱으로 보낼 때). */
@@ -2980,6 +3062,12 @@ public final class MainActivity extends Activity {
         LinearLayout.LayoutParams.WRAP_CONTENT, dp(UiTokens.MIN_TOUCH_DP));
     copyLastWeekLp.setMargins(0, 0, dp(UiTokens.SPACE_8_DP), 0);
     repeatRow.addView(copyLastWeek, copyLastWeekLp);
+    // v0.5.0: 「월~금」 한 번에 복사 칩 — 이미 기록된 날은 건너뛰고 복사한 날·건수·건너뛴 날을 알려 준다.
+    TextView monFriChip = choiceChip("월~금", false,
+        () -> copySelectedToWeekdays(date, ShiftPlanner.MON_FRI_MASK));
+    monFriChip.setMinWidth(dp(UiTokens.MIN_TOUCH_DP));
+    monFriChip.setContentDescription("선택한 날 근무를 이번 주 월~금요일로 한 번에 복사");
+    repeatRow.addView(monFriChip);
     for (int wi = 0; wi < ShiftPlanner.WEEKDAY_CHIPS_KO.length; wi++) {
       final int weekday = wi;
       String wdLabel = ShiftPlanner.WEEKDAY_CHIPS_KO[wi];
@@ -3051,16 +3139,42 @@ public final class MainActivity extends Activity {
   }
 
   /**
-   * v0.4.9: 복사 되돌리기 뒤 [다시 복사] 재시도 — 같은 원본 날짜에서 지난주 복사(-1) 또는 같은 주 요일
-   * 복사(0…6)를 다시 실행한다.
+   * v0.5.0: 「월~금」 한 번에 복사 — 선택한 날 근무를 같은 주 월~금요일로 복사한다. 이미 근무·휴무·휴가가
+   * 기록된 날은 덮어쓰지 않고 건너뛰며, 복사한 날·건수와 건너뛴 날 수를 안내하고 5초 [되돌리기]를 띄운다.
    */
-  private void retryCopy(String dateIso, int weekday) {
+  private void copySelectedToWeekdays(LocalDate date, int mask) {
+    if (data.workplaces.isEmpty()) {
+      toast("먼저 근무지를 추가해 주세요");
+      return;
+    }
+    ShiftPlanner.WeekdayCopyResult res = ShiftPlanner.copyToWeekdaysIds(data, date, mask);
+    if (res.anyCopied()) {
+      saveData();
+      render();
+      pendingUndo = HomeCalendar.copyWeekdaysUndo(data, res.addedIds, date.toString(), mask);
+      String msg = "이번 주 " + res.copiedDays() + "일에 근무 " + res.copiedShifts() + "건을 복사했습니다";
+      if (res.skippedDays() > 0) msg = msg + " · 이미 기록된 " + res.skippedDays() + "일은 건너뜀";
+      if (pendingUndo.canUndo()) showUndoBar(msg);
+      else toast(msg);
+    } else if (res.skippedDays() > 0) {
+      toast("이미 기록된 " + res.skippedDays() + "일은 건너뛰었습니다 · 복사할 새 날이 없습니다");
+    } else {
+      toast("이번 주에 복사할 새 날이 없습니다");
+    }
+  }
+
+  /**
+   * v0.4.9: 복사 되돌리기 뒤 [다시 복사] 재시도 — 같은 원본 날짜에서 지난주 복사(-1), 같은 주 요일
+   * 복사(0…6), 또는 여러 요일 한 번에 복사(-2, mask)를 다시 실행한다.
+   */
+  private void retryCopy(String dateIso, int weekday, int mask) {
     LocalDate d = parseDateInput(dateIso);
     if (d == null) {
       toast("날짜를 읽을 수 없어 다시 복사하지 못했습니다");
       return;
     }
     if (weekday >= 0 && weekday <= 6) copySelectedToWeekday(d, weekday);
+    else if (weekday == HomeCalendar.RETRY_WEEKDAYS) copySelectedToWeekdays(d, mask);
     else copyLastWeekToSelected(d);
   }
 
@@ -3197,7 +3311,7 @@ public final class MainActivity extends Activity {
       // v0.4.9: 복사 되돌리기 뒤에는 5초 [다시 복사] 재시도 막대 — 원래 복사를 한 번에 다시 한다.
       if (HomeCalendar.hasCopyRetry(u)) {
         showActionBar(undone, "다시 복사", undone + ". 같은 복사를 다시 하기",
-            () -> retryCopy(u.retryDate, u.retryWeekday));
+            () -> retryCopy(u.retryDate, u.retryWeekday, u.retryMask));
       } else {
         toast(undone);
       }
@@ -5040,11 +5154,16 @@ public final class MainActivity extends Activity {
 
   /** 다른 다이얼로그 뒤에 밀려 있던 자동 업데이트 안내를 띄운다. */
   private void flushDeferredUpdateDialog() {
-    if (!alive() || deferredUpdateDialog == null) return;
+    if (!alive() || deferredUpdateDialog == null) {
+      // v0.5.0: 위젯 기록 변경이 다이얼로그 뒤에 밀려 있었으면 다이얼로그가 닫힌 지금 반영한다.
+      reloadIfWidgetChanged();
+      return;
+    }
     if (activeDialog != null && activeDialog.isShowing()) return;
     AppUpdater.ReleaseInfo rel = deferredUpdateDialog;
     deferredUpdateDialog = null;
     showUpdateDialog(rel);
+    reloadIfWidgetChanged();
   }
 
   private void confirmDeleteShift(final Shift s) {
@@ -6138,8 +6257,8 @@ public final class MainActivity extends Activity {
     // 명세서 텍스트 복사·공유 (기존 복사·공유 도우미 재사용) — v0.3.9: 실제 입금 비교 절 포함
     LinearLayout exportRow = Views.actions(card);
     Views.button(exportRow, "명세서 텍스트 복사", () -> {
-      copyToClipboard(Payslip.text(payYear, payMonth, r, depositSummaryFor(r)), "PayCal 예상 급여명세서");
-      toast("예상 급여명세서를 복사했습니다");
+      boolean copied = copyToClipboard(Payslip.text(payYear, payMonth, r, depositSummaryFor(r)), "PayCal 예상 급여명세서");
+      toastCopied(copied, "예상 급여명세서를 복사했습니다");
     });
     Views.button(exportRow, "명세서 공유", () -> shareText("PayCal 예상 급여명세서",
         Payslip.text(payYear, payMonth, r, depositSummaryFor(r))));
@@ -6291,8 +6410,8 @@ public final class MainActivity extends Activity {
         toast("차액이 있을 때만 문의 문구를 만들 수 있습니다");
         return;
       }
-      copyToClipboard(draft, DepositInquiry.title(payYear, payMonth));
-      toast("급여 확인 문의 문구를 복사했습니다");
+      boolean copied = copyToClipboard(draft, DepositInquiry.title(payYear, payMonth));
+      toastCopied(copied, "급여 확인 문의 문구를 복사했습니다");
     });
     inquiryCopy.setContentDescription("급여 확인 문의 문구 복사");
     Button inquiryShare = compactActionButton("문의 문구 공유", ACTION_TONE_TONAL, () -> {
@@ -7250,8 +7369,8 @@ public final class MainActivity extends Activity {
       if (comparison != null && comparison.rows.length > 0) {
         copyText += "\n[퇴직 시점 비교]\n" + comparison.text() + "\n";
       }
-      copyToClipboard(copyText, "PayCal 퇴직금 계산");
-      toast("퇴직금 계산 결과를 클립보드에 복사했습니다");
+      boolean copied = copyToClipboard(copyText, "PayCal 퇴직금 계산");
+      toastCopied(copied, "퇴직금 계산 결과를 클립보드에 복사했습니다");
     });
     copySeveranceBtn.setContentDescription(Severance.COPY_LABEL);
     LinearLayout.LayoutParams copySeveranceLp = new LinearLayout.LayoutParams(-1, -2);
@@ -7359,8 +7478,8 @@ public final class MainActivity extends Activity {
     LinearLayout er1 = Views.actions(ex);
     Views.primaryButton(er1, "CSV 급여명세서 복사", () -> {
       String csv = PayStore.exportCsv(data, exportResult, exportTitle, exportDeposit);
-      copyToClipboard(csv, "PayCal 급여명세서");
-      toast("CSV 급여명세서를 클립보드에 복사했습니다");
+      boolean copied = copyToClipboard(csv, "PayCal 급여명세서");
+      toastCopied(copied, "CSV 급여명세서를 클립보드에 복사했습니다");
     });
     Views.button(er1, "CSV 파일로 저장", () -> {
       String csv = "\uFEFF" + PayStore.exportCsv(data, exportResult, exportTitle, exportDeposit);
@@ -7389,14 +7508,19 @@ public final class MainActivity extends Activity {
     LinearLayout erText = Views.actions(ex);
     Views.primaryButton(erText, "정산 내역 텍스트 복사", () -> {
       String text = PayStore.exportSummaryText(data, exportResult, exportTitle, exportDeposit);
-      copyToClipboard(text, "PayCal 정산 내역");
-      toast("정산 내역 텍스트를 클립보드에 복사했습니다");
+      boolean copied = copyToClipboard(text, "PayCal 정산 내역");
+      toastCopied(copied, "정산 내역 텍스트를 클립보드에 복사했습니다");
     });
     Views.divider(ex);
     LinearLayout er2 = Views.actions(ex);
     Views.primaryButton(er2, "JSON 백업 복사", () -> {
       String json = PayStore.encode(data);
-      copyToClipboard(json, "PayCal 백업");
+      // v0.5.0 감사: 복사에 성공했을 때만 백업 시각을 남긴다(예전에는 빈 값·실패에도 성공 토스트와 스탬프가 남았다).
+      boolean copied = copyToClipboard(json, "PayCal 백업");
+      if (!copied) {
+        toast("복사할 내용이 없거나 클립보드에 복사하지 못했습니다");
+        return;
+      }
       toast("JSON 백업을 클립보드에 복사했습니다");
       // v0.1.7: 마지막 JSON 백업 시각·건수를 카드에 남긴다.
       rememberBackupStamp();
@@ -7799,12 +7923,12 @@ public final class MainActivity extends Activity {
     // 복사: 기기 안에서만 만들고 버튼을 누를 때만 클립보드로 보낸다(새 권한·자동 전송 없음).
     LinearLayout copyActions = Views.actions(box);
     Views.primaryButton(copyActions, "연간 요약 텍스트 복사", () -> {
-      copyToClipboard(ys.text(), "PayCal 연간 요약 " + year + "년");
-      toast(year + "년 연간 요약 텍스트를 복사했습니다");
+      boolean copied = copyToClipboard(ys.text(), "PayCal 연간 요약 " + year + "년");
+      toastCopied(copied, year + "년 연간 요약 텍스트를 복사했습니다");
     });
     Views.button(copyActions, "연간 요약 CSV 복사", () -> {
-      copyToClipboard(ys.csv(), "PayCal 연간 요약 " + year + "년 CSV");
-      toast(year + "년 연간 요약 CSV를 복사했습니다");
+      boolean copiedCsv = copyToClipboard(ys.csv(), "PayCal 연간 요약 " + year + "년 CSV");
+      toastCopied(copiedCsv, year + "년 연간 요약 CSV를 복사했습니다");
     });
     Views.caption(box, YearSummary.CAPTION);
   }
@@ -7835,8 +7959,8 @@ public final class MainActivity extends Activity {
     card.addView(previewView);
     LinearLayout row = Views.actions(card);
     Views.button(row, "근무표 복사", () -> {
-      copyToClipboard(text, "PayCal 근무표");
-      toast("월간 근무표를 복사했습니다");
+      boolean copied = copyToClipboard(text, "PayCal 근무표");
+      toastCopied(copied, "월간 근무표를 복사했습니다");
     });
     Views.button(row, "근무표 공유", () -> shareText("PayCal 근무표", text));
     Views.caption(card, "근무 기록이나 휴무·휴가를 바꾸면 이 근무표도 바로 갱신됩니다.");
@@ -10529,6 +10653,10 @@ public final class MainActivity extends Activity {
   private static final String KEY_UPDATE_NOTES_OPEN = "update_notes_open";
   /** v0.4.8: 대기 APK SHA-256 전문 펼침 상태를 기억하는 ui prefs 키. */
   private static final String KEY_UPDATE_SHA_OPEN = "update_sha_open";
+  /** v0.5.0: 노트 펼침 상태가 어느 새 버전에 속하는지 — 버전이 바뀌면 펼침 상태를 지운다. */
+  private static final String KEY_UPDATE_NOTES_VERSION = "update_notes_version";
+  /** v0.5.0: SHA-256 펼침 상태가 어느 대기 APK에 속하는지 — 파일이 바뀌거나 없으면 펼침 상태를 지운다. */
+  private static final String KEY_UPDATE_SHA_APK = "update_sha_apk";
 
   private void buildUpdateCard(LinearLayout page) {
     LinearLayout card = Views.card(page);
@@ -10547,6 +10675,14 @@ public final class MainActivity extends Activity {
     long last = UpdateCenter.lastCheckedMs(this);
     String latest = UpdateCenter.latestVersion(this);
     String err = UpdateCenter.lastError(this);
+    final boolean hasNewVersion = UpdateCenter.available(this) && !latest.isEmpty();
+    // v0.5.0 pref 위생: 새 버전이 없으면(확인 전·최신·실패) 이전에 펼쳐 둔 노트 상태를 지운다.
+    if (!hasNewVersion) {
+      SharedPreferences uiPrefs = getSharedPreferences("ui", MODE_PRIVATE);
+      if (uiPrefs.contains(KEY_UPDATE_NOTES_OPEN) || uiPrefs.contains(KEY_UPDATE_NOTES_VERSION)) {
+        uiPrefs.edit().remove(KEY_UPDATE_NOTES_OPEN).remove(KEY_UPDATE_NOTES_VERSION).apply();
+      }
+    }
     if (last <= 0L) {
       Views.body(card, "아직 업데이트를 확인하지 않았습니다.");
     } else {
@@ -10575,7 +10711,13 @@ public final class MainActivity extends Activity {
         // 펼친 상태는 ui prefs에 기억해 다시 그리기·언어 전환 뒤에도 유지한다.
         final String notesBody = UpdateCenter.latestBody(this);
         final SharedPreferences uiPrefs = getSharedPreferences("ui", MODE_PRIVATE);
+        // v0.5.0 pref 위생: 새 버전이 바뀌면 지난 버전에서 펼쳐 둔 노트 상태를 지운다(새 노트가 저절로 펼쳐지지 않게).
+        String notesVersion = SafePrefs.getString(uiPrefs.getAll(), KEY_UPDATE_NOTES_VERSION, "");
+        if (!latest.equals(notesVersion)) {
+          uiPrefs.edit().remove(KEY_UPDATE_NOTES_OPEN).putString(KEY_UPDATE_NOTES_VERSION, latest).apply();
+        }
         final boolean collapsible = AppUpdater.notesCollapsible(notesBody);
+        if (!collapsible) uiPrefs.edit().remove(KEY_UPDATE_NOTES_OPEN).apply();
         final boolean expanded = collapsible && uiPrefs.getBoolean(KEY_UPDATE_NOTES_OPEN, false);
         if (expanded) notes = AppUpdater.notesFull(notesBody);
         if (!notes.isEmpty()) Views.body(card, "릴리스 노트: " + notes);
@@ -10605,13 +10747,25 @@ public final class MainActivity extends Activity {
     }
 
     String pending = UpdateCenter.pendingApk(this);
+    // v0.5.0 pref 위생: 대기 APK가 없으면 SHA-256 펼침 상태를 지운다.
+    if (pending.isEmpty()) {
+      SharedPreferences uiPrefs = getSharedPreferences("ui", MODE_PRIVATE);
+      if (uiPrefs.contains(KEY_UPDATE_SHA_OPEN) || uiPrefs.contains(KEY_UPDATE_SHA_APK)) {
+        uiPrefs.edit().remove(KEY_UPDATE_SHA_OPEN).remove(KEY_UPDATE_SHA_APK).apply();
+      }
+    }
     if (!pending.isEmpty()) {
       Views.caption(card, "받아 둔 업데이트: " + pending);
       String sha = UpdateCenter.pendingSha(this);
       int signer = UpdateCenter.signerState(this, pending);
+      final SharedPreferences uiPrefs = getSharedPreferences("ui", MODE_PRIVATE);
       if (sha != null && !sha.isEmpty()) {
         // v0.4.8: SHA-256 전문은 접이식 — 기본은 짧은 요약(shortSha), [SHA-256 전문 보기]로 펼친다.
-        final SharedPreferences uiPrefs = getSharedPreferences("ui", MODE_PRIVATE);
+        // v0.5.0 pref 위생: 대기 APK 파일이 바뀌면 지난 파일의 펼침 상태를 지운다.
+        String shaApk = SafePrefs.getString(uiPrefs.getAll(), KEY_UPDATE_SHA_APK, "");
+        if (!pending.equals(shaApk)) {
+          uiPrefs.edit().remove(KEY_UPDATE_SHA_OPEN).putString(KEY_UPDATE_SHA_APK, pending).apply();
+        }
         final boolean shaOpen = uiPrefs.getBoolean(KEY_UPDATE_SHA_OPEN, false);
         Views.caption(card, "SHA-256 검증 통과: " + (shaOpen ? sha : AppUpdater.shortSha(sha)));
         // v0.4.7 (PadCTS v1.2.9 교차 패치): 한 줄 설치 요약 — 짧은 SHA-256 + 서명 일치 비교.
@@ -10621,6 +10775,9 @@ public final class MainActivity extends Activity {
           uiPrefs.edit().putBoolean(KEY_UPDATE_SHA_OPEN, !shaOpen).apply();
           render();
         });
+      } else if (uiPrefs.contains(KEY_UPDATE_SHA_OPEN) || uiPrefs.contains(KEY_UPDATE_SHA_APK)) {
+        // v0.5.0 pref 위생: 대기 SHA-256이 없으면 펼침 상태를 남기지 않는다.
+        uiPrefs.edit().remove(KEY_UPDATE_SHA_OPEN).remove(KEY_UPDATE_SHA_APK).apply();
       }
       // v0.4.6: 받아 둔 검증 APK 파일에서 직접 읽은 메타 정보(버전·버전 코드·최소 SDK·용량).
       UpdateCenter.PendingMeta meta = UpdateCenter.pendingMeta(this, pending);
@@ -10675,8 +10832,8 @@ public final class MainActivity extends Activity {
       // v0.4.8: 릴리스 페이지 주소를 클립보드로 복사하거나 다른 앱으로 공유한다(둘 다 같은 검증을 거친다).
       Views.button(rr, "주소 복사", () -> {
         if (!AppUpdater.isAllowedReleasePageUrl(releasePage)) return;
-        copyToClipboard(releasePage, "PayCal 릴리스 페이지");
-        toast("릴리스 페이지 주소를 복사했습니다");
+        boolean copied = copyToClipboard(releasePage, "PayCal 릴리스 페이지");
+        toastCopied(copied, "릴리스 페이지 주소를 복사했습니다");
       });
       Views.button(rr, "공유", () -> {
         if (!AppUpdater.isAllowedReleasePageUrl(releasePage)) return;
@@ -10698,8 +10855,9 @@ public final class MainActivity extends Activity {
       i.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
       startActivity(i);
     } catch (RuntimeException e) {
-      copyToClipboard(url, "PayCal 릴리스 페이지");
-      toast("브라우저를 열 수 없어 릴리스 주소를 복사했습니다");
+      boolean copied = copyToClipboard(url, "PayCal 릴리스 페이지");
+      if (copied) toast("브라우저를 열 수 없어 릴리스 주소를 복사했습니다");
+      else toast("브라우저를 열 수 없고 릴리스 주소도 복사하지 못했습니다");
     }
   }
 

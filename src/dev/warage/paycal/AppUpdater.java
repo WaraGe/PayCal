@@ -47,7 +47,7 @@ public final class AppUpdater {
   public static final String RELEASES_DOWNLOAD_BASE =
       "https://github.com/" + REPO + "/releases/download/";
   /** User-Agent sent with every update request. */
-  public static final String USER_AGENT = "PayCal/0.4.9";
+  public static final String USER_AGENT = "PayCal/0.5.0";
   /** v0.4.6: 리다이렉트를 직접 따라갈 때 최대 홉 수 — API 확인·태그 확인·다운로드 모두 같은 상한(5홉). */
   public static final int MAX_REDIRECT_HOPS = 5;
   /**
@@ -61,6 +61,11 @@ public final class AppUpdater {
   public static final int DOWNLOAD_TIMEOUT_MS = 20000;
   /** Maximum APK size accepted from the update asset (sanity cap). */
   public static final int MAX_APK_BYTES = 20 * 1024 * 1024;
+  /**
+   * v0.5.0 (PadCTS v1.3.5·SmoothOS v0.4.4·PadRemote v0.1.23 교차 패치): 릴리스 자산 size 상한(바이트).
+   * APK 상한과 같은 값이며, 이 범위 밖(0·음수·거대값)의 size는 손상·조작된 API 응답으로 보고 거부한다.
+   */
+  public static final long MAX_ASSET_BYTES = MAX_APK_BYTES;
   /** Automatic check interval: once a day after a successful check. */
   public static final long CHECK_INTERVAL_MS = 24L * 60L * 60L * 1000L;
   /** After a failed check (offline / 403), try again quietly this much sooner than a full day. */
@@ -499,7 +504,14 @@ public final class AppUpdater {
         String assetName = str(m.get("name"));
         if (assetName.isEmpty()) continue;
         String url = str(m.get("browser_download_url"));
-        long size = num(m.get("size"));
+        // v0.5.0 교차 패치: size가 있으면 0·음수·상한(MAX_ASSET_BYTES) 초과를 거부해 그 자산을 버린다.
+        // (예전에는 음수·Long.MAX_VALUE·Infinity 둔갑 값이 그대로 카드에 "9,223,372.04 TB"처럼 찍혔다.)
+        long size = 0L;
+        Object rawSize = m.get("size");
+        if (rawSize != null) {
+          size = num(rawSize);
+          if (!isValidAssetSize(size)) continue;
+        }
         String digest = str(m.get("digest"));
         assets.add(new Asset(assetName, url, size, digest));
       }
@@ -534,6 +546,19 @@ public final class AppUpdater {
     if (o instanceof Number) return true;
     if (o instanceof String) return isAsciiInt(((String) o).trim());
     return false;
+  }
+
+  /**
+   * v0.5.0 교차 패치: 자산 size 상한 검증 — 1바이트 이상 {@link #MAX_ASSET_BYTES} 이하만 유효하다.
+   * 0·음수·거대값(Long.MAX_VALUE·Infinity 둔갑 포함)은 거부한다.
+   */
+  public static boolean isValidAssetSize(long size) {
+    return size > 0L && size <= MAX_ASSET_BYTES;
+  }
+
+  /** v0.5.0 교차 패치: 유효한 자산 size만 그대로 돌려주고 0·음수·상한 초과는 0(모름)으로 정리한다. */
+  public static long cleanAssetSize(long size) {
+    return isValidAssetSize(size) ? size : 0L;
   }
 
   private static String str(Object o) {

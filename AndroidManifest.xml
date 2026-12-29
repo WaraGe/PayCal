@@ -2,8 +2,8 @@
 <!-- SPDX-License-Identifier: GPL-3.0-only -->
 <manifest xmlns:android="http://schemas.android.com/apk/res/android"
     package="dev.warage.paycal"
-    android:versionCode="49"
-    android:versionName="0.4.9">
+    android:versionCode="50"
+    android:versionName="0.5.0">
   <uses-sdk android:minSdkVersion="28" android:targetSdkVersion="35"/>
 
   <!-- Minimal permissions only:
@@ -140,5 +140,25 @@
         android:authorities="dev.warage.paycal.payslips"
         android:exported="false"
         android:grantUriPermissions="true"/>
+
+    <!-- v0.5.0: Home-screen widget (AppWidgetProvider) — this month's estimated take-home pay,
+         payday D-day and today's [정상]/[휴무] one-tap record. No new permission: the buttons are
+         PendingIntent broadcasts to the app-private non-exported WidgetActionReceiver below. -->
+    <receiver
+        android:name=".PayCalWidget"
+        android:exported="true"
+        android:label="@string/widget_label">
+      <intent-filter>
+        <action android:name="android.appwidget.action.APPWIDGET_UPDATE"/>
+      </intent-filter>
+      <meta-data
+          android:name="android.appwidget.provider"
+          android:resource="@xml/paycal_widget_info"/>
+    </receiver>
+
+    <!-- v0.5.0: Widget [정상]/[휴무] button actions only — app-private, not exported. -->
+    <receiver
+        android:name=".WidgetActionReceiver"
+        android:exported="false"/>
   </application>
 </manifest>
