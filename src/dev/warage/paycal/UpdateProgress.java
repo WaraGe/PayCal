@@ -26,6 +26,15 @@ public final class UpdateProgress {
   /** 콜백을 보내는 최소 간격(ms) — 같은 퍼센트라도 이 시간이 지나면 받은 용량을 갱신한다. */
   public static final long MIN_INTERVAL_MS = 150L;
 
+  /** v0.5.8: [다운로드 취소] 뒤 결과가 도착할 때까지 카드가 보여 주는 고정 상태 문구. */
+  public static final String CANCEL_TEXT = "취소하는 중…";
+  /** v0.5.8: 취소 요청이 없었음. */
+  public static final int CANCEL_NONE = 0;
+  /** v0.5.8: 취소 요청이 워커에 전달되어 다운로드가 취소로 끝났음. */
+  public static final int CANCEL_DONE = 1;
+  /** v0.5.8: 취소를 눌렀지만 그 사이 다운로드·검증이 이미 끝나 취소하지 못했음. */
+  public static final int CANCEL_TOO_LATE = 2; 
+
   /** 전체 크기를 알 때만 실제 퍼센트를 보여 줄 수 있다. */
   public static boolean isDeterminate(long total) {
     return total > 0;
@@ -52,6 +61,45 @@ public final class UpdateProgress {
     double mb = Math.max(0L, bytes) / BYTES_PER_MB;
     if (Double.isNaN(mb) || Double.isInfinite(mb)) mb = 0.0;
     return String.format(Locale.ROOT, "%.1f", mb);
+  }
+
+  /**
+   * v0.5.8: 취소 중 상태 문구 — 이 상태 동안에는 진행률 콜백이 와도 화면을 바꾸지 않는다(진행률 동결).
+   */
+  public static String cancelLine() {
+    return CANCEL_TEXT;
+  }
+
+  /**
+   * v0.5.8: 취소가 실제로 끝난 뒤의 안내 — {@code 업데이트 다운로드를 취소했습니다 (124ms)}.
+   * 취소 소요 시간을 모르면(0 이하·범위 밖) 괄호를 붙이지 않는다.
+   */
+  public static String cancelDoneLine(long cancelMs) {
+    long ms = cancelMs > 0L && cancelMs <= 3_600_000L ? cancelMs : 0L;
+    return ms > 0L ? "업데이트 다운로드를 취소했습니다 (" + ms + "ms)" : "업데이트 다운로드를 취소했습니다";
+  }
+
+  /** v0.5.8: 취소를 눌렀지만 이미 다운로드·검증이 끝난 경우의 안내 — 설치 화면을 열지 않고 받아 둔 APK를 남긴다. */
+  public static String cancelTooLateLine() {
+    return "다운로드가 이미 끝나 취소하지 못했습니다 — 받은 업데이트는 [업데이트 설치]에서 설치할 수 있습니다";
+  }
+
+  /**
+   * v0.5.8: 취소 요청과 결과의 조합 — 취소 요청이 없었으면 {@link #CANCEL_NONE}, 취소했는데 결과가 성공이면
+   * {@link #CANCEL_TOO_LATE}(설치 화면을 열지 않는다), 취소로 interrupted 실패면 {@link #CANCEL_DONE}.
+   * 취소 요청 뒤 다른 이유로 실패했으면 취소 결과가 아니므로 {@link #CANCEL_NONE}.
+   */
+  public static int cancelOutcome(boolean cancelRequested, boolean ok, boolean interrupted) {
+    if (!cancelRequested) return CANCEL_NONE;
+    if (ok) return CANCEL_TOO_LATE;
+    return interrupted ? CANCEL_DONE : CANCEL_NONE;
+  }
+
+  /**
+   * v0.5.8: 진행 줄 선택 — 취소 중이면 진행률(%) 대신 {@link #cancelLine()}을 유지한다.
+   */
+  public static String busyLineFor(boolean canceling, long done, long total) {
+    return canceling ? cancelLine() : busyLine(done, total);
   }
 
   /**

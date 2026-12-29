@@ -8,7 +8,11 @@
 
 <img src="docs/icon.png" width="120" alt="PayCal 아이콘">
 
-현재 버전: **v0.5.7** (`versionCode 57`) · 패키지 `dev.warage.paycal` · 라이선스 GPL-3.0-only
+현재 버전: **v0.5.8** (`versionCode 58`) · 패키지 `dev.warage.paycal` · 라이선스 GPL-3.0-only
+
+**v0.5.8 새 기능**: 확인 기록에 실패가 **2건 이상**이면 각 실패 줄 아래에 해당 분류의 **다음 행동** caption(`다음 행동: …` — 오프라인·HTTP 403·시간 초과는 기존 안내 문장, 그 밖의 실패는 `일시적인 오류일 수 있어요. 잠시 뒤 [업데이트 확인]을 다시 눌러 주세요.`)을 보여 주고, 실패 상세 다이얼로그도 모든 실패에 다음 행동을 안내합니다. **[다운로드 취소]**를 누른 뒤에는 결과가 올 때까지 진행률을 멈추고 **취소하는 중…** 상태를 유지하며, 취소 소요 시간(`ms`)을 결과 안내와 진단(`다운로드 취소: 124ms`)에 남깁니다. 취소를 눌렀지만 이미 다운로드·검증이 끝난 경우에는 설치 화면을 자동으로 열지 않고 받아 둔 APK를 남깁니다. 토큰 마스킹은 `AUTH_HEADER` 값을 1자부터 가리고(`X-Api-Key: ab` → `***`), 기록이 비어 있을 때도 기억한 필터를 지우지 않습니다. 진행률 스로틀은 단조 시계로 바꿨고, 새 권한 0개(권한 2개 유지)·단색 `#FFFFFF`/`#000000` 배경·선명한 크리스탈 유리 하단바는 그대로입니다.
+
+**v0.5.8 추가**: 교차 패치 — PadFont v1.3.10·PadCTS v1.3.13·SmoothOS v0.5.2의 `AUTH_HEADER` 최소 1자 마스킹·빈 기록 필터 보존·`storeVerifiedApk`/`.part` 정리를 반영했습니다. 감사 수정 — 취소가 늦으면 설치 화면을 자동으로 열지 않고, 취소 중 TalkBack 설명·진행률 동결·재생성 복원·`[기록 지우기]` prefs 가드를 보강했습니다.
 
 **v0.5.7 새 기능**: 업데이트 다운로드가 재시도 대기 중에는 진행 줄에 **다시 시도 1/2 — 연결이 끊겨 다시 내려받는 중…**을 보여 주고, **[다운로드 취소]** 버튼으로 워커 스레드를 interrupt해 800 ms 대기를 즉시 깨고 `.part`만 지워 취소합니다(이전에 받아 둔 검증 APK는 유지). 홈 화면 위젯은 5초 되돌리기 창이 지나면 스스로 다시 그려 `탭하여 되돌리기` 안내를 상태 안내로 되돌리고, 상태 줄 터치 영역을 48dp로 넓혔습니다(새 권한 0개). **[진단 공유]**는 제목 `PayCal v0.5.7 진단`과 머리말(`필터 선택: … · 최근 성공률`)을 붙여 보내고, 공유 앱이 없으면 `공유 앱이 없어 복사했습니다`로 안내합니다. 확인 기록·진단의 오류 사유는 **토큰 마스킹**(`maskTokens` — GitHub 토큰·Authorization/Bearer·URL 자격 증명·비밀 쿼리 파라미터만 `***`, 멱등)을 거치고, 시간 초과는 **시간 초과 (16초 예산)**으로 표시합니다. 진행률 용량도 십진 `MB`로 맞췄습니다. 건수 배지·최근 성공률·원탭 **[다시 확인]**·다음 행동 안내·꽉 찬 메인 캘린더·홈 화면 위젯·원탭 기록·입금 없음 확인·분할 입금·주차별 예상 급여·퇴직금·OCR·백업·리퀴드 글래스 투명도 설정·선명한 크리스탈 유리 탭바·여백 5대 공식·권한 2개·불투명 다이얼로그·아이콘 5종·단색 `#FFFFFF`/`#000000` 캔버스는 그대로입니다.
 
@@ -22,8 +26,8 @@
 
 <div align="left">
 
-- 릴리스: <https://github.com/WaraGe/PayCal/releases/latest> — `PayCal-0.5.7.apk` 와 `PayCal-0.5.7.apk.sha256`
-- 릴리스 노트: [docs/releases/v0.5.7.md](docs/releases/v0.5.7.md)
+- 릴리스: <https://github.com/WaraGe/PayCal/releases/latest> — `PayCal-0.5.8.apk` 와 `PayCal-0.5.8.apk.sha256`
+- 릴리스 노트: [docs/releases/v0.5.8.md](docs/releases/v0.5.8.md)
 - SHA-256 확인 후 설치하세요. 서명: APK Signature Scheme v3 전용(minSdk 28).
 - 앱 안 `[근무지 · 설정] → 앱 업데이트`에서 새 버전을 확인할 수 있습니다(GitHub `WaraGe/PayCal`, SHA-256 검증 후 설치 화면).
 
@@ -126,7 +130,7 @@ set -a; . /workspace/paycal-keystore/keystore.env; set +a
 apksigner sign --ks "$PAYCAL_KEYSTORE" --ks-type JKS --ks-key-alias "$PAYCAL_KEY_ALIAS" \
   --ks-pass env:PAYCAL_STORE_PASS --key-pass env:PAYCAL_KEY_PASS \
   --v1-signing-enabled false --v2-signing-enabled false --v3-signing-enabled true \
-  --min-sdk-version 28 --out PayCal-0.5.7.apk paycal-unsigned.apk
+  --min-sdk-version 28 --out PayCal-0.5.8.apk paycal-unsigned.apk
 ```
 
 </div>

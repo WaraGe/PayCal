@@ -47,7 +47,7 @@ public final class AppUpdater {
   public static final String RELEASES_DOWNLOAD_BASE =
       "https://github.com/" + REPO + "/releases/download/";
   /** User-Agent sent with every update request. */
-  public static final String USER_AGENT = "PayCal/0.5.7";
+  public static final String USER_AGENT = "PayCal/0.5.8";
   /** v0.4.6: 리다이렉트를 직접 따라갈 때 최대 홉 수 — API 확인·태그 확인·다운로드 모두 같은 상한(5홉). */
   public static final int MAX_REDIRECT_HOPS = 5;
   /**
@@ -3366,7 +3366,9 @@ public final class AppUpdater {
           } catch (RuntimeException ignored) {
           }
           int lastPercent = -1;
-          long lastEmitMs = 0L;
+          // v0.5.8 감사: 진행 콜백 간격은 벽시계가 아니라 단조 시계(nanoTime)로 잰다 — 다운로드 중
+          // 시계를 뒤로 돌려도 since가 음수가 되어 진행률이 멈추지 않는다.
+          long lastEmitNanos = 0L;
           boolean finalSent = false;
           while ((n = in.read(buf)) != -1) {
             if (n == 0) {
@@ -3378,11 +3380,11 @@ public final class AppUpdater {
             long done = out.size();
             if (done > MAX_APK_BYTES) return null;
             if (listener != null) {
-              long now = System.currentTimeMillis();
-              long since = lastEmitMs == 0L ? Long.MAX_VALUE : now - lastEmitMs;
+              long nowNanos = System.nanoTime();
+              long since = lastEmitNanos == 0L ? Long.MAX_VALUE : (nowNanos - lastEmitNanos) / 1_000_000L;
               if (UpdateProgress.shouldEmit(done, total, lastPercent, since, UpdateProgress.MIN_INTERVAL_MS)) {
                 lastPercent = UpdateProgress.percent(done, total);
-                lastEmitMs = now;
+                lastEmitNanos = nowNanos;
                 if (total > 0 && done >= total) finalSent = true;
                 listener.onProgress(done, total);
               }
@@ -3723,7 +3725,8 @@ public final class AppUpdater {
           int n;
           int zeros = 0;
           int lastPercent = -1;
-          long lastEmitMs = 0L;
+          // v0.5.8 감사: 진행 콜백 간격은 단조 시계(nanoTime) — 시계 역행으로 진행률이 멈추지 않는다.
+          long lastEmitNanos = 0L;
           boolean finalSent = false;
           while ((n = in.read(buf)) != -1) {
             // v0.5.7: [다운로드 취소]가 워커 스레드를 interrupt하면 다음 조각에서 즉시 멈추고 .part를 지운다.
@@ -3740,11 +3743,11 @@ public final class AppUpdater {
             java.nio.ByteBuffer bb = java.nio.ByteBuffer.wrap(buf, 0, n);
             while (bb.hasRemaining()) out.write(bb);
             if (listener != null) {
-              long now = System.currentTimeMillis();
-              long since = lastEmitMs == 0L ? Long.MAX_VALUE : now - lastEmitMs;
+              long nowNanos = System.nanoTime();
+              long since = lastEmitNanos == 0L ? Long.MAX_VALUE : (nowNanos - lastEmitNanos) / 1_000_000L;
               if (UpdateProgress.shouldEmit(total, progressTotal, lastPercent, since, UpdateProgress.MIN_INTERVAL_MS)) {
                 lastPercent = UpdateProgress.percent(total, progressTotal);
-                lastEmitMs = now;
+                lastEmitNanos = nowNanos;
                 if (progressTotal > 0 && total >= progressTotal) finalSent = true;
                 notifyProgress(listener, total, progressTotal);
               }

@@ -73,6 +73,8 @@ public final class UpdateHistory {
   public static final String NEXT_HTTP_403 = "GitHub 요청 한도일 수 있어요. 15분 뒤 다시 확인하거나 [릴리스 페이지 열기]로 직접 받아 주세요.";
   /** v0.5.4: 시간 초과 다음 행동 안내. */
   public static final String NEXT_TIMEOUT = "네트워크가 느려요. 연결을 확인한 뒤 [업데이트 확인]을 다시 눌러 주세요.";
+  /** v0.5.8: 그 밖(HTTP 5xx·TLS·응답 형식 등) 실패의 다음 행동 안내 — 인라인 caption·상세 다이얼로그에 쓴다. */
+  public static final String NEXT_OTHER = "일시적인 오류일 수 있어요. 잠시 뒤 [업데이트 확인]을 다시 눌러 주세요.";
 
   /** v0.5.2: 확인 기록 필터 키 — 전체. */
   public static final String FILTER_ALL = "all";
@@ -343,6 +345,25 @@ public final class UpdateHistory {
       String installedFp,
       List<String> historyLines,
       String historySummary) {
+    return diagnostics(appVersion, envLine, lastLine, latestLine, apkSizeLine, pendingLine, installedFp,
+        historyLines, historySummary, "");
+  }
+
+  /**
+   * v0.5.8: 마지막 다운로드 취소 소요 시간({@link #cancelElapsedText(long)})을 "다운로드 취소" 줄로
+   * 넣는 진단 본문 — 빈 값은 줄을 넣지 않는다(기존 9인자 진단 본문과 같다).
+   */
+  public static String diagnostics(
+      String appVersion,
+      String envLine,
+      String lastLine,
+      String latestLine,
+      String apkSizeLine,
+      String pendingLine,
+      String installedFp,
+      List<String> historyLines,
+      String historySummary,
+      String cancelElapsed) {
     StringBuilder sb = new StringBuilder();
     sb.append("[PayCal 업데이트 진단]");
     appendReportLine(sb, "앱", appVersion);
@@ -351,6 +372,7 @@ public final class UpdateHistory {
     appendReportLine(sb, "최신 버전", latestLine);
     appendReportLine(sb, "APK 크기", apkSizeLine);
     appendReportLine(sb, "받아 둔 업데이트", pendingLine);
+    appendReportLine(sb, "다운로드 취소", cancelElapsed);
     appendReportLine(sb, "설치 서명 키", installedFp);
     appendReportLine(sb, "확인 요약", historySummary);
     if (historyLines != null && !historyLines.isEmpty()) {
@@ -382,11 +404,16 @@ public final class UpdateHistory {
   /** GitHub 토큰(ghp_/gho_/ghu_/ghs_/ghr_/github_pat_) — 접두사 뒤 토큰 전체를 가린다. */
   private static final Pattern GITHUB_TOKEN =
       Pattern.compile("(?i)\\b(gh[pousr]_|github_pat_)[A-Za-z0-9_]{8,}");
-  /** "Authorization: Bearer x" / "authorization=token x" / "X-Api-Key: x" 헤더 값. */
+  /**
+   * "Authorization: Bearer x" / "authorization=token x" / "X-Api-Key: x" 헤더 값.
+   * v0.5.8 교차 패치(PadFont v1.3.10): 값의 최소 길이는 1자({1,}) — 예전에는 4자 미만 값을 건너뛰어
+   * {@code X-Api-Key: ab}·{@code X-Auth-Token: z}가 그대로 노출됐다. 이미 가린 {@code ***}도 같은 모양으로
+   * 다시 가려 멱등성을 지킨다.
+   */
   private static final Pattern AUTH_HEADER =
       Pattern.compile(
           "(?i)\\b((?:proxy-)?authorization\\s*[:=]\\s*|(?:x-api-key|x-auth-token)\\s*[:=]\\s*)"
-              + "(?:(bearer|token|basic)\\s+)?(?:[A-Za-z0-9._~+/=-]{4,}|\\*{3})");
+              + "(?:(bearer|token|basic)\\s+)?(?:[A-Za-z0-9._~+/=-]{1,}|\\*{3})");
   /** 홀로 나온 "Bearer <토큰>" (이미 가린 "Bearer ***"는 그대로). */
   private static final Pattern BEARER =
       Pattern.compile("(?i)\\b(bearer)\\s+(?:[A-Za-z0-9._~+/=-]{8,}|\\*{3})");
@@ -840,6 +867,57 @@ public final class UpdateHistory {
     return nextAction(rec.error);
   }
 
+  /**
+   * v0.5.8: 실패 분류별 인라인 다음 행동 — 오프라인·HTTP 403·시간 초과는 {@link #nextAction(String)}과
+   * 같고, 그 밖의 실패(HTTP 5xx·TLS·응답 형식 등)에는 {@link #NEXT_OTHER}를 돌려준다. 성공·null·빈 값은 "".
+   */
+  public static String inlineAction(String rawError) {
+    String error = sanitizeError(rawError);
+    if (error.isEmpty()) return "";
+    int kind = failureKind(error);
+    if (kind == KIND_OFFLINE) return NEXT_OFFLINE;
+    if (kind == KIND_HTTP_403) return NEXT_HTTP_403;
+    if (kind == KIND_TIMEOUT) return NEXT_TIMEOUT;
+    return NEXT_OTHER;
+  }
+
+  /**
+   * v0.5.8: 실패 기록의 인라인 다음 행동 — 성공·null은 빈 문자열, 모든 실패 분류에 문장이 있다
+   * (사유가 없는 실패도 {@link #NEXT_OTHER}).
+   */
+  public static String inlineAction(Record rec) {
+    if (rec == null || rec.ok) return "";
+    String action = inlineAction(rec.error);
+    return action.isEmpty() ? NEXT_OTHER : action;
+  }
+
+  /** v0.5.8: 실패 줄 아래 caption 문구 — {@code 다음 행동: …} (성공·null은 빈 문자열). */
+  public static String inlineCaption(Record rec) {
+    String action = inlineAction(rec);
+    return action.isEmpty() ? "" : "다음 행동: " + action;
+  }
+
+  /** v0.5.8: 보이는 목록의 실패 기록 수 — null 목록·null 기록은 세지 않는다. */
+  public static int failureCount(List<Record> records) {
+    if (records == null) return 0;
+    int n = 0;
+    for (Record r : records) {
+      if (r != null && !r.ok) n++;
+    }
+    return n;
+  }
+
+  /** v0.5.8: 실패가 2건 이상인 목록이면 각 실패 줄 아래 분류별 다음 행동 caption을 보여 준다. */
+  public static boolean showInlineActions(List<Record> shown) {
+    return failureCount(shown) >= 2;
+  }
+
+  /** v0.5.8: 취소 소요 시간(ms)의 진단 표기 — {@code 124ms}, 모르면(0·범위 밖) 빈 문자열. */
+  public static String cancelElapsedText(long cancelMs) {
+    long ms = cleanElapsed(cancelMs);
+    return ms > 0L ? ms + "ms" : "";
+  }
+
   /** v0.5.4: 상세 다이얼로그 제목 — "확인 실패 상세 · HTTP 403"처럼 분류 이름을 붙인다. */
   public static String detailTitle(Record rec) {
     if (rec == null) return "확인 상세";
@@ -863,7 +941,7 @@ public final class UpdateHistory {
       String reason = sanitizeDetail(rec.detail);
       if (reason.isEmpty()) reason = sanitizeDetail(rec.error);
       sb.append("\n\n오류 사유\n").append(reason.isEmpty() ? "기록된 사유가 없습니다" : reason);
-      String next = nextAction(rec);
+      String next = inlineAction(rec);
       if (!next.isEmpty()) sb.append("\n\n다음 행동\n").append(next);
     }
     return sb.toString();
@@ -876,7 +954,7 @@ public final class UpdateHistory {
   public static String detailA11y(Record rec, String timeText) {
     if (rec == null) return "";
     String line = line(rec, timeText);
-    return nextAction(rec).isEmpty()
+    return inlineAction(rec).isEmpty()
         ? line + ". 탭하여 오류 사유를 자세히 봅니다"
         : line + ". 탭하여 오류 사유와 다음 행동을 자세히 봅니다";
   }

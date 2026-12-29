@@ -8,7 +8,11 @@
 
 Record shifts on a calendar to estimate wages, allowances, deductions and take-home pay for each workplace in South Korea.
 
-Current version: **v0.5.7** (`versionCode 57`) · package `dev.warage.paycal` · license GPL-3.0-only
+Current version: **v0.5.8** (`versionCode 58`) · package `dev.warage.paycal` · license GPL-3.0-only
+
+**New in v0.5.8**: When the check history has **two or more failures**, each failure row shows a per-class **Next step** caption (`Next step: …` — offline, HTTP 403 and timeout keep their existing guidance; other failures say `일시적인 오류일 수 있어요. 잠시 뒤 [업데이트 확인]을 다시 눌러 주세요.`), and the failure detail dialog gives a next step for every failure. After **[Cancel download]**, progress pauses and the card keeps **취소하는 중…** until the result arrives; the cancel elapsed time (ms) appears in the result notice and diagnostics (`다운로드 취소: 124ms`). If cancel arrives after the download and verification already finished, the install screen is not opened automatically and the verified APK stays. Token masking now covers `AUTH_HEADER` values from 1 character (`X-Api-Key: ab` → `***`), and an empty-history render keeps the remembered filter. Progress throttling now uses a monotonic clock; zero new permissions (two kept), solid `#FFFFFF`/`#000000` canvas and the crystal glass tab bar stay the same.
+
+**Also in v0.5.8**: Cross patches — `AUTH_HEADER` masking from 1 character, keeping the remembered filter on an empty history, and `storeVerifiedApk`/`.part` cleanup parity with PadFont v1.3.10 · PadCTS v1.3.13 · SmoothOS v0.5.2. Audit fixes — a late cancel no longer opens the install screen, and the in-cancel TalkBack description, progress freeze, recreation restore and `[Clear history]` prefs guard were tightened.
 
 **New in v0.5.7**: While a download retry waits, the progress line shows **Retry 1/2 — connection dropped, downloading again…**, and the **[Cancel download]** button interrupts the worker thread to wake the 800 ms pause at once and remove only its `.part` file (an earlier verified APK stays). The home-screen widget redraws itself when the 5-second undo window ends, turning the "tap to undo" hint back into the status guidance, and the status line now has a 48dp touch target (no new permissions). **[Share diagnostics]** sends the subject `PayCal v0.5.7 진단` and a header line (selected filter · recent success rate), and when no app can share it says `공유 앱이 없어 복사했습니다`. Failure reasons in the history and diagnostics are token-masked (`maskTokens` — GitHub tokens, Authorization/Bearer, URL credentials and secret query parameters only → `***`, idempotent), and a timeout shows **시간 초과 (16초 예산)**. Progress sizes now use decimal `MB` too. The count badge, success rate, one-tap **[Retry]**, next-action guidance, full calendar, widget, one-tap record, deposit-none check, split deposits, weekly estimates, severance, OCR, backup, liquid-glass settings, crystal glass tab bar, spacing rules, two permissions, opaque dialogs, five icons and the solid `#FFFFFF`/`#000000` canvas are unchanged.
 
@@ -22,8 +26,8 @@ Current version: **v0.5.7** (`versionCode 57`) · package `dev.warage.paycal` ·
 
 <div align="left">
 
-- Releases: <https://github.com/WaraGe/PayCal/releases/latest> — `PayCal-0.5.7.apk` and `PayCal-0.5.7.apk.sha256`
-- Release notes: [docs/releases/v0.5.7.md](docs/releases/v0.5.7.md)
+- Releases: <https://github.com/WaraGe/PayCal/releases/latest> — `PayCal-0.5.8.apk` and `PayCal-0.5.8.apk.sha256`
+- Release notes: [docs/releases/v0.5.8.md](docs/releases/v0.5.8.md)
 - Verify SHA-256 before installing. Signature: APK Signature Scheme v3 only (minSdk 28).
 
 </div>
@@ -114,7 +118,7 @@ set -a; . /workspace/paycal-keystore/keystore.env; set +a
 apksigner sign --ks "$PAYCAL_KEYSTORE" --ks-type JKS --ks-key-alias "$PAYCAL_KEY_ALIAS" \
   --ks-pass env:PAYCAL_STORE_PASS --key-pass env:PAYCAL_KEY_PASS \
   --v1-signing-enabled false --v2-signing-enabled false --v3-signing-enabled true \
-  --min-sdk-version 28 --out PayCal-0.5.7.apk paycal-unsigned.apk
+  --min-sdk-version 28 --out PayCal-0.5.8.apk paycal-unsigned.apk
 ```
 
 </div>

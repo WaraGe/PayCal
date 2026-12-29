@@ -1,5 +1,42 @@
 # PayCal — Changelog
 
+## v0.5.8 — 2026-12-29
+
+`versionCode 58`. **확인 기록 실패 2건 이상 인라인 다음 행동 caption + 취소 중 상태 형식화(취소하는 중…·진행률 동결·취소 소요 ms 진단·늦은 취소 시 설치 화면 미오픈) + 교차 패치(AUTH_HEADER 최소 1자 토큰 마스킹·빈 기록 렌더 필터 보존·storeVerifiedApk/.part 정리 재확인) + 심층 감사 수정** — 확인 기록에 실패가 2건 이상이면 각 실패 줄 아래에 분류별 다음 행동(`다음 행동: …`)을 caption으로 보여 주고(그 밖의 실패에는 `NEXT_OTHER`, 상세 다이얼로그에도 모든 실패의 다음 행동), `[다운로드 취소]`를 누른 뒤에는 결과가 올 때까지 진행률 콜백을 무시하고 `취소하는 중…` 상태를 유지하며 취소 소요 시간(ms)을 안내·진단에 남깁니다. 새 권한 0개(권한 2개 유지).
+
+### 1. 확인 기록 실패 여러 건 인라인 다음 행동 (`UpdateHistory` · `MainActivity`)
+- **`UpdateHistory.NEXT_OTHER` · `inlineAction(String/Record)` · `inlineCaption(Record)`**: 오프라인·HTTP 403·시간 초과는 기존 문장 그대로, 그 밖(HTTP 5xx·TLS·응답 형식·사유 없음)에는 `일시적인 오류일 수 있어요. 잠시 뒤 [업데이트 확인]을 다시 눌러 주세요.`를 돌려줍니다. `inlineCaption`은 `다음 행동: …` 문구(성공·null은 빈 문자열). `nextAction`의 기존 의미(세 분류만)는 유지합니다.
+- **`failureCount(List)` · `showInlineActions(List)`**: 보이는 필터 결과의 실패 수를 세어 2건 이상일 때만 인라인 caption을 켭니다.
+- **`detailMessage` · `detailA11y`**: 모든 실패(그 밖 포함)에 `다음 행동` 절을 보여 주고, TalkBack 설명도 모든 실패에 `탭하여 오류 사유와 다음 행동을 자세히 봅니다`로 통일합니다.
+- **`MainActivity.buildUpdateCard`**: 실패 줄(`if (!rec.ok)`) 아래 `Views.caption(card, inlineCaption(rec))`을 `op_text` 색·12dp 들여쓰기로 붙입니다(줄바꿈 허용, 360dp 1.15×에서 3줄 이내).
+
+### 2. 취소 중 상태 형식화·진행률 동결·취소 소요 시간 (`UpdateProgress` · `UpdateCenter` · `MainActivity`)
+- **`UpdateProgress.CANCEL_TEXT` · `cancelLine()`**: `취소하는 중…`. **`cancelDoneLine(ms)`**: `업데이트 다운로드를 취소했습니다 (124ms)`(ms 모르면 괄호 생략). **`cancelTooLateLine()`**: `다운로드가 이미 끝나 취소하지 못했습니다 — 받은 업데이트는 [업데이트 설치]에서 설치할 수 있습니다`. **`cancelOutcome(cancelRequested, ok, interrupted)`**: `CANCEL_NONE`/`CANCEL_DONE`/`CANCEL_TOO_LATE` 진리표. **`busyLineFor(canceling, done, total)`**: 취소 중이면 진행률 대신 `취소하는 중…`.
+- **`UpdateCenter.downloadCanceling` · `cancelRequestedNanos` · `recordCancelElapsed` · `lastCancelMs` · `KEY_LAST_CANCEL_MS`**: `cancelDownload()`가 취소 시각(nanoTime)을 기록하고 `downloadCanceling=true`; 워커 `finally`가 `interrupted` 결과일 때 `UpdateHistory.elapsedSince`로 소요 ms를 계산해 prefs(`last_cancel_ms`)와 메모리에 남기고 `downloadCanceling=false`. `isDownloadCancelling()`이 이 상태를 돌려줍니다.
+- **`MainActivity`**: `[다운로드 취소]` 뒤 진행률 콜백과 `onRetry`가 `updateCancelRequested`이면 무시(진행률 동결), busy 줄·버튼·TalkBack 설명이 모두 `취소하는 중…`/`업데이트 다운로드 취소하는 중`(비활성·alpha 0.45). 화면이 재생성돼도 `UpdateCenter.isDownloadCancelling()`으로 상태를 복원합니다. 취소 결과는 `cancelDoneLine(lastCancelMs)`로 ms 포함 안내, 취소를 눌렀지만 이미 성공한 경우(`CANCEL_TOO_LATE`)는 설치 화면을 자동으로 열지 않고 받아 둔 APK를 남깁니다. `updateCancelDownload`에서 취소가 거절되면(결과 전달 직전) 버튼이 잠기지 않게 플래그를 되돌립니다.
+- **진단**: `UpdateHistory.diagnostics` 10인자 오버로드가 `다운로드 취소: 124ms` 줄을 `받아 둔 업데이트` 뒤·`설치 서명 키` 앞에 넣습니다(`cancelElapsedText(ms)`; 0·범위 밖은 생략, 9인자 호환).
+
+### 3. 교차 패치 (PadFont v1.3.10 · PadCTS v1.3.13 · SmoothOS v0.5.2)
+- **`UpdateHistory.maskTokens` AUTH_HEADER `{1,}`**: `Authorization`/`Proxy-Authorization`/`X-Api-Key`/`X-Auth-Token` 헤더 값의 최소 길이를 1자로 낮춰 4자 미만 값(`X-Api-Key: ab`, `X-Auth-Token: z`)도 `***`로 가립니다(멱등성 유지).
+- **빈 기록 렌더 필터 보존**: `buildUpdateCard`가 `checkHistory`가 비었다고 기억한 `updateHistoryFilter`를 `FILTER_ALL`로 되돌리던 줄을 제거 — 명시적 `[기록 지우기]`(`clearUpdateHistory`)만 필터를 전체로 되돌립니다(저장·복원 유지).
+- **`storeVerifiedApk`/`.part` 정리 재확인**: 무관한 `other.part`(오래된 것 포함)·`other.apk`·`other.apk.sha256`은 보존하고 `PayCal-*.part`만 6시간 지난 것 정리, `Error`(OOM 등)에도 `.part`·dest 미잔존, 대기 APK prefs 쓰기 `try/catch (RuntimeException)` 유지.
+- **실제 GitHub 302 `Location`(서명 쿼리 ~941자) 통과 라이브 검증 유지**.
+
+### 4. 발견·수정한 실제 버그 (파일 / 원인 / 영향 / 테스트)
+1. **4자 미만 헤더 토큰이 마스킹을 빠져나감** (`UpdateHistory.AUTH_HEADER`): `{4,}` 때문에 `X-Api-Key: ab`·`X-Auth-Token: z`가 그대로 카드·진단에 노출됐습니다 → `{1,}`로 고치고 멱등성까지 고정했습니다. 테스트: `v058Audit`.
+2. **취소 뒤에도 진행률 콜백이 `취소하는 중…`을 덮음** (`MainActivity`): 다운로드 콜백·재시도 안내가 취소 중에도 글자를 바꿔 취소가 진행 중인지 보이지 않았습니다 → 취소 중 콜백 무시·`busyLineFor`·재렌더 시 `cancelLine` 고정. 테스트: `v058Audit`.
+3. **취소를 눌렀는데 이미 완료된 경우 자동으로 설치 화면이 열림** (`MainActivity.handleUpdateDownloadResult`): 결과 대기 중 취소를 누르고 그 사이 검증이 끝나면 `ok=true` 경로가 설치 화면을 열었습니다 → `cancelOutcome`의 `CANCEL_TOO_LATE`로 설치 화면을 열지 않고 받아 둔 APK 안내만 남깁니다. 테스트: `v058Audit`.
+4. **화면 재생성 시 취소 중 상태 상실** (`MainActivity.onCreate`·`UpdateCenter`): 재생성 adopt가 `업데이트 내려받는 중…`으로 되돌리고 취소 버튼을 다시 활성화했습니다 → `downloadCanceling`을 `UpdateCenter`에 두고 `isDownloadCancelling()`으로 복원. 테스트: `v058Audit`.
+5. **빈 기록 렌더가 기억한 필터를 지움** (`MainActivity.buildUpdateCard`): 기록이 잠시 비면(손상·초기화) 복원한 필터 선택이 전체로 초기화됐습니다 → 명시적 [기록 지우기]만 전체로 되돌립니다. 테스트: `v058Audit`.
+6. **진행률 스로틀이 벽시계를 써서 시계 역행 시 멈춤** (`AppUpdater.downloadBytes`·`downloadAttempt`): `System.currentTimeMillis()` 차이가 음수가 되면 같은 퍼센트 구간에서 진행률이 더 이상 갱신되지 않았습니다 → 단조 시계(`nanoTime`)로 교체. 테스트: `v058Audit`.
+7. **손상된 prefs에서 `[기록 지우기]`가 던질 수 있음** (`UpdateCenter.clearCheckHistory`): `edit().remove().apply()`를 가드 없이 호출 → `try/catch (RuntimeException)` 추가. 테스트: `v058Audit`.
+8. **취소 중 TalkBack 설명이 비활성 버튼에 ‘업데이트 다운로드 취소’로 남음** (`MainActivity`) · **그 밖 실패의 상세 다이얼로그에 다음 행동이 없고 TalkBack 문구도 어긋남** (`UpdateHistory.detailMessage`·`detailA11y`) → 취소 중 `업데이트 다운로드 취소하는 중`, 모든 실패에 다음 행동 문장·안내. 테스트: `v058Audit`.
+
+### 5. 저장·검증
+- JVM 단위 테스트 기존 3,294 유지 + `v058Audit` 회귀 추가 — 총계는 완료 보고에 기록.
+- 매니페스트 `versionCode 58` / `versionName 0.5.8`, `AppUpdater.USER_AGENT` `PayCal/0.5.8`, `AppFacts.FEATURE_SUMMARY`, `docs/SOURCES.md` 55절, 6개 언어 README v0.5.8, `docs/releases/v0.5.8.md`.
+- 릴리스 자산·SHA·커밋·태그·라이브 검증 값은 완료 보고와 `docs/releases/v0.5.8.md`에 실측으로 기록(용량 표기는 십진 KB/MB/GB/TB만 사용).
+
 ## v0.5.7 — 2026-12-29
 
 `versionCode 57`. **다운로드 재시도 진행 안내(`다시 시도 1/2`)와 [다운로드 취소](워커 스레드 interrupt·`.part` 정리) + 위젯 5초 되돌리기 안내 만료 자동 재그리기·상태 줄 48dp 터치 + 교차 패치([진단 공유] 제목 `PayCal v0.5.7 진단`·본문 머리말·`공유 앱이 없어 복사했습니다` · `UpdateHistory` 토큰 마스킹 `maskTokens` 멱등성 · `시간 초과 (16초 예산)` 라벨) + 심층 감사 수정** — 업데이트를 다시 받는 동안 진행 줄에 `다시 시도 1/2 — 연결이 끊겨 다시 내려받는 중…`을 보여 주고, `[다운로드 취소]`는 다운로드 워커를 interrupt해 800 ms 재시도 대기를 즉시 깨우고 자기 `.part`만 지웁니다(이전 대기 APK 보존). 홈 화면 위젯은 5초 되돌리기 창이 닫히면 스스로 다시 그려 `탭하여 되돌리기`를 상태 안내로 되돌리고 상태 줄 터치 영역을 48dp로 넓혔습니다. 새 권한 0개(권한 2개 유지).

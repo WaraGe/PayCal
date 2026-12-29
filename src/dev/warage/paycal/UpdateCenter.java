@@ -49,6 +49,8 @@ final class UpdateCenter {
   static final String KEY_CHECK_HISTORY = "check_history";
   /** v0.5.1: 마지막 확인에 걸린 소요 시간(ms) — 진단 복사 [진단 복사]에 쓴다. 모르면 0. */
   static final String KEY_LAST_ELAPSED = "last_elapsed_ms";
+  /** v0.5.8: 마지막 [다운로드 취소] 소요 시간(ms) — 진단 본문의 '다운로드 취소' 줄에 쓴다. */
+  static final String KEY_LAST_CANCEL_MS = "last_cancel_ms";
   /** [나중에] snoozes the automatic prompt for the same version for SNOOZE_MS (not forever). */
   static final String KEY_SNOOZE_VERSION = "snooze_version";
   static final String KEY_SNOOZE_UNTIL = "snooze_until_ms";
@@ -89,6 +91,17 @@ final class UpdateCenter {
   /** v0.5.7: 취소 요청 표시 — 워커가 스레드를 알리기 전에 취소를 눌러도 다음 기회에 멈춘다. */
   private static volatile boolean downloadCancelRequested;
   /**
+   * v0.5.8: [다운로드 취소]를 누른 순간부터 워커가 끝날 때까지 참. 화면이 다시 그려져도(재생성 adopt)
+   * 진행률 대신 "취소하는 중…"을 유지한다.
+   */
+  private static volatile boolean downloadCanceling;
+  /** v0.5.8: 취소를 누른 단조 시계 시각(nanoTime) — 취소 소요 시간을 재서 진단에 남긴다. */
+  private static volatile long cancelRequestedNanos;
+  /** v0.5.8: 마지막 취소 소요 시간(ms) — 같은 프로세스에서 바로 읽을 수 있게 기억한다. */
+  private static volatile long lastCancelElapsedMs;
+  /** v0.5.8: 이번 프로세스에서 취소를 한 번이라도 기록했는지 — 0ms도 저장값보다 우선한다. */
+  private static volatile boolean lastCancelRecorded;
+  /**
    * v1.1.6/v1.1.7: one release check at a time, with the same callback handover as the download. A
    * screen recreated while a manual check ran used to lose the busy state, the guard and the
    * result (dialog / error) because the result was posted to the destroyed activity's callback.
@@ -117,9 +130,9 @@ final class UpdateCenter {
     default void onRetry(int retry, int totalRetries) {}
   }
 
-  /** v0.5.7: true when [다운로드 취소] was requested for the in-flight download. */
+  /** v0.5.8: true from [다운로드 취소] until the worker finishes — progress stays frozen as "취소하는 중…". */
   static boolean isDownloadCancelling() {
-    return downloadCancelRequested;
+    return downloadCanceling;
   }
 
   /**
@@ -130,10 +143,30 @@ final class UpdateCenter {
    */
   static boolean cancelDownload() {
     if (!DOWNLOAD.isBusy() || DOWNLOAD.isDelivering()) return false;
+    if (!downloadCancelRequested) cancelRequestedNanos = System.nanoTime();
     downloadCancelRequested = true;
+    downloadCanceling = true;
     Thread t = downloadThread;
     if (t != null) t.interrupt();
     return true;
+  }
+
+  /** v0.5.8: 취소 소요 시간을 기록한다(음수·역행·1시간 초과는 0) — 진단 본문의 '다운로드 취소' 줄. */
+  static void recordCancelElapsed(Context app, long startNanos, long endNanos) {
+    long ms = UpdateHistory.elapsedSince(startNanos, endNanos);
+    lastCancelElapsedMs = ms;
+    lastCancelRecorded = true;
+    if (app == null) return;
+    try {
+      prefs(app).edit().putLong(KEY_LAST_CANCEL_MS, ms).apply();
+    } catch (RuntimeException ignored) {
+    }
+  }
+
+  /** v0.5.8: 마지막 취소 소요 시간(ms). 이번 프로세스 기록이 있으면 그것을, 없으면 저장값(범위 밖·손상은 0)을 읽는다. */
+  static long lastCancelMs(Context c) {
+    if (lastCancelRecorded) return UpdateHistory.cleanElapsed(lastCancelElapsedMs);
+    return UpdateHistory.cleanElapsed(num(c, KEY_LAST_CANCEL_MS, 0L));
   }
 
   /** True while a download+verify is running in this process (v1.1.5). */
@@ -457,9 +490,13 @@ final class UpdateCenter {
 
   /**
    * v0.5.1: 확인 기록 3줄만 지운다 — 마지막 확인 시각·결과·최신 버전 정보는 그대로 둔다.
+   * v0.5.8 감사: 손상된 prefs 파일이 edit()에서 던져도 [기록 지우기]가 앱을 죽이지 않게 가드한다.
    */
   static void clearCheckHistory(Context c) {
-    prefs(c).edit().remove(KEY_CHECK_HISTORY).apply();
+    try {
+      prefs(c).edit().remove(KEY_CHECK_HISTORY).apply();
+    } catch (RuntimeException ignored) {
+    }
   }
 
   // ---------------------------------------------------------------- check
@@ -661,6 +698,8 @@ final class UpdateCenter {
     }
     // v0.5.7: a new download starts uncancelled. The worker thread reference is set inside run().
     downloadCancelRequested = false;
+    downloadCanceling = false;
+    cancelRequestedNanos = 0L;
     try {
       NET.execute(
         new Runnable() {
@@ -765,10 +804,15 @@ final class UpdateCenter {
               reasonKey = "update_download_failed";
               detail = t.getMessage() == null ? t.getClass().getSimpleName() : t.getMessage();
             } finally {
+              // v0.5.8: 취소가 interrupted로 끝났으면 취소 요청부터 걸린 시간(ms)을 진단에 남긴다.
+              if (detail != null && AppUpdater.isInterruptError(detail)) {
+                recordCancelElapsed(app, cancelRequestedNanos, System.nanoTime());
+              }
               // v0.5.7: clear the interrupt flag [다운로드 취소] set so the pooled worker stays reusable.
               Thread.interrupted();
               if (downloadThread == self) downloadThread = null;
               downloadCancelRequested = false;
+              downloadCanceling = false;
             }
             deliver(cb, ok, outFile, sha, reasonKey, detail);
           }
@@ -777,6 +821,7 @@ final class UpdateCenter {
       // v0.5.5 감사: 다운로드 작업 큐가 거절해도 DOWNLOAD 슬롯을 끊고 실패를 전한다.
       DOWNLOAD.reset();
       downloadCancelRequested = false;
+      downloadCanceling = false;
       downloadThread = null;
       final String msg = e.getMessage() == null ? e.getClass().getSimpleName() : e.getMessage();
       deliver(cb, false, null, null, "update_download_failed", msg);

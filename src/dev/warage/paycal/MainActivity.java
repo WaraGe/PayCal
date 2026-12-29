@@ -365,12 +365,15 @@ public final class MainActivity extends Activity {
     if (UpdateCenter.isDownloadInFlight()) {
       updateBusy = true;
       updateDownloading = true;
-      updateBusyText = "업데이트 내려받는 중…";
+      // v0.5.8: 취소를 누른 뒤 화면이 재생성됐으면 진행률이 아니라 "취소하는 중…" 상태를 되살린다.
+      updateCancelRequested = UpdateCenter.isDownloadCancelling();
+      updateBusyText = updateCancelRequested ? UpdateProgress.cancelLine() : "업데이트 내려받는 중…";
       // v0.5.5 감사: isDownloadInFlight 확인과 adopt 사이에 다운로드가 끝났으면 busy를 되돌린다.
       // v0.5.7: 재생성된 화면도 재시도 안내(onRetry)를 받을 수 있는 콜백을 넘긴다.
       if (!UpdateCenter.adoptDownload(downloadCallback())) {
         updateBusy = false;
         updateDownloading = false;
+        updateCancelRequested = false;
         updateBusyText = "";
       }
     } else if (UpdateCenter.isCheckInFlight()) {
@@ -10725,15 +10728,20 @@ public final class MainActivity extends Activity {
         UpdateCenter.popupEnabled(this),
         (buttonView, isChecked) -> UpdateCenter.setPopupEnabled(this, isChecked));
 
-    if (updateChecking || updateBusy) addBusyRow(card, updateBusyText == null || updateBusyText.isEmpty() ? "업데이트 확인 중…" : updateBusyText);
+    // v0.5.8: 취소 중에는 다시 그려도 진행률 대신 "취소하는 중…"을 유지한다(진행률 동결).
+    final boolean histCanceling = updateDownloading && (updateCancelRequested || UpdateCenter.isDownloadCancelling());
+    String updateBusyShown = updateBusyText == null || updateBusyText.isEmpty() ? "업데이트 확인 중…" : updateBusyText;
+    if (histCanceling) updateBusyShown = UpdateProgress.cancelLine();
+    if (updateChecking || updateBusy) addBusyRow(card, updateBusyShown);
     // v0.5.7: 다운로드 중(재시도 대기 포함)에는 [다운로드 취소] — 워커를 interrupt해 대기를 즉시 끊는다.
+    // v0.5.8: 취소 중에는 버튼도 "취소하는 중…" 비활성 + TalkBack 설명도 현재 상태를 말한다.
     if (updateDownloading) {
       LinearLayout cancelRow = Views.actions(card);
       Button cancelBtn = Views.button(cancelRow,
-          updateCancelRequested ? "취소하는 중…" : "다운로드 취소", this::cancelUpdateDownload);
-      cancelBtn.setEnabled(!updateCancelRequested);
-      cancelBtn.setAlpha(updateCancelRequested ? 0.45f : 1f);
-      cancelBtn.setContentDescription("업데이트 다운로드 취소");
+          histCanceling ? UpdateProgress.cancelLine() : "다운로드 취소", this::cancelUpdateDownload);
+      cancelBtn.setEnabled(!histCanceling);
+      cancelBtn.setAlpha(histCanceling ? 0.45f : 1f);
+      cancelBtn.setContentDescription(histCanceling ? "업데이트 다운로드 취소하는 중" : "업데이트 다운로드 취소");
     }
     if (updateNotice != null && !updateNotice.isEmpty()) {
       Views.callout(card, updateNoticeError ? Views.Tone.WARNING : Views.Tone.SUCCESS, updateNoticeError ? "문제" : "완료", updateNotice);
@@ -10770,11 +10778,8 @@ public final class MainActivity extends Activity {
     // v0.5.4: 확인 기록은 최근 1줄만 보이고 [자세히 보기]로 펼친다(펼침 상태는 ui prefs open.update_history).
     //        실패 줄을 탭하면 오류 사유 전문과 실패별 다음 행동 안내를 앱 안 다이얼로그로 보여 준다.
     List<UpdateHistory.Record> checkHistory = UpdateCenter.checkHistory(this);
-    // v0.5.5 감사(PadGuard v0.3.2 패리티): 기록이 비면 필터 칩도 사라지므로 예전 필터(성공/실패)가
-    // 남아 다음 새 기록(특히 실패)을 숨기지 않게 전체로 되돌린다.
-    if (checkHistory.isEmpty() && !UpdateHistory.FILTER_ALL.equals(updateHistoryFilter)) {
-      updateHistoryFilter = UpdateHistory.FILTER_ALL;
-    }
+    // v0.5.8 교차 패치(PadCTS v1.3.13 · PadFont v1.3.10): 기록이 빈 렌더는 기억해 둔 필터 선택을 지우지
+    // 않는다 — 필터 선택은 다음 기록이 들어올 때까지 살아 있어야 하고, 지우는 곳은 명시적 [기록 지우기]뿐이다.
     final String histFilter = UpdateHistory.normalizeFilter(updateHistoryFilter);
     final SharedPreferences uiPrefsHist = getSharedPreferences("ui", MODE_PRIVATE);
     final String histOpenKey = AccordionPrefs.openPref(UpdateHistory.PREF_KEY);
@@ -10813,11 +10818,21 @@ public final class MainActivity extends Activity {
         Views.caption(card, "• " + UpdateHistory.filterLabel(histFilter) + " 기록이 없습니다");
       } else {
         final boolean histExpanded = AccordionPrefs.bool(Views.prefSnapshot(uiPrefsHist), histOpenKey, false);
+        // v0.5.8: 실패가 2건 이상이면 각 실패 줄 아래 해당 분류의 다음 행동 caption을 붙인다.
+        final boolean inlineActions = UpdateHistory.showInlineActions(shownHistory);
         for (UpdateHistory.Record rec : UpdateHistory.visibleRecords(shownHistory, histExpanded)) {
           TextView histRow = Views.caption(card, "• " + UpdateHistory.line(rec, formatCheckTime(rec.atMs)));
           if (!rec.ok) {
             final UpdateHistory.Record detailRec = rec;
             Views.historyTap(histRow, UpdateHistory.detailA11y(rec, formatCheckTime(rec.atMs)), () -> showCheckDetail(detailRec));
+            if (inlineActions) {
+              String actionCaption = UpdateHistory.inlineCaption(rec);
+              if (!actionCaption.isEmpty()) {
+                TextView actionView = Views.caption(card, actionCaption);
+                actionView.setTextColor(ink(R.color.op_text));
+                actionView.setPadding(dp(12), 0, 0, dp(4));
+              }
+            }
           }
         }
         if (UpdateHistory.collapsible(shownHistory)) {
@@ -11116,7 +11131,8 @@ public final class MainActivity extends Activity {
         UpdateHistory.environmentLine(Build.VERSION.RELEASE, UpdateCenter.currentVersionCode(this),
             Locale.getDefault().toLanguageTag()),
         lastLine, latestLine, apkSizeLine, pendingLine, fp, histLines,
-        UpdateHistory.historySummary(histRecords));
+        UpdateHistory.historySummary(histRecords),
+        UpdateHistory.cancelElapsedText(UpdateCenter.lastCancelMs(this)));
     return report;
   }
 
@@ -11289,11 +11305,13 @@ public final class MainActivity extends Activity {
     // v0.5.7: 재시도 대기 중 "다시 시도 1/2" 안내(onRetry)와 [다운로드 취소]를 같은 콜백으로 받는다.
     UpdateCenter.downloadAndVerify(this, release, release.version, downloadCallback(),
         (done, total) -> {
-          final String line = UpdateProgress.busyLine(done, total);
           main.post(() -> {
+            // v0.5.8: [다운로드 취소]를 누른 뒤에는 결과가 올 때까지 진행률 콜백을 무시한다(진행률 동결).
             if (!alive()) return;
+            final String line = UpdateProgress.busyLineFor(updateCancelRequested, done, total);
+            if (updateCancelRequested) return;
             updateBusyText = line;
-            if (updateBusyView != null) updateBusyView.setText(line);
+            if (updateBusyView != null) updateBusyView.setText(updateBusyText);
           });
         });
   }
@@ -11305,7 +11323,8 @@ public final class MainActivity extends Activity {
     return new UpdateCenter.DownloadCallback() {
       @Override
       public void onRetry(int retry, int totalRetries) {
-        if (!alive()) return;
+        // v0.5.8: 취소 중에는 재시도 안내도 진행률 갱신도 "취소하는 중…"을 덮지 않는다.
+        if (!alive() || updateCancelRequested) return;
         updateBusyText = UpdateProgress.retryLine(retry, totalRetries);
         if (updateBusyView != null) updateBusyView.setText(updateBusyText);
       }
@@ -11326,24 +11345,40 @@ public final class MainActivity extends Activity {
     if (!updateDownloading || updateCancelRequested) return;
     updateCancelRequested = true;
     boolean requested = UpdateCenter.cancelDownload();
-    updateBusyText = requested ? "다운로드를 취소하는 중…" : "업데이트 내려받는 중…";
+    if (!requested) {
+      // v0.5.8: 결과 전달 직전(취소 불가)이면 취소 표시를 되돌린다 — 버튼이 잠긴 채 남지 않는다.
+      updateCancelRequested = false;
+      render();
+      return;
+    }
+    updateBusyText = UpdateProgress.cancelLine();
     render();
   }
 
   private void handleUpdateDownloadResult(boolean ok, String fileName, String sha, String reasonKey, String detail) {
     if (!alive()) return;
+    final boolean cancelRequested = updateCancelRequested;
+    final boolean interrupted = !ok && AppUpdater.isInterruptError(detail);
     updateBusy = false;
     updateDownloading = false;
     updateCancelRequested = false;
     updateBusyText = "";
+    int cancelOutcome = UpdateProgress.cancelOutcome(cancelRequested || interrupted, ok, interrupted);
+    if (cancelOutcome == UpdateProgress.CANCEL_DONE) {
+      // v0.5.8: 사용자가 누른 [다운로드 취소]는 오류가 아니라 취소 안내(소요 ms 포함)를 보여 준다.
+      updateNotice = UpdateProgress.cancelDoneLine(UpdateCenter.lastCancelMs(this));
+      updateNoticeError = false;
+      render();
+      return;
+    }
+    if (cancelOutcome == UpdateProgress.CANCEL_TOO_LATE) {
+      // v0.5.8 감사: 취소를 눌렀지만 그 사이 검증까지 끝난 경우 설치 화면을 자동으로 열지 않는다.
+      updateNotice = UpdateProgress.cancelTooLateLine();
+      updateNoticeError = false;
+      render();
+      return;
+    }
     if (!ok) {
-      if (AppUpdater.isInterruptError(detail)) {
-        // v0.5.7: 사용자가 누른 [다운로드 취소]는 오류가 아니라 취소 안내를 보여 준다.
-        updateNotice = "업데이트 다운로드를 취소했습니다";
-        updateNoticeError = false;
-        render();
-        return;
-      }
       updateNotice = "update_sha_failed".equals(reasonKey)
           ? "SHA-256 검증 실패 — 설치하지 않았습니다"
           : AppUpdater.isSpaceFailure(detail)
