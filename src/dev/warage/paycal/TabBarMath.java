@@ -189,6 +189,9 @@ public final class TabBarMath {
    */
   public static boolean boundaryHapticDue(long lastTickMs, long nowMs) {
     if (lastTickMs <= 0L) return true;
+    // v0.4.9 (PadCTS v1.3.4·PadFont v1.3.2·NextStop v0.1.24 교차 패치): 시계를 빼기 전에 먼저 비교한다 —
+    // 이벤트 시각이 뒤로 간 경우(now < last, 예: Long.MIN_VALUE면 now - last가 양수로 넘쳐) 절대 울리지 않게.
+    if (nowMs < lastTickMs) return false;
     return nowMs - lastTickMs >= BOUNDARY_HAPTIC_MIN_MS;
   }
 

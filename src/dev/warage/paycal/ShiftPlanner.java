@@ -125,6 +125,30 @@ public final class ShiftPlanner {
     return added;
   }
 
+  /** v0.4.9: 홈 요일 반복 복사 칩 라벨(0=월 … 6=일). */
+  public static final String[] WEEKDAY_CHIPS_KO = {"월", "화", "수", "목", "금", "토", "일"};
+
+  /**
+   * v0.4.9: {@code source}가 속한 주(월~일)에서 {@code weekdayMon0}(0=월 … 6=일) 요일의 날짜.
+   * 잘못된 요일이거나 이미 같은 날이면 null.
+   */
+  public static LocalDate weekdayTarget(LocalDate source, int weekdayMon0) {
+    if (source == null || weekdayMon0 < 0 || weekdayMon0 > 6) return null;
+    int diff = (weekdayMon0 + 1) - source.getDayOfWeek().getValue();
+    LocalDate target = source.plusDays(diff);
+    return target.equals(source) ? null : target;
+  }
+
+  /**
+   * v0.4.9 (홈 요일 반복 칩): 선택한 날의 근무 전부를 같은 주의 지정 요일로 복사한다.
+   * 기존 복사 규칙(중복·없어진 근무지 건너뜀, 같은 날 제외) 그대로 새로 추가한 id 목록을 돌려준다.
+   */
+  public static java.util.List<String> copyToWeekdayIds(PayData data, LocalDate source, int weekdayMon0) {
+    LocalDate target = weekdayTarget(source, weekdayMon0);
+    if (data == null || source == null || target == null) return new java.util.ArrayList<>();
+    return copyDayIds(data, source, target);
+  }
+
   /**
    * v0.1.4: 근무 한 건을 다른 날짜로 복제한다(날짜 상세의 [복제] 버튼).
    * 근무지·시작·종료·휴게·결근·메모를 그대로 옮기고 새 id를 준다. 원본과 같은 날이거나, 대상 날짜에

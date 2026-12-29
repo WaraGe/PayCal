@@ -29,6 +29,7 @@ mkdir -p build/test-classes
   src/dev/warage/paycal/UpdateProgress.java \
   src/dev/warage/paycal/AppFacts.java \
   src/dev/warage/paycal/AppUpdater.java \
+  src/dev/warage/paycal/UpdateHistory.java \
   src/dev/warage/paycal/Lang.java \
   src/dev/warage/paycal/SettingsGroups.java \
   src/dev/warage/paycal/PayRules.java \

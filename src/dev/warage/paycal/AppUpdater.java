@@ -47,9 +47,14 @@ public final class AppUpdater {
   public static final String RELEASES_DOWNLOAD_BASE =
       "https://github.com/" + REPO + "/releases/download/";
   /** User-Agent sent with every update request. */
-  public static final String USER_AGENT = "PayCal/0.4.8";
+  public static final String USER_AGENT = "PayCal/0.4.9";
   /** v0.4.6: 리다이렉트를 직접 따라갈 때 최대 홉 수 — API 확인·태그 확인·다운로드 모두 같은 상한(5홉). */
   public static final int MAX_REDIRECT_HOPS = 5;
+  /**
+   * v0.4.9 (PadCTS v1.3.4·PadFont v1.3.2·NextStop v0.1.24 교차 패치): 업데이트 확인·다운로드 주소의
+   * 최대 길이(글자). 실제 GitHub 302 서명 Location은 약 945자로 이 상한 안에 든다.
+   */
+  public static final int DOWNLOAD_URL_MAX = 2048;
   /** Connect/read timeout for the release check. */
   public static final int TIMEOUT_MS = 8000;
   /** Download timeout for the APK (bytes can be slower than the JSON check). */
@@ -2475,6 +2480,26 @@ public final class AppUpdater {
    * <p>v0.2.9: 표 구분줄({@code |---|---|})과 수평선({@code ---})은 글자만 남아 팝업을 어지럽히므로
    * 줄째 버린다. 인용(&gt;) 기호를 덜고, 인라인 링크 {@code [글자](주소)}는 글자만 남긴다.
    */
+  /**
+   * v0.4.9: 줄 앞의 마커({@code >} 또는 {@code #})와 그 사이 공백을 한 번의 스캔으로 걷어 낸다.
+   * 예전 {@code while (line.startsWith("#")) line = line.substring(1).trim();}와 같은 결과를 내되
+   * 선형 시간(O(n))이다.
+   */
+  static String stripLeadingMarker(String line, char marker) {
+    if (line == null || line.isEmpty()) return "";
+    int i = 0;
+    int n = line.length();
+    while (i < n) {
+      char c = line.charAt(i);
+      if (c == marker || c == ' ' || c == '\t') {
+        i++;
+        continue;
+      }
+      break;
+    }
+    return i == 0 ? line : line.substring(i).trim();
+  }
+
   public static String summarizeBody(String body, int maxChars) {
     if (body == null) return "";
     StringBuilder sb = new StringBuilder();
@@ -2485,9 +2510,12 @@ public final class AppUpdater {
       String line = cleanText(rawLine).trim(); // cleanText는 제어·FORMAT 문자만 걷어내고 서로게이트는 그대로 둔다
       if (line.isEmpty()) continue;
       if (isMarkdownRule(line) || isTableSeparator(line)) continue;
-      while (line.startsWith(">")) line = line.substring(1).trim();
+      // v0.4.9 (PadCTS v1.3.4·SmoothOS v0.4.3 교차 패치): 인용 '>'와 제목 '#' 걷어내기를 한 번의
+      // 인덱스 스캔으로 바꿨다 — 반복 substring(1).trim()은 '#'·'>' 수십만 개의 적대적 릴리스 노트에서
+      // O(n²)로 UI 스레드를 붙잡았다(업데이트 카드·체인지로그 다이얼로그가 그 글을 그린다).
+      line = stripLeadingMarker(line, '>');
       if (line.isEmpty()) continue;
-      while (line.startsWith("#")) line = line.substring(1).trim();
+      line = stripLeadingMarker(line, '#');
       if (line.startsWith("- ") || line.startsWith("* ")) line = "• " + line.substring(2).trim();
       line = line.replaceAll("\\[([^\\]\\n]+)\\]\\([^)\\n]*\\)", "$1");
       line = line.replace("**", "").replace("`", "").replace("__", "");
@@ -2647,7 +2675,7 @@ public final class AppUpdater {
   public static boolean isAllowedReleasePageUrl(String url) {
     if (url == null) return false;
     String u = url.trim();
-    if (u.isEmpty() || u.length() > 2048 || !u.equals(url)) return false;
+    if (u.isEmpty() || u.length() > DOWNLOAD_URL_MAX || !u.equals(url)) return false;
     if (!isSafeWebUrl(u)) return false;
     if (!u.startsWith("https://github.com/" + REPO + "/releases/")) return false;
     return isAllowedCheckUrl(u);
@@ -2931,7 +2959,7 @@ public final class AppUpdater {
   public static boolean isAllowedCheckUrl(String url) {
     if (url == null) return false;
     String u = url.trim();
-    if (u.isEmpty() || u.length() > 2048 || !u.equals(url)) return false;
+    if (u.isEmpty() || u.length() > DOWNLOAD_URL_MAX || !u.equals(url)) return false;
     if (!isSafeWebUrl(u)) return false;
     try {
       URL uu = new URL(u);
@@ -2996,15 +3024,22 @@ public final class AppUpdater {
     return out.toString();
   }
 
-  /** v0.4.4: 업데이트 확인·다운로드 URL 허용 호스트 — GitHub가 소유한 호스트(https만). */
+  /**
+   * v0.4.4: 업데이트 확인·다운로드 URL 허용 호스트 — GitHub가 소유한 호스트(https만).
+   * v0.4.9 (PadCTS v1.3.4·PadFont v1.3.2·NextStop v0.1.24 교차 패치): 와일드카드
+   * {@code *.githubusercontent.com}을 없애고 GitHub 릴리스 자산을 실제로 내주는 정확한 두 호스트만
+   * 허용한다 — raw/user-images/gist 등 다른 용도 호스트는 확인·리다이렉트 정책에서도 배제한다.
+   */
   public static boolean isTrustedUpdateHost(String host) {
     if (host == null) return false;
     String h = host.trim().toLowerCase(Locale.ROOT);
     if (h.endsWith(".")) h = h.substring(0, h.length() - 1);
     if (h.isEmpty()) return false;
-    if ("github.com".equals(h) || "api.github.com".equals(h) || "codeload.github.com".equals(h)) return true;
-    String suffix = ".githubusercontent.com";
-    return h.endsWith(suffix) && h.length() > suffix.length() && h.charAt(h.length() - suffix.length() - 1) != '.';
+    return "github.com".equals(h)
+        || "api.github.com".equals(h)
+        || "codeload.github.com".equals(h)
+        || "objects.githubusercontent.com".equals(h)
+        || "release-assets.githubusercontent.com".equals(h);
   }
 
   /** v0.4.4: 로컬 테스트 서버 주소인지(localhost · 127.0.0.0/8 · ::1). 닮은 꼴 도메인(127.0.0.1.evil.example)은 false. */
@@ -3070,14 +3105,15 @@ public final class AppUpdater {
    * 인코딩·공백 금지) — 그리고 github.com / api.github.com 경로는 이 저장소
    * ({@code /WaraGe/PayCal/releases/download/...}, {@code /repos/WaraGe/PayCal/...})만 허용한다.
    *
-   * <p>GitHub가 발급하는 서명된 {@code *.githubusercontent.com} 자산 주소는 쿼리(만료·서명·jwt)를
-   * 그대로 두고 경로만 리터럴로 검사한다(실제 302 Location은 약 946자로 2,048자 안에 든다).
+   * <p>GitHub가 발급하는 서명된 자산 주소는 정확히 {@code objects.githubusercontent.com} ·
+   * {@code release-assets.githubusercontent.com} 두 호스트만 허용하고, 쿼리(만료·서명·jwt)는 그대로
+   * 두고 경로만 리터럴로 검사한다(실제 302 Location은 약 945자로 {@link #DOWNLOAD_URL_MAX} 안에 든다).
    * http loopback은 데스크톱 테스트 서버 이음새 전용이다(GitHub 리다이렉트는 loopback을 가리키지 않는다).
    */
   public static boolean isAllowedDownloadUrl(String url) {
     if (url == null) return false;
     String raw = url.trim();
-    if (raw.isEmpty() || raw.length() > 2048 || !raw.equals(url)) return false;
+    if (raw.isEmpty() || raw.length() > DOWNLOAD_URL_MAX || !raw.equals(url)) return false;
     if (!hasUrlSafeChars(raw)) return false;
     try {
       URL u = new URL(url);
@@ -3098,11 +3134,11 @@ public final class AppUpdater {
       if (host.equals("api.github.com")) {
         return path.equals("/repos/" + REPO) || path.startsWith("/repos/" + REPO + "/");
       }
-      String suffix = ".githubusercontent.com";
+      // v0.4.9 (PadCTS v1.3.4·PadFont v1.3.2·NextStop v0.1.24 교차 패치): 예전 와일드카드
+      // *.githubusercontent.com은 raw/user-images 등 다른 용도의 호스트까지 다운로드 대상으로
+      // 열어 두었다 — GitHub 릴리스 자산을 실제로 내주는 이 두 호스트만 정확히 허용한다.
       return host.equals("objects.githubusercontent.com")
-          || host.equals("release-assets.githubusercontent.com")
-          || (host.endsWith(suffix) && host.length() > suffix.length()
-              && host.charAt(host.length() - suffix.length() - 1) != '.');
+          || host.equals("release-assets.githubusercontent.com");
     } catch (Exception e) {
       return false;
     }

@@ -8,18 +8,18 @@
 
 บันทึกกะงานในปฏิทินเพื่อประมาณค่าจ้าง เงินเพิ่ม รายการหัก และรายรับสุทธิแยกตามสถานที่ทำงานในเกาหลีใต้
 
-เวอร์ชันปัจจุบัน: **v0.4.8** (`versionCode 48`) · แพ็กเกจ `dev.warage.paycal` · สัญญาอนุญาต GPL-3.0-only
+เวอร์ชันปัจจุบัน: **v0.4.9** (`versionCode 49`) · แพ็กเกจ `dev.warage.paycal` · สัญญาอนุญาต GPL-3.0-only
 
-**ใหม่ใน v0.4.8**：หลังกด 「지난주 복사」 (คัดลอกวันเดียวกันของสัปดาห์ก่อน) ที่หน้าแรก จะมีแถบ [되돌리기] 5 วินาทีให้ย้อนกะที่คัดลอกทั้งหมดได้ในครั้งเดียว การ์ดอัปเดตมีปุ่ม [주소 복사]·[공유] ข้าง [릴리스 페이지 열기] แสดงลายนิ้วมือใบรับรองการลงนามของแอปที่ติดตั้งและ APK ที่รอติดตั้ง (`ace365e5…a06470`) โน้ต 릴리스ยาวมีปุ่ม [더 보기]/[접기] (จำสถานะเปิด) และ SHA-256 เต็มของ APK รอติดตั้งแบบพับได้ ([SHA-256 전문 보기]) แพตช์ข้าม (PadCTS v1.3.2·PadGuard v0.2.7·NextStop v0.1.23·SmoothOS v0.4.2) — การดาวน์โหลดอัปเดตอนุญาตเฉพาะ path รีลีสของรีโปนี้และ `*.githubusercontent.com` ตรวจทุกฮ็อปตามนโยบายภายใน 5 ฮ็อป แถบแท็บไม่สั่นซ้ำตอนเริ่มลาก และช่องตัวเลข·จำนวนเงินปฏิเสธ `-0`·`-000` ฉบับร่างตัดช่องว่างก่อนจำกัดความยาว ปฏิทินหลักเต็มจอ·บันทึกแตะเดียว·ย้อนกลับ(Undo)·แถบแท็บกระจกคริสตัลคมชัด·สูตรระยะห่าง 5 ข้อ·ยืนยันว่าไม่มีการฝาก·เงินฝากแยกงวด·ค่าจ้างรายสัปดาห์·ค่าชดเชย·OCR·สำรองข้อมูล·การตั้งค่าความโปร่งใสของลิควิดกลาส·สิทธิ์ 2 รายการ·ไดอะลอกทึบแสง·ไอคอน 5 แบบ·พื้นหลังสีเดียว `#FFFFFF`/`#000000` คงเดิม
+**ใหม่ใน v0.4.9**: การ์ดอัปเดตแสดงผลการตรวจล่าสุด 3 รายการ (สำเร็จ/ล้มเหลว·เวลา·เหตุผล) และมีปุ่ม [체인지로그 보기] เปิดโน้ต 릴िस เต็มในไดอะลอกสูงไม่เกิน 85% [릴리스 페이지 열기] อยู่บรรทัดเดียว ส่วน [주소 복사]·[공유] อยู่บรรทัดที่สอง ไม่ตัดข้อความบนหน้าจอกว้าง 600 dp แนวนอน ข้าง 「지난주 복사」 ที่หน้าแรกมีชิปวันจันทร์–อาทิตย์แถวเดียวเลื่อนแนวนอน คัดลอกกะของวันที่เลือกไปยังวันนั้นในสัปดาห์เดียวกัน หลัง [되돌리기] 5 วินาทีจะมีแถบ [다시 복사] ลองอีกครั้ง แพตช์ข้าม (PadCTS v1.3.4·PadFont v1.3.2·NextStop v0.1.24) — จำกัดโฮสต์ดาวน์โหลดอัปเดตให้ตรงกับ `objects.githubusercontent.com`·`release-assets.githubusercontent.com` เท่านั้น (ลบ `*.githubusercontent.com`), `DOWNLOAD_URL_MAX` 2,048, ล้างมาร์กเกอร์โน้ต 릴리스 แบบเชิงเส้น, กันการล้นเวลาของแฮปติกแถบแท็บเมื่อนาฬิกาย้อนหลัง, แคชลายนิ้วมือผู้ลงนามในโปรเซส, ตรวจ SHA-256 ของ APK รอติดตั้งเป็น hex 64 ตัว, บันทึกความล้มเหลวเมื่อตรวจเกิดข้อยกเว้น, ตรวจความขัดแย้งของ Undo ซ้อนก่อนแก้ไข ปฏิทินหลักเต็มจอ·บันทึกแตะเดียว·ย้อนกลับ(Undo)·แถบแท็บกระจกคริสตัลคมชัด·สูตรระยะห่าง 5 ข้อ·สิทธิ์ 2 รายการ·ไดอะลอกทึบแสง·ไอคอน 5 แบบ·พื้นหลังสีเดียว `#FFFFFF`/`#000000` คงเดิม
 
-**เพิ่มใน v0.4.8**：แพตช์ข้าม — `AppUpdater.isAllowedDownloadUrl` (จำกัด path ของรีโปนี้·`hasSafePath`·`hasUrlSafeChars`·ขีดจำกัด 2,048 อักขระ·ตรวจ path แบบตรงตัวของ `*.githubusercontent.com`) และนโยบาย 5 ฮ็อปของ `downloadBytes(url, allowed)`; `TabBarMath.boundaryHapticDue` (จำกัด 45ms) และการป้องกันการสั่นซ้ำด้วย `wasDragging`; NumberInput/MoneyInput ปฏิเสธ `-0`·`-000` และ `draftText` ตัดช่องว่างก่อนจำกัดความยาว; ลายนิ้วมือการลงนามของ UpdateCenter (`shortFingerprint`) และ `notesCollapsible`/`notesFull` ฟีเจอร์เดิม·สิทธิ์ 2 รายการ·ลายเซ็น v3 เท่านั้นคงเดิม
+**เพิ่มใน v0.4.9**：แพตช์ข้าม — `AppUpdater.isAllowedDownloadUrl`·`isTrustedUpdateHost` ตรงกับโฮสต์ที่ระบุเท่านั้น (ปฏิเสธ raw/user-images/gist ฯลฯ ผ่าน Location 302 ลายเซ็นยาวประมาณ 945 ตัวอักษรจริง), `stripLeadingMarker` สแกนเชิงเส้น, `TabBarMath.boundaryHapticDue` ตรวจ now<last ก่อน, `UpdateCenter.installedSignerFingerprint` แคชโปรเซส·`pendingSha` ตรวจ hex 64 ตัว·`startCheck` บันทึกข้อยกเว้น, `HomeCalendar.undo` ตรวจความขัดแย้งล่วงหน้า, `UpdateHistory` Java บริสุทธิ์ (3 รายการล่าสุด ปฏิเสธค่าที่เสียหาย จำกัด 4 KB) ฟีเจอร์เดิม·สิทธิ์ 2 รายการ·ลายเซ็น v3 เท่านั้นคงเดิม
 
 ## ดาวน์โหลดและติดตั้ง
 
 <div align="left">
 
-- Releases: <https://github.com/WaraGe/PayCal/releases/latest> — `PayCal-0.4.8.apk` และ `PayCal-0.4.8.apk.sha256`
-- บันทึกการเปลี่ยนแปลง: [docs/releases/v0.4.8.md](docs/releases/v0.4.8.md)
+- Releases: <https://github.com/WaraGe/PayCal/releases/latest> — `PayCal-0.4.9.apk` และ `PayCal-0.4.9.apk.sha256`
+- บันทึกการเปลี่ยนแปลง: [docs/releases/v0.4.9.md](docs/releases/v0.4.9.md)
 - ตรวจสอบ SHA-256 ก่อนติดตั้ง. ลายเซ็น: APK Signature Scheme v3 เท่านั้น (minSdk 28)
 
 </div>
@@ -109,7 +109,7 @@ set -a; . /workspace/paycal-keystore/keystore.env; set +a
 apksigner sign --ks "$PAYCAL_KEYSTORE" --ks-type JKS --ks-key-alias "$PAYCAL_KEY_ALIAS" \
   --ks-pass env:PAYCAL_STORE_PASS --key-pass env:PAYCAL_KEY_PASS \
   --v1-signing-enabled false --v2-signing-enabled false --v3-signing-enabled true \
-  --min-sdk-version 28 --out PayCal-0.4.8.apk paycal-unsigned.apk
+  --min-sdk-version 28 --out PayCal-0.4.9.apk paycal-unsigned.apk
 ```
 
 </div>

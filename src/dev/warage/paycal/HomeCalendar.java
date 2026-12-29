@@ -354,6 +354,16 @@ public final class HomeCalendar {
     public int newBreakMinutes;
     public boolean newSpecialWork;
 
+    /**
+     * v0.4.9: 복사 되돌리기 뒤 [다시 복사] 재시도에 쓸 원본 날짜(ISO). 비어 있으면 재시도 버튼을 띄우지 않는다.
+     */
+    public String retryDate = "";
+    /**
+     * v0.4.9: 재시도 종류 — {@code -1}이면 「지난주 복사」(같은 요일 7일 전), {@code 0…6}(월…일)이면
+     * 선택한 날 근무를 이번 주 그 요일로 복사. 범위 밖 값은 -1로 본다.
+     */
+    public int retryWeekday = -1;
+
     /** v0.4.8: 한 번에 추가한(지난주 복사) 근무 하나의 복사 직후 스냅샷. */
     public static final class AddedShift {
       public final String id;
@@ -399,6 +409,31 @@ public final class HomeCalendar {
     return undo;
   }
 
+  /**
+   * v0.4.9: 지난주 복사 되돌리기 + 되돌린 뒤 [다시 복사] 재시도에 쓸 원본 날짜(ISO)를 함께 담는다.
+   */
+  public static Undo copyLastWeekUndo(PayData data, List<String> copiedIds, String dateIso) {
+    Undo undo = copyLastWeekUndo(data, copiedIds);
+    undo.retryDate = dateIso == null ? "" : dateIso.trim();
+    undo.retryWeekday = -1;
+    return undo;
+  }
+
+  /** v0.4.9: 같은 주 다른 요일로 복사한 근무의 되돌리기 + [다시 복사] 재시도 정보. */
+  public static Undo copyWeekdayUndo(PayData data, List<String> copiedIds, String sourceDateIso, int weekdayMon0) {
+    Undo undo = copyLastWeekUndo(data, copiedIds);
+    undo.label = "요일 반복 복사";
+    undo.doneText = "요일 복사를 되돌렸습니다";
+    undo.retryDate = sourceDateIso == null ? "" : sourceDateIso.trim();
+    undo.retryWeekday = weekdayMon0 >= 0 && weekdayMon0 <= 6 ? weekdayMon0 : -1;
+    return undo;
+  }
+
+  /** v0.4.9: 되돌리기 뒤 [다시 복사] 재시도가 가능한지 — 원본 날짜가 있어야 한다. */
+  public static boolean hasCopyRetry(Undo undo) {
+    return undo != null && undo.retryDate != null && !undo.retryDate.isEmpty();
+  }
+
   /** 원탭 기록 결과 — 성공 여부와 토스트 문구, 되돌리기 정보. */
   public static final class QuickResult {
     public final boolean ok;
@@ -427,23 +462,19 @@ public final class HomeCalendar {
    */
   public static boolean undo(PayData data, Undo undo) {
     if (data == null || undo == null || !undo.canUndo()) return false;
-    boolean changed = false;
-    if (!undo.addedShiftId.isEmpty()) {
+    // v0.4.9 감사: 경합 보호 검사를 모두 마친 뒤에 하나도 바꾼다 — 예전에는 addedShiftId를 먼저 지운 뒤
+    // addedShifts의 경합을 보다가 false를 돌려줘 일부만 되돌아간 상태가 남을 수 있었다(경로가 겹치는
+    // 합성 Undo에서 실제로 발생). 하나라도 바뀌었으면 아무것도 건드리지 않고 false.
+    if (!undo.addedShiftId.isEmpty() && undo.hasNewState) {
       for (int i = data.shifts.size() - 1; i >= 0; i--) {
         Shift s = data.shifts.get(i);
-        if (s != null && undo.addedShiftId.equals(s.id)) {
-          // v0.4.6: 그 뒤 다른 입력으로 이 근무가 바뀌었으면 되돌리지 않는다(경합 보호).
-          if (undo.hasNewState && (s.startMin != undo.newStartMin || s.endMin != undo.newEndMin
-              || s.breakMinutes != undo.newBreakMinutes)) {
-            return false;
-          }
-          data.shifts.remove(i);
-          changed = true;
+        if (s != null && undo.addedShiftId.equals(s.id)
+            && (s.startMin != undo.newStartMin || s.endMin != undo.newEndMin
+                || s.breakMinutes != undo.newBreakMinutes)) {
+          return false;
         }
       }
     }
-    // v0.4.8: 지난주 복사처럼 한 번에 추가한 근무들 — 하나라도 복사 뒤 다른 입력·편집으로 바뀌었으면
-    // 아무것도 지우지 않고 거절한다(경합 보호). 그대로인 근무만 있으면 전부 지운다.
     if (!undo.addedShifts.isEmpty()) {
       for (int k = 0; k < undo.addedShifts.size(); k++) {
         Undo.AddedShift a = undo.addedShifts.get(k);
@@ -455,6 +486,27 @@ public final class HomeCalendar {
           return false;
         }
       }
+    }
+    if (!undo.changedShiftId.isEmpty() && undo.hasNewState) {
+      Shift s = data.shift(undo.changedShiftId);
+      if (s != null && (s.endMin != undo.newEndMin || s.breakMinutes != undo.newBreakMinutes
+          || s.specialWork != undo.newSpecialWork)) {
+        return false;
+      }
+    }
+    boolean changed = false;
+    if (!undo.addedShiftId.isEmpty()) {
+      for (int i = data.shifts.size() - 1; i >= 0; i--) {
+        Shift s = data.shifts.get(i);
+        if (s != null && undo.addedShiftId.equals(s.id)) {
+          data.shifts.remove(i);
+          changed = true;
+        }
+      }
+    }
+    // v0.4.8: 지난주 복사처럼 한 번에 추가한 근무들 — 하나라도 복사 뒤 다른 입력·편집으로 바뀌었으면
+    // 아무것도 지우지 않고 거절한다(경합 보호). 그대로인 근무만 있으면 전부 지운다.
+    if (!undo.addedShifts.isEmpty()) {
       for (int k = 0; k < undo.addedShifts.size(); k++) {
         Undo.AddedShift a = undo.addedShifts.get(k);
         if (a == null || a.id.isEmpty()) continue;
@@ -480,10 +532,6 @@ public final class HomeCalendar {
       Shift s = data.shift(undo.changedShiftId);
       if (s != null) {
         // v0.4.6: 원탭 기록이 만든 종료 시각·휴게·특근 그대로일 때만 이전 값으로 되돌린다.
-        if (undo.hasNewState && (s.endMin != undo.newEndMin || s.breakMinutes != undo.newBreakMinutes
-            || s.specialWork != undo.newSpecialWork)) {
-          return false;
-        }
         s.endMin = undo.prevEndMin;
         s.breakMinutes = undo.prevBreakMinutes;
         s.specialWork = undo.prevSpecialWork;

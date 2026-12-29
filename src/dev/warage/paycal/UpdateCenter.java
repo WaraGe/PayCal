@@ -14,6 +14,8 @@ import android.os.Handler;
 import android.os.Looper;
 import android.provider.Settings;
 import java.io.File;
+import java.util.List;
+import java.util.Locale;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 
@@ -42,6 +44,8 @@ final class UpdateCenter {
   static final String KEY_LAST_ERROR = "last_error";
   /** Whether the last check succeeded: a failed check retries after FAILED_RETRY_MS, not a day. */
   static final String KEY_LAST_OK = "last_ok";
+  /** v0.4.9: 마지막 확인 결과 이력(최신 3건) — UpdateHistory가 만든 JSON 배열 문자열. */
+  static final String KEY_CHECK_HISTORY = "check_history";
   /** [나중에] snoozes the automatic prompt for the same version for SNOOZE_MS (not forever). */
   static final String KEY_SNOOZE_VERSION = "snooze_version";
   static final String KEY_SNOOZE_UNTIL = "snooze_until_ms";
@@ -362,7 +366,15 @@ final class UpdateCenter {
 
   static String pendingSha(Context c) {
     if (pendingApk(c).isEmpty()) return "";
-    return str(c, KEY_PENDING_SHA, "");
+    String sha = str(c, KEY_PENDING_SHA, "");
+    // v0.4.9 (PadCTS v1.3.4 교차 패치): 64자 hex SHA-256만 검증된 해시로 본다. 누락·옛 형식·손상된
+    // prefs 값이 "SHA-256 검증 통과" 줄에 그대로 찍히지 않게 소문자로 정규화하고 아니면 빈 문자열.
+    return AppUpdater.isSha256Hex(sha) ? sha.toLowerCase(Locale.ROOT) : "";
+  }
+
+  /** v0.4.9: 최근 업데이트 확인 결과 이력(최신 순, 최대 3건). 손상된 값은 빈 목록. */
+  static List<UpdateHistory.Record> checkHistory(Context c) {
+    return UpdateHistory.parse(str(c, KEY_CHECK_HISTORY, ""));
   }
 
   // ---------------------------------------------------------------- check
@@ -417,6 +429,7 @@ final class UpdateCenter {
                     .putLong(KEY_LAST_CHECK, now)
                     .putBoolean(KEY_LAST_OK, false)
                     .putString(KEY_LAST_ERROR, r.error)
+                    .putString(KEY_CHECK_HISTORY, UpdateHistory.append(str(app, KEY_CHECK_HISTORY, ""), false, now, r.error))
                     .apply();
               } else {
                 final String current = currentVersion(app);
@@ -436,6 +449,7 @@ final class UpdateCenter {
                     .putBoolean(KEY_AVAILABLE, newer)
                     .putBoolean(KEY_LAST_OK, true)
                     .putString(KEY_LAST_ERROR, "")
+                    .putString(KEY_CHECK_HISTORY, UpdateHistory.append(str(app, KEY_CHECK_HISTORY, ""), true, now, ""))
                     .apply();
               }
             } catch (Throwable t) {
@@ -445,12 +459,16 @@ final class UpdateCenter {
               ok = false;
               release = null;
               newer = false;
+              final long failedAt = System.currentTimeMillis();
               try {
+                // v0.4.9: 예기치 않은 런타임 예외도 실패 시각·last_ok=false·사유를 남기고,
+                // 확인 기록 3줄 이력에도 같은 결과를 더한다(성공 이력만 남아 오해를 사지 않게).
                 prefs(app)
                     .edit()
-                    .putLong(KEY_LAST_CHECK, System.currentTimeMillis())
+                    .putLong(KEY_LAST_CHECK, failedAt)
                     .putBoolean(KEY_LAST_OK, false)
                     .putString(KEY_LAST_ERROR, error)
+                    .putString(KEY_CHECK_HISTORY, UpdateHistory.append(str(app, KEY_CHECK_HISTORY, ""), false, failedAt, error))
                     .apply();
               } catch (RuntimeException ignored) {
               }
@@ -684,10 +702,19 @@ final class UpdateCenter {
   }
 
   /**
+   * v0.4.9 (PadCTS v1.3.4·PadFont v1.3.2 교차 패치): 설치된 앱의 서명 인증서는 이 프로세스가 살아 있는
+   * 동안 바뀌지 않는다(다시 설치하면 프로세스가 죽는다). 성공한 비어 있지 않은 지문만 프로세스 수명 동안
+   * 캐시해 업데이트 카드를 다시 그릴 때마다 PackageManager를 다시 묻지 않는다. 실패·빈 값은 캐시하지 않는다.
+   */
+  private static volatile String installedFingerprintCache = "";
+
+  /**
    * v0.4.8 (PadCTS v1.3.2 교차 패치): 설치된 앱의 서명 인증서 짧은 지문(앞 8…뒤 6 hex) — 앞으로
    * 받을 업데이트가 덮어쓰기로 맞춰야 할 키. 모르면 빈 문자열.
    */
   static String installedSignerFingerprint(Context c) {
+    String cached = installedFingerprintCache;
+    if (!cached.isEmpty()) return cached;
     try {
       PackageManager pm = c.getPackageManager();
       PackageInfo info =
@@ -696,7 +723,9 @@ final class UpdateCenter {
                   c.getPackageName(),
                   PackageManager.PackageInfoFlags.of(PackageManager.GET_SIGNING_CERTIFICATES))
               : pm.getPackageInfo(c.getPackageName(), PackageManager.GET_SIGNING_CERTIFICATES);
-      return currentSignerFingerprint(info);
+      String fp = currentSignerFingerprint(info);
+      if (!fp.isEmpty()) installedFingerprintCache = fp;
+      return fp;
     } catch (PackageManager.NameNotFoundException | RuntimeException e) {
       return "";
     }

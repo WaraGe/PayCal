@@ -8,18 +8,18 @@
 
 Record shifts on a calendar to estimate wages, allowances, deductions and take-home pay for each workplace in South Korea.
 
-Current version: **v0.4.8** (`versionCode 48`) · package `dev.warage.paycal` · license GPL-3.0-only
+Current version: **v0.4.9** (`versionCode 49`) · package `dev.warage.paycal` · license GPL-3.0-only
 
-**New in v0.4.8**: Right after 「지난주 복사」 (copy last week's same weekday) on Home, a 5-second Undo bar lets you revert all copied shifts at once. The update card gains [주소 복사] and [공유] buttons beside [릴리스 페이지 열기], signing-key fingerprints for the installed app and the pending APK (`ace365e5…a06470`), a [더 보기]/[접기] toggle for long release notes (open state kept), and a collapsible full SHA-256 of the pending APK. Cross patches (PadCTS v1.3.2, PadGuard v0.2.7, NextStop v0.1.23, SmoothOS v0.4.2) — update downloads allow only this repository's release paths and `*.githubusercontent.com` with every hop validated within 5 hops, the tab bar no longer double-ticks at drag start, and number/money fields reject `-0`/`-000` while input drafts trim whitespace before the length cap. The full main calendar, one-tap recording & Undo, the clear crystal glass tab bar, 5-rule spacing, 2 permissions, opaque dialogs, 5 icons and the pure `#FFFFFF`/`#000000` canvas are unchanged.
+**New in v0.4.9**: The update card now keeps the last three check results (success/failure, time, reason) and gains a [체인지로그 보기] button that opens the full release notes in a dialog capped at 85% of the screen. [릴리스 페이지 열기] sits on its own row with [주소 복사] and [공유] on a second row so nothing clips on a 600 dp landscape screen. Next to 「지난주 복사」 on Home, Mon–Sun weekday repeat chips share one scrollable row and copy the selected day's shifts to that weekday in the same week; after the 5-second Undo, a [다시 복사] retry bar appears. Cross patches (PadCTS v1.3.4, PadFont v1.3.2, NextStop v0.1.24) — update download hosts are narrowed to exact `objects.githubusercontent.com` and `release-assets.githubusercontent.com` (`*.githubusercontent.com` removed), `DOWNLOAD_URL_MAX` 2,048, linear release-note marker stripping, tab-bar haptic clock-backwards overflow guard, process-cached installed signer fingerprint, 64-hex pending SHA-256 validation, failure record on check exceptions, and Undo conflict pre-validation. The full main calendar, one-tap recording & Undo, the clear crystal glass tab bar, 5-rule spacing, 2 permissions, opaque dialogs, 5 icons and the pure `#FFFFFF`/`#000000` canvas are unchanged.
 
-**Also in v0.4.8**: Cross patches — `AppUpdater.isAllowedDownloadUrl` (repository-scoped paths, `hasSafePath`, `hasUrlSafeChars`, 2,048-character cap, literal path check for `*.githubusercontent.com`) and a 5-hop policy for `downloadBytes(url, allowed)`; `TabBarMath.boundaryHapticDue` (45 ms throttle) and the `wasDragging` double-haptic fix; `-0`/`-000` rejection and trim-then-cap drafts in NumberInput/MoneyInput; `UpdateCenter` signer fingerprints (`shortFingerprint`) and `notesCollapsible`/`notesFull` release-note collapsing. Existing features, the 2 permissions and the v3-only signature are unchanged.
+**Also in v0.4.9**: Cross patches — exact-host `AppUpdater.isAllowedDownloadUrl`/`isTrustedUpdateHost` (raw/user-images/gist rejected; the real ~945-character 302 signed Location passes), linear `stripLeadingMarker` scanning, `TabBarMath.boundaryHapticDue` now<last pre-check, `UpdateCenter.installedSignerFingerprint` process cache, 64-hex `pendingSha` validation and `startCheck` exception record, `HomeCalendar.undo` conflict pre-validation, pure-Java `UpdateHistory` (3 newest records, corrupt values rejected, 4 KB cap). Existing features, the 2 permissions and the v3-only signature are unchanged.
 
 ## Download & install
 
 <div align="left">
 
-- Releases: <https://github.com/WaraGe/PayCal/releases/latest> — `PayCal-0.4.8.apk` and `PayCal-0.4.8.apk.sha256`
-- Release notes: [docs/releases/v0.4.8.md](docs/releases/v0.4.8.md)
+- Releases: <https://github.com/WaraGe/PayCal/releases/latest> — `PayCal-0.4.9.apk` and `PayCal-0.4.9.apk.sha256`
+- Release notes: [docs/releases/v0.4.9.md](docs/releases/v0.4.9.md)
 - Verify SHA-256 before installing. Signature: APK Signature Scheme v3 only (minSdk 28).
 
 </div>
@@ -110,7 +110,7 @@ set -a; . /workspace/paycal-keystore/keystore.env; set +a
 apksigner sign --ks "$PAYCAL_KEYSTORE" --ks-type JKS --ks-key-alias "$PAYCAL_KEY_ALIAS" \
   --ks-pass env:PAYCAL_STORE_PASS --key-pass env:PAYCAL_KEY_PASS \
   --v1-signing-enabled false --v2-signing-enabled false --v3-signing-enabled true \
-  --min-sdk-version 28 --out PayCal-0.4.8.apk paycal-unsigned.apk
+  --min-sdk-version 28 --out PayCal-0.4.9.apk paycal-unsigned.apk
 ```
 
 </div>

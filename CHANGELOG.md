@@ -1,5 +1,38 @@
 # PayCal — Changelog
 
+## v0.4.9 — 2026-12-29
+
+`versionCode 49`. **업데이트 확인 기록 3줄·[체인지로그 보기] + 업데이트 카드 버튼 2줄 분리 + 홈 반복 기록 묶음(요일 반복 칩·되돌리기 뒤 [다시 복사]) + 교차 패치(다운로드 자산 호스트 objects·release-assets 정확 일치·DOWNLOAD_URL_MAX 2,048·summarizeBody 마커 선형 스캔·boundaryHapticDue 시계 역행 오버플로 방지·설치 서명 지문 프로세스 캐시·대기 SHA-256 64자 hex 검증·확인 예외 실패 기록)** — v0.4.8 보고의 v0.4.9 후보 ①②③을 모두 반영하고 심층 감사를 수행했습니다(겹친 Undo 경합 사전 검증 포함). 기존 기능·데이터·권한 2개·불투명 다이얼로그·아이콘 5종·서명키(v3 전용)·순수 `#FFFFFF`/`#000000` 단색 배경·선명한 크리스탈 유리 하단바는 그대로입니다.
+
+### 1. 업데이트 확인 기록 3줄 + `[체인지로그 보기]`
+- **`UpdateHistory.java` 신설(순수 Java)**: `append(raw, ok, atMs, error)` 최신 3건(`MAX_RECORDS = 3`) JSON 이력, `parse(raw)`가 손상·4KB 초과·형식 불일치·`at <= 0`을 거절, `sanitizeError`가 제어·FORMAT 문자를 걷어 내고 줄바꿈을 공백으로 접어 `MAX_ERROR_CHARS = 120`자(서로게이트 안전, `…`)로 자릅니다. 성공 기록은 사유를 비웁니다.
+- **`UpdateCenter`**: `KEY_CHECK_HISTORY = "check_history"`. `startCheck`의 실패 응답·성공·예외(catch) 세 경로 모두 같은 시각(`now`/`failedAt`)으로 `UpdateHistory.append`를 저장하고, 예외 경로는 `KEY_LAST_CHECK = failedAt`·`KEY_LAST_OK = false`·`KEY_LAST_ERROR`·이력을 남깁니다. `checkHistory(Context)` 접근자.
+- **UPDATE 카드**: `확인 기록 (최근 N건)` + `• 성공 · 시각` / `• 실패 · 시각 — 사유` 3줄. 새 버전이 있으면 `[체인지로그 보기]` 버튼이 `AppUpdater.notesFull`(4,000자·200줄) 전문을 `showGlassDialog("릴리스 노트 · v" + latest, …)`로 열고, 긴 노트의 `[더 보기]/[접기]`와 같은 버튼 줄에 둡니다.
+
+### 2. 업데이트 카드 버튼 2줄 분리 (PadCTS v1.3.4 교차 패치)
+- `[릴리스 페이지 열기]` 단독 줄 + `[주소 복사]`·`[공유]` 둘째 줄 — 600dp 가로 화면의 420dp 버튼 줄에서 3분할로 잘리던 문제를 막고, 두 줄 모두 `isAllowedReleasePageUrl(releasePage)` 재검증을 유지합니다.
+
+### 3. 홈 반복 기록 묶음 — 요일 반복 칩·다시 복사
+- **`ShiftPlanner.weekdayTarget`·`copyToWeekdayIds`·`WEEKDAY_CHIPS_KO`**: 같은 주(월~일)의 지정 요일 날짜를 계산하고 기존 `copyDayIds` 규칙으로 복사해 새 id 목록을 반환합니다(같은 날·잘못된 요일 `null`).
+- **홈 선택일 패널**: 「지난주 복사」 버튼과 `[월][화][수][목][금][토][일]` 칩을 가로 스크롤 한 줄로 묶고(칩 최소 폭 48dp·`선택한 날 근무를 이번 주 X요일로 복사` contentDescription), 칩 탭은 `copySelectedToWeekday` → 5초 [되돌리기](`HomeCalendar.copyWeekdayUndo`, `label = "요일 반복 복사"`).
+- **되돌리기 뒤 `[다시 복사]`**: `Undo.retryDate`·`retryWeekday`(-1 = 지난주 복사, 0…6 = 요일 복사)·`hasCopyRetry`, 막대를 `showActionBar(message, actionLabel, actionDesc, action)`로 일반화해 `applyUndo` 뒤 5초 [다시 복사] 막대(`retryCopy`)를 띄웁니다. `showUndoBar`는 같은 막대에 [되돌리기]를 위임합니다.
+
+### 4. 교차 패치·감사 (PadCTS v1.3.4·PadFont v1.3.2·NextStop v0.1.24)
+- **호스트 정확 일치**: `AppUpdater.isAllowedDownloadUrl`·`isTrustedUpdateHost`의 와일드카드 `*.githubusercontent.com` 제거 → `objects.githubusercontent.com`·`release-assets.githubusercontent.com`만. `DOWNLOAD_URL_MAX = 2048` 상수로 확인·다운로드·릴리스 페이지 검사의 2,048자 상한 통일(실제 GitHub 302 서명 `Location` 약 945자 라이브 통과).
+- **`summarizeBody` 선형 마커**: `>`/`#` 걷어내기를 `stripLeadingMarker` 한 번의 인덱스 스캔으로(20만 `#`도 즉시, 기존 혼합 마커 결과 유지).
+- **`TabBarMath.boundaryHapticDue`**: 빼기 전에 `nowMs < lastTickMs` 검사로 `Long.MIN_VALUE` 오버플로 방지.
+- **`UpdateCenter`**: `installedSignerFingerprint` 성공 지문 프로세스 캐시, `pendingSha` 64자 hex 소문자 검증, `startCheck` 예외 실패 시각·`last_ok=false`·사유·이력 기록 점검.
+- **`HomeCalendar.undo` 감사 수정**: 겹친 Undo의 경합 보호 검사를 모두 변경 전에 수행해 일부만 되돌아가던 버그를 고쳤습니다.
+
+### 5. 저장·검증
+- JVM 단위 테스트 **2,980/2,980 PASS** (기존 2,952 유지 + v0.4.9 회귀 28개, `v049Audit`), 매니페스트 `versionCode 49` / `versionName 0.4.9`, `AppUpdater.USER_AGENT` `PayCal/0.4.9`, `docs/releases/v0.4.9.md`, `docs/SOURCES.md` 46절, 6개 언어 README v0.4.9·`PayCal-0.4.9.apk`. 기존 서명키 재사용(SHA-256 `ace365e5…6470`)·v3 전용·권한 2개(`INTERNET`, `REQUEST_INSTALL_PACKAGES`). 용량 표기는 `KB`/`MB`/`GB`/`TB`만 사용합니다.
+- **실기기 미검증**: OPD2515에서의 확인 기록 3줄·체인지로그 다이얼로그·2줄 버튼·가로 스크롤 요일 칩·[다시 복사] 막대는 이 빌드 환경(KVM·에뮬레이터 없음)에서 실행 검증하지 못했습니다.
+
+### v0.4.10 / v0.5.0 개선 후보
+1. **요일 반복 칩 범위 선택**: 「월~금 한 번에」·「다음 주에도」 옵션으로 반복 알바 근무 입력을 더 줄이기.
+2. **업데이트 확인 기록 지우기·진단 복사**: 확인 기록 3줄을 길게 눌러 지우거나 오류 사유·소요 시간(ms)과 함께 복사.
+3. **v0.5.0: 홈 화면 위젯·오늘 원탭 기록**: 이번 달 예상 실수령액과 오늘 [정상]·[휴무] 원탭 기록을 홈 화면 위젯으로(권한 추가 없이 PendingIntent + 내부 브로드캐스트).
+
 ## v0.4.8 — 2026-12-29
 
 `versionCode 48`. **홈 「지난주 복사」 직후 5초 [되돌리기](복사한 근무 일괄 되돌리기) + 업데이트 카드 마무리(릴리스 주소 복사·공유·서명 키 지문·긴 릴리스 노트 [더 보기]/[접기]·대기 APK SHA-256 접이식) + 교차 패치(AppUpdater isAllowedDownloadUrl·downloadBytes 홉 정책 5홉·탭 바 드래그 시작 이중 햅틱 방지·45ms 스로틀·NumberInput/MoneyInput 「-0」 거부·초안 공백 trim)** — v0.4.7 보고의 v0.4.8 후보 ①②③을 모두 반영하고 심층 감사를 수행했습니다. 기존 기능·데이터·권한 2개·불투명 다이얼로그·아이콘 5종·서명키(v3 전용)·순수 `#FFFFFF`/`#000000` 단색 배경·선명한 크리스탈 유리 하단바는 그대로입니다.

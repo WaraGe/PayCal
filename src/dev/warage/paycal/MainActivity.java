@@ -2969,11 +2969,28 @@ public final class MainActivity extends Activity {
     }
 
     // v0.4.7: 지난주 같은 요일 근무를 한 번에 복사 — ShiftPlanner.copySameWeekdayLastWeek 재사용.
+    // v0.4.9: 반복 기록 묶음 — 「지난주 복사」와 요일 반복 칩(월~일 한 줄, 가로 스크롤)을 한 줄로 묶는다.
+    // 요일 칩은 선택한 날 근무를 같은 주의 그 요일로 복사한다(ShiftPlanner.copyToWeekdayIds·5초 [되돌리기]).
+    LinearLayout repeatRow = new LinearLayout(this);
+    repeatRow.setOrientation(LinearLayout.HORIZONTAL);
+    repeatRow.setGravity(Gravity.CENTER_VERTICAL);
     Button copyLastWeek = quickActionButton("지난주 복사", false, "선택한 날에 지난주 같은 요일 근무 복사",
         () -> copyLastWeekToSelected(date));
+    LinearLayout.LayoutParams copyLastWeekLp = new LinearLayout.LayoutParams(
+        LinearLayout.LayoutParams.WRAP_CONTENT, dp(UiTokens.MIN_TOUCH_DP));
+    copyLastWeekLp.setMargins(0, 0, dp(UiTokens.SPACE_8_DP), 0);
+    repeatRow.addView(copyLastWeek, copyLastWeekLp);
+    for (int wi = 0; wi < ShiftPlanner.WEEKDAY_CHIPS_KO.length; wi++) {
+      final int weekday = wi;
+      String wdLabel = ShiftPlanner.WEEKDAY_CHIPS_KO[wi];
+      TextView wdChip = choiceChip(wdLabel, false, () -> copySelectedToWeekday(date, weekday));
+      wdChip.setMinWidth(dp(UiTokens.MIN_TOUCH_DP));
+      wdChip.setContentDescription("선택한 날 근무를 이번 주 " + wdLabel + "요일로 복사");
+      repeatRow.addView(wdChip);
+    }
     LinearLayout.LayoutParams clp = new LinearLayout.LayoutParams(-1, dp(UiTokens.MIN_TOUCH_DP));
     clp.setMargins(0, dp(UiTokens.SPACE_8_DP), 0, 0);
-    panel.addView(copyLastWeek, clp);
+    panel.addView(scrollRow(repeatRow), clp);
 
     LinearLayout.LayoutParams plp = new LinearLayout.LayoutParams(-1, -2);
     plp.setMargins(0, dp(UiTokens.SPACE_8_DP), 0, 0);
@@ -2995,11 +3012,56 @@ public final class MainActivity extends Activity {
       render();
       // v0.4.8: 복사 직후 5초 [되돌리기] 막대 — render()가 이전 기회를 지운 뒤이므로 그 다음에 띄운다.
       pendingUndo = HomeCalendar.copyLastWeekUndo(data, copiedIds);
+      pendingUndo.retryDate = date.toString();
+      pendingUndo.retryWeekday = -1;
       if (pendingUndo.canUndo()) showUndoBar("지난주 같은 요일 근무 " + copiedIds.size() + "건을 복사했습니다");
       else toast("지난주 같은 요일 근무 " + copiedIds.size() + "건을 복사했습니다");
     } else {
       toast("지난주 같은 요일에 복사할 근무가 없습니다");
     }
+  }
+
+  /**
+   * v0.4.9: 홈 요일 반복 칩 — 선택한 날의 근무 전부를 같은 주의 지정 요일(0=월…6=일)로 복사한다.
+   * 기존 복사 규칙(중복·없어진 근무지 건너뜀)을 그대로 쓰고, 복사 직후 5초 [되돌리기] 막대와
+   * 되돌린 뒤 [다시 복사] 재시도를 연결한다.
+   */
+  private void copySelectedToWeekday(LocalDate date, int weekday) {
+    if (data.workplaces.isEmpty()) {
+      toast("먼저 근무지를 추가해 주세요");
+      return;
+    }
+    String wdName = weekday >= 0 && weekday < ShiftPlanner.WEEKDAY_CHIPS_KO.length
+        ? ShiftPlanner.WEEKDAY_CHIPS_KO[weekday] : "?";
+    LocalDate target = ShiftPlanner.weekdayTarget(date, weekday);
+    if (target == null) {
+      toast("선택한 날과 같은 요일(" + wdName + ")입니다");
+      return;
+    }
+    List<String> copiedIds = ShiftPlanner.copyToWeekdayIds(data, date, weekday);
+    if (!copiedIds.isEmpty()) {
+      saveData();
+      render();
+      pendingUndo = HomeCalendar.copyWeekdayUndo(data, copiedIds, date.toString(), weekday);
+      if (pendingUndo.canUndo()) showUndoBar("이번 주 " + wdName + "요일로 근무 " + copiedIds.size() + "건을 복사했습니다");
+      else toast("이번 주 " + wdName + "요일로 근무 " + copiedIds.size() + "건을 복사했습니다");
+    } else {
+      toast("이번 주 " + wdName + "요일에 복사할 근무가 없거나 이미 같은 근무가 있습니다");
+    }
+  }
+
+  /**
+   * v0.4.9: 복사 되돌리기 뒤 [다시 복사] 재시도 — 같은 원본 날짜에서 지난주 복사(-1) 또는 같은 주 요일
+   * 복사(0…6)를 다시 실행한다.
+   */
+  private void retryCopy(String dateIso, int weekday) {
+    LocalDate d = parseDateInput(dateIso);
+    if (d == null) {
+      toast("날짜를 읽을 수 없어 다시 복사하지 못했습니다");
+      return;
+    }
+    if (weekday >= 0 && weekday <= 6) copySelectedToWeekday(d, weekday);
+    else copyLastWeekToSelected(d);
   }
 
   /** v0.4.3 원탭 기록 바 버튼 하나 — 48dp 높이, 13sp medium, 주 버튼(정상)만 단색 채움. */
@@ -3059,6 +3121,16 @@ public final class MainActivity extends Activity {
   /** v0.4.4: 원탭 기록 직후 [되돌리기] 막대를 탭 바 바로 위에 띄운다. 5초 뒤 또는 화면을 다시 그리면 사라진다. */
   private void showUndoBar(String message) {
     if (!alive() || pendingUndo == null || !pendingUndo.canUndo()) return;
+    showActionBar(message, "되돌리기", message + ". 방금 기록을 되돌리기", () -> applyUndo());
+  }
+
+  /**
+   * v0.4.9: 탭 바 바로 위 5초 동작 막대([되돌리기]·복사 되돌리기 뒤 [다시 복사]가 같은 막대를 쓴다).
+   * 48dp 터치 버튼 하나, 본문은 TalkBack이 버튼 설명으로 읽고 글자는 장식으로 숨긴다.
+   */
+  private void showActionBar(String message, String actionLabel, String actionDesc, final Runnable action) {
+    if (!alive() || action == null) return;
+    final String label = actionLabel == null ? "" : actionLabel;
     removeUndoBarView();
     LinearLayout bar = new LinearLayout(this);
     bar.setOrientation(LinearLayout.HORIZONTAL);
@@ -3067,10 +3139,11 @@ public final class MainActivity extends Activity {
     bar.setPadding(dp(UiTokens.SPACE_16_DP), 0, dp(UiTokens.SPACE_8_DP), 0);
     GradientDrawable bg = Views.rounded(this, ink(R.color.op_primary), UiTokens.BUTTON_RADIUS_DP);
     bar.setBackground(bg);
-    bar.setContentDescription(message + ", 되돌리기 버튼");
+    final String safeMessage = message == null ? "" : message;
+    bar.setContentDescription(safeMessage + ", " + label + " 버튼");
 
     TextView words = new TextView(this);
-    words.setText(message == null ? "" : message);
+    words.setText(safeMessage);
     Views.controlText(words, 13);
     words.setTypeface(Views.medium());
     words.setTextColor(ink(R.color.op_on_primary));
@@ -3081,7 +3154,7 @@ public final class MainActivity extends Activity {
     bar.addView(words, new LinearLayout.LayoutParams(0, -2, 1f));
 
     Button undo = new Button(this);
-    undo.setText("되돌리기");
+    undo.setText(label);
     undo.setAllCaps(false);
     Views.controlText(undo, 13);
     undo.setTypeface(Typeface.create("sans-serif", Typeface.BOLD));
@@ -3094,8 +3167,8 @@ public final class MainActivity extends Activity {
     undo.setPadding(dp(UiTokens.SPACE_8_DP), 0, dp(UiTokens.SPACE_8_DP), 0);
     undo.setSingleLine(true);
     undo.setIncludeFontPadding(false);
-    undo.setContentDescription(message + ". 방금 기록을 되돌리기");
-    undo.setOnClickListener(v -> applyUndo());
+    undo.setContentDescription(actionDesc == null ? "" : actionDesc);
+    undo.setOnClickListener(v -> action.run());
     bar.addView(undo, new LinearLayout.LayoutParams(-2, dp(UiTokens.MIN_TOUCH_DP)));
 
     FrameLayout.LayoutParams lp = new FrameLayout.LayoutParams(-1, -2);
@@ -3119,8 +3192,15 @@ public final class MainActivity extends Activity {
     if (reverted) {
       saveData();
       render();
-      toast(u.doneText != null && !u.doneText.isEmpty() ? u.doneText
-          : (u.label == null || u.label.isEmpty() ? "방금 기록" : u.label) + "을(를) 되돌렸습니다");
+      String undone = u.doneText != null && !u.doneText.isEmpty() ? u.doneText
+          : (u.label == null || u.label.isEmpty() ? "방금 기록" : u.label) + "을(를) 되돌렸습니다";
+      // v0.4.9: 복사 되돌리기 뒤에는 5초 [다시 복사] 재시도 막대 — 원래 복사를 한 번에 다시 한다.
+      if (HomeCalendar.hasCopyRetry(u)) {
+        showActionBar(undone, "다시 복사", undone + ". 같은 복사를 다시 하기",
+            () -> retryCopy(u.retryDate, u.retryWeekday));
+      } else {
+        toast(undone);
+      }
     } else {
       toast("이미 바뀐 기록이라 되돌릴 수 없습니다");
     }
@@ -4611,6 +4691,8 @@ public final class MainActivity extends Activity {
         saveData();
         render();
         pendingUndo = HomeCalendar.copyLastWeekUndo(data, copiedIds);
+        pendingUndo.retryDate = date.toString();
+        pendingUndo.retryWeekday = -1;
         if (pendingUndo.canUndo()) showUndoBar("지난주 같은 요일 근무 " + copiedIds.size() + "건을 복사했습니다");
         else toast("지난주 같은 요일 근무 " + copiedIds.size() + "건을 복사했습니다");
       } else {
@@ -10473,6 +10555,16 @@ public final class MainActivity extends Activity {
       else if (!err.isEmpty()) Views.body(card, "확인 실패: " + err);
       Views.caption(card, "마지막 확인: " + formatCheckTime(last));
     }
+    // v0.4.9: 최근 확인 결과 이력 3줄 — 성공/실패·시각·(실패 시) 정제한 사유. 손상된 값은 빈 목록.
+    List<UpdateHistory.Record> checkHistory = UpdateCenter.checkHistory(this);
+    if (!checkHistory.isEmpty()) {
+      Views.caption(card, "확인 기록 (최근 " + checkHistory.size() + "건)");
+      for (UpdateHistory.Record rec : checkHistory) {
+        String histLine = (rec.ok ? "성공" : "실패") + " · " + formatCheckTime(rec.atMs);
+        if (rec.hasError()) histLine = histLine + " — " + rec.error;
+        Views.caption(card, "• " + histLine);
+      }
+    }
 
     // v0.4.6 (PadCTS v1.3.0·NextStop v0.1.22 교차 패치): 최신 릴리스 노트 한 줄 요약과 APK 자산 크기
     // (십진 KB/MB/GB — MiB 금지) — 새 버전이 있을 때만 보여 준다.
@@ -10486,12 +10578,23 @@ public final class MainActivity extends Activity {
         final boolean collapsible = AppUpdater.notesCollapsible(notesBody);
         final boolean expanded = collapsible && uiPrefs.getBoolean(KEY_UPDATE_NOTES_OPEN, false);
         if (expanded) notes = AppUpdater.notesFull(notesBody);
-        Views.body(card, "릴리스 노트: " + notes);
-        if (collapsible) {
-          Views.button(Views.actions(card), expanded ? "접기" : "더 보기", () -> {
-            uiPrefs.edit().putBoolean(KEY_UPDATE_NOTES_OPEN, !expanded).apply();
-            render();
-          });
+        if (!notes.isEmpty()) Views.body(card, "릴리스 노트: " + notes);
+        // v0.4.9: [체인지로그 보기] — 릴리스 노트 전문을 높이 85% 상한 다이얼로그로 연다.
+        // 긴 노트의 [더 보기]/[접기]와 같은 줄(태블릿 2분할 420dp에서도 잘리지 않는 두 버튼)에 둔다.
+        final String fullNotes = AppUpdater.notesFull(notesBody);
+        if (!fullNotes.isEmpty() || collapsible) {
+          LinearLayout nr = Views.actions(card);
+          if (!fullNotes.isEmpty()) {
+            final String changelogText = fullNotes;
+            Views.button(nr, "체인지로그 보기", () ->
+                showGlassDialog("릴리스 노트 · v" + latest, changelogText, "확인", null, null, null, false));
+          }
+          if (collapsible) {
+            Views.button(nr, expanded ? "접기" : "더 보기", () -> {
+              uiPrefs.edit().putBoolean(KEY_UPDATE_NOTES_OPEN, !expanded).apply();
+              render();
+            });
+          }
         }
       }
       long apkSize = UpdateCenter.latestApkSize(this);
@@ -10566,6 +10669,9 @@ public final class MainActivity extends Activity {
     if (AppUpdater.isAllowedReleasePageUrl(releasePage)) {
       LinearLayout rr = Views.actions(card);
       Views.button(rr, "릴리스 페이지 열기", () -> openReleasePage(releasePage));
+      // v0.4.9 (PadCTS v1.3.4 교차 패치): 600dp 가로 화면의 420dp 버튼 줄에서 3개를 나누면
+      // 「릴리스 페이지 열기」가 줄바꿈·잘림이 나던 문제 — 둘째 줄에 [주소 복사]·[공유]만 둔다.
+      rr = Views.actions(card);
       // v0.4.8: 릴리스 페이지 주소를 클립보드로 복사하거나 다른 앱으로 공유한다(둘 다 같은 검증을 거친다).
       Views.button(rr, "주소 복사", () -> {
         if (!AppUpdater.isAllowedReleasePageUrl(releasePage)) return;
