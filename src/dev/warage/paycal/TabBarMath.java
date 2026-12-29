@@ -25,6 +25,8 @@ public final class TabBarMath {
   public static final float ELASTIC_RANGE_SLOTS = 1.0f;
   /** Snap animation duration in milliseconds. */
   public static final long SNAP_MS = 260L;
+  /** v0.4.6: 드래그 중 탭 경계를 넘을 때 울리는 가벼운 햅틱 사이의 최소 간격(ms). */
+  public static final long BOUNDARY_HAPTIC_MIN_MS = 45L;
   /** Grab grow/shrink animation duration in milliseconds. */
   public static final long GRAB_MS = 120L;
 
@@ -159,6 +161,24 @@ public final class TabBarMath {
   /** 360dp 폰에서 4탭 라벨("급여·통계" 포함)이 한 줄에 넉넉히 들어가는지(슬롯 ≥ 72dp). */
   public static boolean labelsFitAt360() {
     return slotWidthDp(360, 4) >= 72f;
+  }
+
+  /**
+   * v0.4.6 (PadCTS v1.3.0·PadFont v1.3.0 교차 패치): 끌고 있는 선택 알약이 {@code prevPos}에서
+   * {@code nextPos}로 움직이며 실제로 넘은 탭 경계 색인 k(슬롯 k−1과 k 사이, 1…count−1)를 돌려준다.
+   * 넘지 않았거나 NaN이면 −1.
+   *
+   * <p>예전 PadCTS·PadFont의 {@code crossedBoundary}는 <b>같은 칸 안에서의 이동</b>(예: 1.1 → 1.9)에도
+   * {@code Math.max(floor(prev), floor(next))} = 1을 돌려줘 탭 경계를 넘지 않았는데 CLOCK_TICK 햅틱이
+   * 울렸다. 이제 {@code Math.floor(prev) != Math.floor(next)}일 때만 경계를 넘은 것으로 본다.
+   */
+  public static int crossedBoundary(float prevPos, float nextPos) {
+    if (Float.isNaN(prevPos) || Float.isNaN(nextPos) || prevPos == nextPos) return -1;
+    int a = (int) Math.floor(prevPos);
+    int b = (int) Math.floor(nextPos);
+    if (a == b) return -1;
+    int boundary = Math.max(a, b);
+    return boundary >= 1 ? boundary : -1;
   }
 
   /**

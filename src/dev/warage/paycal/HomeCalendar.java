@@ -135,6 +135,40 @@ public final class HomeCalendar {
     return "";
   }
 
+  /**
+   * v0.4.6: 달력 칸 글자 수 맞춤 — 예산 글자 수를 넘으면 뒤를 {@code …}로 줄인다(예: 360dp 좁은 칸의
+   * {@code 연+12.5} → {@code 연+1…}). maxChars가 0 이하이면 그대로 둔다.
+   */
+  public static String fitCellText(String text, int maxChars) {
+    if (text == null) return "";
+    if (maxChars <= 0 || text.length() <= maxChars) return text;
+    if (maxChars == 1) return "…";
+    return text.substring(0, maxChars - 1) + "…";
+  }
+
+  /**
+   * v0.4.6: 달력 칸 예상 금액 표기 — 기본은 {@link PayRules#manwon(long)} 그대로(예: {@code 12.5만}),
+   * 360dp 좁은 화면에서 글자 예산·maxChars를 넘으면 소수점을 버리고(예: {@code 12만}), 그래도 길면
+   * 억 단위(예: {@code 1.2억}), 마지막으로 {@code …}로 줄인다. maxChars가 0 이하이면 기본 표기다.
+   */
+  public static String cellPayLabel(long pay, int maxChars) {
+    if (pay <= 0L) return "";
+    String full = PayRules.manwon(pay);
+    if (maxChars <= 0 || full.length() <= maxChars) return full;
+    double man = pay / 10000.0;
+    long whole = Math.round(man);
+    if (whole >= 1L) {
+      String s = whole + "만";
+      if (s.length() <= maxChars) return s;
+    }
+    if (pay >= 100_000_000L) {
+      java.math.BigDecimal eok = java.math.BigDecimal.valueOf(Math.round(pay / 10_000_000.0)).movePointLeft(1);
+      String s = eok.stripTrailingZeros().toPlainString() + "억";
+      if (s.length() <= maxChars) return s;
+    }
+    return fitCellText(full, maxChars);
+  }
+
   /** 달력 칸 두 번째 태그 — 연장 {@code 연+2} 또는 특근 {@code 특근}. 근무가 없으면 "". */
   public static String extraTag(CalendarGrid.Cell cell) {
     if (cell == null || !cell.inMonth) return "";
@@ -303,6 +337,15 @@ public final class HomeCalendar {
     public boolean prevSpecialWork;
     /** addOff가 특근 표시로 바꾼 기존 근무 id — 되돌리면 specialWork만 되돌린다. */
     public final List<String> markedShiftIds = new ArrayList<>();
+    /**
+     * v0.4.6: 원탭 기록이 만들어 놓은 결과 상태(시작·종료·휴게·특근). [되돌리기]를 누를 때 근무가
+     * 그 뒤에 다른 경로로 바뀌었으면(예: 빠른 연속 입력·편집) 엉뚱한 값을 덮어쓰지 않고 거절한다.
+     */
+    public boolean hasNewState;
+    public int newStartMin;
+    public int newEndMin;
+    public int newBreakMinutes;
+    public boolean newSpecialWork;
 
     public boolean canUndo() {
       return !addedShiftId.isEmpty() || !addedLeaveId.isEmpty() || !changedShiftId.isEmpty();
@@ -342,6 +385,11 @@ public final class HomeCalendar {
       for (int i = data.shifts.size() - 1; i >= 0; i--) {
         Shift s = data.shifts.get(i);
         if (s != null && undo.addedShiftId.equals(s.id)) {
+          // v0.4.6: 그 뒤 다른 입력으로 이 근무가 바뀌었으면 되돌리지 않는다(경합 보호).
+          if (undo.hasNewState && (s.startMin != undo.newStartMin || s.endMin != undo.newEndMin
+              || s.breakMinutes != undo.newBreakMinutes)) {
+            return false;
+          }
           data.shifts.remove(i);
           changed = true;
         }
@@ -359,6 +407,11 @@ public final class HomeCalendar {
     if (!undo.changedShiftId.isEmpty()) {
       Shift s = data.shift(undo.changedShiftId);
       if (s != null) {
+        // v0.4.6: 원탭 기록이 만든 종료 시각·휴게·특근 그대로일 때만 이전 값으로 되돌린다.
+        if (undo.hasNewState && (s.endMin != undo.newEndMin || s.breakMinutes != undo.newBreakMinutes
+            || s.specialWork != undo.newSpecialWork)) {
+          return false;
+        }
         s.endMin = undo.prevEndMin;
         s.breakMinutes = undo.prevBreakMinutes;
         s.specialWork = undo.prevSpecialWork;
@@ -494,6 +547,11 @@ public final class HomeCalendar {
     Undo undo = new Undo();
     undo.label = off ? "특근 추가" : "정상 근무 추가";
     undo.addedShiftId = s.id;
+    undo.hasNewState = true;
+    undo.newStartMin = s.startMin;
+    undo.newEndMin = s.endMin;
+    undo.newBreakMinutes = s.breakMinutes;
+    undo.newSpecialWork = s.specialWork;
     return new QuickResult(true, msg, s, null, undo);
   }
 
@@ -541,6 +599,11 @@ public final class HomeCalendar {
       Undo created = new Undo();
       created.label = "연장 +2시간";
       created.addedShiftId = s.id;
+      created.hasNewState = true;
+      created.newStartMin = s.startMin;
+      created.newEndMin = s.endMin;
+      created.newBreakMinutes = s.breakMinutes;
+      created.newSpecialWork = s.specialWork;
       return new QuickResult(true, "정상 근무 + 연장 2시간을 추가했습니다 · " + s.timeLabel(), s, null, created);
     }
     // v0.4.4: 되돌리기용 이전 종료·휴게·특근 표시를 바꾸기 전에 남긴다.
@@ -553,6 +616,11 @@ public final class HomeCalendar {
     work.endMin = newEnd;
     work.breakMinutes = newBreak;
     if (LeaveBalance.hasOffEntry(data.leaves, dateIso)) work.specialWork = true;
+    undo.hasNewState = true;
+    undo.newStartMin = work.startMin;
+    undo.newEndMin = work.endMin;
+    undo.newBreakMinutes = work.breakMinutes;
+    undo.newSpecialWork = work.specialWork;
     return new QuickResult(true, "연장 +2시간을 더했습니다 · " + work.timeLabel(), work, null, undo);
   }
 

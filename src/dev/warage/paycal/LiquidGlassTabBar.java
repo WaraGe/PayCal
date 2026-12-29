@@ -86,6 +86,8 @@ public final class LiquidGlassTabBar extends LinearLayout {
   private final int touchSlop;
   private ValueAnimator snapAnim;
   private ValueAnimator scaleAnim;
+  /** v0.4.6: 마지막으로 탭 경계 햅틱을 울린 시각(uptimeMillis, 0=아직 없음). */
+  private long lastBoundaryTickMs;
 
   public LiquidGlassTabBar(
       Context c,
@@ -269,6 +271,8 @@ public final class LiquidGlassTabBar extends LinearLayout {
         return true;
       case MotionEvent.ACTION_MOVE: {
         float x = ev.getX();
+        // v0.4.6 경계 안전: NaN 터치 좌표는 알약을 첫 탭으로 끌어당기지 않는다(dragPosition의 clampPos 0f 회피).
+        if (Float.isNaN(x) || Float.isNaN(ev.getY())) return true;
         float dx = x - downX;
         float dy = ev.getY() - downY;
         if (!dragging && TabBarMath.exceedsSlop(downX, x, touchSlop)
@@ -279,6 +283,16 @@ public final class LiquidGlassTabBar extends LinearLayout {
         if (dragging) {
           float next = TabBarMath.dragPosition(x, getWidth(), count, padPx);
           if (next != pillPos) {
+            // v0.4.6 (PadCTS v1.3.0·PadFont v1.3.0 교차 패치): 실제로 탭 경계를 넘을 때만(같은 칸 안 이동은
+            // 제외 — crossedBoundary가 floor 변경 시에만 경계를 돌려준다) 가벼운 CLOCK_TICK 햅틱.
+            int crossed = TabBarMath.crossedBoundary(pillPos, next);
+            long now = android.os.SystemClock.uptimeMillis();
+            if (crossed >= 1
+                && (lastBoundaryTickMs == 0L
+                    || now - lastBoundaryTickMs >= TabBarMath.BOUNDARY_HAPTIC_MIN_MS)) {
+              performHapticFeedback(HapticFeedbackConstants.CLOCK_TICK);
+              lastBoundaryTickMs = now;
+            }
             pillPos = next;
             glass.setIndicatorPosition(pillPos);
             updateCellScales();

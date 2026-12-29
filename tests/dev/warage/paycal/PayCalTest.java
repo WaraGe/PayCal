@@ -158,14 +158,16 @@ public final class PayCalTest {
 
     System.out.println("== v0.4.1 — 리퀴드 글래스 플로팅 탭 바·동심원 토큰·모노크롬 UI/UX 전면 개편 회귀");
     v041UiOverhaul();
-    System.out.println("== v0.4.5 — 화면 구조 전면 리디자인·선명한 크리스탈 유리 탭바·여백 5대 공식 회귀");
+    System.out.println("== v0.4.6 — 화면 구조 전면 리디자인·선명한 크리스탈 유리 탭바·여백 5대 공식 회귀");
     v042CrystalAndSpacing();
-    System.out.println("== v0.4.5 — 홈=꽉 찬 메인 캘린더·원탭 기록 바 회귀");
+    System.out.println("== v0.4.6 — 홈=꽉 찬 메인 캘린더·원탭 기록 바 회귀");
     v043HomeCalendar();
-    System.out.println("== v0.4.5 — 원탭 기록 되돌리기(Undo)·월 이동 선택일 유지·reference-skills 심층 감사 회귀");
+    System.out.println("== v0.4.6 — 원탭 기록 되돌리기(Undo)·월 이동 선택일 유지·reference-skills 심층 감사 회귀");
     v044Audit();
-    System.out.println("== v0.4.5 — 날짜·시간 직접 입력·범위 오류 차단·홈 월 요약 1줄·교차 패치 회귀");
+    System.out.println("== v0.4.6 — 날짜·시간 직접 입력·범위 오류 차단·홈 월 요약 1줄·교차 패치 회귀");
     v045InputAudit();
+    System.out.println("== v0.4.6 — 금액 입력칸 전수 검증·입력 초안 보존·교차 패치·360dp 달력 회귀");
+    v046Audit();
     System.out.println("== IconChoice / manifest / AppUpdater");
     iconsManifestUpdater();
 
@@ -1660,7 +1662,7 @@ public final class PayCalTest {
     ok("실패 후 14분 → 안 함", !UpdatePopup.shouldCheckOnLaunch(true, t0, false, t0 + 14 * 60_000L));
     ok("실패 후 15분 → 재시도", UpdatePopup.shouldCheckOnLaunch(true, t0, false, t0 + AppUpdater.FAILED_RETRY_MS));
     ok("팝업 꺼짐 → 언제나 자동 확인 안 함", !UpdatePopup.shouldCheckOnLaunch(false, 0L, true, t0));
-    eq("User-Agent 0.2.6", "PayCal/0.4.5", AppUpdater.USER_AGENT);
+    eq("User-Agent 0.2.6", "PayCal/0.4.6", AppUpdater.USER_AGENT);
 
     // ---- WCAG 대비 (라이트·다크 핵심 글자/배경 쌍 ≥ 4.5:1)
     ok("contrastRatio(흰색, 검정) ≈ 21", Math.abs(Palette.contrastRatio(0xFFFFFFFF, 0xFF000000) - 21.0) < 0.01);
@@ -1706,7 +1708,7 @@ public final class PayCalTest {
     // ---- 소스 연결 확인 (v0.0.3)
     ok("MainActivity: 목표 진행률 막대 연결(급여·통계 탭 정산 요약 — v0.1.3 달력 요약 카드 제거)", mainSrc.contains("addGoalProgress(sum, GoalProgress.totalGoal(data.workplaces, payFilter)")
         && mainSrc.contains("GoalProgress.of(goal, net)") && !mainSrc.contains("private void buildMonthSummary("));
-    ok("MainActivity: 근무지 편집에 목표 입력·저장", mainSrc.contains("월 목표 실수령액") && mainSrc.contains("w.monthlyGoal = parseMoney(goalEdit"));
+    ok("MainActivity: 근무지 편집에 목표 입력·저장", mainSrc.contains("월 목표 실수령액") && mainSrc.contains("w.monthlyGoal = wpGoalCheck.value();") && mainSrc.contains("wpGoalCheck = attachMoneyCheck(content, goalEdit, 0L, PayStore.MAX_MONTHLY_GOAL, \"월 목표 실수령액\", true)"));
     ok("MainActivity: 정산 텍스트·CSV 공유·복사 연결", mainSrc.contains("PayStore.exportSummaryText") && mainSrc.contains("shareText(")
         && mainSrc.contains("정산 내역 텍스트 공유") && mainSrc.contains("CSV 급여명세서 공유") && mainSrc.contains("new Intent(Intent.ACTION_SEND)"));
     ok("MainActivity: 공제 10원 미만 절사 안내", mainSrc.contains("원 단위 버림 후 10원 미만 절사"));
@@ -1772,7 +1774,7 @@ public final class PayCalTest {
     ok("manifest classic enabled, others disabled", manifest.contains("android:name=\".LauncherClassic\"\n        android:targetActivity=\".MainActivity\"\n        android:enabled=\"true\"")
         && manifest.contains("android:name=\".LauncherCalendar\"\n        android:targetActivity=\".MainActivity\"\n        android:enabled=\"false\""));
     ok("package dev.warage.paycal / versionName 0.4.0 / versionCode 40", manifest.contains("package=\"dev.warage.paycal\"")
-        && manifest.contains("android:versionName=\"0.4.5\"") && manifest.contains("android:versionCode=\"45\""));
+        && manifest.contains("android:versionName=\"0.4.6\"") && manifest.contains("android:versionCode=\"46\""));
     ok("manifest text/plain SEND filter for shared document text", manifest.contains("<action android:name=\"android.intent.action.SEND\"/>")
         && manifest.contains("<data android:mimeType=\"text/plain\"/>"));
     ok("minSdk 28 / targetSdk 35", manifest.contains("android:minSdkVersion=\"28\"") && manifest.contains("android:targetSdkVersion=\"35\""));
@@ -2353,7 +2355,7 @@ public final class PayCalTest {
     boolean allV4 = allReadmesCurrent();
     ok("6개 언어 README 모두 현재 버전(v0.3.8) + 상호 링크", allV4);
     ok("CHANGELOG v0.0.4·릴리스 노트 존재", read("CHANGELOG.md").contains("## v0.0.4") && read("docs/releases/v0.0.4.md").contains("versionCode 4"));
-    ok("AppUpdater.USER_AGENT 0.2.6", AppUpdater.USER_AGENT.equals("PayCal/0.4.5"));
+    ok("AppUpdater.USER_AGENT 0.2.6", AppUpdater.USER_AGENT.equals("PayCal/0.4.6"));
     ok("run-tests.sh: v0.0.4 새 클래스 포함", read("tests/run-tests.sh").contains("BackupValidator.java") && read("tests/run-tests.sh").contains("PayStats.java"));
   }
 
@@ -2833,7 +2835,7 @@ public final class PayCalTest {
     ok("MainActivity: 타이머 콜백 alive 가드", mainSrc.contains("if (!alive()) {\n        main.removeCallbacks(this);\n        return;\n      }"));
     ok("MainActivity: 야간 모드 변경 때 다이얼로그 닫고 다시 그림", mainSrc.contains("lastNightMode") && mainSrc.contains("UI_MODE_NIGHT_MASK"));
     ok("MainActivity: 숫자 오버플로는 0이 아닌 상한 포화", mainSrc.contains("return Integer.MAX_VALUE;"));
-    ok("MainActivity: 저장 상한이 PayStore와 일치", mainSrc.contains("Math.min(PayStore.MAX_HOURLY_WAGE") && mainSrc.contains("w.monthlyGoal > PayStore.MAX_MONTHLY_GOAL"));
+    ok("MainActivity: 저장 상한이 PayStore와 일치", mainSrc.contains("attachMoneyCheck(hourlySection, wageEdit, 1L, PayStore.MAX_HOURLY_WAGE, \"시급\", false)") && mainSrc.contains("attachMoneyCheck(content, goalEdit, 0L, PayStore.MAX_MONTHLY_GOAL, \"월 목표 실수령액\", true)") && mainSrc.contains("attachMoneyCheck(content, absentEdit, 0L, PayStore.MAX_ALLOWANCE, \"결근 차감\", true)"));
     ok("MainActivity: 복원한 근무지 필터가 사라졌으면 초기화", mainSrc.contains("data.workplace(payFilter) == null) payFilter = \"\""));
     ok("PayStore/BackupValidator/DocumentParser 소스 마크", storeSrc.contains("public static String cleanText") && storeSrc.contains("normalizeEndMin")
         && validatorSrc.contains("제어문자·깨진 글자") && parserSrc.contains("stripWrapping") && parserSrc.contains("static String truncate"));
@@ -2845,8 +2847,8 @@ public final class PayCalTest {
     ok("CHANGELOG·v0.0.7 릴리스 노트", read("CHANGELOG.md").contains("## v0.0.7") && read("CHANGELOG.md").contains("## v0.0.6")
         && read("docs/releases/v0.0.7.md").contains("versionCode 7") && read("docs/releases/v0.0.6.md").contains("versionCode 6"));
     ok("run-tests.sh: WeeklyAudit 포함", read("tests/run-tests.sh").contains("WeeklyAudit.java"));
-    ok("manifest versionCode 40 / versionName 0.4.0", read("AndroidManifest.xml").contains("android:versionCode=\"45\"")
-        && read("AndroidManifest.xml").contains("android:versionName=\"0.4.5\""));
+    ok("manifest versionCode 40 / versionName 0.4.0", read("AndroidManifest.xml").contains("android:versionCode=\"46\"")
+        && read("AndroidManifest.xml").contains("android:versionName=\"0.4.6\""));
   }
 
   // ---------------------------------------------------------------- N. v0.0.6 features & audit
@@ -3796,8 +3798,8 @@ public final class PayCalTest {
     int headingCount0 = -1;
     for (int i = 0; i < readmes7.length; i++) {
       String body = read(readmes7[i]);
-      if (body.isEmpty() || !body.contains("v0.4.5") || !body.contains("versionCode 45") || !body.contains("PayCal-0.4.5.apk")
-          || !body.contains("docs/releases/v0.4.5.md") || !body.contains("https://github.com/WaraGe/PayCal/releases/latest")) all7 = false;
+      if (body.isEmpty() || !body.contains("v0.4.6") || !body.contains("versionCode 46") || !body.contains("PayCal-0.4.6.apk")
+          || !body.contains("docs/releases/v0.4.6.md") || !body.contains("https://github.com/WaraGe/PayCal/releases/latest")) all7 = false;
       int hc = countOccurrences(body, "\n## ");
       if (hc < 5) sameShape = false;
       if (headingCount0 < 0 || hc < headingCount0) headingCount0 = hc;
@@ -3809,9 +3811,9 @@ public final class PayCalTest {
     ok("README.md: 제목 아래 6개 언어 전환 링크 줄", read("README.md").contains("한국어 | [English](README.en.md) | [简体中文](README.zh-CN.md) | [繁體中文](README.zh-TW.md) | [日本語](README.ja.md) | [ไทย](README.th.md)"));
     ok("CHANGELOG v0.0.8·docs/releases/v0.0.8.md·run-tests.sh RecentMonths·USER_AGENT 0.2.6", read("CHANGELOG.md").contains("## v0.0.8")
         && read("docs/releases/v0.0.8.md").contains("versionCode 8") && read("tests/run-tests.sh").contains("RecentMonths.java")
-        && AppUpdater.USER_AGENT.equals("PayCal/0.4.5") && validatorSrc.contains("class Result"));
-    ok("manifest: versionCode 40 / versionName 0.4.0 / 권한 정확히 2개", read("AndroidManifest.xml").contains("android:versionCode=\"45\"")
-        && read("AndroidManifest.xml").contains("android:versionName=\"0.4.5\"")
+        && AppUpdater.USER_AGENT.equals("PayCal/0.4.6") && validatorSrc.contains("class Result"));
+    ok("manifest: versionCode 40 / versionName 0.4.0 / 권한 정확히 2개", read("AndroidManifest.xml").contains("android:versionCode=\"46\"")
+        && read("AndroidManifest.xml").contains("android:versionName=\"0.4.6\"")
         && read("AndroidManifest.xml").contains("android.permission.INTERNET") && read("AndroidManifest.xml").contains("android.permission.REQUEST_INSTALL_PACKAGES")
         && countOccurrences(read("AndroidManifest.xml"), "<uses-permission ") == 2);
   }
@@ -4275,8 +4277,8 @@ public final class PayCalTest {
     int hc8 = -1;
     for (int i = 0; i < readmes8.length; i++) {
       String body = read(readmes8[i]);
-      if (body.isEmpty() || !body.contains("v0.4.5") || !body.contains("versionCode 45") || !body.contains("PayCal-0.4.5.apk")
-          || !body.contains("docs/releases/v0.4.5.md") || !body.contains("https://github.com/WaraGe/PayCal/releases/latest")) all8 = false;
+      if (body.isEmpty() || !body.contains("v0.4.6") || !body.contains("versionCode 46") || !body.contains("PayCal-0.4.6.apk")
+          || !body.contains("docs/releases/v0.4.6.md") || !body.contains("https://github.com/WaraGe/PayCal/releases/latest")) all8 = false;
       int hc = countOccurrences(body, "\n## ");
       if (hc < 5) shape8 = false;
       if (hc8 < 0 || hc < hc8) hc8 = hc;
@@ -4289,9 +4291,9 @@ public final class PayCalTest {
     ok("CHANGELOG v0.0.9·docs/releases/v0.0.9.md·run-tests.sh ShiftSearch·USER_AGENT 0.2.6", read("CHANGELOG.md").contains("## v0.0.9")
         && read("CHANGELOG.md").contains("## v0.0.8") && read("docs/releases/v0.0.9.md").contains("versionCode 9")
         && read("docs/releases/v0.0.8.md").contains("versionCode 8") && read("tests/run-tests.sh").contains("ShiftSearch.java")
-        && AppUpdater.USER_AGENT.equals("PayCal/0.4.5"));
-    ok("manifest: versionCode 40 / versionName 0.4.0 / 권한 정확히 2개", read("AndroidManifest.xml").contains("android:versionCode=\"45\"")
-        && read("AndroidManifest.xml").contains("android:versionName=\"0.4.5\"")
+        && AppUpdater.USER_AGENT.equals("PayCal/0.4.6"));
+    ok("manifest: versionCode 40 / versionName 0.4.0 / 권한 정확히 2개", read("AndroidManifest.xml").contains("android:versionCode=\"46\"")
+        && read("AndroidManifest.xml").contains("android:versionName=\"0.4.6\"")
         && read("AndroidManifest.xml").contains("android.permission.INTERNET") && read("AndroidManifest.xml").contains("android.permission.REQUEST_INSTALL_PACKAGES")
         && countOccurrences(read("AndroidManifest.xml"), "<uses-permission ") == 2);
   }
@@ -4736,8 +4738,8 @@ public final class PayCalTest {
     int hc9 = -1;
     for (int i = 0; i < readmes9.length; i++) {
       String body = read(readmes9[i]);
-      if (body.isEmpty() || !body.contains("v0.4.5") || !body.contains("versionCode 45") || !body.contains("PayCal-0.4.5.apk")
-          || !body.contains("docs/releases/v0.4.5.md") || !body.contains("https://github.com/WaraGe/PayCal/releases/latest")) all9 = false;
+      if (body.isEmpty() || !body.contains("v0.4.6") || !body.contains("versionCode 46") || !body.contains("PayCal-0.4.6.apk")
+          || !body.contains("docs/releases/v0.4.6.md") || !body.contains("https://github.com/WaraGe/PayCal/releases/latest")) all9 = false;
       int hc = countOccurrences(body, "\n## ");
       if (hc < 5) shape9 = false;
       if (hc9 < 0 || hc < hc9) hc9 = hc;
@@ -4749,7 +4751,7 @@ public final class PayCalTest {
         && read("README.md").contains("앱 정보") && read("README.md").contains("https://github.com/WaraGe/PayCal/releases/latest"));
     ok("CHANGELOG·docs/releases/v0.0.9.md·run-tests.sh SingleFlight·USER_AGENT 0.2.6", read("CHANGELOG.md").contains("## v0.0.9")
         && read("docs/releases/v0.0.9.md").contains("versionCode 9") && read("tests/run-tests.sh").contains("SingleFlight.java")
-        && AppUpdater.USER_AGENT.equals("PayCal/0.4.5") && read("docs/releases/v0.0.9.md").contains("PayCal-0.0.9.apk"));
+        && AppUpdater.USER_AGENT.equals("PayCal/0.4.6") && read("docs/releases/v0.0.9.md").contains("PayCal-0.0.9.apk"));
   }
 
   // ---------------------------------------------------------------- R. v0.1.0 features & final audit
@@ -5067,8 +5069,8 @@ public final class PayCalTest {
     int hc10 = -1;
     for (int i = 0; i < readmes10.length; i++) {
       String body = read(readmes10[i]);
-      if (body.isEmpty() || !body.contains("v0.4.5") || !body.contains("versionCode 45") || !body.contains("PayCal-0.4.5.apk")
-          || !body.contains("docs/releases/v0.4.5.md") || !body.contains("https://github.com/WaraGe/PayCal/releases/latest")) all10 = false;
+      if (body.isEmpty() || !body.contains("v0.4.6") || !body.contains("versionCode 46") || !body.contains("PayCal-0.4.6.apk")
+          || !body.contains("docs/releases/v0.4.6.md") || !body.contains("https://github.com/WaraGe/PayCal/releases/latest")) all10 = false;
       int hc = countOccurrences(body, "\n## ");
       if (hc < 5) shape10 = false;
       if (hc10 < 0 || hc < hc10) hc10 = hc;
@@ -5081,9 +5083,9 @@ public final class PayCalTest {
     ok("CHANGELOG v0.1.0·docs/releases/v0.1.0.md·run-tests.sh AppFacts·USER_AGENT 0.2.6",
         read("CHANGELOG.md").contains("## v0.1.0") && read("docs/releases/v0.1.0.md").contains("versionCode 10")
             && read("docs/releases/v0.1.0.md").contains("PayCal-0.1.0.apk") && read("tests/run-tests.sh").contains("AppFacts.java")
-            && AppUpdater.USER_AGENT.equals("PayCal/0.4.5") && storeSrc.contains("exportedAtLabel") && validatorSrc.contains("class Result"));
+            && AppUpdater.USER_AGENT.equals("PayCal/0.4.6") && storeSrc.contains("exportedAtLabel") && validatorSrc.contains("class Result"));
     ok("manifest: versionCode 40 / versionName 0.4.0 / 권한 정확히 2개",
-        manifest.contains("android:versionCode=\"45\"") && manifest.contains("android:versionName=\"0.4.5\"")
+        manifest.contains("android:versionCode=\"46\"") && manifest.contains("android:versionName=\"0.4.6\"")
             && manifest.contains("android.permission.INTERNET") && manifest.contains("android.permission.REQUEST_INSTALL_PACKAGES")
             && countOccurrences(manifest, "<uses-permission ") == 2);
   }
@@ -5302,8 +5304,8 @@ public final class PayCalTest {
 
     // ---- [6] 버전·문서
     ok("버전: versionCode 40 / versionName 0.4.0 · USER_AGENT PayCal/0.3.0 · 권한 2개(추가 없음)",
-        manifest.contains("android:versionCode=\"45\"") && manifest.contains("android:versionName=\"0.4.5\"")
-            && AppFacts.versionLabel("0.4.5").equals("v0.4.5") && AppUpdater.USER_AGENT.equals("PayCal/0.4.5")
+        manifest.contains("android:versionCode=\"46\"") && manifest.contains("android:versionName=\"0.4.6\"")
+            && AppFacts.versionLabel("0.4.6").equals("v0.4.6") && AppUpdater.USER_AGENT.equals("PayCal/0.4.6")
             && countOccurrences(manifest, "<uses-permission ") == 2 && manifest.contains("android.permission.INTERNET")
             && manifest.contains("android.permission.REQUEST_INSTALL_PACKAGES"));
     ok("AppFacts: INTERNET 용도에 선택형 Gemini API OCR 추가(권한 수 2개 유지)",
@@ -5314,8 +5316,8 @@ public final class PayCalTest {
     int hc11 = -1;
     for (int i = 0; i < readmes11.length; i++) {
       String readmeBody = read(readmes11[i]);
-      if (readmeBody.isEmpty() || !readmeBody.contains("v0.4.5") || !readmeBody.contains("versionCode 45") || !readmeBody.contains("PayCal-0.4.5.apk")
-          || !readmeBody.contains("docs/releases/v0.4.5.md") || !readmeBody.contains("https://github.com/WaraGe/PayCal/releases/latest")
+      if (readmeBody.isEmpty() || !readmeBody.contains("v0.4.6") || !readmeBody.contains("versionCode 46") || !readmeBody.contains("PayCal-0.4.6.apk")
+          || !readmeBody.contains("docs/releases/v0.4.6.md") || !readmeBody.contains("https://github.com/WaraGe/PayCal/releases/latest")
           || !readmeBody.contains("Gemini")) all11 = false;
       int hc = countOccurrences(readmeBody, "\n## ");
       if (hc < 5) shape11 = false;
@@ -5494,8 +5496,8 @@ public final class PayCalTest {
 
     // ---- [5] 버전·문서·테스트 실행기
     ok("버전: versionCode 40 / versionName 0.4.0 · USER_AGENT PayCal/0.3.0 · 권한 2개 그대로",
-        manifest.contains("android:versionCode=\"45\"") && manifest.contains("android:versionName=\"0.4.5\"")
-            && AppFacts.versionLabel("0.4.5").equals("v0.4.5") && AppUpdater.USER_AGENT.equals("PayCal/0.4.5")
+        manifest.contains("android:versionCode=\"46\"") && manifest.contains("android:versionName=\"0.4.6\"")
+            && AppFacts.versionLabel("0.4.6").equals("v0.4.6") && AppUpdater.USER_AGENT.equals("PayCal/0.4.6")
             && countOccurrences(manifest, "<uses-permission ") == 2 && manifest.contains("android.permission.INTERNET")
             && manifest.contains("android.permission.REQUEST_INSTALL_PACKAGES"));
     ok("run-tests.sh: DateTimeInput.java 컴파일 포함", read("tests/run-tests.sh").contains("DateTimeInput.java"));
@@ -5509,8 +5511,8 @@ public final class PayCalTest {
     int hc12 = -1;
     for (int i = 0; i < readmes12.length; i++) {
       String body = read(readmes12[i]);
-      if (body.isEmpty() || !body.contains("v0.4.5") || !body.contains("versionCode 45") || !body.contains("PayCal-0.4.5.apk")
-          || !body.contains("docs/releases/v0.4.5.md") || !body.contains("https://github.com/WaraGe/PayCal/releases/latest")) all12 = false;
+      if (body.isEmpty() || !body.contains("v0.4.6") || !body.contains("versionCode 46") || !body.contains("PayCal-0.4.6.apk")
+          || !body.contains("docs/releases/v0.4.6.md") || !body.contains("https://github.com/WaraGe/PayCal/releases/latest")) all12 = false;
       int hc = countOccurrences(body, "\n## ");
       if (hc < 5) shape12 = false;
       if (hc12 < 0 || hc < hc12) hc12 = hc;
@@ -5602,7 +5604,7 @@ public final class PayCalTest {
     int calAt = mainSrc.indexOf("private void buildCalendarPage(LinearLayout page)");
     int calEnd = mainSrc.indexOf("/** v0.2.6: 급여 모드 필터 값 정리", calAt);
     String calSrc = calAt < 0 || calEnd < 0 ? "" : mainSrc.substring(calAt, calEnd);
-    ok("v0.4.5 buildCalendarPage: 컴팩트 헤더(근무지+추가·테마) → 월 실수령액 띠 → 풀-폭 달력 → 선택한 날 원탭 기록 바 → 다가오는 휴무/공휴일 — 카드·옛 히어로 CTA·타이머 제거",
+    ok("v0.4.6 buildCalendarPage: 컴팩트 헤더(근무지+추가·테마) → 월 실수령액 띠 → 풀-폭 달력 → 선택한 날 원탭 기록 바 → 다가오는 휴무/공휴일 — 카드·옛 히어로 CTA·타이머 제거",
         !calSrc.isEmpty() && calSrc.contains("monthSummaryLine(monthResult)") && calSrc.contains("buildMonthBand(page, monthResult, summary, strip);")
         && calSrc.contains("buildCalendarGrid(page, today, monthResult, shownWorkplaces, shownShifts);")
         && calSrc.contains("buildDayQuickBar(page, today, shownWorkplaces, shownShifts);")
@@ -5619,13 +5621,13 @@ public final class PayCalTest {
         && CalendarSummary.line(12, 1_240_000L, 12, 12).equals("12월 예상 1,240,000원 · 근무 12일")
         && mainSrc.contains("line.setSingleLine(true);") && mainSrc.contains("line.setEllipsize(TextUtils.TruncateAt.END);")
         && mainSrc.contains("line.setContentDescription(summary);"));
-    ok("달력 격자 v0.4.5: 최소 높이 + weight 1로 남은 높이를 채움(짧은 화면은 페이지 스크롤) · 태블릿 가로 720dp 가운데 정렬",
+    ok("달력 격자 v0.4.6: 최소 높이 + weight 1로 남은 높이를 채움(짧은 화면은 페이지 스크롤) · 태블릿 가로 720dp 가운데 정렬",
         mainSrc.contains("dp(NarrowLayout.calendarMinGridHeightDp(widthDp, weekRows)), 1f)")
         && mainSrc.contains("holder.addView(card, new FrameLayout.LayoutParams(gridW, -1, Gravity.CENTER_HORIZONTAL));")
         && mainSrc.contains("row.addView(buildDayCell(cell, fit), new LinearLayout.LayoutParams(0, -1, 1f));")
         && mainSrc.contains("card.addView(row, new LinearLayout.LayoutParams(-1, 0, 1f));")
         && mainSrc.contains("Math.min(dp(720), getResources().getDisplayMetrics().widthPixels - dp(2 * NarrowLayout.pageSideDp(widthDp)))"));
-    ok("달력 칸 v0.4.5: 오늘 원형 링·선택일만 반전 원+표면 하이라이트 · 짧은 태그/연장 태그/예상 금액 · 날짜 탭은 선택만 하고 바로 아래 바를 갱신 · 회전에도 선택 유지",
+    ok("달력 칸 v0.4.6: 오늘 원형 링·선택일만 반전 원+표면 하이라이트 · 짧은 태그/연장 태그/예상 금액 · 날짜 탭은 선택만 하고 바로 아래 바를 갱신 · 회전에도 선택 유지",
         mainSrc.contains("GradientDrawable ring = new GradientDrawable();")
         && mainSrc.contains("ring.setStroke(Math.max(2, dp(2)), ink(R.color.op_primary));")
         && mainSrc.contains("// v0.4.1: 선택일만 반전 솔리드 원 — 잉크 채움(op_primary) + on_primary 글자.")
@@ -5755,8 +5757,8 @@ public final class PayCalTest {
 
     // ---- [8] 버전·문서·릴리스 준비
     ok("버전: versionCode 40 / versionName 0.4.0 · USER_AGENT PayCal/0.3.0 · 권한 2개 그대로",
-        manifest.contains("android:versionCode=\"45\"") && manifest.contains("android:versionName=\"0.4.5\"")
-        && AppFacts.versionLabel("0.4.5").equals("v0.4.5") && AppUpdater.USER_AGENT.equals("PayCal/0.4.5")
+        manifest.contains("android:versionCode=\"46\"") && manifest.contains("android:versionName=\"0.4.6\"")
+        && AppFacts.versionLabel("0.4.6").equals("v0.4.6") && AppUpdater.USER_AGENT.equals("PayCal/0.4.6")
         && countOccurrences(manifest, "<uses-permission ") == 2 && manifest.contains("android.permission.INTERNET")
         && manifest.contains("android.permission.REQUEST_INSTALL_PACKAGES"));
     ok("run-tests.sh: PhotoOrientation.java 컴파일 포함 · v0.1.3 테스트 실행", read("tests/run-tests.sh").contains("PhotoOrientation.java"));
@@ -6043,7 +6045,7 @@ public final class PayCalTest {
         CalendarGrid.weekRows(2026, 8) + "/" + CalendarGrid.weekRows(2027, 10) + "/" + CalendarGrid.weekRows(2026, 12));
     float row640w6 = NarrowLayout.calendarRowHeightDp(360, 640, 6);
     float row640w5 = NarrowLayout.calendarRowHeightDp(360, 640, 5);
-    ok("v0.4.5 달력 주 행 높이: 최소 44dp 바닥(360×640 6·5주 모두 44) · 360×800 6주 59.3dp < 5주 71.4dp",
+    ok("v0.4.6 달력 주 행 높이: 최소 44dp 바닥(360×640 6·5주 모두 44) · 360×800 6주 59.3dp < 5주 71.4dp",
         Math.abs(row640w6 - 44.0f) < 0.01f && Math.abs(row640w5 - 44.0f) < 0.01f
             && NarrowLayout.calendarRowHeightDp(360, 800, 6) < NarrowLayout.calendarRowHeightDp(360, 800, 5)
             && Math.abs(NarrowLayout.calendarRowHeightDp(360, 800, 6) - 59.3f) < 0.1f
@@ -6089,12 +6091,12 @@ public final class PayCalTest {
             && NarrowLayout.calendarCellWidthDp(800) > 99f && NarrowLayout.calendarCellWidthDp(800) < 100f
             && NarrowLayout.calendarCellWidthDp(800) > NarrowLayout.calendarCellWidthDp(360) * 2f
             && narrowSrc.contains("CALENDAR_GRID_MAX_DP = 720"));
-    ok("MainActivity v0.4.5 살아 있는 달력 칸: calendarCellFit로 날짜 원·글자 크기 적용 · HomeCalendar 짧은 태그/연장 태그 · 예상 금액(tnum)",
+    ok("MainActivity v0.4.6 살아 있는 달력 칸: calendarCellFit로 날짜 원·글자 크기 적용 · HomeCalendar 짧은 태그/연장 태그 · 예상 금액(tnum)",
         mainSrc.contains("NarrowLayout.calendarCellFit(")
             && mainSrc.contains("HomeCalendar.cellTag(cell)")
             && mainSrc.contains("HomeCalendar.extraTag(cell)")
             && mainSrc.contains("Views.tabular(pay);")
-            && mainSrc.contains("pay.setText(PayRules.manwon(cell.pay));")
+            && mainSrc.contains("HomeCalendar.cellPayLabel(cell.pay, payMaxChars)")
             && mainSrc.contains("if (cell.inMonth && cell.minutes > 0) {")
             && mainSrc.contains("CalendarGrid.weekRows(year, month)"));
 
@@ -6145,8 +6147,8 @@ public final class PayCalTest {
             && mainSrc.contains("clearScanCache();\n        scanNote = null;")
             && mainSrc.contains("clearScanCache();\n      scanNote = null;"));
     ok("다이얼로그 팔레트 즉시 재적용: 문서 확인 창(초안 유지)·요일 반복(선택 유지)·안내·Gemini 확인",
-        mainSrc.contains("private void showScanConfirmDialog(final DocumentParser.Parsed p, final Bundle draft)")
-            && mainSrc.contains("showScanConfirmDialog(p, d);")
+        mainSrc.contains("private void showScanConfirmDialog(final DocumentParser.Parsed p, final Bundle draftIn)")
+            && mainSrc.contains("activeDialogRebuilder = () -> showScanConfirmDialog(p, null);")
             && mainSrc.contains("activeDialogRebuilder = () -> openWeeklyRepeatDialog(chosenTpl[0], days.clone(), weeks[0], dateEdit.getText().toString());")
             && mainSrc.contains("activeDialogRebuilder = this::onGeminiOcrClick;")
             && mainSrc.contains("activeDialogRebuilder = this::openCopyGuideDialog;"));
@@ -6164,8 +6166,8 @@ public final class PayCalTest {
 
     // ---- [6] 버전·문서·릴리스 준비·절대 규칙
     ok("버전: versionCode 40 / versionName 0.4.0 · USER_AGENT PayCal/0.3.0 · 권한 2개 그대로",
-        manifest.contains("android:versionCode=\"45\"") && manifest.contains("android:versionName=\"0.4.5\"")
-            && AppFacts.versionLabel("0.4.5").equals("v0.4.5") && AppUpdater.USER_AGENT.equals("PayCal/0.4.5")
+        manifest.contains("android:versionCode=\"46\"") && manifest.contains("android:versionName=\"0.4.6\"")
+            && AppFacts.versionLabel("0.4.6").equals("v0.4.6") && AppUpdater.USER_AGENT.equals("PayCal/0.4.6")
             && countOccurrences(manifest, "<uses-permission ") == 2 && manifest.contains("android.permission.INTERNET")
             && manifest.contains("android.permission.REQUEST_INSTALL_PACKAGES"));
     ok("run-tests.sh: SafePrefs.java 컴파일 포함 · v0.1.4 테스트 실행", read("tests/run-tests.sh").contains("SafePrefs.java"));
@@ -6559,8 +6561,8 @@ public final class PayCalTest {
 
     // ---- [5] 절대 규칙·버전·문서
     ok("버전: versionCode 40 / versionName 0.4.0 · USER_AGENT PayCal/0.3.0 · 권한 2개 그대로",
-        manifest.contains("android:versionCode=\"45\"") && manifest.contains("android:versionName=\"0.4.5\"")
-            && AppFacts.versionLabel("0.4.5").equals("v0.4.5") && AppUpdater.USER_AGENT.equals("PayCal/0.4.5")
+        manifest.contains("android:versionCode=\"46\"") && manifest.contains("android:versionName=\"0.4.6\"")
+            && AppFacts.versionLabel("0.4.6").equals("v0.4.6") && AppUpdater.USER_AGENT.equals("PayCal/0.4.6")
             && countOccurrences(manifest, "<uses-permission ") == 2 && manifest.contains("android.permission.INTERNET")
             && manifest.contains("android.permission.REQUEST_INSTALL_PACKAGES"));
     ok("CHANGELOG v0.1.5 · docs/releases/v0.1.5.md · 이전 v0.1.4 기록 유지",
@@ -7100,8 +7102,8 @@ public final class PayCalTest {
 
     // ---- [8] 버전·문서·릴리스 준비 (v0.1.6)
     ok("버전: versionCode 40 / versionName 0.4.0 · USER_AGENT PayCal/0.3.0 · 권한 2개 그대로",
-        manifest.contains("android:versionCode=\"45\"") && manifest.contains("android:versionName=\"0.4.5\"")
-            && AppFacts.versionLabel("0.4.5").equals("v0.4.5") && AppUpdater.USER_AGENT.equals("PayCal/0.4.5")
+        manifest.contains("android:versionCode=\"46\"") && manifest.contains("android:versionName=\"0.4.6\"")
+            && AppFacts.versionLabel("0.4.6").equals("v0.4.6") && AppUpdater.USER_AGENT.equals("PayCal/0.4.6")
             && countOccurrences(manifest, "<uses-permission ") == 2 && manifest.contains("android.permission.INTERNET")
             && manifest.contains("android.permission.REQUEST_INSTALL_PACKAGES"));
     ok("CHANGELOG v0.1.6 · docs/releases/v0.1.6.md · 이전 v0.1.5 기록 유지",
@@ -7358,8 +7360,8 @@ public final class PayCalTest {
 
     // ---- [7] 버전·문서·릴리스 준비 (v0.1.7)
     ok("버전: versionCode 40 / versionName 0.4.0 · USER_AGENT PayCal/0.3.0 · 권한 2개 그대로",
-        manifest.contains("android:versionCode=\"45\"") && manifest.contains("android:versionName=\"0.4.5\"")
-            && AppFacts.versionLabel("0.4.5").equals("v0.4.5") && AppUpdater.USER_AGENT.equals("PayCal/0.4.5")
+        manifest.contains("android:versionCode=\"46\"") && manifest.contains("android:versionName=\"0.4.6\"")
+            && AppFacts.versionLabel("0.4.6").equals("v0.4.6") && AppUpdater.USER_AGENT.equals("PayCal/0.4.6")
             && countOccurrences(manifest, "<uses-permission ") == 2 && manifest.contains("android.permission.INTERNET")
             && manifest.contains("android.permission.REQUEST_INSTALL_PACKAGES")
             && Palette.LIGHT_BG == 0xFFFFFFFF && Palette.DARK_BG == 0xFF000000 && GlassOpacity.DIALOG_PERCENT == 0
@@ -7379,8 +7381,8 @@ public final class PayCalTest {
     boolean all17 = true;
     for (String r : readmes17) {
       String body = read(r);
-      if (body.isEmpty() || !body.contains("v0.4.5") || !body.contains("versionCode 45") || !body.contains("PayCal-0.4.5.apk")
-          || !body.contains("docs/releases/v0.4.5.md") || !body.contains("https://github.com/WaraGe/PayCal/releases/latest")) all17 = false;
+      if (body.isEmpty() || !body.contains("v0.4.6") || !body.contains("versionCode 46") || !body.contains("PayCal-0.4.6.apk")
+          || !body.contains("docs/releases/v0.4.6.md") || !body.contains("https://github.com/WaraGe/PayCal/releases/latest")) all17 = false;
     }
     ok("6개 언어 README: v0.2.0 절·versionCode 38·PayCal-0.2.0.apk·릴리스 노트·releases/latest", all17);
   }
@@ -7610,8 +7612,8 @@ public final class PayCalTest {
 
     // ---- [8] 버전·문서·릴리스 준비 (v0.1.8)
     ok("버전: versionCode 40 / versionName 0.4.0 · USER_AGENT PayCal/0.3.0 · 권한 2개 그대로",
-        manifest.contains("android:versionCode=\"45\"") && manifest.contains("android:versionName=\"0.4.5\"")
-            && AppFacts.versionLabel("0.4.5").equals("v0.4.5") && AppUpdater.USER_AGENT.equals("PayCal/0.4.5")
+        manifest.contains("android:versionCode=\"46\"") && manifest.contains("android:versionName=\"0.4.6\"")
+            && AppFacts.versionLabel("0.4.6").equals("v0.4.6") && AppUpdater.USER_AGENT.equals("PayCal/0.4.6")
             && countOccurrences(manifest, "<uses-permission ") == 2 && manifest.contains("android.permission.INTERNET")
             && manifest.contains("android.permission.REQUEST_INSTALL_PACKAGES")
             && Palette.LIGHT_BG == 0xFFFFFFFF && Palette.DARK_BG == 0xFF000000 && GlassOpacity.DIALOG_PERCENT == 0
@@ -7631,8 +7633,8 @@ public final class PayCalTest {
     boolean all18 = true;
     for (String r : readmes18) {
       String body = read(r);
-      if (body.isEmpty() || !body.contains("v0.4.5") || !body.contains("versionCode 45") || !body.contains("PayCal-0.4.5.apk")
-          || !body.contains("docs/releases/v0.4.5.md") || !body.contains("https://github.com/WaraGe/PayCal/releases/latest")) all18 = false;
+      if (body.isEmpty() || !body.contains("v0.4.6") || !body.contains("versionCode 46") || !body.contains("PayCal-0.4.6.apk")
+          || !body.contains("docs/releases/v0.4.6.md") || !body.contains("https://github.com/WaraGe/PayCal/releases/latest")) all18 = false;
     }
     ok("6개 언어 README: v0.1.8 절·versionCode 38·PayCal-0.1.8.apk·릴리스 노트·releases/latest", all18);
   }
@@ -7896,8 +7898,8 @@ public final class PayCalTest {
 
     // ---- [7] 버전·문서·릴리스 준비 (v0.1.9)
     ok("버전: versionCode 40 / versionName 0.4.0 · USER_AGENT PayCal/0.3.0 · 권한 2개 · 절대 규칙(단색 배경·불투명 다이얼로그·아이콘 5종) 그대로",
-        manifest.contains("android:versionCode=\"45\"") && manifest.contains("android:versionName=\"0.4.5\"")
-            && AppFacts.versionLabel("0.4.5").equals("v0.4.5") && AppUpdater.USER_AGENT.equals("PayCal/0.4.5")
+        manifest.contains("android:versionCode=\"46\"") && manifest.contains("android:versionName=\"0.4.6\"")
+            && AppFacts.versionLabel("0.4.6").equals("v0.4.6") && AppUpdater.USER_AGENT.equals("PayCal/0.4.6")
             && countOccurrences(manifest, "<uses-permission ") == 2 && manifest.contains("android.permission.INTERNET")
             && manifest.contains("android.permission.REQUEST_INSTALL_PACKAGES")
             && Palette.LIGHT_BG == 0xFFFFFFFF && Palette.DARK_BG == 0xFF000000 && GlassOpacity.DIALOG_PERCENT == 0
@@ -7917,8 +7919,8 @@ public final class PayCalTest {
     boolean all19 = true;
     for (String r : readmes19) {
       String body = read(r);
-      if (body.isEmpty() || !body.contains("v0.4.5") || !body.contains("versionCode 45") || !body.contains("PayCal-0.4.5.apk")
-          || !body.contains("docs/releases/v0.4.5.md") || !body.contains("https://github.com/WaraGe/PayCal/releases/latest")) all19 = false;
+      if (body.isEmpty() || !body.contains("v0.4.6") || !body.contains("versionCode 46") || !body.contains("PayCal-0.4.6.apk")
+          || !body.contains("docs/releases/v0.4.6.md") || !body.contains("https://github.com/WaraGe/PayCal/releases/latest")) all19 = false;
     }
     ok("6개 언어 README: v0.2.0 절·versionCode 38·PayCal-0.2.0.apk·릴리스 노트·releases/latest", all19);
   }
@@ -8132,7 +8134,7 @@ public final class PayCalTest {
             && CalendarSummary.line(12, 1_240_000L, 12, 12).equals("12월 예상 1,240,000원 · 근무 12일")
             && mainSrc.contains("line.setSingleLine(true);") && mainSrc.contains("line.setEllipsize(TextUtils.TruncateAt.END);")
             && mainSrc.contains("line.setContentDescription(summary);"));
-    ok("NarrowLayout v0.4.5 달력 고정 높이 예산: 시스템 48 + 상단바 48 + 페이지 위 8 + 헤더 48+8 + 요약 띠 48+8 + 원탭 바 8+106 + 독 80 = 410 · 최소 행 44 · 독 상수는 UiTokens 단일 토큰",
+    ok("NarrowLayout v0.4.6 달력 고정 높이 예산: 시스템 48 + 상단바 48 + 페이지 위 8 + 헤더 48+8 + 요약 띠 48+8 + 원탭 바 8+106 + 독 80 = 410 · 최소 행 44 · 독 상수는 UiTokens 단일 토큰",
         NarrowLayout.CALENDAR_CHROME_DP == 410
             && NarrowLayout.CALENDAR_CHROME_DP == NarrowLayout.CALENDAR_SYSTEM_DP + NarrowLayout.CALENDAR_TOP_BAR_DP
                 + NarrowLayout.CALENDAR_PAGE_TOP_DP + NarrowLayout.CALENDAR_HEADER_DP + NarrowLayout.CALENDAR_HEADER_GAP_DP
@@ -8144,7 +8146,7 @@ public final class PayCalTest {
             && NarrowLayout.DOCK_HEIGHT_DP == UiTokens.TAB_HEIGHT_DP && NarrowLayout.DOCK_MARGIN_DP == UiTokens.TAB_MARGIN_BOTTOM_DP
             && NarrowLayout.PAGE_BOTTOM_DP == UiTokens.PAGE_BOTTOM_DP && NarrowLayout.footerToDockGapDp() == 64
             && narrowSrc.contains("public static final int CALENDAR_QUICK_BAR_DP = 106;"));
-    ok("달력 칸 세로 예산 v0.4.5: 360×640(바닥 44dp) 태그만 · 360×800 6주 태그+금액 · 태블릿 세로 800×1280 태그+금액+연장 · 원탭 버튼 360dp 68dp",
+    ok("달력 칸 세로 예산 v0.4.6: 360×640(바닥 44dp) 태그만 · 360×800 6주 태그+금액 · 태블릿 세로 800×1280 태그+금액+연장 · 원탭 버튼 360dp 68dp",
         NarrowLayout.calendarRowHeightDp(360, 640, 6) == 44f
             && NarrowLayout.calendarCellFit(360, 640, 6, false, 3).showTag && !NarrowLayout.calendarCellFit(360, 640, 6, false, 3).showPay
             && NarrowLayout.calendarCellFit(360, 800, 6, false, 3).showTag && NarrowLayout.calendarCellFit(360, 800, 6, false, 3).showPay
@@ -8179,8 +8181,8 @@ public final class PayCalTest {
 
     // ---- [7] 버전·문서·릴리스 준비 (v0.2.0)
     ok("버전: versionCode 40 / versionName 0.4.0 · USER_AGENT PayCal/0.3.0 · 권한 2개 · 절대 규칙(단색 배경·불투명 다이얼로그·아이콘 5종) 그대로",
-        manifest.contains("android:versionCode=\"45\"") && manifest.contains("android:versionName=\"0.4.5\"")
-            && AppFacts.versionLabel("0.4.5").equals("v0.4.5") && AppUpdater.USER_AGENT.equals("PayCal/0.4.5")
+        manifest.contains("android:versionCode=\"46\"") && manifest.contains("android:versionName=\"0.4.6\"")
+            && AppFacts.versionLabel("0.4.6").equals("v0.4.6") && AppUpdater.USER_AGENT.equals("PayCal/0.4.6")
             && countOccurrences(manifest, "<uses-permission ") == 2 && manifest.contains("android.permission.INTERNET")
             && manifest.contains("android.permission.REQUEST_INSTALL_PACKAGES")
             && Palette.LIGHT_BG == 0xFFFFFFFF && Palette.DARK_BG == 0xFF000000 && GlassOpacity.DIALOG_PERCENT == 0
@@ -8200,8 +8202,8 @@ public final class PayCalTest {
     boolean all20 = true;
     for (String r : readmes20) {
       String body = read(r);
-      if (body.isEmpty() || !body.contains("v0.4.5") || !body.contains("versionCode 45") || !body.contains("PayCal-0.4.5.apk")
-          || !body.contains("docs/releases/v0.4.5.md") || !body.contains("https://github.com/WaraGe/PayCal/releases/latest")) all20 = false;
+      if (body.isEmpty() || !body.contains("v0.4.6") || !body.contains("versionCode 46") || !body.contains("PayCal-0.4.6.apk")
+          || !body.contains("docs/releases/v0.4.6.md") || !body.contains("https://github.com/WaraGe/PayCal/releases/latest")) all20 = false;
     }
     ok("6개 언어 README: v0.2.1 절·versionCode 38·PayCal-0.2.1.apk·릴리스 노트·releases/latest", all20);
   }
@@ -8480,7 +8482,7 @@ public final class PayCalTest {
             && Palette.contrastRatio(dark21.get("op_warning"), dark21.get("op_surface")) >= 4.5
             && Palette.contrastRatio(light21.get("op_text_muted"), light21.get("op_background")) >= 4.5
             && Palette.contrastRatio(dark21.get("op_text_muted"), dark21.get("op_background")) >= 4.5);
-    ok("v0.2.1→v0.4.5 360dp·접근성 계약 유지: 달력 월 실수령액 띠 48dp·ABOUT 배지 줄바꿈·BackupStamp 힌트/ScanStamp 캡션 caption·카드 288dp·다이얼로그 272dp",
+    ok("v0.2.1→v0.4.6 360dp·접근성 계약 유지: 달력 월 실수령액 띠 48dp·ABOUT 배지 줄바꿈·BackupStamp 힌트/ScanStamp 캡션 caption·카드 288dp·다이얼로그 272dp",
         NarrowLayout.CALENDAR_SUMMARY_BAND_DP == 48 && NarrowLayout.CALENDAR_CHROME_DP == 410
             && NarrowLayout.cardContentWidthDp(360) == 296f && NarrowLayout.dialogInnerWidthDp(360) == 280f
             && mainSrc.contains("line.setSingleLine(true);")
@@ -8496,8 +8498,8 @@ public final class PayCalTest {
 
     // ---- [9] 버전·문서·릴리스 준비 (v0.2.1)
     ok("v0.2.1 버전: versionCode 40 / versionName 0.4.0 · USER_AGENT PayCal/0.3.0",
-        manifest.contains("android:versionCode=\"45\"") && manifest.contains("android:versionName=\"0.4.5\"")
-            && AppFacts.versionLabel("0.4.5").equals("v0.4.5") && AppUpdater.USER_AGENT.equals("PayCal/0.4.5"));
+        manifest.contains("android:versionCode=\"46\"") && manifest.contains("android:versionName=\"0.4.6\"")
+            && AppFacts.versionLabel("0.4.6").equals("v0.4.6") && AppUpdater.USER_AGENT.equals("PayCal/0.4.6"));
     String rel21 = read("docs/releases/v0.2.1.md");
     ok("v0.2.1 CHANGELOG·docs/releases/v0.2.1.md·이전 v0.2.0 기록 유지",
         read("CHANGELOG.md").contains("## v0.2.1") && read("CHANGELOG.md").contains("## v0.2.0")
@@ -8513,8 +8515,8 @@ public final class PayCalTest {
     boolean all21 = true;
     for (String r : readmes21) {
       String body = read(r);
-      if (body.isEmpty() || !body.contains("v0.4.5") || !body.contains("versionCode 45") || !body.contains("PayCal-0.4.5.apk")
-          || !body.contains("docs/releases/v0.4.5.md") || !body.contains("https://github.com/WaraGe/PayCal/releases/latest")) all21 = false;
+      if (body.isEmpty() || !body.contains("v0.4.6") || !body.contains("versionCode 46") || !body.contains("PayCal-0.4.6.apk")
+          || !body.contains("docs/releases/v0.4.6.md") || !body.contains("https://github.com/WaraGe/PayCal/releases/latest")) all21 = false;
     }
     ok("v0.2.2 6개 언어 README: v0.2.2 절·versionCode 38·PayCal-0.2.2.apk·릴리스 노트·releases/latest", all21);
   }
@@ -8894,8 +8896,8 @@ public final class PayCalTest {
 
     // ---- [5] 버전·문서·릴리스 준비(v0.2.2)·절대 규칙
     ok("v0.2.2 버전: versionCode 40 / versionName 0.4.0 · USER_AGENT PayCal/0.3.0 · 권한 2개 그대로",
-        manifest.contains("android:versionCode=\"45\"") && manifest.contains("android:versionName=\"0.4.5\"")
-            && AppFacts.versionLabel("0.4.5").equals("v0.4.5") && AppUpdater.USER_AGENT.equals("PayCal/0.4.5")
+        manifest.contains("android:versionCode=\"46\"") && manifest.contains("android:versionName=\"0.4.6\"")
+            && AppFacts.versionLabel("0.4.6").equals("v0.4.6") && AppUpdater.USER_AGENT.equals("PayCal/0.4.6")
             && countOccurrences(manifest, "<uses-permission ") == 2
             && manifest.contains("android.permission.INTERNET") && manifest.contains("android.permission.REQUEST_INSTALL_PACKAGES"));
     String rel22 = read("docs/releases/v0.2.2.md");
@@ -8914,8 +8916,8 @@ public final class PayCalTest {
     boolean all22 = true;
     for (String r : readmes22) {
       String body = read(r);
-      if (body.isEmpty() || !body.contains("v0.4.5") || !body.contains("versionCode 45") || !body.contains("PayCal-0.4.5.apk")
-          || !body.contains("docs/releases/v0.4.5.md") || !body.contains("https://github.com/WaraGe/PayCal/releases/latest")) all22 = false;
+      if (body.isEmpty() || !body.contains("v0.4.6") || !body.contains("versionCode 46") || !body.contains("PayCal-0.4.6.apk")
+          || !body.contains("docs/releases/v0.4.6.md") || !body.contains("https://github.com/WaraGe/PayCal/releases/latest")) all22 = false;
     }
     ok("v0.2.2 6개 언어 README: v0.2.2 절·versionCode 38·PayCal-0.2.2.apk·릴리스 노트·releases/latest", all22);
     ok("v0.2.2 절대 규칙: 단색 배경 #FFFFFF/#000000 · 불투명 다이얼로그 DIALOG_PERCENT=0 · 아이콘 5종",
@@ -9189,14 +9191,14 @@ public final class PayCalTest {
     // ---- [5] 근무지 폼·표시 연결
     ok("v0.2.3→v0.2.7 근무지 폼: '월 기본급 (원)'·'한 달 고정 휴무일 (회)' 입력칸·안내 캡션 · 숫자 키보드 · 저장 클램프(0~31·MAX_BASE_SALARY) · 월급제면 시급 비어도 저장",
         mainSrc.contains("salarySection.addView(formLabel(\"월 기본급 (원)\"));")
-            && mainSrc.contains("final EditText salaryEdit = field(\"예: 1900000\", isNew || existing.baseSalary <= 0 ? \"\" : String.valueOf(existing.baseSalary), InputType.TYPE_CLASS_NUMBER);")
+            && mainSrc.contains("final EditText salaryEdit = field(\"예: 1900000\", draft != null ? draft.getString(\"salary\", salaryInit) : salaryInit, InputType.TYPE_CLASS_NUMBER);")
             && mainSrc.contains("Views.caption(salarySection, \"정직원 월 기본급은 근무 일수와 상관없이 매달 이 금액 그대로 유지되고, 추가 수당만 더해집니다.\");")
             && mainSrc.contains("salarySection.addView(formLabel(\"한 달 고정 휴무일 (회)\"));")
-            && mainSrc.contains("final EditText offDaysEdit = field(\"예: 6\", isNew || existing.monthlyOffDays <= 0 ? \"\" : String.valueOf(existing.monthlyOffDays), InputType.TYPE_CLASS_NUMBER);")
+            && mainSrc.contains("final EditText offDaysEdit = field(\"예: 6\", draft != null ? draft.getString(\"offDays\", offDaysInit) : offDaysInit, InputType.TYPE_CLASS_NUMBER);")
             && mainSrc.contains("Views.caption(salarySection, \"한 달에 쉬는 날 수입니다. 달력 날짜 상세의 정기 휴무 사용/남음 계산에 쓰입니다.\");")
             && mainSrc.contains("if (!salaried && wage <= 0) {")
             && mainSrc.contains("if (salaried && baseSalary <= 0) {")
-            && mainSrc.contains("w.baseSalary = Math.min(PayStore.MAX_BASE_SALARY, salaried ? baseSalary : 0);")
+            && mainSrc.contains("w.baseSalary = salaried ? baseSalary : 0;")
             && mainSrc.contains("w.monthlyOffDays = salaried ? PayRules.normalizeOffDays(parseIntOr(offDaysEdit.getText().toString(), 0)) : 0;"));
     ok("v0.2.3→v0.2.7 표시 연결: 근무지 목록·급여 요약·근무지별 집계·항목별 상세에 월급제 · 기본급 N원 · 월 고정 휴무 N일",
         mainSrc.contains("w.salaryBadge() + \" · 통상시급 \"")
@@ -9208,8 +9210,8 @@ public final class PayCalTest {
 
     // ---- [6] 버전·문서·릴리스 준비(v0.2.3)·절대 규칙
     ok("v0.2.3 버전: versionCode 40 / versionName 0.4.0 · USER_AGENT PayCal/0.3.0 · AppFacts 정규직 월급제 · 권한 2개 그대로",
-        manifest.contains("android:versionCode=\"45\"") && manifest.contains("android:versionName=\"0.4.5\"")
-            && AppFacts.versionLabel("0.4.5").equals("v0.4.5") && AppUpdater.USER_AGENT.equals("PayCal/0.4.5")
+        manifest.contains("android:versionCode=\"46\"") && manifest.contains("android:versionName=\"0.4.6\"")
+            && AppFacts.versionLabel("0.4.6").equals("v0.4.6") && AppUpdater.USER_AGENT.equals("PayCal/0.4.6")
             && AppFacts.featureSummary().contains("정규직 월급제")
             && countOccurrences(manifest, "<uses-permission ") == 2
             && manifest.contains("android.permission.INTERNET") && manifest.contains("android.permission.REQUEST_INSTALL_PACKAGES"));
@@ -9787,10 +9789,10 @@ public final class PayCalTest {
             && edFn.contains("salarySection.addView(formLabel(\"통상시급 (원/시간, 비우면 자동)\"));")
             && edFn.contains("÷ 209 = ") && edFn.contains("PayRules.salaryHourlyRate(base, allow)")
             && edFn.contains("w.payType = mode;")
-            && edFn.contains("w.baseSalary = Math.min(PayStore.MAX_BASE_SALARY, salaried ? baseSalary : 0);")
-            && edFn.contains("w.fixedAllowance = salaried ? Math.min(PayStore.MAX_FIXED_ALLOWANCE, parseMoney(allowEdit.getText().toString())) : 0;")
-            && edFn.contains("w.fixedMealNonTax = salaried ? Math.min(PayStore.MAX_FIXED_ALLOWANCE, parseMoney(fixedMealEdit.getText().toString())) : 0;")
-            && edFn.contains("long wage = salaried ? parseMoney(autoWageEdit.getText().toString()) : parseMoney(wageEdit.getText().toString());"));
+            && edFn.contains("w.baseSalary = salaried ? baseSalary : 0;")
+            && edFn.contains("w.fixedAllowance = salaried ? wpAllowCheck.value() : 0;")
+            && edFn.contains("w.fixedMealNonTax = salaried ? wpFixedMealCheck.value() : 0;")
+            && edFn.contains("long wage = salaried ? wpAutoWageCheck.value() : wpWageCheck.value();"));
     ok("v0.2.4 근무 편집 상태: '근무 상태' 칩(근무/연차 (유급)/반차 (유급)/무급휴가) · 특근 토글 · 저장 시 absent면 휴가 지우고 휴가면 결근 해제 · 초안에 leave·specialWork",
         mainSrc.contains("content.addView(formLabel(\"근무 상태\"));")
             && mainSrc.contains("final String[] leaveLabels = {\"근무\", \"연차 (유급)\", \"반차 (유급)\", \"무급휴가\"};")
@@ -9801,7 +9803,7 @@ public final class PayCalTest {
             && mainSrc.contains("existing.leaveType = leaveOn ? leave[0] : \"\";") && mainSrc.contains("existing.specialWork = specialWork[0];")
             && mainSrc.contains("b.putString(\"leave\", leave[0]);") && mainSrc.contains("b.putBoolean(\"specialWork\", specialWork[0]);")
             && mainSrc.contains("if (!key.isEmpty() && absentSwitchRef[0] != null) absentSwitchRef[0].setChecked(false);"));
-    ok("v0.2.4→v0.4.5 달력·날짜 상세 표시: 달력 짧은 태그는 휴가면 leaveShortLabel('연차'/'반차'/'무급') · 연장/특근 태그 · 날짜 상세는 휴가 라벨·특근·유급 시간 안내",
+    ok("v0.2.4→v0.4.6 달력·날짜 상세 표시: 달력 짧은 태그는 휴가면 leaveShortLabel('연차'/'반차'/'무급') · 연장/특근 태그 · 날짜 상세는 휴가 라벨·특근·유급 시간 안내",
         read("src/dev/warage/paycal/HomeCalendar.java").contains("if (leave != null) return leave.leaveShortLabel();")
             && read("src/dev/warage/paycal/HomeCalendar.java").contains("return overtimeTag(cell.overtimeMinutes);")
             && read("src/dev/warage/paycal/HomeCalendar.java").contains("return \"특근\";")
@@ -9856,8 +9858,8 @@ public final class PayCalTest {
 
     // ---- [11] 버전·문서·릴리스 준비(v0.2.4)·절대 규칙
     ok("v0.2.4 버전: versionCode 40 / versionName 0.4.0 · USER_AGENT PayCal/0.3.0 · AppFacts 요약(시급·월급 모드 분리·추가 지급·차감·연차) · 권한 2개 그대로",
-        manifest.contains("android:versionCode=\"45\"") && manifest.contains("android:versionName=\"0.4.5\"")
-            && AppFacts.versionLabel("0.4.5").equals("v0.4.5") && AppUpdater.USER_AGENT.equals("PayCal/0.4.5")
+        manifest.contains("android:versionCode=\"46\"") && manifest.contains("android:versionName=\"0.4.6\"")
+            && AppFacts.versionLabel("0.4.6").equals("v0.4.6") && AppUpdater.USER_AGENT.equals("PayCal/0.4.6")
             && AppFacts.featureSummary().contains("시급·월급 모드 분리") && AppFacts.featureSummary().contains("추가 지급·차감")
             && AppFacts.featureSummary().contains("정규직 월급제")
             && countOccurrences(manifest, "<uses-permission ") == 2
@@ -10204,11 +10206,11 @@ public final class PayCalTest {
             && mainSrc.contains("final boolean offDayAuto = !leaveOn && !absent[0] && LeaveBalance.hasOffEntry(data.leaves, date.toString());")
             && mainSrc.contains("if (offDayAuto) s.specialWork = true;")
             && mainSrc.contains("if (offDayAuto) existing.specialWork = true;"));
-    ok("v0.4.5 살아 있는 달력 격자: CalendarGrid.build에 LeaveEntry 전달 유지 · 칸은 날짜·짧은 태그/상태 점·연장 태그·작은 금액 · 휴무/휴가·공휴일 자세한 내용은 날짜 상세 창에 유지",
+    ok("v0.4.6 살아 있는 달력 격자: CalendarGrid.build에 LeaveEntry 전달 유지 · 칸은 날짜·짧은 태그/상태 점·연장 태그·작은 금액 · 휴무/휴가·공휴일 자세한 내용은 날짜 상세 창에 유지",
         mainSrc.contains("CalendarGrid.build(year, month, today, workplaces, shifts, calendarLeaves(workplaces))")
             && mainSrc.contains("boolean hasTag = cell.inMonth && !cell.leaves.isEmpty();")
             && mainSrc.contains("widthDp, heightDp, weekRows, hasHoliday, hasTag, cell.shifts.size(), hasOvertime, fontScale);")
-            && mainSrc.contains("pay.setText(PayRules.manwon(cell.pay));")
+            && mainSrc.contains("HomeCalendar.cellPayLabel(cell.pay, payMaxChars)")
             && !mainSrc.contains("View line = new View(this);\n      line.setBackgroundColor(ink(R.color.cal_cell_line));")
             && mainSrc.contains("card.setBackground(null);"));
     ok("v0.2.7 날짜 상세: 4탭(근무/정기 휴무/추가 휴무/유급 휴가) · 탭마다 기록 목록 [수정]·[삭제] · 정기 휴무 '사용/남음·기본 시간 기준' · 추가 휴무 사유 프리셋(대체휴무·회사휴무·개인사정) · 유급 휴가 연차/반차/경조사·병가/무급 + '잔여 연차 Z일'",
@@ -10367,8 +10369,8 @@ public final class PayCalTest {
 
     // ---- [8] 버전·문서·릴리스 준비(v0.2.7)·절대 규칙
     ok("v0.2.7 버전: versionCode 40 / versionName 0.4.0 / v0.2.7 · USER_AGENT PayCal/0.3.0 · AppFacts 요약(자동 연장 1.5배·예상 급여명세서·휴무·휴가) · 권한 2개 그대로",
-        manifest.contains("android:versionCode=\"45\"") && manifest.contains("android:versionName=\"0.4.5\"")
-            && AppFacts.versionLabel("0.4.5").equals("v0.4.5") && AppUpdater.USER_AGENT.equals("PayCal/0.4.5")
+        manifest.contains("android:versionCode=\"46\"") && manifest.contains("android:versionName=\"0.4.6\"")
+            && AppFacts.versionLabel("0.4.6").equals("v0.4.6") && AppUpdater.USER_AGENT.equals("PayCal/0.4.6")
             && AppFacts.featureSummary().contains("정규직 월급제")
             && AppFacts.featureSummary().contains("자동 연장 1.5배")
             && AppFacts.featureSummary().contains("예상 급여명세서")
@@ -10784,8 +10786,8 @@ public final class PayCalTest {
 
     // ---- [8] 버전·절대 규칙
     ok("v0.2.7 버전: versionCode 40 / versionName 0.4.0 / USER_AGENT PayCal/0.3.0 · AppFacts 요약(공휴일 급여·특근 수당) · 권한 2개 그대로 · 단색 배경·불투명 다이얼로그·아이콘 5종·플랫폼 피커 0건",
-        manifest.contains("android:versionCode=\"45\"") && manifest.contains("android:versionName=\"0.4.5\"")
-            && AppFacts.versionLabel("0.4.5").equals("v0.4.5") && AppUpdater.USER_AGENT.equals("PayCal/0.4.5")
+        manifest.contains("android:versionCode=\"46\"") && manifest.contains("android:versionName=\"0.4.6\"")
+            && AppFacts.versionLabel("0.4.6").equals("v0.4.6") && AppUpdater.USER_AGENT.equals("PayCal/0.4.6")
             && AppFacts.featureSummary().contains("공휴일 급여") && AppFacts.featureSummary().contains("특근 수당")
             && countOccurrences(manifest, "<uses-permission ") == 2 && manifest.contains("android.permission.INTERNET")
             && manifest.contains("android.permission.REQUEST_INSTALL_PACKAGES")
@@ -10979,8 +10981,8 @@ public final class PayCalTest {
 
     // ---- [5] 버전·문서
     ok("v0.2.8 버전: versionCode 40 / versionName 0.4.0 / USER_AGENT PayCal/0.3.0 · AppFacts 요약(버튼 40dp·팝업 글자 17/14sp·글꼴 배율 상한) · 권한 2개·단색 배경·불투명 다이얼로그·5종 아이콘 그대로",
-        manifest.contains("android:versionCode=\"45\"") && manifest.contains("android:versionName=\"0.4.5\"")
-            && AppUpdater.USER_AGENT.equals("PayCal/0.4.5")
+        manifest.contains("android:versionCode=\"46\"") && manifest.contains("android:versionName=\"0.4.6\"")
+            && AppUpdater.USER_AGENT.equals("PayCal/0.4.6")
             && AppFacts.featureSummary().contains("버튼 40dp") && AppFacts.featureSummary().contains("팝업 글자 17/14sp")
             && AppFacts.featureSummary().contains("글꼴 배율 상한")
             && countOccurrences(manifest, "<uses-permission ") == 2
@@ -11089,39 +11091,40 @@ public final class PayCalTest {
         }
       }
     }
-    ok("v0.4.5 달력 칸 예산 매트릭스: 6 화면(360×640·412×915·800×480·960×540·800×1280·1280×800dp) × 4 글꼴 배율(1.0·1.3·1.5·2.0×) × 5·6주 × 공휴일·태그 × 근무 0~5건 = " + combos + "조합 모두 fits(날짜 원+태그/금액 줄≤주 행) · 날짜 숫자 원 안 · 글꼴 배율 ≤1.2×",
+    ok("v0.4.6 달력 칸 예산 매트릭스: 6 화면(360×640·412×915·800×480·960×540·800×1280·1280×800dp) × 4 글꼴 배율(1.0·1.3·1.5·2.0×) × 5·6주 × 공휴일·태그 × 근무 0~5건 = " + combos + "조합 모두 fits(날짜 원+태그/금액 줄≤주 행) · 날짜 숫자 원 안 · 글꼴 배율 ≤1.2×",
         matrixOk && combos == 6 * 4 * 2 * 2 * 2 * 6);
     NarrowLayout.CalendarCellFit tall = NarrowLayout.calendarCellFit(360, 640, 6, false, false, 3, 2.0f);
-    ok("v0.4.5 360×640 6주 달 글꼴 2.0×: 1.2× 상한 · 0단계 날짜 원 24dp + 주 태그만(44dp 바닥) · 금액 줄 생략",
+    ok("v0.4.6 360×640 6주 달 글꼴 2.0×: 1.2× 상한 · 0단계 날짜 원 24dp + 주 태그만(44dp 바닥) · 금액 줄 생략",
         tall.fits && tall.heightTier == 0 && tall.showTag && !tall.showPay && !tall.showOvertime && tall.fontScale == 1.2f
             && tall.dayCircleDp == 24 && tall.neededHeightDp <= tall.rowHeightDp + 0.01f);
     NarrowLayout.CalendarCellFit tight = NarrowLayout.calendarCellFit(360, 640, 6, true, true, 2, 2.0f);
-    ok("v0.4.5 360×640 6주 달 공휴일+휴무 태그 글꼴 2.0×: 주 태그 한 줄만(fits · 금액 줄 생략)",
+    ok("v0.4.6 360×640 6주 달 공휴일+휴무 태그 글꼴 2.0×: 주 태그 한 줄만(fits · 금액 줄 생략)",
         tight.fits && tight.showTag && !tight.showPay && !tight.showOvertime);
     NarrowLayout.CalendarCellFit land480 = NarrowLayout.calendarCellFit(800, 480, 6, false, false, 3, 2.0f);
-    ok("v0.4.5 800×480 가로 6주 달: 최소 행 44dp 보장 · 날짜 원 20dp(1단계)로 주 태그만 — 잘림 없이 들어간다",
+    ok("v0.4.6 800×480 가로 6주 달: 최소 행 44dp 보장 · 날짜 원 20dp(1단계)로 주 태그만 — 잘림 없이 들어간다",
         land480.fits && land480.heightTier == 1 && land480.dayCircleDp == 20 && land480.chipTextSp == 9.5f
             && !land480.compactChip && land480.showTag && !land480.showPay && !land480.showOvertime
             && land480.dayTextSp * land480.fontScale * 1.3f <= land480.dayCircleDp + 0.01f);
     NarrowLayout.CalendarCellFit land540 = NarrowLayout.calendarCellFit(960, 540, 6, false, false, 3, 2.0f);
-    ok("v0.4.5 960×540 가로 6주 달: 최소 행 44dp · 날짜 원 20dp(1단계) · 보통 화면은 0단계(360×640·800×1280 6주)",
+    ok("v0.4.6 960×540 가로 6주 달: 최소 행 44dp · 날짜 원 20dp(1단계) · 보통 화면은 0단계(360×640·800×1280 6주)",
         land540.fits && land540.heightTier == 1 && land540.dayCircleDp == 20 && !land540.compactChip
             && NarrowLayout.calendarCellFit(360, 640, 6, false, false, 3, 1f).heightTier == 0
             && NarrowLayout.calendarCellFit(800, 1280, 6, false, false, 3, 1f).heightTier == 0);
-    ok("v0.4.5 달력 그리기: fit.dayCircleDp·fit.dayTextSp·fit.chipTextSp를 태그·금액에 적용 · grid가 fontScale·hasLeaveTag·hasOvertime 전달",
+    ok("v0.4.6 달력 그리기: fit.dayCircleDp·fit.dayTextSp·fit.chipTextSp를 태그·금액에 적용 · grid가 fontScale·hasLeaveTag·hasOvertime 전달",
         mainSrc.contains("int size = dp(fit.dayCircleDp);") && mainSrc.contains("Views.controlText(day, fit.dayTextSp);")
             && mainSrc.contains("Views.controlText(tag, fit.chipTextSp);")
             && mainSrc.contains("Views.controlText(ot, fit.chipTextSp);")
             && mainSrc.contains("day.setIncludeFontPadding(false);")
-            && mainSrc.contains("pay.setText(PayRules.manwon(cell.pay));")
+            && mainSrc.contains("HomeCalendar.cellPayLabel(cell.pay, payMaxChars)")
             && mainSrc.contains("Views.tabular(pay);")
-            && mainSrc.contains("Views.controlText(pay, Math.min(fit.chipTextSp, 9f));")
+            && mainSrc.contains("float paySp = Math.min(fit.chipTextSp, 9f);")
+            && mainSrc.contains("Views.controlText(pay, paySp);")
             && mainSrc.contains("boolean hasTag = cell.inMonth && !cell.leaves.isEmpty();")
             && mainSrc.contains("boolean hasOvertime = cell.inMonth && !HomeCalendar.extraTag(cell).isEmpty();")
             && mainSrc.contains("float fontScale = getResources().getConfiguration().fontScale;"));
 
     // ---- [5] 업데이트 요약: 화면·높이·글꼴 배율 맞춤 + 마크다운 표/수평선 제거
-    ok("v0.4.5 UpdatePopup.summaryChars(48dp 버튼·24dp 다이얼로그 여백 예산): 360×640@1.0×=300 · @1.3+=190 · 960×540@1.0×=470 · @1.3=290 · 800×480=390/220 · 800×1280=480 · 412×915=320",
+    ok("v0.4.6 UpdatePopup.summaryChars(48dp 버튼·24dp 다이얼로그 여백 예산): 360×640@1.0×=300 · @1.3+=190 · 960×540@1.0×=470 · @1.3=290 · 800×480=390/220 · 800×1280=480 · 412×915=320",
         UpdatePopup.summaryChars(360, 640, 1.0f) == 300 && UpdatePopup.summaryChars(360, 640, 1.3f) == 190
             && UpdatePopup.summaryChars(360, 640, 1.5f) == 190 && UpdatePopup.summaryChars(360, 640, 2.0f) == 190
             && UpdatePopup.summaryChars(960, 540, 1.0f) == 470 && UpdatePopup.summaryChars(960, 540, 1.3f) == 290
@@ -11229,7 +11232,8 @@ public final class PayCalTest {
             && mainSrc.contains("void setMaxHeightPx(int px)")
             && mainSrc.contains("if (box != null) box.setMaxHeightPx(formDialogMaxHeightPx());")
             && mainSrc.contains("FormDialogBox findFormDialogBox(View v)")
-            && countOccurrences(mainSrc, "long amt = Math.min(PayStore.MAX_ADJUSTMENT_AMOUNT, parseMoney(depositEdit.getText().toString()));") == 1);
+            && countOccurrences(mainSrc, "if (!requireMoney(depositCheck)) return;") == 1
+            && countOccurrences(mainSrc, "attachMoneyCheck(card, depositEdit, 1L, PayStore.MAX_ADJUSTMENT_AMOUNT, \"입금 금액\", false);") == 1);
 
     // ---- [7] 복합 가산(공휴일 + 야간 + 8시간 초과 + 특근) 이중 계산 없음
     PayData combo = new PayData();
@@ -11298,8 +11302,8 @@ public final class PayCalTest {
 
     // ---- [8] 버전·문서
     ok("v0.3.0 버전: versionCode 40 / versionName 0.4.0 · USER_AGENT PayCal/0.3.0 · AppFacts 요약(글꼴 배율 상한 1.25×·가로 버튼 폭 420dp) · 권한 2개·단색 배경·불투명 다이얼로그·구 피커 없음 그대로",
-        manifest.contains("android:versionCode=\"45\"") && manifest.contains("android:versionName=\"0.4.5\"")
-            && AppUpdater.USER_AGENT.equals("PayCal/0.4.5")
+        manifest.contains("android:versionCode=\"46\"") && manifest.contains("android:versionName=\"0.4.6\"")
+            && AppUpdater.USER_AGENT.equals("PayCal/0.4.6")
             && AppFacts.featureSummary().contains("글꼴 배율 상한 1.25×") && AppFacts.featureSummary().contains("가로 버튼 폭 420dp")
             && countOccurrences(manifest, "<uses-permission ") == 2
             && Palette.LIGHT_BG == 0xFFFFFFFF && Palette.DARK_BG == 0xFF000000 && GlassOpacity.DIALOG_PERCENT == 0
@@ -11637,9 +11641,9 @@ public final class PayCalTest {
 
     // ---- [7] 앱 정보·버전·문서
     ok("v0.3.0 버전: versionCode 40 / versionName 0.4.0 / USER_AGENT PayCal/0.3.0 · AppFacts 요약에 v0.3.0 항목과 기존 항목 유지 · 권한 2개·단색 배경·불투명 다이얼로그·아이콘 5종",
-        manifest.contains("android:versionCode=\"45\"") && manifest.contains("android:versionName=\"0.4.5\"")
+        manifest.contains("android:versionCode=\"46\"") && manifest.contains("android:versionName=\"0.4.6\"")
             && !manifest.contains("android:versionCode=\"29\"")
-            && AppUpdater.USER_AGENT.equals("PayCal/0.4.5")
+            && AppUpdater.USER_AGENT.equals("PayCal/0.4.6")
             && AppFacts.featureSummary().contains("태블릿 세로 버튼 알약")
             && AppFacts.featureSummary().contains("열린 팝업 글꼴 실시간 재계산")
             && AppFacts.featureSummary().contains("다운로드 진행률")
@@ -12036,9 +12040,9 @@ public final class PayCalTest {
             && MoneyInput.parseClamped("0", PayStore.MAX_ADJUSTMENT_AMOUNT) == 0L
             && MoneyInput.clamp(-5L, 100L) == 0L && MoneyInput.clamp(50L, 100L) == 50L
             && MoneyInput.clamp(500L, 100L) == 100L && MoneyInput.parseClamped("100000000000", 0L) == 0L);
-    ok("v0.3.2 MainActivity.parseMoney: MoneyInput.parse에 위임 · v0.4.0 입금 기록 추가는 그대로 MAX_ADJUSTMENT_AMOUNT로 자른다",
+    ok("v0.3.2 MainActivity.parseMoney: MoneyInput.parse에 위임 · v0.4.6 입금 기록 추가는 MAX_ADJUSTMENT_AMOUNT 검증으로 자른다",
         mainSrc.contains("return MoneyInput.parse(raw);")
-            && countOccurrences(mainSrc, "long amt = Math.min(PayStore.MAX_ADJUSTMENT_AMOUNT, parseMoney(depositEdit.getText().toString()));") == 1
+            && countOccurrences(mainSrc, "long amt = depositCheck.value();") == 1
             && !mainSrc.contains("catch (NumberFormatException e) {\n      return 0;\n    }\n  }\n\n  private static int parseIntOr"));
 
     // ---- [3] 감사 수정 3: ShiftSearch 세전 추정 — 특근·공휴일 특근
@@ -12109,9 +12113,9 @@ public final class PayCalTest {
 
     // ---- [4] 버전·문서·6개 언어 README
     ok("v0.3.2 버전: versionCode 40 / versionName 0.4.0 / USER_AGENT PayCal/0.3.2 · AppFacts 요약에 명세서 PNG·월별 입금 이력 · 권한 2개·단색·불투명·아이콘 5종",
-        manifest.contains("android:versionCode=\"45\"") && manifest.contains("android:versionName=\"0.4.5\"")
+        manifest.contains("android:versionCode=\"46\"") && manifest.contains("android:versionName=\"0.4.6\"")
             && !manifest.contains("android:versionCode=\"30\"")
-            && AppUpdater.USER_AGENT.equals("PayCal/0.4.5")
+            && AppUpdater.USER_AGENT.equals("PayCal/0.4.6")
             && AppFacts.featureSummary().contains("예상 급여명세서 PNG") && AppFacts.featureSummary().contains("월별 예상 vs 실제 입금 이력")
             && AppFacts.featureSummary().contains("태블릿 세로 버튼 알약") && AppFacts.featureSummary().contains("다운로드 진행률")
             && countOccurrences(manifest, "<uses-permission ") == 2 && AppFacts.permissionCount() == 2
@@ -12616,9 +12620,9 @@ public final class PayCalTest {
 
     // ---- [7] 버전·문서·6개 언어 README
     ok("v0.3.2 버전: versionCode 40 / versionName 0.4.0 / USER_AGENT PayCal/0.3.2 · AppFacts 요약에 새 기능 · 권한 2개·단색·불투명·아이콘 5종",
-        manifest.contains("android:versionCode=\"45\"") && manifest.contains("android:versionName=\"0.4.5\"")
+        manifest.contains("android:versionCode=\"46\"") && manifest.contains("android:versionName=\"0.4.6\"")
             && !manifest.contains("android:versionCode=\"31\"")
-            && AppUpdater.USER_AGENT.equals("PayCal/0.4.5")
+            && AppUpdater.USER_AGENT.equals("PayCal/0.4.6")
             && AppFacts.featureSummary().contains("주 40·52시간 진행 바") && AppFacts.featureSummary().contains("근무지 보관")
             && AppFacts.featureSummary().contains("정산 기간 프리셋") && AppFacts.featureSummary().contains("반복 패턴 채우기")
             && AppFacts.featureSummary().contains("근무 겹침·짧은 휴식 점검") && AppFacts.featureSummary().contains("예상 급여명세서 PNG")
@@ -13133,9 +13137,9 @@ public final class PayCalTest {
 
     // ---- [6] 버전·문서·6개 언어 README
     ok("v0.3.5 버전: versionCode 40 / versionName 0.4.0 / USER_AGENT PayCal/0.3.4 · AppFacts 요약에 실시간 수당·빠른 필터·근무표 공유 · 권한 2개·단색·불투명·아이콘 5종",
-        manifest.contains("android:versionCode=\"45\"") && manifest.contains("android:versionName=\"0.4.5\"")
+        manifest.contains("android:versionCode=\"46\"") && manifest.contains("android:versionName=\"0.4.6\"")
             && !manifest.contains("android:versionCode=\"32\"")
-            && AppUpdater.USER_AGENT.equals("PayCal/0.4.5")
+            && AppUpdater.USER_AGENT.equals("PayCal/0.4.6")
             && AppFacts.featureSummary().contains("실시간 수당(LivePay)")
             && AppFacts.featureSummary().contains("근무 기록 빠른 필터")
             && AppFacts.featureSummary().contains("월간 근무표 텍스트 공유")
@@ -13270,8 +13274,8 @@ public final class PayCalTest {
     String[] readmes = {"README.md", "README.en.md", "README.zh-CN.md", "README.zh-TW.md", "README.ja.md", "README.th.md"};
     for (String r : readmes) {
       String body = read(r);
-      if (body.isEmpty() || !body.contains("v0.4.5") || !body.contains("versionCode 45") || !body.contains("PayCal-0.4.5.apk")
-          || !body.contains("docs/releases/v0.4.5.md") || !body.contains("https://github.com/WaraGe/PayCal/releases/latest")
+      if (body.isEmpty() || !body.contains("v0.4.6") || !body.contains("versionCode 46") || !body.contains("PayCal-0.4.6.apk")
+          || !body.contains("docs/releases/v0.4.6.md") || !body.contains("https://github.com/WaraGe/PayCal/releases/latest")
           || countOccurrences(body, "\n## ") < 5) return false;
       for (String o : readmes) if (!o.equals(r) && !body.contains("](" + o + ")")) return false;
     }
@@ -13822,8 +13826,8 @@ public final class PayCalTest {
 
     // ---- [6] 버전·문서
     ok("v0.3.5 버전: versionCode 40 / versionName 0.4.0 / USER_AGENT PayCal/0.3.4 · AppFacts 요약에 공휴일 미리보기·실수령 역산 · 권한 2개·단색·불투명·아이콘 5종",
-        manifest.contains("android:versionCode=\"45\"") && manifest.contains("android:versionName=\"0.4.5\"")
-            && AppUpdater.USER_AGENT.equals("PayCal/0.4.5") && AppFacts.versionLabel("0.4.5").equals("v0.4.5")
+        manifest.contains("android:versionCode=\"46\"") && manifest.contains("android:versionName=\"0.4.6\"")
+            && AppUpdater.USER_AGENT.equals("PayCal/0.4.6") && AppFacts.versionLabel("0.4.6").equals("v0.4.6")
             && AppFacts.featureSummary().contains("다가오는 공휴일 미리보기") && AppFacts.featureSummary().contains("고정 휴무·연차 잔여 요약")
             && AppFacts.featureSummary().contains("목표 실수령액 역산") && AppFacts.featureSummary().contains("실시간 수당(LivePay)")
             && countOccurrences(manifest, "<uses-permission ") == 2 && AppFacts.permissionCount() == 2
@@ -14120,7 +14124,7 @@ public final class PayCalTest {
     AppUpdater.ReleaseInfo vr = AppUpdater.parseReleaseJson(validRelJson);
     ok("v0.3.5 AppUpdater.parseReleaseJson 정상 응답 그대로: tag_name·name·body·html_url·prerelease·draft·assets 읽음",
         vr != null && vr.tag.equals("v0.3.5") && vr.version.equals("0.3.5") && vr.name.equals("PayCal v0.3.5")
-            && vr.body.equals("note") && vr.htmlUrl.isEmpty() // v0.4.5: GitHub https 호스트가 아닌 html_url은 버린다
+            && vr.body.equals("note") && vr.htmlUrl.isEmpty() // v0.4.6: GitHub https 호스트가 아닌 html_url은 버린다
             && !vr.prerelease && !vr.draft && vr.assets.size() == 1 && vr.assets.get(0).size == 123L
             && vr.assets.get(0).digest.equals("sha256:abc"));
     ok("v0.3.5 AppUpdater tag_name 비문자열 거부: 숫자·불리언·배열·객체·null·빈 문자열·없음 → null",
@@ -14298,8 +14302,8 @@ public final class PayCalTest {
 
     // ---- [6] 버전·문서
     ok("v0.3.5 버전: versionCode 40 / versionName 0.4.0 / USER_AGENT PayCal/0.3.6 · AppFacts 요약에 입금 차액 문의 문구 초안·최근 6개월 누적 요약·공제 방식별 실수령 비교 · 권한 2개·단색·불투명·아이콘 5종",
-        manifest.contains("android:versionCode=\"45\"") && manifest.contains("android:versionName=\"0.4.5\"")
-            && AppUpdater.USER_AGENT.equals("PayCal/0.4.5") && AppFacts.versionLabel("0.4.5").equals("v0.4.5")
+        manifest.contains("android:versionCode=\"46\"") && manifest.contains("android:versionName=\"0.4.6\"")
+            && AppUpdater.USER_AGENT.equals("PayCal/0.4.6") && AppFacts.versionLabel("0.4.6").equals("v0.4.6")
             && AppFacts.featureSummary().contains("입금 차액 문의 문구 초안")
             && AppFacts.featureSummary().contains("최근 6개월 누적 요약")
             && AppFacts.featureSummary().contains("공제 방식별 실수령 비교")
@@ -14681,8 +14685,8 @@ public final class PayCalTest {
 
     // ---- [5] 버전·문서
     ok("v0.3.6 버전: versionCode 36 / versionName 0.3.6 / USER_AGENT PayCal/0.3.6 · AppFacts 요약에 연간 급여·세금 누적 요약·근무지별 정산 기간 합계 · 권한 2개·단색·불투명·아이콘 5종",
-        manifest.contains("android:versionCode=\"45\"") && manifest.contains("android:versionName=\"0.4.5\"")
-            && AppUpdater.USER_AGENT.equals("PayCal/0.4.5") && AppFacts.versionLabel("0.4.5").equals("v0.4.5")
+        manifest.contains("android:versionCode=\"46\"") && manifest.contains("android:versionName=\"0.4.6\"")
+            && AppUpdater.USER_AGENT.equals("PayCal/0.4.6") && AppFacts.versionLabel("0.4.6").equals("v0.4.6")
             && AppFacts.featureSummary().contains("연간 급여·세금 누적 요약")
             && AppFacts.featureSummary().contains("근무지별 정산 기간 합계")
             && countOccurrences(manifest, "<uses-permission ") == 2 && AppFacts.permissionCount() == 2
@@ -15018,8 +15022,8 @@ public final class PayCalTest {
 
     // ---- [5] 버전·문서
     ok("v0.3.7 버전: versionCode 40 / versionName 0.4.0 / USER_AGENT PayCal/0.4.0 · AppFacts 요약에 전월 대비 증감·문의 초안 날짜별 근거·시급·일급·주급·월급 환산 · 권한 2개·단색·불투명·아이콘 5종",
-        manifest.contains("android:versionCode=\"45\"") && manifest.contains("android:versionName=\"0.4.5\"")
-            && AppUpdater.USER_AGENT.equals("PayCal/0.4.5") && AppFacts.versionLabel("0.4.5").equals("v0.4.5")
+        manifest.contains("android:versionCode=\"46\"") && manifest.contains("android:versionName=\"0.4.6\"")
+            && AppUpdater.USER_AGENT.equals("PayCal/0.4.6") && AppFacts.versionLabel("0.4.6").equals("v0.4.6")
             && AppFacts.featureSummary().contains("전월 대비 증감")
             && AppFacts.featureSummary().contains("문의 초안 날짜별 근거")
             && AppFacts.featureSummary().contains("시급·일급·주급·월급 환산")
@@ -15357,8 +15361,8 @@ public final class PayCalTest {
 
     // ---- [10] 버전·문서
     ok("v0.3.8 버전: versionCode 40 / versionName 0.4.0 / USER_AGENT PayCal/0.4.0 · AppFacts 요약에 퇴직금 계산기·퇴직소득세·최근 3개월 · 권한 2개·단색·불투명·아이콘 5종",
-        manifest.contains("android:versionCode=\"45\"") && manifest.contains("android:versionName=\"0.4.5\"")
-            && AppUpdater.USER_AGENT.equals("PayCal/0.4.5") && AppFacts.versionLabel("0.4.5").equals("v0.4.5")
+        manifest.contains("android:versionCode=\"46\"") && manifest.contains("android:versionName=\"0.4.6\"")
+            && AppUpdater.USER_AGENT.equals("PayCal/0.4.6") && AppFacts.versionLabel("0.4.6").equals("v0.4.6")
             && AppFacts.featureSummary().contains("퇴직금 계산기")
             && AppFacts.featureSummary().contains("퇴직소득세")
             && AppFacts.featureSummary().contains("최근 3개월")
@@ -15802,8 +15806,8 @@ public final class PayCalTest {
 
     // ---- [9] 버전·문서·6개 언어 README
     ok("v0.3.9 버전(현재): versionCode 40 / versionName 0.4.0 / USER_AGENT PayCal/0.4.0 · AppFacts 요약에 입금 없음 확인·분할 입금 3상태 · 권한 2개 그대로·단색 배경·불투명 다이얼로그·아이콘 5종",
-        manifest.contains("android:versionCode=\"45\"") && manifest.contains("android:versionName=\"0.4.5\"")
-            && AppUpdater.USER_AGENT.equals("PayCal/0.4.5") && AppFacts.versionLabel("0.4.5").equals("v0.4.5")
+        manifest.contains("android:versionCode=\"46\"") && manifest.contains("android:versionName=\"0.4.6\"")
+            && AppUpdater.USER_AGENT.equals("PayCal/0.4.6") && AppFacts.versionLabel("0.4.6").equals("v0.4.6")
             && AppFacts.featureSummary().contains("입금 없음 확인(0원)")
             && AppFacts.featureSummary().contains("분할 입금")
             && countOccurrences(manifest, "<uses-permission ") == 2 && AppFacts.permissionCount() == 2
@@ -15815,7 +15819,7 @@ public final class PayCalTest {
             && rel.contains("versionCode 39") && rel.contains("v0.3.9") && rel.contains("PayCal-0.3.9.apk")
             && rel.contains("DepositLedger") && rel.contains("실기기 미검증")
             && sources.contains("## 36. ") && sources.contains("DepositLedger") && sources.contains("입금 없음 확인")
-            && read("README.md").contains("v0.4.5 새 기능")
+            && read("README.md").contains("v0.4.6 새 기능")
             && runTests.contains("DepositLedger.java")
             && allReadmes039());
   }
@@ -15825,8 +15829,8 @@ public final class PayCalTest {
     if (!allReadmesCurrent()) return false;
     for (String r : new String[] {"README.md", "README.en.md", "README.zh-CN.md", "README.zh-TW.md", "README.ja.md", "README.th.md"}) {
       String body = read(r);
-      if (body.isEmpty() || !body.contains("versionCode 45") || !body.contains("v0.4.5")
-          || !body.contains("PayCal-0.4.5.apk") || !body.contains("docs/releases/v0.4.5.md")) return false;
+      if (body.isEmpty() || !body.contains("versionCode 46") || !body.contains("v0.4.6")
+          || !body.contains("PayCal-0.4.6.apk") || !body.contains("docs/releases/v0.4.6.md")) return false;
     }
     return read("README.md").contains("입금 없음 확인");
   }
@@ -16125,8 +16129,8 @@ public final class PayCalTest {
             && mainSrc.contains("recText.setLineSpacing(0, 1.15f);")
             && mainSrc.contains("inquiryPreview.setLineSpacing(0, 1.15f);"));
     ok("v0.4.0 버전: versionCode 40 / versionName 0.4.0 / USER_AGENT PayCal/0.4.0 · AppFacts 요약에 주차별 예상 급여(주급) · 권한 2개·단색 배경·불투명 다이얼로그·아이콘 5종 유지 · 서비스 없음",
-        manifest.contains("android:versionCode=\"45\"") && manifest.contains("android:versionName=\"0.4.5\"")
-            && AppUpdater.USER_AGENT.equals("PayCal/0.4.5") && AppFacts.versionLabel("0.4.5").equals("v0.4.5")
+        manifest.contains("android:versionCode=\"46\"") && manifest.contains("android:versionName=\"0.4.6\"")
+            && AppUpdater.USER_AGENT.equals("PayCal/0.4.6") && AppFacts.versionLabel("0.4.6").equals("v0.4.6")
             && AppFacts.featureSummary().contains("주차별 예상 급여(주급")
             && AppFacts.featureSummary().contains("입금 없음 확인(0원)")
             && countOccurrences(manifest, "<uses-permission ") == 2 && AppFacts.permissionCount() == 2
@@ -16138,14 +16142,14 @@ public final class PayCalTest {
             && rel.contains("versionCode 40") && rel.contains("v0.4.0") && rel.contains("PayCal-0.4.0.apk")
             && rel.contains("WeeklyPay") && rel.contains("실기기 미검증")
             && sources.contains("## 37. ") && sources.contains("WeeklyPay") && sources.contains("하우머치")
-            && read("README.md").contains("v0.4.5 새 기능")
+            && read("README.md").contains("v0.4.6 새 기능")
             && runTests.contains("WeeklyPay.java")
             && allReadmes040());
   }
 
-  // ================================================================ v0.4.1 UI/UX overhaul (updated v0.4.5)
+  // ================================================================ v0.4.1 UI/UX overhaul (updated v0.4.6)
   /**
-   * v0.4.1 → v0.4.5 — 네이티브 리퀴드 글래스 플로팅 탭 바(LiquidGlassTabBar)와 모노크롬 UI/UX 개편 회귀:
+   * v0.4.1 → v0.4.6 — 네이티브 리퀴드 글래스 플로팅 탭 바(LiquidGlassTabBar)와 모노크롬 UI/UX 개편 회귀:
    * UiTokens(순수 화이트/블랙 캔버스·동심원 공식·32sp 히어로 tnum·8·16·24dp 여백 스케일),
    * TabBarMath(드래그 위치·1.07배 잡기 확대·탄성 반응·스프링 스냅·360dp 라벨 폭),
    * LiquidGlassTabBar(드래그 onTouchEvent·선명한 크리스탈 유리 배경·햅틱), 클린 달력·금액 줄.
@@ -16180,7 +16184,7 @@ public final class PayCalTest {
             && night.contains("<color name=\"op_background\">#FF000000</color>")
             && night.contains("<color name=\"op_surface\">#FF141414</color>")
             && night.contains("<color name=\"op_outline\">#FF262626</color>"));
-    ok("v0.4.5 여백 5대 공식 토큰: 8·16·24dp만(GRID 8) · 화면 좌우 16(넓은 24) · 카드 16/16 · 섹션 24 · 항목 8 · 터치 48 · 버튼 간격 8",
+    ok("v0.4.6 여백 5대 공식 토큰: 8·16·24dp만(GRID 8) · 화면 좌우 16(넓은 24) · 카드 16/16 · 섹션 24 · 항목 8 · 터치 48 · 버튼 간격 8",
         UiTokens.GRID_DP == 8 && UiTokens.SPACE_8_DP == 8 && UiTokens.SPACE_16_DP == 16 && UiTokens.SPACE_24_DP == 24
             && UiTokens.PAGE_SIDE_DP == 16 && UiTokens.WIDE_PAGE_SIDE_DP == 24
             && UiTokens.CARD_PAD_H_DP == 16 && UiTokens.CARD_PAD_V_DP == 16
@@ -16206,7 +16210,7 @@ public final class PayCalTest {
             && UiTokens.isConcentric(28, 4, 24) && !UiTokens.isConcentric(28, 4, 28)
             && UiTokens.CARD_INNER_RADIUS_DP != UiTokens.CARD_RADIUS_DP
             && UiTokens.SEGMENT_PILL_RADIUS_DP != UiTokens.SEGMENT_RADIUS_DP);
-    ok("v0.4.5 탭 바 지표: 높이 56dp(48 알약 + 위아래 4) · 좌우 여백 16dp · 아래 16dp · 바깥 반지름 28dp · 패딩 4dp",
+    ok("v0.4.6 탭 바 지표: 높이 56dp(48 알약 + 위아래 4) · 좌우 여백 16dp · 아래 16dp · 바깥 반지름 28dp · 패딩 4dp",
         UiTokens.TAB_HEIGHT_DP == 56 && UiTokens.TAB_MARGIN_H_DP == 16
             && UiTokens.TAB_MARGIN_BOTTOM_DP == 16 && UiTokens.TAB_OUTER_RADIUS_DP == 28
             && UiTokens.TAB_PADDING_DP == 4);
@@ -16226,13 +16230,13 @@ public final class PayCalTest {
             && mainSrc.contains("amt.setGravity(Gravity.END);")
             && mainSrc.contains("underline.setLayerHeight(1, Math.max(1, dp(1)));"));
 
-    // ---- [4] 그림자 2단계 · 앱 배경/카드 그라데이션 0% (v0.4.5: 탭바 유리 하이라이트만 예외)
+    // ---- [4] 그림자 2단계 · 앱 배경/카드 그라데이션 0% (v0.4.6: 탭바 유리 하이라이트만 예외)
     ok("v0.4.1 그림자 2단계: 카드 0dp 플랫 + 헤어라인 / 플로팅 탭 바만 4dp(2~4dp)",
         UiTokens.ELEVATION_FLAT_DP == 0 && UiTokens.ELEVATION_FLOATING_DP >= 2
             && UiTokens.ELEVATION_FLOATING_DP <= 4
             && viewsSrc.contains("card.setElevation(0f);")
             && tabSrc.contains("setElevation(dp(UiTokens.ELEVATION_FLOATING_DP))"));
-    ok("v0.4.5 그라데이션 규칙: 카드·다이얼로그·앱 배경·LiquidGlassTabBar는 0% · 유리 스펙큘러 림/렌즈 셰이더는 LiquidGlassDrawable의 STYLE_CAPSULE에만",
+    ok("v0.4.6 그라데이션 규칙: 카드·다이얼로그·앱 배경·LiquidGlassTabBar는 0% · 유리 스펙큘러 림/렌즈 셰이더는 LiquidGlassDrawable의 STYLE_CAPSULE에만",
         !anyDrawableHasGradient()
             && !tabSrc.contains("LinearGradient") && !tabSrc.contains("setShader") && !tabSrc.contains("GradientDrawable")
             && lgd.contains("hasSpecularHighlights()") && lgd.contains("style == STYLE_CAPSULE")
@@ -16242,8 +16246,8 @@ public final class PayCalTest {
             && lgd.contains("if (style == STYLE_CAPSULE) {\n      buildCapsuleHighlights();")
             && lgd.contains("rimPaint.setShader(null);"));
 
-    // ---- [5] v0.4.5 선명한 크리스탈 유리 — 블러 0% · 스펙큘러 림/렌즈 · 반투명 선택 알약
-    ok("v0.4.5 서리 블러 제거: GlassDock·LiquidGlassDrawable·LiquidGlassTabBar·UiTokens 어디에도 RenderEffect/blur/GLASS_BLUR 없음",
+    // ---- [5] v0.4.6 선명한 크리스탈 유리 — 블러 0% · 스펙큘러 림/렌즈 · 반투명 선택 알약
+    ok("v0.4.6 서리 블러 제거: GlassDock·LiquidGlassDrawable·LiquidGlassTabBar·UiTokens 어디에도 RenderEffect/blur/GLASS_BLUR 없음",
         !dockSrc.contains("createBlurEffect") && !dockSrc.contains("setRenderEffect") && !dockSrc.contains("RenderNode")
             && !dockSrc.contains("Backdrop") && !dockSrc.contains("markDirty")
             && !lgd.contains("createBlurEffect") && !lgd.contains("setRenderEffect") && !lgd.contains("BlurMaskFilter(")
@@ -16252,7 +16256,7 @@ public final class PayCalTest {
             && dockSrc.contains("onScrollChange") && dockSrc.contains("DockScroll")
             && !mainSrc.contains("GlassDock.previewTransparency(")
             && mainSrc.contains("GlassDock.wrap(scroll, bottomNav())"));
-    ok("v0.4.5 크리스탈 유리 토큰: 바깥 캡슐 라이트 0.22~0.35/다크 0.08~0.14 · 선택 알약 라이트 검은빛 0.09~0.14/다크 흰빛 0.18~0.26 (불투명 반전 알약 없음)",
+    ok("v0.4.6 크리스탈 유리 토큰: 바깥 캡슐 라이트 0.22~0.35/다크 0.08~0.14 · 선택 알약 라이트 검은빛 0.09~0.14/다크 흰빛 0.18~0.26 (불투명 반전 알약 없음)",
         UiTokens.crystalTier(true) == UiTokens.GLASS_CRYSTAL
             && UiTokens.crystalTier(false) == UiTokens.GLASS_OPAQUE_FALLBACK
             && UiTokens.SPECULAR_RIM_DP == 1.5f && UiTokens.PILL_RIM_DP == 1.25f
@@ -16271,7 +16275,7 @@ public final class PayCalTest {
             && UiTokens.crystalPillRgb(false) == 0x00000000 && UiTokens.crystalPillRgb(true) == 0x00FFFFFF
             && !lgd.contains("indicatorFill = dark ? 0xFFF5F6F8") && !lgd.contains("0xFF111418")
             && lgd.contains("indicatorPaint.setColor((pillA << 24) | UiTokens.crystalPillRgb(dark));"));
-    ok("v0.4.5 선택 탭 잉크: 라이트 #111111 / 다크 #FFFFFF · 반투명 유리 합성 위 대비 ≥ 4.5:1 (선택·비선택)",
+    ok("v0.4.6 선택 탭 잉크: 라이트 #111111 / 다크 #FFFFFF · 반투명 유리 합성 위 대비 ≥ 4.5:1 (선택·비선택)",
         UiTokens.selectedTabInk(false) == 0xFF111111 && UiTokens.selectedTabInk(true) == 0xFFFFFFFF
             && lgd.contains("public static int selectedTabTextColor(boolean dark)")
             && lgd.contains("return UiTokens.selectedTabInk(dark);"));
@@ -16280,7 +16284,7 @@ public final class PayCalTest {
       int darkPill = UiTokens.compositeOver((UiTokens.crystalPillAlpha(true, 50) << 24) | UiTokens.crystalPillRgb(true), 0xFF000000);
       int lightCap = UiTokens.compositeOver((UiTokens.crystalCapsuleAlpha(false, 50) << 24) | UiTokens.crystalCapsuleRgb(false), 0xFFFFFFFF);
       int darkCap = UiTokens.compositeOver((UiTokens.crystalCapsuleAlpha(true, 50) << 24) | UiTokens.crystalCapsuleRgb(true), 0xFF000000);
-      ok("v0.4.5 유리 합성 대비: 라이트 선택 #111111 on 유리알약 ≥ 7 · 다크 선택 #FFFFFF on 유리알약 ≥ 7 · 비선택 muted on 캡슐 ≥ 4.5",
+      ok("v0.4.6 유리 합성 대비: 라이트 선택 #111111 on 유리알약 ≥ 7 · 다크 선택 #FFFFFF on 유리알약 ≥ 7 · 비선택 muted on 캡슐 ≥ 4.5",
           Palette.contrastRatio(0xFF111111, lightPill) >= 7.0
               && Palette.contrastRatio(0xFFFFFFFF, darkPill) >= 7.0
               && Palette.contrastRatio(0xFF5C6776, lightCap) >= 4.5
@@ -16288,7 +16292,7 @@ public final class PayCalTest {
               && Palette.contrastRatio(0xFF111111, lightPill) > Palette.contrastRatio(0xFF5C6776, lightCap)
               && Palette.contrastRatio(0xFFFFFFFF, darkPill) > Palette.contrastRatio(0xFF93A0B1, darkCap));
     }
-    ok("v0.4.5 스펙큘러 림·렌즈 구현: 캡슐 1.5dp rim+상단 lens · 알약 1.25dp rim+lens · 둘 다 STYLE_CAPSULE 전용 clip",
+    ok("v0.4.6 스펙큘러 림·렌즈 구현: 캡슐 1.5dp rim+상단 lens · 알약 1.25dp rim+lens · 둘 다 STYLE_CAPSULE 전용 clip",
         lgd.contains("this.rimWidth = Math.max(1f, dp(UiTokens.SPECULAR_RIM_DP));")
             && lgd.contains("this.pillRimWidth = Math.max(1f, dp(UiTokens.PILL_RIM_DP));")
             && lgd.contains("canvas.drawRoundRect(tmp, rr, rr, rimPaint);")
@@ -16307,7 +16311,7 @@ public final class PayCalTest {
             && tabSrc.contains("case MotionEvent.ACTION_MOVE:")
             && tabSrc.contains("case MotionEvent.ACTION_UP:")
             && !tabSrc.contains("androidx.") && !tabSrc.contains("com.google.android"));
-    ok("v0.4.5 탭 바 드래그: 손가락 따라 알약 이동(TabBarMath.dragPosition) · 잡으면 1.07배(grabScale) · 지나가는 탭 탄성(elasticScale) · 떼면 스프링 스냅(snapValue·nearestIndex) · 햅틱",
+    ok("v0.4.6 탭 바 드래그: 손가락 따라 알약 이동(TabBarMath.dragPosition) · 잡으면 1.07배(grabScale) · 지나가는 탭 탄성(elasticScale) · 떼면 스프링 스냅(snapValue·nearestIndex) · 햅틱",
         tabSrc.contains("TabBarMath.dragPosition(")
             && tabSrc.contains("TabBarMath.grabScale(true)")
             && tabSrc.contains("animatePillScale(")
@@ -16319,7 +16323,7 @@ public final class PayCalTest {
             && tabSrc.contains("performHapticFeedback(HapticFeedbackConstants.CLOCK_TICK)")
             && tabSrc.contains("performHapticFeedback(HapticFeedbackConstants.CONTEXT_CLICK)")
             && tabSrc.contains("public void setSelectedIndex(int index, boolean animate)"));
-    ok("v0.4.5 탭 바 배경: LiquidGlassDrawable.capsule(STYLE_CAPSULE) · 선택/비선택 잉크 · glass.setIndicatorScale/Position 연결",
+    ok("v0.4.6 탭 바 배경: LiquidGlassDrawable.capsule(STYLE_CAPSULE) · 선택/비선택 잉크 · glass.setIndicatorScale/Position 연결",
         tabSrc.contains("LiquidGlassDrawable.capsule(c, selectedIndex, count)")
             && tabSrc.contains("setBackground(glass)")
             && tabSrc.contains("LiquidGlassDrawable.selectedTabTextColor(dark)")
@@ -16345,7 +16349,7 @@ public final class PayCalTest {
         TabBarMath.indexAtX(10, 400, 4, 4) == 0 && TabBarMath.indexAtX(110, 400, 4, 4) == 1
             && TabBarMath.indexAtX(210, 400, 4, 4) == 2 && TabBarMath.indexAtX(310, 400, 4, 4) == 3
             && TabBarMath.indexAtX(999, 400, 4, 4) == 3);
-    ok("v0.4.5 잡기 확대: 1.06~1.08 범위(1.07) · idle 1.0 · grabScaleInRange 경계",
+    ok("v0.4.6 잡기 확대: 1.06~1.08 범위(1.07) · idle 1.0 · grabScaleInRange 경계",
         TabBarMath.GRAB_SCALE >= 1.06f && TabBarMath.GRAB_SCALE <= 1.08f && TabBarMath.GRAB_SCALE == 1.07f
             && TabBarMath.grabScale(true) == TabBarMath.GRAB_SCALE && TabBarMath.grabScale(false) == 1f
             && TabBarMath.grabScaleInRange(1.06f) && TabBarMath.grabScaleInRange(1.08f)
@@ -16367,10 +16371,10 @@ public final class PayCalTest {
     ok("v0.4.1 터치 슬롭: 8px 기준 4px 이동은 무시 · 10px 이동은 드래그 시작",
         !TabBarMath.exceedsSlop(100f, 104f, 8f) && TabBarMath.exceedsSlop(100f, 110f, 8f)
             && TabBarMath.exceedsSlop(100f, 90f, 8f));
-    ok("v0.4.5 360dp 탭 라벨 폭: 바 328dp(360−2×16) · 4탭 슬롯 80dp(패딩 4×2 후) ≥ 72dp — '급여·통계' 포함 한 줄 수용",
+    ok("v0.4.6 360dp 탭 라벨 폭: 바 328dp(360−2×16) · 4탭 슬롯 80dp(패딩 4×2 후) ≥ 72dp — '급여·통계' 포함 한 줄 수용",
         TabBarMath.barWidthDp(360) == 328 && TabBarMath.slotWidthDp(360, 4) == 80f
             && TabBarMath.labelsFitAt360() && TabBarMath.slotWidthDp(360, 4) >= 72f);
-    ok("v0.4.5 하단 가림 방지: 페이지 아래 여백 136dp ≥ 탭 바 56 + 아래 여백 16 + 그림자·여유 40 · 달력 페이지 아래 여백식 유지",
+    ok("v0.4.6 하단 가림 방지: 페이지 아래 여백 136dp ≥ 탭 바 56 + 아래 여백 16 + 그림자·여유 40 · 달력 페이지 아래 여백식 유지",
         UiTokens.PAGE_BOTTOM_DP >= UiTokens.TAB_HEIGHT_DP + UiTokens.TAB_MARGIN_BOTTOM_DP + 40
             && viewsSrc.contains("static final int NAV_BAR_HEIGHT_DP = UiTokens.TAB_HEIGHT_DP;")
             && viewsSrc.contains("static final int NAV_BAR_MARGIN_DP = UiTokens.TAB_MARGIN_BOTTOM_DP;")
@@ -16378,7 +16382,7 @@ public final class PayCalTest {
             && mainSrc.contains("UiTokens.TAB_MARGIN_H_DP"));
 
     // ---- [8] 앱 전반 적용: 왼쪽 시작선 16/24dp · 카드 16/16 · 섹션 24dp · 4탭 바 · 동심원 세그먼트 · 클린 달력
-    ok("v0.4.5 화면·카드 간격 적용: Views.page·calendarPage 모두 단일 왼쪽 시작선 UiTokens.PAGE_SIDE_DP/WIDE_PAGE_SIDE_DP · 카드 패딩 16 · 섹션 24",
+    ok("v0.4.6 화면·카드 간격 적용: Views.page·calendarPage 모두 단일 왼쪽 시작선 UiTokens.PAGE_SIDE_DP/WIDE_PAGE_SIDE_DP · 카드 패딩 16 · 섹션 24",
         viewsSrc.contains("int side = wide(c) ? UiTokens.WIDE_PAGE_SIDE_DP : UiTokens.PAGE_SIDE_DP;")
             && viewsSrc.contains("dp(c, UiTokens.CARD_PAD_H_DP)")
             && viewsSrc.contains("dp(c, UiTokens.CARD_PAD_V_DP)")
@@ -16393,7 +16397,7 @@ public final class PayCalTest {
             && mainSrc.contains("Views.segmentedSegment(toggleRow, \"연간\", startInYear, () -> {})")
             && mainSrc.contains("Views.styleSegment(recentChip, true);")
             && mainSrc.contains("Views.styleSegment(yearChip, true);"));
-    ok("v0.4.1→v0.4.5 클린 달력: 오늘 원형 링 · 선택일만 반전 원(op_primary/op_on_primary) · 근무 유형별 4dp 상태 점(미니 점 대신 태그 옆)",
+    ok("v0.4.1→v0.4.6 클린 달력: 오늘 원형 링 · 선택일만 반전 원(op_primary/op_on_primary) · 근무 유형별 4dp 상태 점(미니 점 대신 태그 옆)",
         mainSrc.contains("// v0.4.1: 오늘은 투명 채움 + 2dp 원형 링.")
             && mainSrc.contains("ring.setColor(0x00000000);")
             && mainSrc.contains("// v0.4.1: 선택일만 반전 솔리드 원 — 잉크 채움(op_primary) + on_primary 글자.")
@@ -16407,31 +16411,31 @@ public final class PayCalTest {
             && tabSrc.contains("iconViews[i].setImageTintList(ColorStateList.valueOf(tint));"));
 
     // ---- [9] 버전·문서·6개 언어 README (v0.4.1 역사 기록)
-    ok("v0.4.1 버전: versionCode 41 / versionName 0.4.1 / USER_AGENT PayCal/0.4.5 · AppFacts 요약에 UI/UX 개편 · 권한 2개·불투명 다이얼로그·아이콘 5종 유지 · 서비스 없음",
-        manifest.contains("android:versionCode=\"45\"") && manifest.contains("android:versionName=\"0.4.5\"")
-            && AppUpdater.USER_AGENT.equals("PayCal/0.4.5") && AppFacts.versionLabel("0.4.5").equals("v0.4.5")
+    ok("v0.4.1 버전: versionCode 41 / versionName 0.4.1 / USER_AGENT PayCal/0.4.6 · AppFacts 요약에 UI/UX 개편 · 권한 2개·불투명 다이얼로그·아이콘 5종 유지 · 서비스 없음",
+        manifest.contains("android:versionCode=\"46\"") && manifest.contains("android:versionName=\"0.4.6\"")
+            && AppUpdater.USER_AGENT.equals("PayCal/0.4.6") && AppFacts.versionLabel("0.4.6").equals("v0.4.6")
             && AppFacts.featureSummary().contains("모노크롬 UI/UX 개편")
             && countOccurrences(manifest, "<uses-permission ") == 2 && AppFacts.permissionCount() == 2
             && GlassOpacity.DIALOG_PERCENT == 0 && IconChoice.options().size() == 5
             && !manifest.contains("<service"));
-    ok("v0.4.1 CHANGELOG·docs/releases/v0.4.1.md·docs/SOURCES.md 38절·README.md v0.4.5 새 기능·UiTokens/TabBarMath/LiquidGlassTabBar·run-tests 등록·6개 언어 README",
+    ok("v0.4.1 CHANGELOG·docs/releases/v0.4.1.md·docs/SOURCES.md 38절·README.md v0.4.6 새 기능·UiTokens/TabBarMath/LiquidGlassTabBar·run-tests 등록·6개 언어 README",
         changelog.indexOf("## v0.4.1 —") >= 0 && changelog.indexOf("## v0.4.1 —") < changelog.indexOf("## v0.4.0 —")
             && release.contains("versionCode 41") && release.contains("v0.4.1") && release.contains("PayCal-0.4.1.apk")
             && release.contains("LiquidGlassTabBar") && release.contains("실기기 미검증")
             && sources.contains("## 38. ") && sources.contains("LiquidGlassTabBar") && sources.contains("rn-liquid-glass-bottom-tabs")
-            && read("README.md").contains("v0.4.5 새 기능")
+            && read("README.md").contains("v0.4.6 새 기능")
             && runTests.contains("UiTokens.java") && runTests.contains("TabBarMath.java")
             && read("src/dev/warage/paycal/LiquidGlassTabBar.java").length() > 0
             && allReadmes041());
-    ok("v0.4.5 360dp 점검 상수: 카드 내용 폭 296dp(NarrowLayout 단일 토큰) · 탭 슬롯 80dp · 히어로 32sp 금액 최대 폭 여유",
+    ok("v0.4.6 360dp 점검 상수: 카드 내용 폭 296dp(NarrowLayout 단일 토큰) · 탭 슬롯 80dp · 히어로 32sp 금액 최대 폭 여유",
         NarrowLayout.cardContentWidthDp(360) == 296f && TabBarMath.slotWidthDp(360, 4) == 80f
             && UiTokens.HERO_SP * 1.25f <= 48f
             && mainSrc.contains("net.setEllipsize(TextUtils.TruncateAt.END);"));
   }
 
-  // ================================================================ v0.4.5 crystal glass + redesign + spacing
+  // ================================================================ v0.4.6 crystal glass + redesign + spacing
   /**
-   * v0.4.5 — 화면 구조 전면 리디자인(카드 박스·설명문 제거 → 38sp 히어로·단일 CTA·클린 달력·`?` 도움말),
+   * v0.4.6 — 화면 구조 전면 리디자인(카드 박스·설명문 제거 → 38sp 히어로·단일 CTA·클린 달력·`?` 도움말),
    * 선명한 반투명 크리스탈 유리 탭바(블러 0%·스펙큘러 림·렌즈·반투명 선택 알약·1.07배·햅틱),
    * 여백 5대 공식(8·16·24dp·48×48dp 터치·8dp 간격·단일 시작선)과 단일 진실 공급원 수정 회귀.
    */
@@ -16445,12 +16449,12 @@ public final class PayCalTest {
     String dialogSrc = read("src/dev/warage/paycal/DialogLayout.java");
     String manifest = read("AndroidManifest.xml");
     String changelog = read("CHANGELOG.md");
-    String release = read("docs/releases/v0.4.5.md");
+    String release = read("docs/releases/v0.4.6.md");
     String sources = read("docs/SOURCES.md");
     String popupSrc = read("src/dev/warage/paycal/UpdatePopup.java");
 
     // ---- [1] 여백 5대 공식
-    ok("v0.4.5 여백 5대 공식 ①+: 8·16·24dp 스케일만 · 48×48dp 터치 · 8dp 버튼 간격",
+    ok("v0.4.6 여백 5대 공식 ①+: 8·16·24dp 스케일만 · 48×48dp 터치 · 8dp 버튼 간격",
         UiTokens.GRID_DP == 8 && UiTokens.SPACE_8_DP == 8 && UiTokens.SPACE_16_DP == 16 && UiTokens.SPACE_24_DP == 24
             && UiTokens.PAGE_SIDE_DP == 16 && UiTokens.WIDE_PAGE_SIDE_DP == 24
             && UiTokens.CARD_PAD_H_DP == 16 && UiTokens.CARD_PAD_V_DP == 16
@@ -16460,7 +16464,7 @@ public final class PayCalTest {
             && !UiTokens.meetsTouchTarget(47, 48) && !UiTokens.meetsTouchTarget(48, 47)
             && UiTokens.isSpacingScale(8) && UiTokens.isSpacingScale(16) && UiTokens.isSpacingScale(24)
             && !UiTokens.isSpacingScale(20) && !UiTokens.isSpacingScale(14));
-    ok("v0.4.5 단일 시작선·48dp 터치 적용: Views.page·calendarPage · slimIconButton·calendarPill·compactActionButton·세그먼트·히스토리 행",
+    ok("v0.4.6 단일 시작선·48dp 터치 적용: Views.page·calendarPage · slimIconButton·calendarPill·compactActionButton·세그먼트·히스토리 행",
         viewsSrc.contains("int side = wide(c) ? UiTokens.WIDE_PAGE_SIDE_DP : UiTokens.PAGE_SIDE_DP;")
             && mainSrc.contains("int side = Views.wide(this) ? UiTokens.WIDE_PAGE_SIDE_DP : UiTokens.PAGE_SIDE_DP;")
             && mainSrc.contains("b.setLayoutParams(new LinearLayout.LayoutParams(dp(UiTokens.MIN_TOUCH_DP), dp(UiTokens.MIN_TOUCH_DP)));")
@@ -16468,7 +16472,7 @@ public final class PayCalTest {
             && mainSrc.contains("b.setMinHeight(dp(DialogLayout.COMPACT_BUTTON_HEIGHT_DP));")
             && viewsSrc.contains("t.setMinHeight(dp(c, UiTokens.MIN_TOUCH_DP));")
             && mainSrc.contains("line.setMinimumHeight(dp(UiTokens.MIN_TOUCH_DP));"));
-    ok("v0.4.5 DialogLayout: 여백 24dp · 기본 버튼 48dp · 목록 버튼 48dp · 선택 칩 48dp · 간격 8dp · UpdatePopup 버튼 예산 136/72",
+    ok("v0.4.6 DialogLayout: 여백 24dp · 기본 버튼 48dp · 목록 버튼 48dp · 선택 칩 48dp · 간격 8dp · UpdatePopup 버튼 예산 136/72",
         DialogLayout.PADDING_DP == 24 && DialogLayout.BUTTON_HEIGHT_DP == 48
             && DialogLayout.COMPACT_BUTTON_HEIGHT_DP == 48 && DialogLayout.CHIP_HEIGHT_DP == 48
             && DialogLayout.BUTTON_GAP_DP == 8
@@ -16478,7 +16482,7 @@ public final class PayCalTest {
             && UpdatePopup.STACKED_BUTTONS_DP == 136 && UpdatePopup.ROW_BUTTONS_DP == 72);
 
     // ---- [2] 단일 진실 공급원 수정 (버그·보안/변형 감사)
-    ok("v0.4.5 NarrowLayout 단일 토큰: pageSideDp·cardContentWidthDp·dialogInnerWidthDp·cardButtonTextWidthDp가 UiTokens/DialogLayout 상수를 직접 참조",
+    ok("v0.4.6 NarrowLayout 단일 토큰: pageSideDp·cardContentWidthDp·dialogInnerWidthDp·cardButtonTextWidthDp가 UiTokens/DialogLayout 상수를 직접 참조",
         narrowSrc.contains("return screenWidthDp >= WIDE_MIN_DP ? UiTokens.WIDE_PAGE_SIDE_DP : UiTokens.PAGE_SIDE_DP;")
             && narrowSrc.contains("- 2f * UiTokens.CARD_PAD_H_DP;")
             && narrowSrc.contains("- 2f * DialogLayout.PADDING_DP);")
@@ -16488,7 +16492,7 @@ public final class PayCalTest {
             && NarrowLayout.dialogInnerWidthDp(360) == 280f
             && NarrowLayout.cardButtonTextWidthDp(360) == 264f
             && NarrowLayout.tabCellWidthDp(360) == 80f);
-    ok("v0.4.5 블러·스냅샷 경로 전부 제거: GlassDock은 스크롤 자동 숨김만 · Views.PageScrollView draw 훅 삭제 · GlassDock.previewTransparency 삭제",
+    ok("v0.4.6 블러·스냅샷 경로 전부 제거: GlassDock은 스크롤 자동 숨김만 · Views.PageScrollView draw 훅 삭제 · GlassDock.previewTransparency 삭제",
         !dockSrc.contains("RenderNode") && !dockSrc.contains("Backdrop") && !dockSrc.contains("markDirty")
             && !dockSrc.contains("createBlurEffect") && !dockSrc.contains("setRenderEffect")
             && !viewsSrc.contains("PageScrollView") && !viewsSrc.contains("setOnContentDraw")
@@ -16496,37 +16500,37 @@ public final class PayCalTest {
             && dockSrc.contains("page.setOnScrollChangeListener(new DockScroll(dock, d));")
             && mainSrc.contains("GlassDock.wrap(scroll, bottomNav())"));
 
-    // ---- [3] 첫 화면 구조(홈=꽉 찬 메인 캘린더 — v0.4.5에서 히어로+CTA를 컴팩트 띠+원탭 기록 바로 교체)
-    ok("v0.4.5 홈 히어로 토큰 유지: Views.heroNumber 38sp(36~40 스케일)·tnum·−0.02em 토큰은 급여 탭 히어로에 그대로",
+    // ---- [3] 첫 화면 구조(홈=꽉 찬 메인 캘린더 — v0.4.6에서 히어로+CTA를 컴팩트 띠+원탭 기록 바로 교체)
+    ok("v0.4.6 홈 히어로 토큰 유지: Views.heroNumber 38sp(36~40 스케일)·tnum·−0.02em 토큰은 급여 탭 히어로에 그대로",
         UiTokens.HERO_SP == 38f && UiTokens.HERO_SP >= UiTokens.HERO_MIN_SP && UiTokens.HERO_SP <= UiTokens.HERO_MAX_SP
             && UiTokens.HERO_SP >= 36f && UiTokens.HERO_SP <= 40f
             && UiTokens.HERO_MIN_SP == 36f && UiTokens.HERO_MAX_SP == 40f
             && viewsSrc.contains("static void heroNumber(TextView t)")
             && mainSrc.contains("private String workplaceHeadline(List<Workplace> workplaces)"));
-    ok("v0.4.5 설명문 접기: section()은 굵은 한글 제목 + 「?」 도움말 토글(48dp)만 보이고 설명은 기본 GONE · 영문 오버라인 화면 표시 없음",
+    ok("v0.4.6 설명문 접기: section()은 굵은 한글 제목 + 「?」 도움말 토글(48dp)만 보이고 설명은 기본 GONE · 영문 오버라인 화면 표시 없음",
         mainSrc.contains("private void section(LinearLayout page, String overline, String title, String summary)")
             && mainSrc.contains("help.setText(\"?\");")
             && mainSrc.contains("detail.setVisibility(View.GONE);")
             && mainSrc.contains("boolean show = detail.getVisibility() != View.VISIBLE;")
             && !mainSrc.contains("ov.setText(overline);")
             && mainSrc.contains("Views.pageText(tt, Views.HEADING);"));
-    ok("v0.4.5 클린 달력: 카드 박스 background null · 격자 구분선 없음 · 날짜 원 + 짧은 태그·상태 점 + 예상 금액 · 상세 정보는 날짜 상세 창에 유지",
+    ok("v0.4.6 클린 달력: 카드 박스 background null · 격자 구분선 없음 · 날짜 원 + 짧은 태그·상태 점 + 예상 금액 · 상세 정보는 날짜 상세 창에 유지",
         mainSrc.contains("card.setBackground(null);")
             && !mainSrc.contains("line.setBackgroundColor(ink(R.color.cal_cell_line));")
             && !mainSrc.contains("shiftChip(s, w, fit);")
             && mainSrc.contains("HomeCalendar.cellTag(cell)")
             && mainSrc.contains("HomeCalendar.extraTag(cell)")
             && mainSrc.contains("if (cell.inMonth && cell.minutes > 0) {")
-            && mainSrc.contains("pay.setText(PayRules.manwon(cell.pay));")
+            && mainSrc.contains("HomeCalendar.cellPayLabel(cell.pay, payMaxChars)")
             && mainSrc.contains("private void buildDayDetailBody("));
-    ok("v0.4.5 목록 행: 1dp 헤어라인 구분선 + 좌측 라벨/우측 정렬 tnum 금액 유지 · LivePay/다가오는 휴무 안내는 테두리 카드 대신 가벼운 줄",
+    ok("v0.4.6 목록 행: 1dp 헤어라인 구분선 + 좌측 라벨/우측 정렬 tnum 금액 유지 · LivePay/다가오는 휴무 안내는 테두리 카드 대신 가벼운 줄",
         mainSrc.contains("Views.tabular(amt);")
             && mainSrc.contains("amt.setGravity(Gravity.END);")
             && mainSrc.contains("card.setBackground(Views.rounded(this, ink(R.color.op_primary_container), UiTokens.FIELD_RADIUS_DP));")
             && !mainSrc.contains("LinearLayout card = tightCard(page, 14, 8);\n    card.setBackground(LiquidGlassDrawable.card(this));"));
 
     // ---- [4] 크리스탈 유리 탭바
-    ok("v0.4.5 크리스탈 탭바: LiquidGlassDrawable.capsule 배경 · 반투명 알약(검은빛/흰빛) · 불투명 반전 채움 없음 · 선택 잉크 #111111/#FFFFFF",
+    ok("v0.4.6 크리스탈 탭바: LiquidGlassDrawable.capsule 배경 · 반투명 알약(검은빛/흰빛) · 불투명 반전 채움 없음 · 선택 잉크 #111111/#FFFFFF",
         tabSrc.contains("glass = LiquidGlassDrawable.capsule(c, selectedIndex, count);")
             && tabSrc.contains("setBackground(glass);")
             && tabSrc.contains("LiquidGlassDrawable.selectedTabTextColor(dark);")
@@ -16536,7 +16540,7 @@ public final class PayCalTest {
             && !lgd.contains("0xFFF5F6F8 : 0xFF111418")
             && !lgd.contains("0xFF111418")
             && UiTokens.crystalPillRgb(false) == 0x00000000 && UiTokens.crystalPillRgb(true) == 0x00FFFFFF);
-    ok("v0.4.5 스펙큘러 림/렌즈 + 1.07배 + 햅틱: 캡슐 1.5dp·알약 1.25dp 셰이더는 STYLE_CAPSULE만 · TabBarMath 1.06~1.08(1.07) · CLOCK_TICK/CONTEXT_CLICK",
+    ok("v0.4.6 스펙큘러 림/렌즈 + 1.07배 + 햅틱: 캡슐 1.5dp·알약 1.25dp 셰이더는 STYLE_CAPSULE만 · TabBarMath 1.06~1.08(1.07) · CLOCK_TICK/CONTEXT_CLICK",
         lgd.contains("UiTokens.SPECULAR_RIM_DP") && lgd.contains("UiTokens.PILL_RIM_DP")
             && lgd.contains("if (style == STYLE_CAPSULE) {\n      buildCapsuleHighlights();")
             && lgd.contains("rimPaint.setShader(null);")
@@ -16547,36 +16551,36 @@ public final class PayCalTest {
     {
       int lightPill = UiTokens.compositeOver((UiTokens.crystalPillAlpha(false, 50) << 24) | UiTokens.crystalPillRgb(false), 0xFFFFFFFF);
       int darkPill = UiTokens.compositeOver((UiTokens.crystalPillAlpha(true, 50) << 24) | UiTokens.crystalPillRgb(true), 0xFF000000);
-      ok("v0.4.5 유리 합성 대비: 라이트/다크 선택 잉크 ≥ 7:1 · 유리 알약이 배경과 구분(라이트 검은빛 / 다크 흰빛)",
+      ok("v0.4.6 유리 합성 대비: 라이트/다크 선택 잉크 ≥ 7:1 · 유리 알약이 배경과 구분(라이트 검은빛 / 다크 흰빛)",
           Palette.contrastRatio(UiTokens.selectedTabInk(false), lightPill) >= 7.0
               && Palette.contrastRatio(UiTokens.selectedTabInk(true), darkPill) >= 7.0
               && lightPill != 0xFFFFFFFF && darkPill != 0xFF000000);
     }
 
     // ---- [5] 버전·문서·용량 표기·6개 언어 README
-    ok("v0.4.5 버전·문서: versionCode 45 / versionName 0.4.5 / USER_AGENT PayCal/0.4.5 · CHANGELOG v0.4.5 · docs/releases/v0.4.5.md · SOURCES 40절 · v0.4.5 후보",
-        manifest.contains("android:versionCode=\"45\"") && manifest.contains("android:versionName=\"0.4.5\"")
-            && AppUpdater.USER_AGENT.equals("PayCal/0.4.5") && AppFacts.versionLabel("0.4.5").equals("v0.4.5")
+    ok("v0.4.6 버전·문서: versionCode 46 / versionName 0.4.6 / USER_AGENT PayCal/0.4.6 · CHANGELOG v0.4.6 · docs/releases/v0.4.6.md · SOURCES 40절 · v0.4.6 후보",
+        manifest.contains("android:versionCode=\"46\"") && manifest.contains("android:versionName=\"0.4.6\"")
+            && AppUpdater.USER_AGENT.equals("PayCal/0.4.6") && AppFacts.versionLabel("0.4.6").equals("v0.4.6")
             && AppFacts.featureSummary().contains("여백 5대 공식") && AppFacts.featureSummary().contains("꽉 찬 메인 캘린더")
-            && changelog.indexOf("## v0.4.5 —") >= 0 && changelog.indexOf("## v0.4.5 —") < changelog.indexOf("## v0.4.2 —")
-            && release.contains("versionCode 45") && release.contains("v0.4.5")
-            && release.contains("PayCal-0.4.5.apk") && release.contains("실기기 미검증")
-            && release.contains("v0.4.6 개선 후보") && release.contains("선명한 크리스탈 유리")
+            && changelog.indexOf("## v0.4.6 —") >= 0 && changelog.indexOf("## v0.4.6 —") < changelog.indexOf("## v0.4.2 —")
+            && release.contains("versionCode 46") && release.contains("v0.4.6")
+            && release.contains("PayCal-0.4.6.apk") && release.contains("실기기 미검증")
+            && release.contains("v0.4.7 개선 후보") && release.contains("선명한 크리스탈 유리")
             && sources.contains("## 40. ") && sources.contains("여백 5대 공식") && sources.contains("reference-skills")
-            && read("README.md").contains("v0.4.5 새 기능") && allReadmes043()
+            && read("README.md").contains("v0.4.6 새 기능") && allReadmes043()
             && read("tests/run-tests.sh").contains("UiTokens.java") && read("tests/run-tests.sh").contains("TabBarMath.java")
             && read("tests/run-tests.sh").contains("HomeCalendar.java"));
     boolean capacityOk = true;
     for (String f : new String[] {"README.md", "README.en.md", "README.zh-CN.md", "README.zh-TW.md", "README.ja.md", "README.th.md",
-        "CHANGELOG.md", "docs/releases/v0.4.5.md", "docs/SOURCES.md"}) {
+        "CHANGELOG.md", "docs/releases/v0.4.6.md", "docs/SOURCES.md"}) {
       String body = read(f);
       if (body.contains("MiB") || body.contains("GiB") || body.contains("KiB")) capacityOk = false;
     }
-    ok("v0.4.5 용량 표기: KB/MB/GB만 사용(MiB·GiB·KiB 없음)", capacityOk);
+    ok("v0.4.6 용량 표기: KB/MB/GB만 사용(MiB·GiB·KiB 없음)", capacityOk);
   }
 
   /**
-   * v0.4.5 — 홈(달력) 탭 = 꽉 찬 메인 캘린더: 상단 컴팩트 헤더·월 예상 실수령액 요약 띠, 살아 있는 달력 칸
+   * v0.4.6 — 홈(달력) 탭 = 꽉 찬 메인 캘린더: 상단 컴팩트 헤더·월 예상 실수령액 요약 띠, 살아 있는 달력 칸
    * (상태 점·짧은 태그 16-22/연+2/휴무/휴가·예상 금액 tabular-nums·오늘 링·선택일 반전 원/하이라이트),
    * 달력 아래 선택한 날 요약 + 원탭 기록 바([정상][연장 +][휴무][상세])의 순수 Java 로직과 소스 계약 회귀.
    */
@@ -16587,21 +16591,21 @@ public final class PayCalTest {
     String gridSrc = read("src/dev/warage/paycal/CalendarGrid.java");
 
     // ---- [1] 월 실수령액 띠·달력 칸 태그·연장 태그 문구
-    eq("v0.4.5 payBand: 2,619,527원 · 근무 18일 · 연장 50h", "2,619,527원 · 근무 18일 · 연장 50h",
+    eq("v0.4.6 payBand: 2,619,527원 · 근무 18일 · 연장 50h", "2,619,527원 · 근무 18일 · 연장 50h",
         HomeCalendar.payBand(2_619_527L, 18, 3000));
-    eq("v0.4.5 payBand: 연장 0이면 생략", "2,619,527원 · 근무 18일",
+    eq("v0.4.6 payBand: 연장 0이면 생략", "2,619,527원 · 근무 18일",
         HomeCalendar.payBand(2_619_527L, 18, 0));
-    eq("v0.4.5 payBand: 빈 달", "0원 · 아직 근무 기록 없음", HomeCalendar.payBand(0L, 0, 0));
+    eq("v0.4.6 payBand: 빈 달", "0원 · 아직 근무 기록 없음", HomeCalendar.payBand(0L, 0, 0));
     Shift s1622 = new Shift("s", "w", "2026-12-28", 16 * 60, 22 * 60, 0);
     Shift s930 = new Shift("s", "w", "2026-12-28", 9 * 60 + 30, 18 * 60, 30);
     Shift sNight = new Shift("s", "w", "2026-12-28", 22 * 60, 2 * 60, 0);
-    eq("v0.4.5 timeTag: 16:00~22:00 → 16-22 · 9:30~18:00 → 9:30-18 · 22:00~02:00 → 22-2 · 16:00~24:00 → 16-24", "16-22/9:30-18/22-2/16-24",
+    eq("v0.4.6 timeTag: 16:00~22:00 → 16-22 · 9:30~18:00 → 9:30-18 · 22:00~02:00 → 22-2 · 16:00~24:00 → 16-24", "16-22/9:30-18/22-2/16-24",
         HomeCalendar.timeTag(s1622) + "/" + HomeCalendar.timeTag(s930) + "/" + HomeCalendar.timeTag(sNight)
             + "/" + HomeCalendar.timeTag(new Shift("s", "w", "2026-12-28", 16 * 60, 24 * 60, 0)));
-    eq("v0.4.5 overtimeTag: 120분 연+2 · 90분 연+1.5 · 30분 연+0.5 · 0분 빈 문자열", "연+2/연+1.5/연+0.5/",
+    eq("v0.4.6 overtimeTag: 120분 연+2 · 90분 연+1.5 · 30분 연+0.5 · 0분 빈 문자열", "연+2/연+1.5/연+0.5/",
         HomeCalendar.overtimeTag(120) + "/" + HomeCalendar.overtimeTag(90) + "/" + HomeCalendar.overtimeTag(30)
             + "/" + HomeCalendar.overtimeTag(0));
-    eq("v0.4.5 leaveTag: 정기 휴무=휴무 · 추가=휴무+ · 연차 · 반차 · 경조사=유급 · 무급", "휴무/휴무+/연차/반차/유급/무급",
+    eq("v0.4.6 leaveTag: 정기 휴무=휴무 · 추가=휴무+ · 연차 · 반차 · 경조사=유급 · 무급", "휴무/휴무+/연차/반차/유급/무급",
         HomeCalendar.leaveTag(new LeaveEntry("l", "w", "2026-12-28", LeaveEntry.KIND_REGULAR)) + "/"
             + HomeCalendar.leaveTag(new LeaveEntry("l", "w", "2026-12-28", LeaveEntry.KIND_EXTRA)) + "/"
             + HomeCalendar.leaveTag(new LeaveEntry("l", "w", "2026-12-28", LeaveEntry.KIND_ANNUAL)) + "/"
@@ -16615,19 +16619,19 @@ public final class PayCalTest {
     cell.pay = 61_920L;
     Shift ws = new Shift("s1", "w1", "2026-12-28", 16 * 60, 22 * 60, 0);
     cell.shifts.add(ws);
-    eq("v0.4.5 cellTag: 근무일 16-22", "16-22", HomeCalendar.cellTag(cell));
+    eq("v0.4.6 cellTag: 근무일 16-22", "16-22", HomeCalendar.cellTag(cell));
     cell.overtimeMinutes = 120;
-    eq("v0.4.5 extraTag: 연장 120분 → 연+2", "연+2", HomeCalendar.extraTag(cell));
+    eq("v0.4.6 extraTag: 연장 120분 → 연+2", "연+2", HomeCalendar.extraTag(cell));
     cell.overtimeMinutes = 0;
     ws.specialWork = true;
-    eq("v0.4.5 extraTag: 특근 → 특근", "특근", HomeCalendar.extraTag(cell));
+    eq("v0.4.6 extraTag: 특근 → 특근", "특근", HomeCalendar.extraTag(cell));
     cell.shifts.clear();
     cell.leaves.add(new LeaveEntry("lv0", "w1", "2026-12-28", LeaveEntry.KIND_EXTRA));
-    eq("v0.4.5 cellTag: 추가 휴무 → 휴무+", "휴무+", HomeCalendar.cellTag(cell));
+    eq("v0.4.6 cellTag: 추가 휴무 → 휴무+", "휴무+", HomeCalendar.cellTag(cell));
     cell.leaves.clear();
     cell.holidayName = "성탄절";
-    eq("v0.4.5 cellTag: 공휴일 → 공휴일 이름", "성탄절", HomeCalendar.cellTag(cell));
-    ok("v0.4.5 HomeCalendar 순수 Java(Android import 없음) · CalendarGrid.Cell에 overtimeMinutes·specialWork 채움 · run-tests 등록",
+    eq("v0.4.6 cellTag: 공휴일 → 공휴일 이름", "성탄절", HomeCalendar.cellTag(cell));
+    ok("v0.4.6 HomeCalendar 순수 Java(Android import 없음) · CalendarGrid.Cell에 overtimeMinutes·specialWork 채움 · run-tests 등록",
         !homeSrc.contains("import android.") && read("tests/run-tests.sh").contains("HomeCalendar.java")
             && gridSrc.contains("public int overtimeMinutes;") && gridSrc.contains("public boolean specialWork;")
             && gridSrc.contains("c.overtimeMinutes = ds.overtimeMinutes;") && gridSrc.contains("c.specialWork = ds.specialWork;"));
@@ -16640,12 +16644,12 @@ public final class PayCalTest {
     dvData.workplaces.add(dw);
     LocalDate d28 = LocalDate.of(2026, 12, 28);
     HomeCalendar.DayView ev = HomeCalendar.dayView(d28, dvData.workplaces, dvData.shifts, dvData.leaves);
-    ok("v0.4.5 dayView 빈 날: 제목 12월 28일 (월) · 기록 없음 안내 · 금액 없음",
+    ok("v0.4.6 dayView 빈 날: 제목 12월 28일 (월) · 기록 없음 안내 · 금액 없음",
         ev.title.equals("12월 28일 (월)") && ev.detail.contains("기록 없음") && ev.amount.isEmpty());
     Shift hs = new Shift("s1", "w1", "2026-12-28", 16 * 60, 22 * 60, 0);
     dvData.shifts.add(hs);
     HomeCalendar.DayView wv = HomeCalendar.dayView(d28, dvData.workplaces, dvData.shifts, dvData.leaves);
-    ok("v0.4.5 dayView 시급제 16-22(6시간): '16:00~22:00 · 6시간' · 61,920원",
+    ok("v0.4.6 dayView 시급제 16-22(6시간): '16:00~22:00 · 6시간' · 61,920원",
         wv.detail.equals("16:00~22:00 · 6시간") && wv.amount.equals("61,920원") && wv.a11y.contains("61,920원"));
 
     PayData salData = new PayData();
@@ -16658,28 +16662,28 @@ public final class PayCalTest {
     Shift ss = new Shift("s1", "w2", "2026-12-28", 16 * 60, 22 * 60, 0);
     salData.shifts.add(ss);
     HomeCalendar.DayView sv = HomeCalendar.dayView(d28, salData.workplaces, salData.shifts, salData.leaves);
-    ok("v0.4.5 dayView 정직원 기본 시간 안: 금액 '기본급' · 16:00~22:00 · 6시간",
+    ok("v0.4.6 dayView 정직원 기본 시간 안: 금액 '기본급' · 16:00~22:00 · 6시간",
         sv.detail.equals("16:00~22:00 · 6시간") && sv.amount.equals("기본급"));
     Shift ssOt = new Shift("s2", "w2", "2026-12-29", 16 * 60, 24 * 60, 0);
     salData.shifts.add(ssOt);
     HomeCalendar.DayView ov = HomeCalendar.dayView(LocalDate.of(2026, 12, 29), salData.workplaces, salData.shifts, salData.leaves);
-    ok("v0.4.5 dayView 정직원 연장 16~24: 연장 2시간·야간 2시간 · 가산 +36,364원",
+    ok("v0.4.6 dayView 정직원 연장 16~24: 연장 2시간·야간 2시간 · 가산 +36,364원",
         ov.detail.contains("16:00~익일 00:00") && ov.detail.contains("연장 2시간") && ov.detail.contains("야간 2시간")
             && ov.amount.equals("+36,364원"));
     dvData.leaves.add(new LeaveEntry("lv1", "w1", "2026-12-30", LeaveEntry.KIND_REGULAR));
     HomeCalendar.DayView lv = HomeCalendar.dayView(LocalDate.of(2026, 12, 30), dvData.workplaces, dvData.shifts, dvData.leaves);
-    ok("v0.4.5 dayView 휴무만 있는 날: '정기 휴무 · 근무 없음' · 금액 없음",
+    ok("v0.4.6 dayView 휴무만 있는 날: '정기 휴무 · 근무 없음' · 금액 없음",
         lv.detail.equals("정기 휴무 · 근무 없음") && lv.amount.isEmpty());
     Shift ls = new Shift("s9", "w1", "2026-12-31", 9 * 60, 15 * 60, 0);
     ls.leaveType = Shift.LEAVE_ANNUAL;
     dvData.shifts.add(ls);
     HomeCalendar.DayView lsv = HomeCalendar.dayView(LocalDate.of(2026, 12, 31), dvData.workplaces, dvData.shifts, dvData.leaves);
-    ok("v0.4.5 dayView 연차(시급제): '연차 · 유급 8시간' · 82,560원",
+    ok("v0.4.6 dayView 연차(시급제): '연차 · 유급 8시간' · 82,560원",
         lsv.detail.equals("연차 · 유급 8시간") && lsv.amount.equals("82,560원"));
     LocalDate xmas = LocalDate.of(2026, 12, 25);
     Holiday.Day hd = Holiday.find(xmas);
     HomeCalendar.DayView hv = HomeCalendar.dayView(xmas, dvData.workplaces, dvData.shifts, dvData.leaves);
-    ok("v0.4.5 dayView 공휴일 제목에 공휴일 이름 포함", hd != null && hv.title.contains("12월 25일 (금)") && hv.title.contains(hd.shortLabel()));
+    ok("v0.4.6 dayView 공휴일 제목에 공휴일 이름 포함", hd != null && hv.title.contains("12월 25일 (금)") && hv.title.contains(hd.shortLabel()));
 
     // ---- [3] 원탭 기록 로직 — 정상 · 연장 + · 휴무
     PayData qd = new PayData();
@@ -16687,27 +16691,27 @@ public final class PayCalTest {
     qw.breakMinutes = 30;
     qd.workplaces.add(qw);
     HomeCalendar.QuickResult q1 = HomeCalendar.addNormal(qd, "2026-12-28", "w1");
-    ok("v0.4.5 addNormal(시급제, 기록 없음): 09:00~15:00·휴게 30분 추가 · ok", q1.ok && qd.shifts.size() == 1
+    ok("v0.4.6 addNormal(시급제, 기록 없음): 09:00~15:00·휴게 30분 추가 · ok", q1.ok && qd.shifts.size() == 1
         && q1.shift.startMin == 9 * 60 && q1.shift.endMin == 15 * 60 && q1.shift.breakMinutes == 30
         && !q1.shift.specialWork && q1.message.contains("정상 근무를 추가했습니다"));
     HomeCalendar.QuickResult q1b = HomeCalendar.addNormal(qd, "2026-12-28", "w1");
-    ok("v0.4.5 addNormal 중복: 이미 근무 안내 · 추가 없음", !q1b.ok && q1b.message.contains("이미 근무") && qd.shifts.size() == 1);
+    ok("v0.4.6 addNormal 중복: 이미 근무 안내 · 추가 없음", !q1b.ok && q1b.message.contains("이미 근무") && qd.shifts.size() == 1);
     HomeCalendar.QuickResult q2 = HomeCalendar.addOvertime(qd, "2026-12-29", "w1");
-    ok("v0.4.5 addOvertime(근무 없음): 최근 근무 시간(09~15, 휴게 30) 재사용 + 2시간 → 09:00~17:00", q2.ok && qd.shifts.size() == 2
+    ok("v0.4.6 addOvertime(근무 없음): 최근 근무 시간(09~15, 휴게 30) 재사용 + 2시간 → 09:00~17:00", q2.ok && qd.shifts.size() == 2
         && q2.shift.startMin == 9 * 60 && q2.shift.endMin == 17 * 60 && q2.shift.breakMinutes == 30
         && q2.message.contains("연장 2시간") && q2.message.contains("09:00~17:00"));
     HomeCalendar.QuickResult q3 = HomeCalendar.addOvertime(qd, "2026-12-29", "w1");
-    ok("v0.4.5 addOvertime 기존 근무 연장: 09:00~17:00 → 09:00~19:00", q3.ok && q2.shift.endMin == 19 * 60
+    ok("v0.4.6 addOvertime 기존 근무 연장: 09:00~17:00 → 09:00~19:00", q3.ok && q2.shift.endMin == 19 * 60
         && q3.message.contains("연장 +2시간을 더했습니다"));
     HomeCalendar.QuickResult q4 = HomeCalendar.addOff(qd, "2026-12-29", "w1");
-    ok("v0.4.5 addOff(근무 있는 날): 정기 휴무 추가 · 근무는 특근으로 표시", q4.ok && q4.leave != null
+    ok("v0.4.6 addOff(근무 있는 날): 정기 휴무 추가 · 근무는 특근으로 표시", q4.ok && q4.leave != null
         && q4.leave.kind.equals(LeaveEntry.KIND_REGULAR) && q4.leave.date.equals("2026-12-29")
         && q2.shift.specialWork && q4.message.contains("특근"));
     HomeCalendar.QuickResult q4b = HomeCalendar.addOff(qd, "2026-12-29", "w1");
-    ok("v0.4.5 addOff 중복: 이미 휴무 안내 · 기록 유지", !q4b.ok && q4b.message.contains("이미 휴무") && qd.leaves.size() == 1);
+    ok("v0.4.6 addOff 중복: 이미 휴무 안내 · 기록 유지", !q4b.ok && q4b.message.contains("이미 휴무") && qd.leaves.size() == 1);
     HomeCalendar.QuickResult q5off = HomeCalendar.addOff(qd, "2026-12-31", "w1");
     HomeCalendar.QuickResult q5 = HomeCalendar.addNormal(qd, "2026-12-31", "w1");
-    ok("v0.4.5 addOff(근무 없는 날): 휴무만 기록 · addNormal 휴무일 출근은 특근으로 추가 안내", q5off.ok
+    ok("v0.4.6 addOff(근무 없는 날): 휴무만 기록 · addNormal 휴무일 출근은 특근으로 추가 안내", q5off.ok
         && q5.ok && q5.shift.specialWork && q5.message.contains("특근") && q5off.message.contains("휴무로 기록했습니다"));
 
     PayData sd = new PayData();
@@ -16718,39 +16722,39 @@ public final class PayCalTest {
     salw.regularEndMin = 22 * 60;
     sd.workplaces.add(salw);
     HomeCalendar.QuickResult s1 = HomeCalendar.addNormal(sd, "2026-12-28", "w2");
-    ok("v0.4.5 addNormal(정직원): 기본 출퇴근 시간 16:00~22:00으로 추가", s1.ok && s1.shift.startMin == 16 * 60
+    ok("v0.4.6 addNormal(정직원): 기본 출퇴근 시간 16:00~22:00으로 추가", s1.ok && s1.shift.startMin == 16 * 60
         && s1.shift.endMin == 22 * 60 && s1.message.contains("16:00~22:00"));
     HomeCalendar.QuickResult s2 = HomeCalendar.addOvertime(sd, "2026-12-28", "w2");
-    ok("v0.4.5 addOvertime(정직원 16~22): 종료 24:00(익일 00:00)로 +2시간", s2.ok && s1.shift.endMin == 24 * 60
+    ok("v0.4.6 addOvertime(정직원 16~22): 종료 24:00(익일 00:00)로 +2시간", s2.ok && s1.shift.endMin == 24 * 60
         && s2.message.contains("연장 +2시간"));
     sd.shifts.clear();
     sd.shifts.add(new Shift("s24", "w2", "2026-12-28", 9 * 60, 33 * 60, 0));
     HomeCalendar.QuickResult cap = HomeCalendar.addOvertime(sd, "2026-12-28", "w2");
-    ok("v0.4.5 addOvertime 24시간 상한: 추가하지 않고 안내", !cap.ok && cap.message.contains("최대 24시간")
+    ok("v0.4.6 addOvertime 24시간 상한: 추가하지 않고 안내", !cap.ok && cap.message.contains("최대 24시간")
         && sd.shifts.get(0).endMin == 33 * 60);
 
     PayData ld = new PayData();
     Workplace lw = new Workplace("w1", "카페", 1, 10_320L);
     ld.workplaces.add(lw);
     ld.leaves.add(new LeaveEntry("lv1", "w1", "2026-12-28", LeaveEntry.KIND_ANNUAL));
-    ok("v0.4.5 원탭 기록은 휴가 기록을 덮어쓰지 않는다: addNormal/addOvertime/addOff 모두 거부",
+    ok("v0.4.6 원탭 기록은 휴가 기록을 덮어쓰지 않는다: addNormal/addOvertime/addOff 모두 거부",
         !HomeCalendar.addNormal(ld, "2026-12-28", "w1").ok
             && !HomeCalendar.addOvertime(ld, "2026-12-28", "w1").ok
             && !HomeCalendar.addOff(ld, "2026-12-28", "w1").ok
             && ld.shifts.isEmpty() && ld.leaves.size() == 1);
     lw.archived = true;
-    ok("v0.4.5 원탭 기록은 보관 근무지를 거부 · quickWorkplaceId는 비보관 근무지를 고른다",
+    ok("v0.4.6 원탭 기록은 보관 근무지를 거부 · quickWorkplaceId는 비보관 근무지를 고른다",
         !HomeCalendar.addNormal(ld, "2026-12-29", "w1").ok
             && HomeCalendar.quickWorkplaceId(ld.workplaces, "w1") == null);
     Workplace wOk = new Workplace("w3", "편의점", 3, 10_700L);
     ld.workplaces.add(wOk);
-    ok("v0.4.5 quickWorkplaceId: 활성 근무지가 보관이면 첫 비보관 근무지 · 보관 안 된 활성 근무지는 그대로",
+    ok("v0.4.6 quickWorkplaceId: 활성 근무지가 보관이면 첫 비보관 근무지 · 보관 안 된 활성 근무지는 그대로",
         "w3".equals(HomeCalendar.quickWorkplaceId(ld.workplaces, "w1"))
             && "w1".equals(HomeCalendar.quickWorkplaceId(qd.workplaces, "w1"))
             && "w3".equals(HomeCalendar.quickWorkplaceId(ld.workplaces, "w3")));
 
     // ---- [4] UI 소스 계약 — 컴팩트 헤더·월 띠·살아 있는 달력·원탭 기록 바
-    ok("v0.4.5 홈 UI 구조: 컴팩트 헤더(근무지 1줄+근무 추가·테마 48dp) → 월 실수령액 요약 띠(payBand·탭하면 급여·통계) → 달력 → 선택한 날 원탭 기록 바 → 다가오는 안내",
+    ok("v0.4.6 홈 UI 구조: 컴팩트 헤더(근무지 1줄+근무 추가·테마 48dp) → 월 실수령액 요약 띠(payBand·탭하면 급여·통계) → 달력 → 선택한 날 원탭 기록 바 → 다가오는 안내",
         mainSrc.contains("private void buildMonthBand(LinearLayout page, final PayCalculator.Result r, String summary, String strip)")
             && mainSrc.contains("String bandText = HomeCalendar.payBand(r.net, r.workedDays, r.overtimeMinutes);")
             && mainSrc.contains("band.setOnClickListener(v -> selectTab(TAB_PAY));")
@@ -16762,7 +16766,7 @@ public final class PayCalTest {
             && mainSrc.contains("HomeCalendar.addOvertime(data, date.toString(), wid)")
             && mainSrc.contains("HomeCalendar.addOff(data, date.toString(), wid)")
             && !mainSrc.contains("private void onTodayRecordClick()"));
-    ok("v0.4.5 원탭 기록 바 버튼: 48dp 높이·8dp 간격·13sp medium·접근성 설명·주 버튼(정상)만 단색 채움",
+    ok("v0.4.6 원탭 기록 바 버튼: 48dp 높이·8dp 간격·13sp medium·접근성 설명·주 버튼(정상)만 단색 채움",
         mainSrc.contains("LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(0, dp(UiTokens.MIN_TOUCH_DP), 1f);")
             && mainSrc.contains("if (i < labels.length - 1) lp.setMargins(0, 0, dp(UiTokens.CONTROL_GAP_DP), 0);")
             && mainSrc.contains("Views.controlText(b, 13);")
@@ -16770,7 +16774,7 @@ public final class PayCalTest {
             && mainSrc.contains("b.setContentDescription(desc);")
             && mainSrc.contains("Views.rounded(this, ink(primary ? R.color.op_primary : R.color.op_choice_fill), UiTokens.BUTTON_RADIUS_DP);")
             && mainSrc.contains("final String[] descs = {"));
-    ok("v0.4.5 살아 있는 달력 칸: 상태 점 4dp + 짧은 태그(16-22/연차/휴무/공휴일) + 연장 태그(연+2/특근) + 예상 금액 tnum · 오늘 링·선택일 반전 원 + 표면 하이라이트",
+    ok("v0.4.6 살아 있는 달력 칸: 상태 점 4dp + 짧은 태그(16-22/연차/휴무/공휴일) + 연장 태그(연+2/특근) + 예상 금액 tnum · 오늘 링·선택일 반전 원 + 표면 하이라이트",
         mainSrc.contains("HomeCalendar.cellTag(cell)") && mainSrc.contains("HomeCalendar.extraTag(cell)")
             && mainSrc.contains("if (fit.showTag && cell.inMonth && !primaryTag.isEmpty()) {")
             && mainSrc.contains("if (fit.showOvertime && cell.inMonth && !extraTag.isEmpty()) {")
@@ -16779,11 +16783,11 @@ public final class PayCalTest {
             && mainSrc.contains("bg.setColor(selected ? ink(R.color.op_choice_fill) : 0x00000000);")
             && mainSrc.contains("dotBg.setShape(GradientDrawable.OVAL);")
             && mainSrc.contains("v.performHapticFeedback(HapticFeedbackConstants.CLOCK_TICK);"));
-    ok("v0.4.5 선택한 날짜는 달력에서 선택만 하고 원탭 기록 바를 바로 갱신 · [상세]만 날짜 상세 다이얼로그를 연다",
+    ok("v0.4.6 선택한 날짜는 달력에서 선택만 하고 원탭 기록 바를 바로 갱신 · [상세]만 날짜 상세 다이얼로그를 연다",
         mainSrc.contains("selectedDate = cell.date.toString();\n        render();")
             && mainSrc.contains("if (idx == 3) {\n          showDayDialog(date);")
             && mainSrc.contains("private void buildDayDetailBody(final LocalDate date, final Dialog dialog, final LinearLayout body,"));
-    ok("v0.4.5 NarrowLayout 일관성: 독 상수 UiTokens 단일 토큰 · quickButtonWidthDp(360)=68dp ≥ 48dp · calendarMinGridHeightDp(360,6)=292",
+    ok("v0.4.6 NarrowLayout 일관성: 독 상수 UiTokens 단일 토큰 · quickButtonWidthDp(360)=68dp ≥ 48dp · calendarMinGridHeightDp(360,6)=292",
         narrowSrc.contains("public static final int DOCK_HEIGHT_DP = UiTokens.TAB_HEIGHT_DP;")
             && narrowSrc.contains("public static final int DOCK_MARGIN_DP = UiTokens.TAB_MARGIN_BOTTOM_DP;")
             && narrowSrc.contains("public static final int PAGE_BOTTOM_DP = UiTokens.PAGE_BOTTOM_DP;")
@@ -16793,7 +16797,7 @@ public final class PayCalTest {
             && UiTokens.crystalCapsuleAlpha(false, 0) == UiTokens.CAPSULE_LIGHT_ALPHA_MAX);
     Map<String, Integer> lc43 = colorMap(read("res/values/colors.xml"));
     Map<String, Integer> dc43 = colorMap(read("res/values-night/colors.xml"));
-    ok("v0.4.5 선택일 하이라이트(op_choice_fill) 대비: 라이트/다크 op_text_secondary·cal_sunday 모두 ≥ 4.5:1",
+    ok("v0.4.6 선택일 하이라이트(op_choice_fill) 대비: 라이트/다크 op_text_secondary·cal_sunday 모두 ≥ 4.5:1",
         Palette.contrastRatio(lc43.get("op_text_secondary"), lc43.get("op_choice_fill")) >= 4.5
             && Palette.contrastRatio(dc43.get("op_text_secondary"), dc43.get("op_choice_fill")) >= 4.5
             && Palette.contrastRatio(lc43.get("cal_sunday"), lc43.get("op_choice_fill")) >= 4.5
@@ -16803,7 +16807,7 @@ public final class PayCalTest {
   }
 
   /**
-   * v0.4.5 — 원탭 기록 되돌리기(Undo)·월 이동 뒤 선택일 「일」 유지·달력 칸 TalkBack 문구,
+   * v0.4.6 — 원탭 기록 되돌리기(Undo)·월 이동 뒤 선택일 「일」 유지·달력 칸 TalkBack 문구,
    * reference-skills 심층 감사 수정: GeminiOcr 따옴표 키+따옴표 없는 값 가림, AppUpdater 리다이렉트
    * GitHub 호스트 제한(https만), LiquidGlassTabBar 탭 경계·다중 손가락 취소·확대 알약 자름,
    * HomeCalendar 0분 근무 기본 틀 24시간 버그.
@@ -16822,48 +16826,48 @@ public final class PayCalTest {
     uw.breakMinutes = 30;
     ud.workplaces.add(uw);
     HomeCalendar.QuickResult u1 = HomeCalendar.addNormal(ud, "2026-12-28", "w1");
-    ok("v0.4.5 addNormal 성공은 되돌리기 정보(추가 근무 id)를 가진다",
+    ok("v0.4.6 addNormal 성공은 되돌리기 정보(추가 근무 id)를 가진다",
         u1.ok && u1.undo != null && u1.undo.canUndo() && u1.undo.addedShiftId.equals(u1.shift.id));
-    ok("v0.4.5 undo(정상 근무 추가) → 추가한 근무를 지운다",
+    ok("v0.4.6 undo(정상 근무 추가) → 추가한 근무를 지운다",
         HomeCalendar.undo(ud, u1.undo) && ud.shifts.isEmpty());
-    ok("v0.4.5 undo 두 번째는 false(이미 되돌림)", !HomeCalendar.undo(ud, u1.undo));
+    ok("v0.4.6 undo 두 번째는 false(이미 되돌림)", !HomeCalendar.undo(ud, u1.undo));
 
     HomeCalendar.QuickResult u2 = HomeCalendar.addOvertime(ud, "2026-12-29", "w1");
-    ok("v0.4.5 addOvertime(근무 없음 → 새 근무)도 undo로 새 근무를 지운다", u2.ok && u2.undo != null
+    ok("v0.4.6 addOvertime(근무 없음 → 새 근무)도 undo로 새 근무를 지운다", u2.ok && u2.undo != null
         && ud.shifts.size() == 1 && HomeCalendar.undo(ud, u2.undo) && ud.shifts.isEmpty());
-    ok("v0.4.5 실패한 원탭 기록·null 입력은 되돌릴 수 없다", ud.shifts.isEmpty()
+    ok("v0.4.6 실패한 원탭 기록·null 입력은 되돌릴 수 없다", ud.shifts.isEmpty()
         && HomeCalendar.addOvertime(ud, "bad-date", "w1").undo == null
         && !HomeCalendar.undo(ud, null) && !HomeCalendar.undo(null, u1.undo));
 
     Shift baseShift = new Shift("base", "w1", "2026-12-30", 16 * 60, 22 * 60, 0);
     ud.shifts.add(baseShift);
     HomeCalendar.QuickResult ot = HomeCalendar.addOvertime(ud, "2026-12-30", "w1");
-    ok("v0.4.5 addOvertime(기존 근무) undo 정보: 바꾼 근무 id·이전 종료 22:00·휴게 0·특근 false",
+    ok("v0.4.6 addOvertime(기존 근무) undo 정보: 바꾼 근무 id·이전 종료 22:00·휴게 0·특근 false",
         ot.ok && ot.undo != null && "base".equals(ot.undo.changedShiftId)
             && ot.undo.prevEndMin == 22 * 60 && ot.undo.prevBreakMinutes == 0 && !ot.undo.prevSpecialWork
             && baseShift.endMin == 24 * 60);
-    ok("v0.4.5 undo(연장 +2시간) → 종료 24:00을 22:00으로 되돌린다",
+    ok("v0.4.6 undo(연장 +2시간) → 종료 24:00을 22:00으로 되돌린다",
         HomeCalendar.undo(ud, ot.undo) && baseShift.endMin == 22 * 60 && baseShift.breakMinutes == 0);
 
     Shift offShift = new Shift("s2", "w1", "2026-12-31", 9 * 60, 15 * 60, 0);
     ud.shifts.add(offShift);
     HomeCalendar.QuickResult qoff = HomeCalendar.addOff(ud, "2026-12-31", "w1");
-    ok("v0.4.5 addOff undo 정보: 추가 휴무 id + 특근으로 바뀐 기존 근무 id",
+    ok("v0.4.6 addOff undo 정보: 추가 휴무 id + 특근으로 바뀐 기존 근무 id",
         qoff.ok && qoff.undo != null && qoff.undo.addedLeaveId.equals(qoff.leave.id)
             && qoff.undo.markedShiftIds.contains("s2") && offShift.specialWork);
-    ok("v0.4.5 undo(휴무 기록) → 휴무를 지우고 특근 표시를 되돌린다",
+    ok("v0.4.6 undo(휴무 기록) → 휴무를 지우고 특근 표시를 되돌린다",
         HomeCalendar.undo(ud, qoff.undo) && ud.leaves.isEmpty() && !offShift.specialWork);
 
     Shift alreadySpecial = new Shift("s3", "w1", "2027-01-01", 9 * 60, 15 * 60, 0);
     alreadySpecial.specialWork = true;
     ud.shifts.add(alreadySpecial);
     HomeCalendar.QuickResult qoff2 = HomeCalendar.addOff(ud, "2027-01-01", "w1");
-    ok("v0.4.5 addOff는 이미 특근인 근무를 markedShiftIds에 넣지 않는다", qoff2.ok && qoff2.undo != null
+    ok("v0.4.6 addOff는 이미 특근인 근무를 markedShiftIds에 넣지 않는다", qoff2.ok && qoff2.undo != null
         && !qoff2.undo.markedShiftIds.contains("s3"));
-    ok("v0.4.5 undo(휴무)는 원래 특근이던 근무를 일반 근무로 바꾸지 않는다",
+    ok("v0.4.6 undo(휴무)는 원래 특근이던 근무를 일반 근무로 바꾸지 않는다",
         HomeCalendar.undo(ud, qoff2.undo) && ud.leaves.isEmpty() && alreadySpecial.specialWork);
 
-    ok("v0.4.5 undo 소스·UI 계약: onQuickRecord → showUndoBar([되돌리기] 48dp) → applyUndo → HomeCalendar.undo · 5초 자동 숨김 · render에서 기회 종료",
+    ok("v0.4.6 undo 소스·UI 계약: onQuickRecord → showUndoBar([되돌리기] 48dp) → applyUndo → HomeCalendar.undo · 5초 자동 숨김 · render에서 기회 종료",
         homeSrc.contains("public static boolean undo(PayData data, Undo undo)")
             && mainSrc.contains("private void showUndoBar(String message)")
             && mainSrc.contains("undo.setText(\"되돌리기\");")
@@ -16879,42 +16883,42 @@ public final class PayCalTest {
             && mainSrc.contains("if (pendingUndo != null && pendingUndo.canUndo()) showUndoBar(qr.message);"));
 
     // ---- [2] 월 이동 뒤 선택일 「일」 유지
-    eq("v0.4.5 월 이동 선택일: 12/28 → 11월 11/28", "2026-11-28", HomeCalendar.monthDayAfterSwipe("2026-12-28", 2026, 11));
-    eq("v0.4.5 월 이동 선택일: 1/31 → 2월은 말일 2/28", "2026-02-28", HomeCalendar.monthDayAfterSwipe("2026-01-31", 2026, 2));
-    eq("v0.4.5 월 이동 선택일: 윤년 1/31 → 2028-02-29", "2028-02-29", HomeCalendar.monthDayAfterSwipe("2028-01-31", 2028, 2));
-    eq("v0.4.5 월 이동 선택일: 12/31 → 다음 해 1/31", "2027-01-31", HomeCalendar.monthDayAfterSwipe("2026-12-31", 2027, 1));
-    eq("v0.4.5 월 이동 선택일: 잘못된 선택일·월 → 빈 문자열", "",
+    eq("v0.4.6 월 이동 선택일: 12/28 → 11월 11/28", "2026-11-28", HomeCalendar.monthDayAfterSwipe("2026-12-28", 2026, 11));
+    eq("v0.4.6 월 이동 선택일: 1/31 → 2월은 말일 2/28", "2026-02-28", HomeCalendar.monthDayAfterSwipe("2026-01-31", 2026, 2));
+    eq("v0.4.6 월 이동 선택일: 윤년 1/31 → 2028-02-29", "2028-02-29", HomeCalendar.monthDayAfterSwipe("2028-01-31", 2028, 2));
+    eq("v0.4.6 월 이동 선택일: 12/31 → 다음 해 1/31", "2027-01-31", HomeCalendar.monthDayAfterSwipe("2026-12-31", 2027, 1));
+    eq("v0.4.6 월 이동 선택일: 잘못된 선택일·월 → 빈 문자열", "",
         HomeCalendar.monthDayAfterSwipe("bad", 2026, 2) + HomeCalendar.monthDayAfterSwipe("2026-12-28", 2026, 13)
             + HomeCalendar.monthDayAfterSwipe(null, 2026, 2));
-    ok("v0.4.5 shiftMonth가 스와이프·이전/다음 달 이동에서 선택일 유지를 사용한다",
+    ok("v0.4.6 shiftMonth가 스와이프·이전/다음 달 이동에서 선택일 유지를 사용한다",
         mainSrc.contains("String keep = HomeCalendar.monthDayAfterSwipe(selectedDate, d.getYear(), d.getMonthValue());")
             && mainSrc.contains("if (!keep.isEmpty()) selectedDate = keep;"));
 
     // ---- [3] 달력 칸 TalkBack — 근무가 없는 날은 복사 안내를 붙이지 않는다
-    ok("v0.4.5 달력 칸 TalkBack: 근무가 있는 날만 '길게 눌러 복사' 안내",
+    ok("v0.4.6 달력 칸 TalkBack: 근무가 있는 날만 '길게 눌러 복사' 안내",
         mainSrc.contains("String copyHint = cell.shifts.isEmpty() ? \"\" : \", 길게 누르면 그날 근무를 다른 날로 복사\";")
             && mainSrc.contains("+ copyHint);"));
 
     // ---- [4] GeminiOcr 마스킹 — 따옴표 키 + 따옴표 없는 값
-    eq("v0.4.5 GeminiOcr: 따옴표 키+따옴표 없는 값(password·token·api_key·x-api-key·Authorization·session_id) 가림",
+    eq("v0.4.6 GeminiOcr: 따옴표 키+따옴표 없는 값(password·token·api_key·x-api-key·Authorization·session_id) 가림",
         "{\"password\": ••••}/{'token': ••••}/{\"api_key\": ••••}/\"x-api-key\": ••••/\"Authorization\": Bearer ••••/\"session_id\": ••••}",
         GeminiOcr.redact("{\"password\": hunter2}", null) + "/" + GeminiOcr.redact("{'token': abcdef}", null) + "/"
             + GeminiOcr.redact("{\"api_key\": " + "AIza" + "SyA12345678901234567890}", null) + "/"
             + GeminiOcr.redact("\"x-api-key\": sk-12345", null) + "/"
             + GeminiOcr.redact("\"Authorization\": Bearer abcdef", null) + "/"
             + GeminiOcr.redact("\"session_id\": 123456789}", null));
-    eq("v0.4.5 GeminiOcr: 따옴표 있는 값·기존 형태는 그대로 가리고, 거짓 양성(password_reset·mytoken·token-ish)은 그대로 둔다",
+    eq("v0.4.6 GeminiOcr: 따옴표 있는 값·기존 형태는 그대로 가리고, 거짓 양성(password_reset·mytoken·token-ish)은 그대로 둔다",
         "{\"password\": \"••••\"}/password=\"••••\"/{\"password_reset\": true}/mytoken=abc/\"token-ish\": abc",
         GeminiOcr.redact("{\"password\": \"hunter2\"}", null) + "/" + GeminiOcr.redact("password=\"my secret\"", null) + "/"
             + GeminiOcr.redact("{\"password_reset\": true}", null) + "/" + GeminiOcr.redact("mytoken=abc", null) + "/"
             + GeminiOcr.redact("\"token-ish\": abc", null));
-    ok("v0.4.5 GeminiOcr PREFIX 패턴에 닫는 따옴표 선택 · 따옴표 없는 값에서 중괄호 제외",
+    ok("v0.4.6 GeminiOcr PREFIX 패턴에 닫는 따옴표 선택 · 따옴표 없는 값에서 중괄호 제외",
         ocrSrc.contains("|api-key)[\\\"']?")
             && ocrSrc.contains("[^\\\\s&;,)\\\\]\\\"'<>{}]"));
 
     // ---- [5] AppUpdater 리다이렉트 호스트 검증
-    ok("v0.4.5 AppUpdater 리다이렉트: GitHub https 호스트·하위 githubusercontent만 허용, 임의 호스트·http 다운그레이드·닮은 꼴 도메인 거절",
-        "https://github.com/releases/tag/v0.4.5".equals(AppUpdater.safeRedirectUrl("https://github.com/WaraGe/PayCal/releases/latest", "/releases/tag/v0.4.5"))
+    ok("v0.4.6 AppUpdater 리다이렉트: GitHub https 호스트·하위 githubusercontent만 허용, 임의 호스트·http 다운그레이드·닮은 꼴 도메인 거절",
+        "https://github.com/releases/tag/v0.4.6".equals(AppUpdater.safeRedirectUrl("https://github.com/WaraGe/PayCal/releases/latest", "/releases/tag/v0.4.6"))
             && "https://objects.githubusercontent.com/x.apk".equals(AppUpdater.safeRedirectUrl("https://github.com/a", "https://objects.githubusercontent.com/x.apk"))
             && "https://release-assets.githubusercontent.com/y.apk".equals(AppUpdater.safeRedirectUrl("https://github.com/a", "https://release-assets.githubusercontent.com/y.apk"))
             && AppUpdater.safeRedirectUrl("https://github.com/a", "https://evil.example/x.apk") == null
@@ -16938,30 +16942,30 @@ public final class PayCalTest {
     } catch (Exception e) {
       hostRulesOk = false;
     }
-    ok("v0.4.5 AppUpdater 호스트 규칙: github.com·api.github.com·*.githubusercontent.com(https) · loopback만 허용", hostRulesOk);
-    ok("v0.4.5 downloadBytes: 신뢰하지 않는 호스트(http 공개·임의 도메인)는 연결하지 않고 null · 소스에 첫 홉 isAllowedUpdateUrl 검사",
-        AppUpdater.downloadBytes("https://evil.example/PayCal-0.4.5.apk") == null
-            && AppUpdater.downloadBytes("http://github.com/WaraGe/PayCal/releases/download/v0.4.5/PayCal-0.4.5.apk") == null
+    ok("v0.4.6 AppUpdater 호스트 규칙: github.com·api.github.com·*.githubusercontent.com(https) · loopback만 허용", hostRulesOk);
+    ok("v0.4.6 downloadBytes: 신뢰하지 않는 호스트(http 공개·임의 도메인)는 연결하지 않고 null · 소스에 첫 홉 isAllowedUpdateUrl 검사",
+        AppUpdater.downloadBytes("https://evil.example/PayCal-0.4.6.apk") == null
+            && AppUpdater.downloadBytes("http://github.com/WaraGe/PayCal/releases/download/v0.4.6/PayCal-0.4.6.apk") == null
             && updSrc.contains("if (!isAllowedUpdateUrl(u)) return null;"));
-    ok("v0.4.5 fetchLatestApi: 자동 리다이렉트 제거 · 호스트 검증한 최대 5홉 수동 리다이렉트 · fetchLatestTag Location 호스트 검증",
+    ok("v0.4.6 fetchLatestApi: 자동 리다이렉트 제거 · 호스트 검증한 최대 5홉 수동 리다이렉트 · fetchLatestTag Location 호스트 검증",
         updSrc.contains("conn.setInstanceFollowRedirects(false);")
             && updSrc.contains("if (next == null) return CheckResult.error(\"HTTP \" + code + \" redirect rejected\");")
             && updSrc.contains("throw new IOException(\"redirect to untrusted host\");"));
     Map<String, String[]> r44 = new HashMap<>();
     r44.put("/apiredir", new String[] {"302 Found", "https://evil.example/releases/latest", ""});
     r44.put("/apiloop", new String[] {"302 Found", "/apiok44", ""});
-    r44.put("/apiok44", new String[] {"200 OK", "", "{\"tag_name\":\"v0.4.5\",\"name\":\"PayCal v0.4.5\",\"body\":\"note\",\"html_url\":\"https://github.com/WaraGe/PayCal/releases/tag/v0.4.5\",\"assets\":[]}"});
-    r44.put("/latest302", new String[] {"302 Found", "https://github.com/WaraGe/PayCal/releases/tag/v0.4.5", ""});
+    r44.put("/apiok44", new String[] {"200 OK", "", "{\"tag_name\":\"v0.4.6\",\"name\":\"PayCal v0.4.6\",\"body\":\"note\",\"html_url\":\"https://github.com/WaraGe/PayCal/releases/tag/v0.4.6\",\"assets\":[]}"});
+    r44.put("/latest302", new String[] {"302 Found", "https://github.com/WaraGe/PayCal/releases/tag/v0.4.6", ""});
     r44.put("/latestEvil", new String[] {"302 Found", "https://evil.example/releases/tag/v9.9.9", ""});
     MiniHttp h44 = MiniHttp.start(r44);
     if (h44 == null) {
-      ok("v0.4.5 로컬 HTTP 테스트 서버 시작", false);
+      ok("v0.4.6 로컬 HTTP 테스트 서버 시작", false);
     } else {
       try {
         AppUpdater.CheckResult li = AppUpdater.fetchLatestFromUrls(h44.url("/apiloop"), h44.url("/latest302"));
-        ok("v0.4.5 fetchLatestApi: loopback 상대 리다이렉트는 따라가 API 릴리스(v0.4.5)를 읽는다", li.ok && li.release != null && "0.4.5".equals(li.release.version) && "note".equals(li.release.body));
+        ok("v0.4.6 fetchLatestApi: loopback 상대 리다이렉트는 따라가 API 릴리스(v0.4.6)를 읽는다", li.ok && li.release != null && "0.4.6".equals(li.release.version) && "note".equals(li.release.body));
         AppUpdater.CheckResult ev = AppUpdater.fetchLatestFromUrls(h44.url("/apiredir"), h44.url("/latest302"));
-        ok("v0.4.5 fetchLatestApi: 임의 호스트로의 리다이렉트는 거절하고 웹 폴백(v0.4.5)으로 넘어간다", ev.ok && ev.release != null && "0.4.5".equals(ev.release.version) && "".equals(ev.release.body));
+        ok("v0.4.6 fetchLatestApi: 임의 호스트로의 리다이렉트는 거절하고 웹 폴백(v0.4.6)으로 넘어간다", ev.ok && ev.release != null && "0.4.6".equals(ev.release.version) && "".equals(ev.release.body));
         boolean evilRejected;
         try {
           AppUpdater.fetchLatestTag(h44.url("/latestEvil"));
@@ -16969,14 +16973,14 @@ public final class PayCalTest {
         } catch (IOException e) {
           evilRejected = e.getMessage() != null && e.getMessage().contains("untrusted host");
         }
-        ok("v0.4.5 fetchLatestTag: 임의 호스트 Location(/releases/tag/v9.9.9)은 거부한다", evilRejected);
+        ok("v0.4.6 fetchLatestTag: 임의 호스트 Location(/releases/tag/v9.9.9)은 거부한다", evilRejected);
       } finally {
         h44.close();
       }
     }
 
     // ---- [6] LiquidGlassTabBar 경계 안전성
-    ok("v0.4.5 탭 바 탭 경계: isTapWithin — 바 안·슬롭 안만 true, 바 밖(위·아래·좌우)·슬롭 초과·NaN·0크기는 false",
+    ok("v0.4.6 탭 바 탭 경계: isTapWithin — 바 안·슬롭 안만 true, 바 밖(위·아래·좌우)·슬롭 초과·NaN·0크기는 false",
         TabBarMath.isTapWithin(100, 20, 104, 24, 400, 56, 8)
             && !TabBarMath.isTapWithin(100, 20, 109, 20, 400, 56, 8)
             && !TabBarMath.isTapWithin(100, 20, 100, 60, 400, 56, 8)
@@ -16984,7 +16988,7 @@ public final class PayCalTest {
             && !TabBarMath.isTapWithin(100, 20, 401, 20, 400, 56, 8)
             && !TabBarMath.isTapWithin(100, 20, Float.NaN, 20, 400, 56, 8)
             && !TabBarMath.isTapWithin(100, 20, 100, 20, 0, 56, 8));
-    ok("v0.4.5 탭 바 경계 소스: ACTION_UP 비드래그는 isTapWithin일 때만 indexAtX · ACTION_POINTER_UP은 제스처 취소",
+    ok("v0.4.6 탭 바 경계 소스: ACTION_UP 비드래그는 isTapWithin일 때만 indexAtX · ACTION_POINTER_UP은 제스처 취소",
         tabSrc.contains("TabBarMath.isTapWithin(downX, downY, ev.getX(), ev.getY(), getWidth(), getHeight(), touchSlop)")
             && tabSrc.contains("TabBarMath.indexAtX(ev.getX(), getWidth(), count, padPx)")
             && tabSrc.contains("case MotionEvent.ACTION_POINTER_UP:")
@@ -16992,17 +16996,17 @@ public final class PayCalTest {
             && TabBarMath.elasticScale(Float.NaN, 1) == 1f);
     float[] rect = {10f, 4f, 90f, 52f};
     TabBarMath.scaleRectInside(rect, 1.07f, 0f, 0f, 100f, 56f);
-    ok("v0.4.5 확대 알약 자름(가운데): 중심 유지 1.07배",
+    ok("v0.4.6 확대 알약 자름(가운데): 중심 유지 1.07배",
         Math.abs(rect[0] - 7.2f) < 0.01f && Math.abs(rect[1] - 2.32f) < 0.01f
             && Math.abs(rect[2] - 92.8f) < 0.01f && Math.abs(rect[3] - 53.68f) < 0.01f);
     float[] edge = {4f, 4f, 132f, 52f};
     TabBarMath.scaleRectInside(edge, 1.07f, 0f, 0f, 520f, 56f);
-    ok("v0.4.5 확대 알약 자름(경계): 넓은 화면 첫 탭에서 캡슐 왼쪽 경계(0) 밖으로 나가지 않는다",
+    ok("v0.4.6 확대 알약 자름(경계): 넓은 화면 첫 탭에서 캡슐 왼쪽 경계(0) 밖으로 나가지 않는다",
         edge[0] >= 0f && Math.abs(edge[0]) < 0.01f && Math.abs(edge[2] - 136.48f) < 0.01f);
     float[] nanRect = {10f, 4f, 90f, 52f};
     TabBarMath.scaleRectInside(nanRect, Float.NaN, 0f, 0f, 100f, 56f);
-    ok("v0.4.5 scaleRectInside NaN 배율 → 1배 유지", nanRect[0] == 10f && nanRect[1] == 4f && nanRect[2] == 90f && nanRect[3] == 52f);
-    ok("v0.4.5 LiquidGlassDrawable: 확대 알약을 캡슐 경계 안으로 자르고 onDraw에서 할당하지 않는다",
+    ok("v0.4.6 scaleRectInside NaN 배율 → 1배 유지", nanRect[0] == 10f && nanRect[1] == 4f && nanRect[2] == 90f && nanRect[3] == 52f);
+    ok("v0.4.6 LiquidGlassDrawable: 확대 알약을 캡슐 경계 안으로 자르고 onDraw에서 할당하지 않는다",
         drawSrc.contains("TabBarMath.scaleRectInside(pillScratch, 1f, glass.left, glass.top, glass.right, glass.bottom);")
             && drawSrc.contains("private final float[] pillScratch = new float[4];"));
 
@@ -17013,17 +17017,17 @@ public final class PayCalTest {
     zd.workplaces.add(zw);
     zd.shifts.add(new Shift("z0", "w1", "2026-12-20", 9 * 60, 9 * 60, 0));
     HomeCalendar.ShiftDefaults zdDefault = HomeCalendar.defaultShift(zd, zw, "2026-12-28");
-    ok("v0.4.5 defaultShift: 시작=종료(0분)인 손상된 최근 근무를 건너뛰고 09:00~15:00",
+    ok("v0.4.6 defaultShift: 시작=종료(0분)인 손상된 최근 근무를 건너뛰고 09:00~15:00",
         zdDefault.startMin == 9 * 60 && zdDefault.endMin == 15 * 60);
     zd.shifts.clear();
     zd.shifts.add(new Shift("z1", "w1", "2026-12-20", 9 * 60, 2879, 0));
     HomeCalendar.ShiftDefaults zOver = HomeCalendar.defaultShift(zd, zw, "2026-12-28");
-    ok("v0.4.5 defaultShift: 24시간을 넘긴 손상된 종료 시각도 24시간 상한으로 맞춘다",
+    ok("v0.4.6 defaultShift: 24시간을 넘긴 손상된 종료 시각도 24시간 상한으로 맞춘다",
         zOver.startMin == 9 * 60 && zOver.endMin == 9 * 60 + Shift.MAX_SPAN_MINUTES);
   }
 
   /**
-   * v0.4.5 — 날짜·시간 직접 입력(휠 + 키패드)과 범위 밖 값 오류 차단(NumberInput·DateTimeInput),
+   * v0.4.6 — 날짜·시간 직접 입력(휠 + 키패드)과 범위 밖 값 오류 차단(NumberInput·DateTimeInput),
    * 나머지 숫자 칸 검증(NumberCheck/DecimalCheck), 홈 월 띠 1줄 요약(monthStrip),
    * PadCTS v1.2.8·PadGuard v0.2.5 교차 패치(scaleAlpha·릴리스 노트 정제·html_url/백슬래시·960dp 정렬).
    */
@@ -17036,57 +17040,57 @@ public final class PayCalTest {
     String ucSrc = read("src/dev/warage/paycal/UpdateCenter.java");
     String viewsSrc = read("src/dev/warage/paycal/Views.java");
     String changelog = read("CHANGELOG.md");
-    String rel = read("docs/releases/v0.4.5.md");
+    String rel = read("docs/releases/v0.4.6.md");
     String sources = read("docs/SOURCES.md");
 
     // ---- [1] DateTimeInput 날짜 범위·존재하지 않는 날짜 (13월·0월·32일·0일·평년 2/29·4/31)
-    ok("v0.4.5 DateTimeInput.dateError: 13월·0월 거부(1~12월 안내)",
+    ok("v0.4.6 DateTimeInput.dateError: 13월·0월 거부(1~12월 안내)",
         DateTimeInput.dateError(2026, 13, 1) != null && DateTimeInput.dateError(2026, 13, 1).contains("1~12")
             && DateTimeInput.dateError(2026, 0, 1) != null && DateTimeInput.dateError(2026, -1, 5) != null);
-    ok("v0.4.5 DateTimeInput.dateError: 32일·0일 거부(1~31일 안내)",
+    ok("v0.4.6 DateTimeInput.dateError: 32일·0일 거부(1~31일 안내)",
         DateTimeInput.dateError(2026, 12, 32) != null && DateTimeInput.dateError(2026, 12, 32).contains("1~31")
             && DateTimeInput.dateError(2026, 12, 0) != null && DateTimeInput.dateError(2026, 12, -3) != null);
-    ok("v0.4.5 DateTimeInput.dateError: 평년 2/29·2/30·4/31 거부 · 윤년 2/29·1/31·12/31 허용",
+    ok("v0.4.6 DateTimeInput.dateError: 평년 2/29·2/30·4/31 거부 · 윤년 2/29·1/31·12/31 허용",
         DateTimeInput.dateError(2025, 2, 29) != null && DateTimeInput.dateError(2026, 2, 29) != null
             && DateTimeInput.dateError(2026, 2, 30) != null && DateTimeInput.dateError(2026, 4, 31) != null
             && DateTimeInput.dateError(2024, 2, 29) == null && DateTimeInput.dateError(2026, 1, 31) == null
             && DateTimeInput.dateError(2026, 12, 31) == null);
-    ok("v0.4.5 DateTimeInput.dateError: 연도 1900~2999 밖 거부 · 경계 허용",
+    ok("v0.4.6 DateTimeInput.dateError: 연도 1900~2999 밖 거부 · 경계 허용",
         DateTimeInput.dateError(1899, 12, 31) != null && DateTimeInput.dateError(3000, 1, 1) != null
             && DateTimeInput.dateError(1900, 1, 1) == null && DateTimeInput.dateError(2999, 12, 31) == null);
-    ok("v0.4.5 DateTimeInput.dateTextError: 직접 입력 글자 13월·0월·32일·0일·평년 2/29·4/31 거부 · 윤년 2/29 허용",
+    ok("v0.4.6 DateTimeInput.dateTextError: 직접 입력 글자 13월·0월·32일·0일·평년 2/29·4/31 거부 · 윤년 2/29 허용",
         DateTimeInput.dateTextError("2026", "13", "1") != null && DateTimeInput.dateTextError("2026", "0", "1") != null
             && DateTimeInput.dateTextError("2026", "12", "32") != null && DateTimeInput.dateTextError("2026", "12", "0") != null
             && DateTimeInput.dateTextError("2025", "2", "29") != null && DateTimeInput.dateTextError("2026", "4", "31") != null
             && DateTimeInput.dateTextError("2024", "2", "29") == null && DateTimeInput.dateTextError("2026", "1", "31") == null);
-    ok("v0.4.5 DateTimeInput.dateTextError: 휠 표시 꼬리(년·월·일)를 떼고 읽는다 · 빈 칸·비숫자 안내",
+    ok("v0.4.6 DateTimeInput.dateTextError: 휠 표시 꼬리(년·월·일)를 떼고 읽는다 · 빈 칸·비숫자 안내",
         DateTimeInput.dateTextError("2026년", "12월", "31일") == null
             && DateTimeInput.dateTextError("", "12", "31") != null && DateTimeInput.dateTextError("abcd", "12", "31") != null
             && DateTimeInput.dateTextError("2026", "12", "abc") != null
             && DateTimeInput.dateTextError("2026", "12", "abc").contains("숫자"));
-    ok("v0.4.5 DateTimeInput.parseDateText: 유효한 글자만 LocalDate로 · 잘못된 글자는 null",
+    ok("v0.4.6 DateTimeInput.parseDateText: 유효한 글자만 LocalDate로 · 잘못된 글자는 null",
         LocalDate.of(2024, 2, 29).equals(DateTimeInput.parseDateText("2024년", "2월", "29일"))
             && DateTimeInput.parseDateText("2025", "2", "29") == null
             && DateTimeInput.parseDateText("2026", "13", "1") == null);
 
     // ---- [2] DateTimeInput 시간 범위 (24시·25시·60분)
-    ok("v0.4.5 DateTimeInput.timeError: 24시·25시 거부 · 0·23시 허용",
+    ok("v0.4.6 DateTimeInput.timeError: 24시·25시 거부 · 0·23시 허용",
         DateTimeInput.timeError(24, 0) != null && DateTimeInput.timeError(25, 0) != null
             && DateTimeInput.timeError(-1, 0) != null && DateTimeInput.timeError(0, 0) == null
             && DateTimeInput.timeError(23, 59) == null);
-    ok("v0.4.5 DateTimeInput.timeError: 60분 거부 · 0·59분 허용",
+    ok("v0.4.6 DateTimeInput.timeError: 60분 거부 · 0·59분 허용",
         DateTimeInput.timeError(12, 60) != null && DateTimeInput.timeError(12, -1) != null
             && DateTimeInput.timeError(12, 0) == null && DateTimeInput.timeError(12, 59) == null);
-    ok("v0.4.5 DateTimeInput.timeTextError: 직접 입력 24시·25시·60분·비숫자 거부 · 00~23/00~59 허용",
+    ok("v0.4.6 DateTimeInput.timeTextError: 직접 입력 24시·25시·60분·비숫자 거부 · 00~23/00~59 허용",
         DateTimeInput.timeTextError("24", "00") != null && DateTimeInput.timeTextError("25", "10") != null
             && DateTimeInput.timeTextError("12", "60") != null && DateTimeInput.timeTextError("ab", "00") != null
             && DateTimeInput.timeTextError("00", "00") == null && DateTimeInput.timeTextError("23", "59") == null
             && DateTimeInput.timeTextError("09시", "30분") == null);
-    eq("v0.4.5 DateTimeInput.parseTimeText: 09:30 → 570분 · 24:00 → -1",
+    eq("v0.4.6 DateTimeInput.parseTimeText: 09:30 → 570분 · 24:00 → -1",
         "570/-1", DateTimeInput.parseTimeText("09", "30") + "/" + DateTimeInput.parseTimeText("24", "00"));
 
     // ---- [3] NumberInput 엄격 판정·범위 상태·증감·오류 문장
-    ok("v0.4.5 NumberInput.state: VALID·EMPTY·INVALID·RANGE 구분",
+    ok("v0.4.6 NumberInput.state: VALID·EMPTY·INVALID·RANGE 구분",
         NumberInput.state("12", 1, 12) == NumberInput.STATE_VALID
             && NumberInput.state("", 1, 12) == NumberInput.STATE_EMPTY
             && NumberInput.state("abc", 1, 12) == NumberInput.STATE_INVALID
@@ -17095,27 +17099,27 @@ public final class PayCalTest {
             && NumberInput.state("13", 1, 12) == NumberInput.STATE_RANGE
             && NumberInput.state("0", 1, 12) == NumberInput.STATE_RANGE
             && NumberInput.state("-1", 0, 600) == NumberInput.STATE_RANGE);
-    ok("v0.4.5 NumberInput.parse: 전각·아랍어 숫자·너무 긴 자리 거부 · ASCII 정수만",
+    ok("v0.4.6 NumberInput.parse: 전각·아랍어 숫자·너무 긴 자리 거부 · ASCII 정수만",
         NumberInput.parse("１３") == Integer.MIN_VALUE && NumberInput.parse("١٣") == Integer.MIN_VALUE
             && NumberInput.parse("1234567890") == Integer.MIN_VALUE && NumberInput.parse(" 30 ") == 30
             && NumberInput.parse("-5") == -5 && NumberInput.isValid("600", 0, 600) && !NumberInput.isValid("601", 0, 600));
-    ok("v0.4.5 NumberInput.step/stepFromText: 범위 안 증감 · 101%에서 − → 100 · 비숫자는 마지막 값 기준",
+    ok("v0.4.6 NumberInput.step/stepFromText: 범위 안 증감 · 101%에서 − → 100 · 비숫자는 마지막 값 기준",
         NumberInput.step(0, -1, 0, 100) == 0 && NumberInput.step(99, 1, 0, 100) == 100
             && NumberInput.stepFromText("101", 50, -1, 0, 100) == 100
             && NumberInput.stepFromText("abc", 42, 1, 0, 100) == 43);
-    ok("v0.4.5 NumberInput.decimalState: 0.5일 단위 소수 입력 — 15.5·15,5 허용 · 366·abc·1.2.3 거부",
+    ok("v0.4.6 NumberInput.decimalState: 0.5일 단위 소수 입력 — 15.5·15,5 허용 · 366·abc·1.2.3 거부",
         NumberInput.decimalState("15.5", 0, 365) == NumberInput.STATE_VALID
             && NumberInput.decimalState("15,5", 0, 365) == NumberInput.STATE_VALID
             && NumberInput.decimalState("366", 0, 365) == NumberInput.STATE_RANGE
             && NumberInput.decimalState("abc", 0, 365) == NumberInput.STATE_INVALID
             && NumberInput.decimalState("1.2.3", 0, 365) == NumberInput.STATE_INVALID
             && NumberInput.decimalState("", 0, 365) == NumberInput.STATE_EMPTY);
-    ok("v0.4.5 NumberInput.errorText/requiredText: 범위와 칸 이름을 담은 명시적 안내",
+    ok("v0.4.6 NumberInput.errorText/requiredText: 범위와 칸 이름을 담은 명시적 안내",
         NumberInput.errorText("휴게시간(분)", 0, 600).contains("0~600")
             && NumberInput.errorText("휴게시간(분)", 0, 600).contains("휴게시간(분)")
             && NumberInput.requiredText("정산 시작일", 1, 28).contains("1~28")
             && NumberInput.decimalErrorText("연간 유급휴가(일)", 0, 365).contains("0~365"));
-    ok("v0.4.5 NumberInput.java 순수 Java · run-tests.sh 컴파일 목록 포함",
+    ok("v0.4.6 NumberInput.java 순수 Java · run-tests.sh 컴파일 목록 포함",
         numSrc.contains("public final class NumberInput") && !numSrc.contains("import android")
             && read("tests/run-tests.sh").contains("src/dev/warage/paycal/NumberInput.java"));
 
@@ -17125,23 +17129,23 @@ public final class PayCalTest {
     PayCalculator.Result curR = new PayCalculator.Result();
     curR.net = 1_200_000L; curR.overtimeMinutes = 600; curR.workedDays = 16; curR.shiftCount = 16;
     PaydayCountdown payday = PaydayCountdown.forPayDay("w1", "카페", 10, LocalDate.of(2026, 12, 5));
-    eq("v0.4.5 HomeCalendar.monthStrip: 전월 대비 + 목표 달성률 + 급여일 D-day 1줄",
+    eq("v0.4.6 HomeCalendar.monthStrip: 전월 대비 + 목표 달성률 + 급여일 D-day 1줄",
         "전월 +200,000원 (+20.0%) · 목표 60% · 급여일 D-5",
         HomeCalendar.monthStrip(prevR, curR, 2_000_000L, payday));
-    eq("v0.4.5 HomeCalendar.monthStrip: 목표 달성·오늘 지급일 표기",
+    eq("v0.4.6 HomeCalendar.monthStrip: 목표 달성·오늘 지급일 표기",
         "전월과 같음 · 목표 120% 달성 · 급여일!",
         HomeCalendar.monthStrip(curR, curR, 1_000_000L, PaydayCountdown.forPayDay("w1", "카페", 10, LocalDate.of(2026, 12, 10))));
-    eq("v0.4.5 HomeCalendar.monthStrip: 직전 기록·목표·급여일이 모두 없으면 빈 문자열",
+    eq("v0.4.6 HomeCalendar.monthStrip: 직전 기록·목표·급여일이 모두 없으면 빈 문자열",
         "", HomeCalendar.monthStrip(null, curR, 0L, null));
-    eq("v0.4.5 HomeCalendar.monthStrip: 직전 기록이 없어도 목표·급여일은 보여 준다",
+    eq("v0.4.6 HomeCalendar.monthStrip: 직전 기록이 없어도 목표·급여일은 보여 준다",
         "목표 60% · 급여일 D-5", HomeCalendar.monthStrip(null, curR, 2_000_000L, payday));
 
     // ---- [5] UiTokens.scaleAlpha · LiquidGlassDrawable.setAlpha 알파 배수 (PadCTS v1.2.8 교차 패치)
-    ok("v0.4.5 UiTokens.scaleAlpha: 8비트 알파 배수 곱(반올림·클램프)",
+    ok("v0.4.6 UiTokens.scaleAlpha: 8비트 알파 배수 곱(반올림·클램프)",
         UiTokens.scaleAlpha(255, 255) == 255 && UiTokens.scaleAlpha(255, 128) == 128
             && UiTokens.scaleAlpha(0x1F, 255) == 0x1F && UiTokens.scaleAlpha(0x1F, 128) == 16
             && UiTokens.scaleAlpha(-5, 999) == 0 && UiTokens.scaleAlpha(100, -3) == 0);
-    ok("v0.4.5 LiquidGlassDrawable.setAlpha: Paint.setAlpha로 덮어쓰지 않고 scaleAlpha 배수로 다시 칠한다",
+    ok("v0.4.6 LiquidGlassDrawable.setAlpha: Paint.setAlpha로 덮어쓰지 않고 scaleAlpha 배수로 다시 칠한다",
         lgdSrc.contains("UiTokens.scaleAlpha(capA, alpha)") && lgdSrc.contains("UiTokens.scaleAlpha(pillA, alpha)")
             && lgdSrc.contains("private int scaleColor(int argb)") && lgdSrc.contains("private void applyAlphaColors()")
             && lgdSrc.contains("borderPaint.setColor(scaleColor(style == STYLE_CAPSULE ? capsuleBorder : borderColor));")
@@ -17149,22 +17153,22 @@ public final class PayCalTest {
             && !lgdSrc.contains("borderPaint.setAlpha(alpha);"));
 
     // ---- [6] AppUpdater 릴리스 노트 정제 · html_url 검증 · URL 백슬래시 차단
-    eq("v0.4.5 AppUpdater.cleanText: ANSI/VT·C0/C1·양방향/제로폭 FORMAT·U+2028/29 제거 · 탭은 공백",
-        "red **v0.4.5** 한 줄",
-        AppUpdater.cleanText("\u001b[31mred\u001b[0m\t\u202E\u200B**v0.4.5**\u2028한 줄\u0007"));
-    eq("v0.4.5 AppUpdater.summarizeBody: 제어 문자를 걷어 낸 뒤 마크다운을 정리한다",
-        "v0.4.5\n• 항목",
-        AppUpdater.summarizeBody("\u001b[31m**v0.4.5**\u001b[0m\n- 항목\u202E\u200B", 100));
-    ok("v0.4.5 AppUpdater.isSafeWebUrl: https만 · 백슬래시·공백·제어·FORMAT 거부",
-        AppUpdater.isSafeWebUrl("https://github.com/WaraGe/PayCal/releases/tag/v0.4.5")
+    eq("v0.4.6 AppUpdater.cleanText: ANSI/VT·C0/C1·양방향/제로폭 FORMAT·U+2028/29 제거 · 탭은 공백",
+        "red **v0.4.6** 한 줄",
+        AppUpdater.cleanText("\u001b[31mred\u001b[0m\t\u202E\u200B**v0.4.6**\u2028한 줄\u0007"));
+    eq("v0.4.6 AppUpdater.summarizeBody: 제어 문자를 걷어 낸 뒤 마크다운을 정리한다",
+        "v0.4.6\n• 항목",
+        AppUpdater.summarizeBody("\u001b[31m**v0.4.6**\u001b[0m\n- 항목\u202E\u200B", 100));
+    ok("v0.4.6 AppUpdater.isSafeWebUrl: https만 · 백슬래시·공백·제어·FORMAT 거부",
+        AppUpdater.isSafeWebUrl("https://github.com/WaraGe/PayCal/releases/tag/v0.4.6")
             && !AppUpdater.isSafeWebUrl("https://github.com\\@evil.example/x")
             && !AppUpdater.isSafeWebUrl("http://github.com/x")
             && !AppUpdater.isSafeWebUrl("https://github.com/a b")
             && !AppUpdater.isSafeWebUrl("https://github.com/a\u200B")
             && !AppUpdater.isSafeWebUrl("")
             && !AppUpdater.isSafeWebUrl(null));
-    ok("v0.4.5 AppUpdater.isAllowedCheckUrl: https github.com·api.github.com만(port 443·user-info 금지)",
-        AppUpdater.isAllowedCheckUrl("https://github.com/WaraGe/PayCal/releases/tag/v0.4.5")
+    ok("v0.4.6 AppUpdater.isAllowedCheckUrl: https github.com·api.github.com만(port 443·user-info 금지)",
+        AppUpdater.isAllowedCheckUrl("https://github.com/WaraGe/PayCal/releases/tag/v0.4.6")
             && AppUpdater.isAllowedCheckUrl("https://api.github.com/repos/WaraGe/PayCal/releases/latest")
             && !AppUpdater.isAllowedCheckUrl("http://github.com/x")
             && !AppUpdater.isAllowedCheckUrl("https://user@github.com/x")
@@ -17172,13 +17176,13 @@ public final class PayCalTest {
             && !AppUpdater.isAllowedCheckUrl("https://github.com.evil.example/x")
             && !AppUpdater.isAllowedCheckUrl("https://github.com\\@evil.example/x")
             && !AppUpdater.isAllowedCheckUrl("https://example.invalid/r"));
-    ok("v0.4.5 AppUpdater.parseReleaseJson: 유효 html_url 유지 · 비GitHub/http/백슬래시 html_url은 빈 문자열",
-        "https://github.com/WaraGe/PayCal/releases/tag/v0.4.5".equals(
-            AppUpdater.parseReleaseJson("{\"tag_name\":\"v0.4.5\",\"html_url\":\"https://github.com/WaraGe/PayCal/releases/tag/v0.4.5\"}").htmlUrl)
-            && "".equals(AppUpdater.parseReleaseJson("{\"tag_name\":\"v0.4.5\",\"html_url\":\"https://evil.example/r\"}").htmlUrl)
-            && "".equals(AppUpdater.parseReleaseJson("{\"tag_name\":\"v0.4.5\",\"html_url\":\"http://github.com/r\"}").htmlUrl)
-            && "".equals(AppUpdater.parseReleaseJson("{\"tag_name\":\"v0.4.5\",\"html_url\":\"https://github.com\\\\@evil.example/r\"}").htmlUrl)
-            && "".equals(AppUpdater.parseReleaseJson("{\"tag_name\":\"v0.4.5\",\"html_url\":\"https://user@github.com/r\"}").htmlUrl));
+    ok("v0.4.6 AppUpdater.parseReleaseJson: 유효 html_url 유지 · 비GitHub/http/백슬래시 html_url은 빈 문자열",
+        "https://github.com/WaraGe/PayCal/releases/tag/v0.4.6".equals(
+            AppUpdater.parseReleaseJson("{\"tag_name\":\"v0.4.6\",\"html_url\":\"https://github.com/WaraGe/PayCal/releases/tag/v0.4.6\"}").htmlUrl)
+            && "".equals(AppUpdater.parseReleaseJson("{\"tag_name\":\"v0.4.6\",\"html_url\":\"https://evil.example/r\"}").htmlUrl)
+            && "".equals(AppUpdater.parseReleaseJson("{\"tag_name\":\"v0.4.6\",\"html_url\":\"http://github.com/r\"}").htmlUrl)
+            && "".equals(AppUpdater.parseReleaseJson("{\"tag_name\":\"v0.4.6\",\"html_url\":\"https://github.com\\\\@evil.example/r\"}").htmlUrl)
+            && "".equals(AppUpdater.parseReleaseJson("{\"tag_name\":\"v0.4.6\",\"html_url\":\"https://user@github.com/r\"}").htmlUrl));
     boolean backslashUrlRejected;
     try {
       backslashUrlRejected = !AppUpdater.isAllowedUpdateUrl(new java.net.URL("https://github.com\\@evil.example/x"))
@@ -17188,22 +17192,22 @@ public final class PayCalTest {
     } catch (Exception e) {
       backslashUrlRejected = false;
     }
-    ok("v0.4.5 AppUpdater.isAllowedUpdateUrl/safeRedirectUrl: 백슬래시 URL·user-info 거절", backslashUrlRejected);
-    ok("v0.4.5 UpdateCenter.latestUrl: 읽을 때 html_url 다시 검증(isSafeWebUrl && isAllowedCheckUrl)",
+    ok("v0.4.6 AppUpdater.isAllowedUpdateUrl/safeRedirectUrl: 백슬래시 URL·user-info 거절", backslashUrlRejected);
+    ok("v0.4.6 UpdateCenter.latestUrl: 읽을 때 html_url 다시 검증(isSafeWebUrl && isAllowedCheckUrl)",
         ucSrc.contains("return AppUpdater.isSafeWebUrl(url) && AppUpdater.isAllowedCheckUrl(url) ? url : \"\";"));
-    ok("v0.4.5 AppUpdater 정제·검증 소스 계약: cleanText 호출·html_url 필터·hasUnsafeUrlChars",
+    ok("v0.4.6 AppUpdater 정제·검증 소스 계약: cleanText 호출·html_url 필터·hasUnsafeUrlChars",
         updSrc.contains("cleanText(rawLine)") && updSrc.contains("if (!isSafeWebUrl(htmlUrl) || !isAllowedCheckUrl(htmlUrl)) htmlUrl = \"\";")
             && updSrc.contains("static boolean hasUnsafeUrlChars(String url)"));
 
     // ---- [7] 가로모드 상단 바·페이지 960dp 정렬 (PadCTS v1.2.8·PadGuard v0.2.5 교차 패치)
-    ok("v0.4.5 NarrowLayout.contentLeftDp: 1280→184 · 960→24 · 800→24 · 360→16 · 1024→56",
+    ok("v0.4.6 NarrowLayout.contentLeftDp: 1280→184 · 960→24 · 800→24 · 360→16 · 1024→56",
         Math.abs(NarrowLayout.contentLeftDp(1280) - 184f) < 0.01f
             && Math.abs(NarrowLayout.contentLeftDp(960) - 24f) < 0.01f
             && Math.abs(NarrowLayout.contentLeftDp(800) - 24f) < 0.01f
             && Math.abs(NarrowLayout.contentLeftDp(360) - 16f) < 0.01f
             && Math.abs(NarrowLayout.contentLeftDp(1024) - 56f) < 0.01f
             && NarrowLayout.READABLE_WIDTH_DP == 960 && viewsSrc.contains("READABLE_WIDTH = 960"));
-    ok("v0.4.5 상단 바 960dp 정렬 소스: Views.clamped/clampedFrame · topWrap · calendarTopBar · calendarPage",
+    ok("v0.4.6 상단 바 960dp 정렬 소스: Views.clamped/clampedFrame · topWrap · calendarTopBar · calendarPage",
         viewsSrc.contains("static LinearLayout clamped(Context c)") && viewsSrc.contains("static FrameLayout clampedFrame(Context c)")
             && mainSrc.contains("topWrap.addView(topBar(), new FrameLayout.LayoutParams(-1, -2, Gravity.CENTER_HORIZONTAL));")
             && mainSrc.contains("LinearLayout bar = Views.clamped(this);")
@@ -17212,7 +17216,7 @@ public final class PayCalTest {
             && mainSrc.contains("LinearLayout l = Views.clamped(this);\n    l.setOrientation(LinearLayout.VERTICAL);"));
 
     // ---- [8] 날짜·시간 피커 소스 계약 — 휠 + 키패드 + 범위 오류 차단
-    ok("v0.4.5 날짜 피커: 연·월·일 NumberPicker 3개 + WheelField·bindWheel + 인라인 오류 + [확인] 차단",
+    ok("v0.4.6 날짜 피커: 연·월·일 NumberPicker 3개 + WheelField·bindWheel + 인라인 오류 + [확인] 차단",
         mainSrc.contains("private static final class WheelField")
             && mainSrc.contains("private WheelField bindWheel(NumberPicker picker")
             && mainSrc.contains("final NumberPicker yearPicker = wheelNumberPicker(DateTimeInput.MIN_YEAR, DateTimeInput.MAX_YEAR, start.getYear(), \"년\");")
@@ -17221,25 +17225,25 @@ public final class PayCalTest {
             && mainSrc.contains("String err = DateTimeInput.dateTextError(wf[0].rawText(), wf[1].rawText(), wf[2].rawText());")
             && mainSrc.contains("toast(err);")
             && mainSrc.contains("return false;"));
-    ok("v0.4.5 시간 피커: 시·분 bindWheel + timeTextError + [확인] 차단 · 연·월 피커 dateTextError 차단",
+    ok("v0.4.6 시간 피커: 시·분 bindWheel + timeTextError + [확인] 차단 · 연·월 피커 dateTextError 차단",
         mainSrc.contains("final WheelField wh = bindWheel(hourPicker, DateTimeInput.MIN_HOUR, DateTimeInput.MAX_HOUR, \"시\", \"\", true, onWheel);")
             && mainSrc.contains("final WheelField wm = bindWheel(minutePicker, DateTimeInput.MIN_MINUTE, DateTimeInput.MAX_MINUTE, \"분\", \"\", true, onWheel);")
             && mainSrc.contains("String err = DateTimeInput.timeTextError(wh.rawText(), wm.rawText());")
             && mainSrc.contains("final WheelField wy = bindWheel(yearPicker, range[0], range[1], \"연도\", \"년\", false, onWheel);")
             && mainSrc.contains("err = DateTimeInput.dateTextError(wy.rawText(), wm.rawText(), \"1\");") && mainSrc.contains("String err = wy.errorText() != null ? wy.errorText() : wm.errorText();"));
-    ok("v0.4.5 pickerShell: PickerConfirm(boolean) — [확인]이 false면 닫지 않는다 · bindWheel은 포커스 아웃 때 조용히 되돌리지 않는다",
+    ok("v0.4.6 pickerShell: PickerConfirm(boolean) — [확인]이 false면 닫지 않는다 · bindWheel은 포커스 아웃 때 조용히 되돌리지 않는다",
         mainSrc.contains("private interface PickerConfirm") && mainSrc.contains("if (onConfirm.run()) dlg.dismiss();")
             && mainSrc.contains("et.selectAll();") && mainSrc.contains("f.validateAndStore();")
             && !mainSrc.contains("validateInputTextView"));
 
     // ---- [9] 나머지 숫자 칸 전수 검증 소스 계약 (NumberCheck/DecimalCheck)
-    ok("v0.4.5 숫자 칸 검증 소스: NumberCheck·DecimalCheck·attachNumberCheck·attachDecimalCheck·requireNumber",
+    ok("v0.4.6 숫자 칸 검증 소스: NumberCheck·DecimalCheck·attachNumberCheck·attachDecimalCheck·requireNumber",
         mainSrc.contains("private static final class NumberCheck") && mainSrc.contains("private static final class DecimalCheck")
             && mainSrc.contains("private NumberCheck attachNumberCheck(LinearLayout parent, final EditText edit, final int min, final int max,")
             && mainSrc.contains("private DecimalCheck attachDecimalCheck(LinearLayout parent, final EditText edit, final double min,")
             && mainSrc.contains("private boolean requireNumber(NumberCheck check)")
             && mainSrc.contains("private boolean requireDecimal(DecimalCheck check)"));
-    ok("v0.4.5 숫자 칸 적용 소스(근무 편집·패턴·템플릿·스캔·근무지·퇴직금): 범위 인자와 require 호출 확인",
+    ok("v0.4.6 숫자 칸 적용 소스(근무 편집·패턴·템플릿·스캔·근무지·퇴직금): 범위 인자와 require 호출 확인",
         mainSrc.contains("attachNumberCheck(content, breakEdit, 0, Shift.MAX_SPAN_MINUTES, \"휴게시간(분)\", true)")
             && mainSrc.contains("attachNumberCheck(timeBox, breakEdit, 0, Shift.MAX_SPAN_MINUTES, \"휴게시간(분)\", true)")
             && mainSrc.contains("attachNumberCheck(content, breakEdit, 0, 600, \"휴게시간(분)\", true)")
@@ -17249,7 +17253,7 @@ public final class PayCalTest {
             && mainSrc.contains("attachDecimalCheck(salarySection, annualLeaveEdit, 0, LeaveBalance.MAX_ANNUAL_PAID_DAYS, \"연간 유급휴가(일)\", true)")
             && mainSrc.contains("attachNumberCheck(content, breakEdit, 0, 600, \"기본 휴게시간(분)\", true)")
             && mainSrc.contains("attachNumberCheck(customBox, customStartEdit, 1, 28, \"정산 시작일\", false)")
-            && mainSrc.contains("attachNumberCheck(body, monthsEdit, 0, 1200, \"재직 개월 수\", true)")
+            && mainSrc.contains("attachNumberCheck(body, monthsEdit, 0, 1200, \"재직 개월 수\", true, \"calc.months\")")
             && mainSrc.contains("requireNumber(breakCheck)") && mainSrc.contains("requireNumber(scanBreakCheck)")
             && mainSrc.contains("requireNumber(scanStartDayCheck)") && mainSrc.contains("requireNumber(scanPayDayCheck)")
             && mainSrc.contains("requireNumber(offDaysCheck)") && mainSrc.contains("requireDecimal(annualLeaveCheck)")
@@ -17257,41 +17261,41 @@ public final class PayCalTest {
             && mainSrc.contains("requireNumber(payDayCheck)") && mainSrc.contains("requireNumber(tplBreakCheck)"));
 
     // ---- [10] 홈 월 띠 1줄 요약 소스 계약
-    ok("v0.4.5 홈 월 띠 1줄 요약 소스: prevMonthResult·monthStrip·GoalProgress·PaydayCountdown 재사용",
+    ok("v0.4.6 홈 월 띠 1줄 요약 소스: prevMonthResult·monthStrip·GoalProgress·PaydayCountdown 재사용",
         mainSrc.contains("HomeCalendar.monthStrip(prevMonthResult, monthResult,")
             && mainSrc.contains("GoalProgress.totalGoal(shownWorkplaces, null), PaydayCountdown.nearest(shownWorkplaces, today));")
             && mainSrc.contains("stripView.setText(strip);") && mainSrc.contains("Views.controlText(stripView, 11);")
             && mainSrc.contains("boolean hasStrip = strip != null && !strip.isEmpty();"));
 
     // ---- [11] 문서·버전
-    ok("v0.4.5 버전·문서: manifest 45/0.4.5 · USER_AGENT PayCal/0.4.5 · CHANGELOG v0.4.5 · 릴리스 노트 · SOURCES 42절",
-        read("AndroidManifest.xml").contains("android:versionCode=\"45\"")
-            && read("AndroidManifest.xml").contains("android:versionName=\"0.4.5\"")
-            && AppUpdater.USER_AGENT.equals("PayCal/0.4.5")
-            && changelog.contains("## v0.4.5 — 2026-12-29")
-            && rel.contains("PayCal-0.4.5.apk") && rel.contains("13월") && rel.contains("v0.4.6 개선 후보")
+    ok("v0.4.6 버전·문서: manifest 45/0.4.6 · USER_AGENT PayCal/0.4.6 · CHANGELOG v0.4.6 · 릴리스 노트 · SOURCES 42절",
+        read("AndroidManifest.xml").contains("android:versionCode=\"46\"")
+            && read("AndroidManifest.xml").contains("android:versionName=\"0.4.6\"")
+            && AppUpdater.USER_AGENT.equals("PayCal/0.4.6")
+            && changelog.contains("## v0.4.6 — 2026-12-29")
+            && rel.contains("PayCal-0.4.6.apk") && rel.contains("13월") && rel.contains("v0.4.7 개선 후보")
             && sources.contains("## 42. 날짜·시간 직접 입력")
             && allReadmesCurrent());
-    ok("v0.4.5 소스 버전 표기: DateTimeInput·NumberInput v0.4.5 주석 · AppFacts 기능 요약에 직접 입력·범위 검증 추가",
-        dtSrc.contains("v0.4.5") && numSrc.contains("v0.4.5")
+    ok("v0.4.6 소스 버전 표기: DateTimeInput·NumberInput v0.4.6 주석 · AppFacts 기능 요약에 직접 입력·범위 검증 추가",
+        dtSrc.contains("v0.4.6") && numSrc.contains("v0.4.6")
             && AppFacts.FEATURE_SUMMARY.contains("날짜·시간 직접 입력") && AppFacts.FEATURE_SUMMARY.contains("NumberInput")
             && AppFacts.FEATURE_SUMMARY.contains("전월 대비·목표·D-day"));
   }
 
-  /** v0.4.5: 6개 언어 README가 현재 버전·APK·릴리스 노트·전환 링크·## 절을 갖추고 「꽉 찬 메인 캘린더」를 소개하는지. */
+  /** v0.4.6: 6개 언어 README가 현재 버전·APK·릴리스 노트·전환 링크·## 절을 갖추고 「꽉 찬 메인 캘린더」를 소개하는지. */
   private static boolean allReadmes043() {
     if (!allReadmes042()) return false;
     return read("README.md").contains("꽉 찬") && read("README.md").contains("원탭")
         && read("README.en.md").contains("one-tap");
   }
 
-  /** v0.4.5: 6개 언어 README가 현재 버전·APK·릴리스 노트·전환 링크·## 절을 갖추고 새 디자인을 소개하는지. */
+  /** v0.4.6: 6개 언어 README가 현재 버전·APK·릴리스 노트·전환 링크·## 절을 갖추고 새 디자인을 소개하는지. */
   private static boolean allReadmes042() {
     if (!allReadmesCurrent()) return false;
     for (String r : new String[] {"README.md", "README.en.md", "README.zh-CN.md", "README.zh-TW.md", "README.ja.md", "README.th.md"}) {
       String body = read(r);
-      if (body.isEmpty() || !body.contains("versionCode 45") || !body.contains("v0.4.5")
-          || !body.contains("PayCal-0.4.5.apk") || !body.contains("docs/releases/v0.4.5.md")) return false;
+      if (body.isEmpty() || !body.contains("versionCode 46") || !body.contains("v0.4.6")
+          || !body.contains("PayCal-0.4.6.apk") || !body.contains("docs/releases/v0.4.6.md")) return false;
     }
     return read("README.md").contains("크리스탈 유리") && read("README.en.md").contains("crystal glass");
   }
@@ -17301,8 +17305,8 @@ public final class PayCalTest {
     if (!allReadmesCurrent()) return false;
     for (String r : new String[] {"README.md", "README.en.md", "README.zh-CN.md", "README.zh-TW.md", "README.ja.md", "README.th.md"}) {
       String body = read(r);
-      if (body.isEmpty() || !body.contains("versionCode 45") || !body.contains("v0.4.5")
-          || !body.contains("PayCal-0.4.5.apk") || !body.contains("docs/releases/v0.4.5.md")) return false;
+      if (body.isEmpty() || !body.contains("versionCode 46") || !body.contains("v0.4.6")
+          || !body.contains("PayCal-0.4.6.apk") || !body.contains("docs/releases/v0.4.6.md")) return false;
     }
     return read("README.md").contains("리퀴드 글래스");
   }
@@ -17312,8 +17316,8 @@ public final class PayCalTest {
     if (!allReadmesCurrent()) return false;
     for (String r : new String[] {"README.md", "README.en.md", "README.zh-CN.md", "README.zh-TW.md", "README.ja.md", "README.th.md"}) {
       String body = read(r);
-      if (body.isEmpty() || !body.contains("versionCode 45") || !body.contains("v0.4.5")
-          || !body.contains("PayCal-0.4.5.apk") || !body.contains("docs/releases/v0.4.5.md")) return false;
+      if (body.isEmpty() || !body.contains("versionCode 46") || !body.contains("v0.4.6")
+          || !body.contains("PayCal-0.4.6.apk") || !body.contains("docs/releases/v0.4.6.md")) return false;
     }
     return read("README.md").contains("주차별 예상 급여");
   }
@@ -17692,4 +17696,260 @@ public final class PayCalTest {
     for (int i = 0; i < n; i++) sb.append(s);
     return sb.toString();
   }
+
+  /**
+   * v0.4.6 — 금액 입력칸 전수 검증(MoneyInput·MoneyCheck)·입력 초안(Draft) 보존·교차 패치
+   * (TabBarMath.crossedBoundary, AppUpdater 태그 Location·5홉·summarizeLine·formatBytes,
+   * UpdateCenter.latestApkSize·pendingMeta, HomeCalendar.fitCellText·cellPayLabel, Undo 경합) 회귀.
+   */
+  private static void v046Audit() {
+    String mainSrc = read("src/dev/warage/paycal/MainActivity.java");
+    String numSrc = read("src/dev/warage/paycal/NumberInput.java");
+    String moneySrc = read("src/dev/warage/paycal/MoneyInput.java");
+    String tabSrc = read("src/dev/warage/paycal/LiquidGlassTabBar.java");
+    String updSrc = read("src/dev/warage/paycal/AppUpdater.java");
+    String ucSrc = read("src/dev/warage/paycal/UpdateCenter.java");
+    String rel046 = read("docs/releases/v0.4.6.md");
+    String sources = read("docs/SOURCES.md");
+    String changelog = read("CHANGELOG.md");
+
+    // ---- [1] MoneyInput 엄격 판정·오류 문장·초안
+    ok("v0.4.6 MoneyInput.state: 0·1,900,000원·상한 경계 VALID · 상한 초과·음수·하한 미만·18자리 초과 RANGE · 비숫자 INVALID · 빈 칸 EMPTY",
+        MoneyInput.state("0", 0, 100_000_000L) == MoneyInput.STATE_VALID
+            && MoneyInput.state("1,900,000원", 0, 100_000_000L) == MoneyInput.STATE_VALID
+            && MoneyInput.state(" 100000000 ", 0, 100_000_000L) == MoneyInput.STATE_VALID
+            && MoneyInput.state("100000001", 0, 100_000_000L) == MoneyInput.STATE_RANGE
+            && MoneyInput.state("-1", 0, 100_000_000L) == MoneyInput.STATE_RANGE
+            && MoneyInput.state("0", 1, 100_000_000L) == MoneyInput.STATE_RANGE
+            && MoneyInput.state("9999999999999999999", 0, 100_000_000L) == MoneyInput.STATE_RANGE
+            && MoneyInput.state("abc", 0, 100_000_000L) == MoneyInput.STATE_INVALID
+            && MoneyInput.state("12.5", 0, 100_000_000L) == MoneyInput.STATE_INVALID
+            && MoneyInput.state("１２３", 0, 100_000_000L) == MoneyInput.STATE_INVALID
+            && MoneyInput.state("원", 0, 100_000_000L) == MoneyInput.STATE_INVALID
+            && MoneyInput.state("", 0, 100_000_000L) == MoneyInput.STATE_EMPTY
+            && MoneyInput.state(null, 0, 100_000_000L) == MoneyInput.STATE_EMPTY
+            && MoneyInput.state("   ", 0, 100_000_000L) == MoneyInput.STATE_EMPTY);
+    ok("v0.4.6 MoneyInput.isValid/value: 유효한 금액만 값으로 읽는다(1,900,000원 → 1900000)",
+        MoneyInput.isValid("1,900,000원", 0, 100_000_000L) && MoneyInput.value("1,900,000원") == 1_900_000L
+            && !MoneyInput.isValid("100000001", 0, 100_000_000L) && MoneyInput.value("abc") == 0L);
+    eq("v0.4.6 MoneyInput.errorText: 상한 초과 → 최대 100,000,000원까지 입력할 수 있습니다",
+        "최대 100,000,000원까지 입력할 수 있습니다",
+        MoneyInput.errorText("100000001", "금액", 1, 100_000_000L));
+    eq("v0.4.6 MoneyInput.errorText: 음수 → 0원보다 작을 수 없습니다",
+        "금액 값은 0원보다 작을 수 없습니다",
+        MoneyInput.errorText("-5000", "금액", 0, 100_000_000L));
+    eq("v0.4.6 MoneyInput.errorText: 비숫자 → 숫자로 입력해 주세요",
+        "금액 값은 숫자로 입력해 주세요", MoneyInput.errorText("12abc", "금액", 0, 100_000_000L));
+    eq("v0.4.6 MoneyInput.errorText: 빈 칸 → 값을 입력해 주세요 · 시급 하한 미만 → 최소 1원 이상",
+        "금액 값을 입력해 주세요 / 시급 값은 최소 1원 이상이어야 합니다",
+        MoneyInput.errorText("", "금액", 0, 100_000_000L) + " / " + MoneyInput.errorText("0", "시급", 1, 10_000_000L));
+    ok("v0.4.6 MoneyInput.Draft: 정리(제어 문자 제거·21자 상한)·검증 결과·dirty",
+        MoneyInput.draftText("12\u00013\u007f").equals("123")
+            && MoneyInput.draftText(repeat("9", 40)).length() == MoneyInput.MAX_DRAFT_CHARS
+            && !MoneyInput.Draft.of("100000001", 0, 100_000_000L, "금액").valid
+            && MoneyInput.Draft.of("100000001", 0, 100_000_000L, "금액").state == MoneyInput.STATE_RANGE
+            && MoneyInput.Draft.of("100000001", 0, 100_000_000L, "금액").message.contains("최대 100,000,000원")
+            && MoneyInput.Draft.of("1,900,000원", 0, 100_000_000L, "금액").valid
+            && MoneyInput.Draft.of("1,900,000원", 0, 100_000_000L, "금액").message.isEmpty()
+            && !MoneyInput.Draft.of("1,900,000", 0, 100_000_000L, "금액").dirty(1_900_000L)
+            && MoneyInput.Draft.of("2,000,000", 0, 100_000_000L, "금액").dirty(1_900_000L)
+            && MoneyInput.Draft.of("100000001", 0, 100_000_000L, "금액").dirty(1_900_000L));
+    ok("v0.4.6 MoneyInput 순수 Java · run-tests.sh 컴파일 목록 포함",
+        moneySrc.contains("public final class MoneyInput") && !moneySrc.contains("import android")
+            && read("tests/run-tests.sh").contains("src/dev/warage/paycal/MoneyInput.java"));
+
+    // ---- [2] NumberInput.Draft 입력 초안
+    ok("v0.4.6 NumberInput.Draft: 13월 거부(메시지에 1~12) · 12 유효 · 비숫자 INVALID · dirty",
+        !NumberInput.Draft.of("13", 1, 12, "월").valid
+            && NumberInput.Draft.of("13", 1, 12, "월").state == NumberInput.STATE_RANGE
+            && NumberInput.Draft.of("13", 1, 12, "월").message.contains("1~12")
+            && NumberInput.Draft.of(" 12 ", 1, 12, "월").valid
+            && NumberInput.Draft.of(" 12 ", 1, 12, "월").message.isEmpty()
+            && NumberInput.Draft.of("abc", 1, 12, "월").state == NumberInput.STATE_INVALID
+            && !NumberInput.Draft.of("12", 1, 12, "월").dirty(12)
+            && NumberInput.Draft.of("13", 1, 12, "월").dirty(12));
+    ok("v0.4.6 NumberInput.Draft.ofDecimal: 15.5 유효 · 366 RANGE · 제어 문자 제거·18자 상한",
+        NumberInput.Draft.ofDecimal("15.5", 0, 365, "연간 유급휴가(일)").valid
+            && NumberInput.Draft.ofDecimal("366", 0, 365, "연간 유급휴가(일)").state == NumberInput.STATE_RANGE
+            && NumberInput.Draft.ofDecimal("366", 0, 365, "연간 유급휴가(일)").message.contains("0~365")
+            && NumberInput.draftText("1\u00012\u007f").equals("12")
+            && NumberInput.draftText(repeat("9", 40)).length() == NumberInput.MAX_DRAFT_CHARS
+            && numSrc.contains("public static final class Draft"));
+    ok("v0.4.6 Draft 보존 소스 계약: 계산기 지도(calcIntDrafts·calcMoneyDrafts·calcDraftsRestored) · onSaveInstanceState/복원 · 열린 폼 캐처(adj/wp/scan)",
+        mainSrc.contains("calcIntDrafts") && mainSrc.contains("calcMoneyDrafts") && mainSrc.contains("calcDraftsRestored")
+            && mainSrc.contains("saveCalcDrafts()") && mainSrc.contains("out.putBundle(\"calcDrafts\"")
+            && mainSrc.contains("out.putBundle(\"formDraft\"") && mainSrc.contains("activeDialogFormDraft")
+            && mainSrc.contains("takeFormDraft(\"adj\")") && mainSrc.contains("takeFormDraft(\"wp\")")
+            && mainSrc.contains("takeFormDraft(\"scan\")") && mainSrc.contains("reopenFormFromDraft")
+            && mainSrc.contains("NumberInput.Draft.of(raw(), min, max, label)")
+            && mainSrc.contains("MoneyInput.Draft.of(raw(), min, max, label)")
+            && mainSrc.contains("restoreIntDraft") && mainSrc.contains("restoreMoneyDraft")
+            && mainSrc.contains("rememberIntDraft") && mainSrc.contains("rememberMoneyDraft"));
+
+    // ---- [3] 금액 입력칸 전수 배선 (MoneyCheck)
+    ok("v0.4.6 MoneyCheck 적용(입금·추가 지급·계산기·스캔·근무지): 상한 인자와 requireMoney 호출",
+        mainSrc.contains("attachMoneyCheck(card, depositEdit, 1L, PayStore.MAX_ADJUSTMENT_AMOUNT, \"입금 금액\", false);")
+            && mainSrc.contains("attachMoneyCheck(content, amountEdit, 1L, PayStore.MAX_ADJUSTMENT_AMOUNT, \"금액\", false);")
+            && mainSrc.contains("attachMoneyCheck(body, monthlyEdit, 0L, PayStore.MAX_BASE_SALARY, \"월급\", true, \"calc.monthly\");")
+            && mainSrc.contains("attachMoneyCheck(body, avgMonthlyEdit, 0L, PayStore.MAX_BASE_SALARY, \"평균 월급\", true, \"calc.avgMonthly\");")
+            && mainSrc.contains("attachMoneyCheck(body, avgDailyEdit, 0L, PayStore.MAX_BASE_SALARY, \"1일 평균임금\", true, \"calc.avgDaily\");")
+            && mainSrc.contains("attachMoneyCheck(body, annualBonusEdit, 0L, PayStore.MAX_BASE_SALARY, \"연간 상여금\", true, \"calc.bonus\");")
+            && mainSrc.contains("attachMoneyCheck(body, annualLeaveEdit, 0L, PayStore.MAX_BASE_SALARY, \"연간 연차수당\", true, \"calc.leaveAllow\");")
+            && mainSrc.contains("attachMoneyCheck(body, excludeEdit, 0L, PayStore.MAX_BASE_SALARY, \"제외 금액\", true, \"calc.exclude\");")
+            && mainSrc.contains("attachMoneyCheck(body, raiseEdit, 0L, PayStore.MAX_BASE_SALARY, \"월급 인상 예정액\", true, \"calc.raise\");")
+            && mainSrc.contains("attachMoneyCheck(body, netTargetEdit, 0L, PayStore.MAX_BASE_SALARY, \"목표 실수령액\", true, \"calc.netTarget\");")
+            && mainSrc.contains("attachMoneyCheck(body, hourlyRateEdit, 0L, PayStore.MAX_HOURLY_WAGE, \"시급\", true, \"calc.hourlyRate\");")
+            && mainSrc.contains("attachMoneyCheck(content, wageEdit, 1L, PayStore.MAX_HOURLY_WAGE, \"시급\", false);")
+            && mainSrc.contains("attachMoneyCheck(content, mealEdit, 0L, PayStore.MAX_ALLOWANCE, \"식대·수당\", true);")
+            && mainSrc.contains("attachMoneyCheck(hourlySection, wageEdit, 1L, PayStore.MAX_HOURLY_WAGE, \"시급\", false);")
+            && mainSrc.contains("attachMoneyCheck(hourlySection, mealEdit, 0L, PayStore.MAX_ALLOWANCE, \"식대·수당\", true);")
+            && mainSrc.contains("attachMoneyCheck(salarySection, salaryEdit, 1L, PayStore.MAX_BASE_SALARY, \"월 기본급\", false);")
+            && mainSrc.contains("attachMoneyCheck(salarySection, allowEdit, 0L, PayStore.MAX_FIXED_ALLOWANCE, \"월 고정 수당\", true);")
+            && mainSrc.contains("attachMoneyCheck(salarySection, fixedMealEdit, 0L, PayStore.MAX_FIXED_ALLOWANCE, \"월 비과세 식대\", true);")
+            && mainSrc.contains("attachMoneyCheck(salarySection, autoWageEdit, 0L, PayStore.MAX_HOURLY_WAGE, \"통상시급\", true);")
+            && mainSrc.contains("attachMoneyCheck(content, absentEdit, 0L, PayStore.MAX_ALLOWANCE, \"결근 차감\", true);")
+            && mainSrc.contains("attachMoneyCheck(content, goalEdit, 0L, PayStore.MAX_MONTHLY_GOAL, \"월 목표 실수령액\", true);")
+            && mainSrc.contains("requireMoney(depositCheck)") && mainSrc.contains("requireMoney(amountCheck)")
+            && mainSrc.contains("requireMoney(scanWageCheck)") && mainSrc.contains("requireMoney(scanMealCheck)")
+            && mainSrc.contains("requireMoney(wpSalaryCheck)") && mainSrc.contains("requireMoney(wpWageCheck)")
+            && mainSrc.contains("requireMoney(wpMealCheck)") && mainSrc.contains("requireMoney(wpAbsentCheck)")
+            && mainSrc.contains("requireMoney(wpGoalCheck)"));
+    ok("v0.4.6 침묵 클램프 제거: MainActivity에 Math.min(PayStore.MAX_*·parseMoney 호출이 남아 있지 않다",
+        !mainSrc.contains("Math.min(PayStore.MAX_") && !mainSrc.contains(", parseMoney(")
+            && mainSrc.contains("long amt = depositCheck.value();")
+            && mainSrc.contains("w.hourlyWage = scanWageCheck.value();"));
+    ok("v0.4.6 금액 칸 라이브 미리보기는 잘못된 글자를 계산에 쓰지 않는다(valueOrZero)",
+        mainSrc.contains("monthlyCheck.valueOrZero()") && mainSrc.contains("avgMonthlyCheck.valueOrZero()")
+            && mainSrc.contains("excludeCheck.valueOrZero()") && mainSrc.contains("wpWageCheck.valueOrZero()")
+            && mainSrc.contains("wpFixedMealCheck.valueOrZero()") && mainSrc.contains("netTargetCheck.valueOrZero()")
+            && mainSrc.contains("hourlyRateCheck.valueOrZero()")
+            && mainSrc.contains("long valueOrZero() {"));
+
+    // ---- [4] TabBarMath.crossedBoundary 같은 칸 오인 햅틱 수정
+    eq("v0.4.6 crossedBoundary: 같은 칸 안 이동(1.1→1.9)은 경계 아님(-1) · 실제 경계 통과만 2/1",
+        "-1/2/2/1/1/-1/-1",
+        TabBarMath.crossedBoundary(1.1f, 1.9f) + "/" + TabBarMath.crossedBoundary(1.9f, 2.05f) + "/"
+            + TabBarMath.crossedBoundary(2.05f, 1.9f) + "/" + TabBarMath.crossedBoundary(0.99f, 1.0f) + "/"
+            + TabBarMath.crossedBoundary(0.4f, 1.0f) + "/" + TabBarMath.crossedBoundary(Float.NaN, 2f) + "/"
+            + TabBarMath.crossedBoundary(1f, 1f));
+    ok("v0.4.6 경계 햅틱 상수 45ms · 드래그에서 crossedBoundary 사용 · NaN 좌표 방어",
+        TabBarMath.BOUNDARY_HAPTIC_MIN_MS == 45L
+            && tabSrc.contains("int crossed = TabBarMath.crossedBoundary(pillPos, next);")
+            && tabSrc.contains("now - lastBoundaryTickMs >= TabBarMath.BOUNDARY_HAPTIC_MIN_MS")
+            && tabSrc.contains("if (Float.isNaN(x) || Float.isNaN(ev.getY())) return true;")
+            && tabSrc.contains("private long lastBoundaryTickMs;"));
+
+    // ---- [5] AppUpdater 태그 Location·수동 5홉·summarizeLine·formatBytes
+    ok("v0.4.6 AppUpdater.isAllowedTagLocation: 이 저장소 /releases/tag/ 경로만 허용",
+        AppUpdater.isAllowedTagLocation("/WaraGe/PayCal/releases/tag/v0.4.6")
+            && AppUpdater.isAllowedTagLocation("https://github.com/WaraGe/PayCal/releases/tag/v0.4.6")
+            && AppUpdater.isAllowedTagLocation("/WaraGe/PayCal/releases/tag/v0.4.6?x=1")
+            && !AppUpdater.isAllowedTagLocation("//evil.example/WaraGe/PayCal/releases/tag/v9.9.9")
+            && !AppUpdater.isAllowedTagLocation("/Other/Repo/releases/tag/v1")
+            && !AppUpdater.isAllowedTagLocation("https://github.com/Other/Repo/releases/tag/v1")
+            && !AppUpdater.isAllowedTagLocation("https://github.com/WaraGe/PayCal/../../Other/Repo/releases/tag/v1")
+            && !AppUpdater.isAllowedTagLocation("http://github.com/WaraGe/PayCal/releases/tag/v0.4.6")
+            && !AppUpdater.isAllowedTagLocation(" https://github.com/WaraGe/PayCal/releases/tag/v0.4.6")
+            && !AppUpdater.isAllowedTagLocation("https://user@github.com/WaraGe/PayCal/releases/tag/v0.4.6")
+            && !AppUpdater.isAllowedTagLocation("https://github.com:8443/WaraGe/PayCal/releases/tag/v0.4.6")
+            && !AppUpdater.isAllowedTagLocation("/WaraGe/PayCal/releases/tag/v0.4.6\u200B")
+            && !AppUpdater.isAllowedTagLocation(null));
+    ok("v0.4.6 AppUpdater.hasSafePath: dot segment 거부 · 안전한 경로만",
+        AppUpdater.hasSafePath("/WaraGe/PayCal/releases/tag/v0.4.6")
+            && !AppUpdater.hasSafePath("/WaraGe/PayCal/../Other/releases/tag/v1")
+            && !AppUpdater.hasSafePath("/WaraGe/./PayCal/releases/tag/v1")
+            && !AppUpdater.hasSafePath("relative")
+            && !AppUpdater.hasSafePath("/a b"));
+    boolean redirectApiOk;
+    try {
+      redirectApiOk = AppUpdater.safeRedirectUrl("https://api.github.com/repos/WaraGe/PayCal/releases/latest", "//evil.example/releases/tag/v9") == null
+          && "https://api.github.com/repos/WaraGe/PayCal/releases/latest".equals(
+              AppUpdater.safeRedirectUrl("https://api.github.com/repos/WaraGe/PayCal/releases/latest", "/repos/WaraGe/PayCal/releases/latest"));
+    } catch (Exception e) {
+      redirectApiOk = false;
+    }
+    ok("v0.4.6 API 리다이렉트: protocol-relative //evil 거절 · 같은 호스트 상대 경로 허용 · MAX_REDIRECT_HOPS=5",
+        redirectApiOk && AppUpdater.MAX_REDIRECT_HOPS == 5
+            && updSrc.contains("for (int hop = 0; hop < MAX_REDIRECT_HOPS; hop++)")
+            && updSrc.contains("if (isAllowedTagLocation(location))")
+            && countOccurrences(updSrc, "MAX_REDIRECT_HOPS") >= 4);
+    eq("v0.4.6 AppUpdater.summarizeLine: 정제한 줄을 ·로 이은 한 줄 요약(빈 입력 빈 문자열)",
+        "• 항목1 · • 항목2/", AppUpdater.summarizeLine("- 항목1\n- 항목2", 100) + "/" + AppUpdater.summarizeLine("  \n", 50));
+    ok("v0.4.6 AppUpdater.summarizeLine: maxChars 상한과 말줄임 유지",
+        AppUpdater.summarizeLine("- 아주 긴 항목 ".concat(repeat("가", 80)), 20).length() <= 20
+            && AppUpdater.summarizeLine("- 아주 긴 항목 ".concat(repeat("가", 80)), 20).endsWith("…"));
+    ok("v0.4.6 AppUpdater.formatBytes: 십진 KB/MB/GB/TB · 이진 단위 없음 · 음수 빈 문자열",
+        "999 B".equals(AppUpdater.formatBytes(999))
+            && "1.00 KB".equals(AppUpdater.formatBytes(1000))
+            && "9.93 MB".equals(AppUpdater.formatBytes(9_933_593L))
+            && "1.00 GB".equals(AppUpdater.formatBytes(1_000_000_000L))
+            && "1.50 TB".equals(AppUpdater.formatBytes(1_500_000_000_000L))
+            && "".equals(AppUpdater.formatBytes(-1L))
+            && !AppUpdater.formatBytes(9_933_593L).contains("MiB"));
+
+    // ---- [6] UpdateCenter·카드 소스 계약 (latestApkSize·pendingMeta·릴리스 노트·APK 크기)
+    ok("v0.4.6 UpdateCenter: latest_apk_size 저장·latestApkSize · PendingMeta/pendingMeta(getPackageArchiveInfo)",
+        ucSrc.contains("static final String KEY_LATEST_SIZE = \"latest_apk_size\";")
+            && ucSrc.contains("static long latestApkSize(Context c)")
+            && ucSrc.contains("static final class PendingMeta")
+            && ucSrc.contains("static PendingMeta pendingMeta(Context c, String fileName)")
+            && ucSrc.contains("putLong(KEY_LATEST_SIZE, apkSize)")
+            && ucSrc.contains("getPackageArchiveInfo"));
+    ok("v0.4.6 UPDATE 카드: 릴리스 노트 요약·APK 크기(MB)·대기 APK 정보 표시",
+        mainSrc.contains("AppUpdater.summarizeLine(UpdateCenter.latestBody(this), UPDATE_NOTES_MAX_CHARS)")
+            && mainSrc.contains("\"릴리스 노트: \" + notes")
+            && mainSrc.contains("\"APK 크기: \" + AppUpdater.formatBytes(apkSize)")
+            && mainSrc.contains("UpdateCenter.pendingMeta(this, pending)")
+            && mainSrc.contains("\"대기 APK 정보: \""));
+
+    // ---- [7] 360dp 달력 칸 글자 맞춤
+    eq("v0.4.6 HomeCalendar.fitCellText: 글자 예산 초과만 …로 자름 · 0 이하는 그대로",
+        "연+1…/연+2/abc",
+        HomeCalendar.fitCellText("연+12.5", 4) + "/" + HomeCalendar.fitCellText("연+2", 4) + "/"
+            + HomeCalendar.fitCellText("abc", 0));
+    eq("v0.4.6 HomeCalendar.cellPayLabel: 기본 12.5만 · 3자 13만 · 4자 1.2억 · 0원은 빈 문자열",
+        "12.5만/13만/1.2억/",
+        HomeCalendar.cellPayLabel(125_000L, 10) + "/" + HomeCalendar.cellPayLabel(125_000L, 3) + "/"
+            + HomeCalendar.cellPayLabel(123_456_789L, 4) + "/" + HomeCalendar.cellPayLabel(0L, 5));
+    ok("v0.4.6 NarrowLayout.calendarCellTextMaxChars: 360dp 8sp 1.0×=8자 · 1.2×=7자 · 800dp ≥10자",
+        NarrowLayout.calendarCellTextMaxChars(360, 1f, 8f) == 8
+            && NarrowLayout.calendarCellTextMaxChars(360, 1.2f, 8f) == 7
+            && NarrowLayout.calendarCellTextMaxChars(800, 1f, 9.5f) >= 10);
+    ok("v0.4.6 달력 칸 소스: 글자 예산으로 연장 태그·예상 금액 줄이고 ellipsize 추가",
+        mainSrc.contains("NarrowLayout.calendarCellTextMaxChars(widthDp, fit.fontScale, fit.chipTextSp)")
+            && mainSrc.contains("HomeCalendar.cellPayLabel(cell.pay, payMaxChars)")
+            && mainSrc.contains("HomeCalendar.fitCellText(extraTag, chipMaxChars)")
+            && mainSrc.contains("ot.setEllipsize(TextUtils.TruncateAt.END);")
+            && mainSrc.contains("pay.setEllipsize(TextUtils.TruncateAt.END);"));
+
+    // ---- [8] 5초 되돌리기 연속 입력 경합 보호
+    PayData ud = new PayData();
+    ud.workplaces.add(new Workplace("w1", "카페", 1, 10_320L));
+    ud.shifts.add(new Shift("s1", "w1", "2026-12-28", 9 * 60, 15 * 60, 0));
+    HomeCalendar.QuickResult ua = HomeCalendar.addOvertime(ud, "2026-12-28", "w1");
+    HomeCalendar.QuickResult ub = HomeCalendar.addOvertime(ud, "2026-12-28", "w1");
+    Shift us = ud.shift("s1");
+    ok("v0.4.6 되돌리기 경합: 연속 [연장 +] 두 번 → 19:00 · 오래된 되돌리기는 거절하고 시각을 지킨다",
+        ua.ok && ub.ok && us != null && us.endMin == 19 * 60 && !HomeCalendar.undo(ud, ua.undo) && us.endMin == 19 * 60);
+    ok("v0.4.6 되돌리기: 최신 연장은 17:00으로 되돌린다", HomeCalendar.undo(ud, ub.undo) && us.endMin == 17 * 60);
+    HomeCalendar.QuickResult un = HomeCalendar.addNormal(ud, "2026-12-29", "w1");
+    Shift added = un.shift == null ? null : ud.shift(un.shift.id);
+    ok("v0.4.6 되돌리기: 정상 추가 뒤 다른 경로로 바뀐 근무는 지우지 않고 거절",
+        un.ok && added != null);
+    if (added != null) added.endMin = 16 * 60;
+    ok("v0.4.6 되돌리기 경합: 추가 근무가 바뀐 뒤에는 되돌리기 거절",
+        added != null && !HomeCalendar.undo(ud, un.undo) && ud.shift(added.id) != null);
+
+    // ---- [9] 문서·버전 (v0.4.6)
+    ok("v0.4.6 문서: CHANGELOG v0.4.6 절 · docs/releases/v0.4.6.md · SOURCES 43절 · README 6개 언어",
+        changelog.contains("## v0.4.6 — 2026-12-29")
+            && changelog.indexOf("## v0.4.6 —") < changelog.indexOf("## v0.4.5 —")
+            && rel046.contains("최대 100,000,000원") && rel046.contains("MoneyCheck") && rel046.contains("Draft")
+            && rel046.contains("v0.4.7 개선 후보") && rel046.contains("실기기 미검증")
+            && sources.contains("## 43. 금액 입력칸")
+            && read("AndroidManifest.xml").contains("android:versionCode=\"46\"")
+            && read("AndroidManifest.xml").contains("android:versionName=\"0.4.6\"")
+            && AppUpdater.USER_AGENT.equals("PayCal/0.4.6"));
+  }
+
 }

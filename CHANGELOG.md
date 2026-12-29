@@ -1,5 +1,41 @@
 # PayCal — Changelog
 
+## v0.4.6 — 2026-12-29
+
+`versionCode 46`. **금액 입력칸 전수 검증(MoneyCheck — 상한 초과·음수·비숫자 인라인 오류 + 저장 차단) + 입력 초안(Draft) 보존 + 교차 패치(PadCTS v1.3.0·PadFont v1.3.0·NextStop v0.1.22·SmoothOS v0.3.9) + 360dp 달력 칸 글자 맞춤 + 원탭 되돌리기 경합 보호** — v0.4.5 보고의 v0.4.6 후보 ①(금액 칸 상한 초과 안내)을 반영하고, 모든 금액 입력칸이 상한(`PayStore.MAX_*`)을 넘는 값을 조용히 상한값으로 바꿔 저장하던 것을 **"최대 100,000,000원까지 입력할 수 있습니다" 인라인 오류 + 토스트 + 저장 차단**으로 바꿨습니다. 기능·데이터·권한 2개·불투명 다이얼로그·아이콘 5종·서명키(v3 전용)·순수 `#FFFFFF`/`#000000` 단색 배경·선명한 크리스탈 유리 하단바는 그대로입니다.
+
+### 1. 금액 입력칸 전수 검증 — `MoneyInput` 확장 + `MoneyCheck`
+- **순수 Java `MoneyInput` 확장**: `state(raw, min, max)`(EMPTY/VALID/INVALID/RANGE), `isValid`, `value`, `errorText(raw, label, min, max)` — ASCII 숫자와 천 단위 쉼표·끝의 「원」만 받고, 문자·소수점·전각/아랍어 숫자는 비숫자 오류, 음수는 "0원보다 작을 수 없습니다", 상한 초과는 "최대 100,000,000원까지 입력할 수 있습니다", 하한 미만은 "최소 1원 이상이어야 합니다", 빈 칸은 "값을 입력해 주세요"로 구분합니다. 18자리 초과·`Long` 범위 초과도 상한 초과로 처리합니다. 기존 `parse`·`clamp`·`parseClamped`는 백업·옛 경로 호환용으로 유지합니다.
+- **`MainActivity.MoneyCheck`·`attachMoneyCheck`·`requireMoney`**: 입력 중 인라인 오류 줄을 바로 갱신하고, 저장·추가·반영 직전 `requireMoney`가 오류를 다시 보이며 토스트로 알리고 차단합니다. 잘못된 금액은 계산 미리보기에도 쓰지 않습니다(`valueOrZero`).
+- **적용 위치(전수)**: 입금 기록 추가(1~100,000,000원) · 추가 지급·차감 금액(1~100,000,000원) · 연봉·퇴직금 간편 계산 월급 · 퇴직금 정밀 계산 평균 월급·1일 평균임금·연간 상여금·연간 연차수당·제외 금액·인상 예정액 · 목표 실수령액 역산 · 시급 환산 · 스캔 확인 시급·식대 · 근무지 시급·식대·월 기본급·월 고정 수당·월 비과세 식대·통상시급·결근 차감·월 목표 실수령액. 모든 `Math.min(PayStore.MAX_*, parseMoney(...))` 침묵 클램프와 `parseMoney` 호출을 없앴습니다.
+- **빠른 금액 칩·단축 입력**: 최저시급 빠른 칩(2026 10,320원·2027 10,700원)과 추가 지급 프리셋 칩은 같은 `EditText`에 글자를 넣어 같은 TextWatcher 검증을 탑니다. 이번 버전 기준 별도의 `[−][+]` 금액 스텝 버튼은 없으므로(숫자 스텝은 날짜·시간 휠에만 있음) 새 스텝을 만들지 않고 기존 칩 경로를 검증으로 고정했습니다.
+
+### 2. 입력 초안(Draft) 보존 — `NumberInput.Draft`·`MoneyInput.Draft`
+- **순수 Java 초안 클래스**: `NumberInput.Draft.of/ofDecimal`(raw·state·message·valid·dirty), `MoneyInput.Draft.of` — 제어 문자를 버리고 최대 글자 수만큼만 보관하며 검증 전 원문과 오류를 함께 들고 있습니다.
+- **메인 계산기 칸(연봉·퇴직금·목표 실수령·시급 환산) 11개**: `calcIntDrafts`·`calcMoneyDrafts`에 초안을 보관해 탭 이동·`render()`·`onPause`·`onConfigurationChanged`(언어/테마)·`recreate()`·`onSaveInstanceState` 재생성에도 입력 중 글자와 인라인 오류를 복원합니다(저장 전에는 값으로 적용하지 않음).
+- **열린 입력 폼 3종**: 추가 지급·차감(`adj`)·근무지(`wp`)·스캔 확인(`scan`) 폼이 `activeDialogFormDraft`로 입력 중 글자를 잡아 두고, 야간/주간 테마 전환(`rethemeOpenDialog`)과 액티비티 재생성(`onSaveInstanceState` → `restoreOpenDialogs`) 뒤에도 같은 글자·오류로 다시 엽니다.
+
+### 3. 교차 패치 (PadCTS v1.3.0·PadFont v1.3.0·NextStop v0.1.22·SmoothOS v0.3.9)
+- **`TabBarMath.crossedBoundary` 같은 칸 오인 햅틱 수정**: 끌고 있는 알약이 이동할 때 `Math.floor(prev) != Math.floor(next)`로 **실제로 탭 경계를 넘을 때만**(`BOUNDARY_HAPTIC_MIN_MS=45` 간격) 가벼운 `CLOCK_TICK`을 울립니다. 같은 칸 안 이동(1.1→1.9)은 울리지 않습니다. `ACTION_MOVE`의 NaN 좌표도 알약을 첫 탭으로 끌어당기지 않습니다. `scaleRectInside`·`isTapWithin`·`elasticScale` NaN 방어는 v0.4.4 그대로 유지(회귀 고정).
+- **`AppUpdater` 태그 `Location` 검증·수동 5홉**: `isAllowedTagLocation`·`hasSafePath`로 이 저장소(`WaraGe/PayCal`)의 `/releases/tag/` 경로만 허용 — protocol-relative `//evil.example/...`, 다른 저장소 `/Other/Repo/...`, `..` 구간, 공백·제어/형식 문자를 거절합니다. `fetchLatestTag`가 리다이렉트를 최대 5홉(`MAX_REDIRECT_HOPS`)까지 직접 따라가며 모든 홉을 `isAllowedUpdateUrl`로 검증합니다. API 확인의 수동 5홉·`safeRedirectUrl`도 같은 상수를 씁니다.
+- **업데이트 카드 정보**: `AppUpdater.summarizeLine`(릴리스 노트를 ` · `로 이은 한 줄 요약)·`formatBytes`(십진 `KB`/`MB`/`GB`/`TB`만, 이진 단위 금지), `UpdateCenter.latestApkSize`(`latest_apk_size` 저장), `PendingMeta`/`pendingMeta`(대기 APK의 `getPackageArchiveInfo` 버전명·버전 코드·최소 SDK·바이트 크기)를 UPDATE 카드에 표시합니다.
+
+### 4. 홈 달력·원탭 기록 다듬기
+- **360dp 좁은 화면 글자 맞춤**: `NarrowLayout.calendarCellTextMaxChars`(칸 내용 폭 ÷ 0.65×sp×배율)로 칸 글자 수 예산을 잡고, 연장 태그는 `HomeCalendar.fitCellText`로 줄이며 최대 `…`로 자릅니다. 예상 금액은 `HomeCalendar.cellPayLabel`이 기본 `12.5만` 표기를 유지하되 예산을 넘으면 `13만`·`1.2억`·`…` 순으로 줄입니다. 연장·금액 줄에 `ellipsize=END`를 더했습니다.
+- **5초 [되돌리기] 연속 입력 경합 보호**: `HomeCalendar.Undo`에 원탭 기록이 만든 결과 상태(`newStartMin/newEndMin/newBreakMinutes/newSpecialWork`)를 기록하고, `undo()`는 근무가 그 뒤 다른 입력으로 바뀌었으면 엉뚱한 값을 덮어쓰지 않고 거절합니다. 빠른 연속 [연장 +] 뒤에는 최신 되돌리기만 유효합니다.
+
+### 5. 저장·검증
+- JVM 단위 테스트 **2,874/2,874 PASS** (기존 2,841 유지 + v0.4.6 회귀, `v046Audit`). 검사: MoneyInput 상태·문구·초안, NumberInput.Draft, crossedBoundary(같은 칸 −1·경계 통과), AppUpdater 태그 Location(protocol-relative·다른 저장소·`..` 거절)·5홉, summarizeLine·formatBytes, UpdateCenter/카드 소스 계약, cellPayLabel·fitCellText·360dp 글자 예산, Undo 경합 거절, Draft 보존 소스 계약.
+- 매니페스트 `versionCode 46` / `versionName 0.4.6`, `AppUpdater.USER_AGENT` `PayCal/0.4.6`, `AppFacts.FEATURE_SUMMARY`, `docs/releases/v0.4.6.md`, `docs/SOURCES.md` 43절, 6개 언어 README v0.4.6·`PayCal-0.4.6.apk`.
+- 릴리스 자산 `PayCal-0.4.6.apk`(9,941,785 bytes = 9.94 MB, 1 MB = 1,000,000 B, SHA-256 `00421180…f87925`) — GitHub Releases `Latest`.
+- 기존 `/workspace/paycal-keystore/` 서명키 재사용(SHA-256 `ace365e5…6470`)·APK Signature Scheme v3 전용·권한 2개(`INTERNET`, `REQUEST_INSTALL_PACKAGES`) 그대로. 용량 표기는 `KB`/`MB`/`GB`만 사용합니다.
+- **실기기 미검증**: OPD2515에서의 금액 칸 인라인 오류 표시·키보드 동작, 초안 복원(테마 전환·재생성), 360dp 달력 칸 금액·태그 표시, 드래그 경계 햅틱 체감, 업데이트 카드 정보 표시는 이 빌드 환경(KVM·에뮬레이터 없음)에서 실행 검증하지 못했습니다.
+
+### v0.4.7 개선 후보
+1. **실기기 금액 칸 감각 다듬기**: 금액 스텝 버튼 `[−][+]`(1만 원/10만 원)과 단축 금액 칩(＋5만·＋10만)을 `MoneyCheck` 위에 얹어 원탭 보정.
+2. **업데이트 카드 릴리스 링크·설치 요약**: `UpdateCenter.latestUrl`을 카드에 열린 링크로 보여 주고, 대기 APK 설치 요약(짧은 SHA + 서명 일치)과 릴리스 페이지 열기 버튼 추가.
+3. **홈 「지난주 복사」·D-day 탭 이동**: 같은 요일 연속 반복을 한 번에 채우는 칩과 급여일 D-day 탭 시 급여 탭 이동(v0.4.4 후보 ③ 계속).
+
 ## v0.4.5 — 2026-12-29
 
 `versionCode 45`. **날짜·시간 직접 입력(휠 + 숫자 탭 키패드) + 범위 밖 값 오류 차단 + 홈 월 요약 1줄** — 성욱님 지시("paycal은 날짜랑 시간 눌릴때 선택 가능하셔나 한칸씩 위아래로 선택 가능한 섹션 추가했지? 전부다 그 기능이 들어가야한다? 눌려서 숫자편집도 가능하게해야해. 예를들면 13월이나 32일 이상눌리면 잘못됬다고 알려줘야하고.")를 모든 날짜·시간·숫자 칸에 반영하고, PadCTS v1.2.8·PadGuard v0.2.5 교차 패치와 홈 월 띠 1줄 요약을 더했습니다. 기능·데이터·권한 2개·불투명 다이얼로그·아이콘 5종·서명키(v3 전용)·순수 `#FFFFFF`/`#000000` 캔버스·선명한 크리스탈 유리 하단바는 그대로입니다.

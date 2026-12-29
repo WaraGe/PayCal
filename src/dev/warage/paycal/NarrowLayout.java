@@ -347,6 +347,20 @@ public final class NarrowLayout {
   }
 
   /**
+   * v0.4.6: 달력 칸 한 줄에 들어가는 글자 수 예산 — 칸 내용 폭을 글자 폭(보수적으로 0.65×sp×배율)으로
+   * 나눈 값이다(최소 3자). 360dp（내용 폭 약 44.86dp）· 8sp · 1.0배 → 8자, 1.2배 → 7자.
+   * 360dp 좁은 칸에서 예상 금액({@code 1234.5만})·연장 태그({@code 연+12.5})가 잘리지 않게 줄이는 데 씄는다.
+   */
+  public static int calendarCellTextMaxChars(int screenWidthDp, float systemFontScale, float textSp) {
+    float scale = FontScale.clamped(systemFontScale, FontScale.CONTROL_MAX);
+    float sp = Math.max(4f, textSp) * scale;
+    float charW = sp * 0.65f;
+    if (charW <= 0f) return 0;
+    int n = (int) Math.floor(calendarCellContentWidthDp(screenWidthDp) / charW);
+    return Math.max(3, n);
+  }
+
+  /**
    * Width left for the text of a shift chip (e.g. "12.5h" / "결근") in the compact or regular
    * cell: cell content − chip padding (1+2 compact, 2+3 regular) − colour bar (2/3) − text gap.
    */

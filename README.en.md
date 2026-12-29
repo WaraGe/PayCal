@@ -8,18 +8,18 @@
 
 Record shifts on a calendar to estimate wages, allowances, deductions and take-home pay for each workplace in South Korea.
 
-Current version: **v0.4.5** (`versionCode 45`) · package `dev.warage.paycal` · license GPL-3.0-only
+Current version: **v0.4.6** (`versionCode 46`) · package `dev.warage.paycal` · license GPL-3.0-only
 
-**New in v0.4.5**: Date and time pickers now share one direct-entry design. The date picker adds **year, month and day number wheels** alongside the calendar — spin the wheels one step at a time, tap a number to type it with the keypad, or tap a day in the calendar; the time picker (hour 00–23, minute 00–59) and the calendar's year·month picker work the same way. Entering an out-of-range or impossible value — **month 13 or 0, day 32 or 0, Feb 29 in a non-leap year, Feb 30, Apr 31, 24:00, 25:00, 60 minutes or non-digits** — shows an inline error and a toast while typing and when pressing OK, and blocks confirm/save (no more silently clamping to 1–12 or 0–23). The remaining numeric fields in Settings, shift editing, severance, deposits and scan (break minutes, pay-period start day, payday, monthly days off, annual leave, etc.) use the same `NumberInput` range check. The home month band gains a one-line compact summary of **vs. last month, goal progress and payday D-day**. Cross-patches from PadCTS v1.2.8 and PadGuard v0.2.5 fix crystal glass `setAlpha` overwriting the translucent alpha, sanitize update release notes and validate `html_url`/URL backslashes, and align the landscape top bar to the 960dp page.
+**New in v0.4.6**: Every money field — deposits, allowances, bonuses, net-pay target, hourly wage, meal allowance, base salary and absence deduction — is now validated. A value above its cap (`PayStore.MAX_*`, e.g. 100,000,000 KRW), negative, or non-numeric shows an **inline error and a toast and blocks saving** ("최대 100,000,000원까지 입력할 수 있습니다") instead of silently clamping. Text you are typing and its error are kept as a **draft (Draft)** across tab switches, re-renders, recreation and theme/language changes. Calendar cell amounts and tags on 360 dp screens are shortened to `13만`·`1.2억`·`…`, and the 5-second Undo refuses to overwrite a shift that changed in the meantime.
 
-**Also in v0.4.5**: one-tap Undo, keeping the day after a month swipe, the clear crystal glass tab bar (0% blur, specular rim, top lens, 1.07× grab, haptics), the 5-rule spacing system, 2 permissions, opaque dialogs, 5 icons and the pure `#FFFFFF`/`#000000` canvas are unchanged.
+**Also in v0.4.6**: Cross patches from PadCTS v1.3.0, PadFont v1.3.0, NextStop v0.1.22 and SmoothOS v0.3.9 — boundary haptics only on a real slot change (`crossedBoundary`), rejection of protocol-relative `//evil` / other-repository / `..` tag Locations plus manual 5-hop redirect checks in the updater, and release-note summary, APK size (MB) and pending APK metadata on the update card. The full main calendar, one-tap recording & Undo, the clear crystal glass tab bar, 5-rule spacing, 2 permissions, opaque dialogs, 5 icons and the pure `#FFFFFF`/`#000000` canvas are unchanged.
 
 ## Download & install
 
 <div align="left">
 
-- Releases: <https://github.com/WaraGe/PayCal/releases/latest> — `PayCal-0.4.5.apk` and `PayCal-0.4.5.apk.sha256`
-- Release notes: [docs/releases/v0.4.5.md](docs/releases/v0.4.5.md)
+- Releases: <https://github.com/WaraGe/PayCal/releases/latest> — `PayCal-0.4.6.apk` and `PayCal-0.4.6.apk.sha256`
+- Release notes: [docs/releases/v0.4.6.md](docs/releases/v0.4.6.md)
 - Verify SHA-256 before installing. Signature: APK Signature Scheme v3 only (minSdk 28).
 
 </div>
@@ -110,7 +110,7 @@ set -a; . /workspace/paycal-keystore/keystore.env; set +a
 apksigner sign --ks "$PAYCAL_KEYSTORE" --ks-type JKS --ks-key-alias "$PAYCAL_KEY_ALIAS" \
   --ks-pass env:PAYCAL_STORE_PASS --key-pass env:PAYCAL_KEY_PASS \
   --v1-signing-enabled false --v2-signing-enabled false --v3-signing-enabled true \
-  --min-sdk-version 28 --out PayCal-0.4.5.apk paycal-unsigned.apk
+  --min-sdk-version 28 --out PayCal-0.4.6.apk paycal-unsigned.apk
 ```
 
 </div>

@@ -143,4 +143,69 @@ public final class NumberInput {
     if (v == Math.rint(v)) return String.valueOf((long) v);
     return String.valueOf(v);
   }
+
+  // ---------------------------------------------------------------- v0.4.6 입력 초안(Draft)
+
+  /** v0.4.6: 입력 초안 글자 상한 — 자릿수 검증이 거절하는 10자리 이상도 몇 자 더 보관해 오류를 복원한다. */
+  public static final int MAX_DRAFT_CHARS = 18;
+
+  /**
+   * v0.4.6 (NextStop v0.1.22 NumericInput.Draft·PadCTS v1.3.0 GlassOpacity.Draft 교차 패치):
+   * 입력칸에 치던 글자(초안)를 그대로 보관해 onPause·재생성·다시 그리기·언어/테마 전환 뒤에도
+   * <b>입력 중 글자와 인라인 오류</b>를 복원하기 위한 값이다. 검증 전 원문(빈 칸·범위 밖·비숫자)을
+   * 그대로 두며, 유효한 값이면 {@link #valid}가 true이고 {@link #message}는 빈 문자열이다.
+   */
+  public static final class Draft {
+    public final String raw;
+    public final int state;
+    public final String message;
+    public final boolean valid;
+
+    private Draft(String raw, int state, String message, boolean valid) {
+      this.raw = raw == null ? "" : raw;
+      this.state = state;
+      this.message = message == null ? "" : message;
+      this.valid = valid;
+    }
+
+    /** 정수 칸의 초안 — 원문을 다듬어 보관하고 검증 결과(상태·문구)를 함께 담는다. */
+    public static Draft of(String raw, int min, int max, String label) {
+      String r = draftText(raw);
+      int st = state(r, min, max);
+      String msg = st == STATE_VALID ? ""
+          : (st == STATE_EMPTY ? requiredText(label, min, max) : errorText(label, min, max));
+      return new Draft(r, st, msg, st == STATE_VALID);
+    }
+
+    /** 소수 칸의 초안 — 0.5일 단위 같은 소수 칸도 같은 규칙으로 보관한다. */
+    public static Draft ofDecimal(String raw, double min, double max, String label) {
+      String r = draftText(raw);
+      int st = decimalState(r, min, max);
+      String msg = st == STATE_VALID ? ""
+          : (st == STATE_EMPTY ? label + " 값을 입력해 주세요" : decimalErrorText(label, min, max));
+      return new Draft(r, st, msg, st == STATE_VALID);
+    }
+
+    /** 초안이 처음 값(저장된 값)과 달라 아직 저장되지 않았는지. */
+    public boolean dirty(int savedValue) {
+      if (!valid) return true;
+      return !raw.equals(String.valueOf(savedValue));
+    }
+  }
+
+  /**
+   * v0.4.6: 입력 초안으로 보관할 글자를 다듬는다 — 제어 문자(C0·DEL)를 버리고 최대
+   * {@value #MAX_DRAFT_CHARS}글자. 검증 전 원문(빈 칸·범위 밖·비숫자)을 그대로 두어 화면을 다시 그린 뒤에도
+   * 글자와 오류가 복원되게 한다.
+   */
+  public static String draftText(String raw) {
+    if (raw == null) return "";
+    StringBuilder sb = new StringBuilder();
+    for (int i = 0; i < raw.length() && sb.length() < MAX_DRAFT_CHARS; i++) {
+      char c = raw.charAt(i);
+      if (c < 0x20 || c == 0x7f) continue;
+      sb.append(c);
+    }
+    return sb.toString();
+  }
 }

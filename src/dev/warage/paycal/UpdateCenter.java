@@ -36,6 +36,8 @@ final class UpdateCenter {
   static final String KEY_LATEST_NAME = "latest_name";
   static final String KEY_LATEST_BODY = "latest_body";
   static final String KEY_LATEST_URL = "latest_html_url";
+  /** v0.4.6: 마지막 성공한 확인이 알려 준 APK 자산 크기(바이트, 모르면 0). */
+  static final String KEY_LATEST_SIZE = "latest_apk_size";
   static final String KEY_AVAILABLE = "available";
   static final String KEY_LAST_ERROR = "last_error";
   /** Whether the last check succeeded: a failed check retries after FAILED_RETRY_MS, not a day. */
@@ -160,6 +162,58 @@ final class UpdateCenter {
 
   static String latestBody(Context c) {
     return str(c, KEY_LATEST_BODY, "");
+  }
+
+  /** v0.4.6: 마지막 확인이 알려 준 APK 자산 크기(바이트). 모르면 0. */
+  static long latestApkSize(Context c) {
+    long v = num(c, KEY_LATEST_SIZE, 0L);
+    return v < 0L ? 0L : v;
+  }
+
+  /** v0.4.6: 캐시에 받아 둔 검증된 대기 APK 파일에서 읽은 메타데이터(네트워크·설치 없이). */
+  static final class PendingMeta {
+    final int minSdk;
+    final long versionCode;
+    final String versionName;
+    final long sizeBytes;
+
+    PendingMeta(int minSdk, long versionCode, String versionName, long sizeBytes) {
+      this.minSdk = minSdk;
+      this.versionCode = versionCode;
+      this.versionName = versionName == null ? "" : versionName;
+      this.sizeBytes = sizeBytes;
+    }
+  }
+
+  /**
+   * v0.4.6 (PadCTS v1.3.0·NextStop v0.1.22 교차 패치): 대기 APK의 매니페스트 메타(minSdk·버전 코드·이름)와
+   * 바이트 크기를 PackageManager.getPackageArchiveInfo로 읽는다. 안전한 이름이 아니거나 파일이 없으면
+   * null, 플랫폼이 읽지 못한 항목은 0/""로 둔다.
+   */
+  static PendingMeta pendingMeta(Context c, String fileName) {
+    if (fileName == null || !UpdateProvider.isSafeName(fileName)) return null;
+    File f = new File(UpdateProvider.updatesDir(c), fileName);
+    if (!f.isFile()) return null;
+    long size = f.length();
+    int minSdk = 0;
+    long code = 0L;
+    String versionName = "";
+    try {
+      PackageManager pm = c.getPackageManager();
+      PackageInfo info =
+          Build.VERSION.SDK_INT >= 33
+              ? pm.getPackageArchiveInfo(
+                  f.getAbsolutePath(), PackageManager.PackageInfoFlags.of(0))
+              : pm.getPackageArchiveInfo(f.getAbsolutePath(), 0);
+      if (info != null) {
+        if (info.applicationInfo != null) minSdk = info.applicationInfo.minSdkVersion;
+        if (Build.VERSION.SDK_INT >= 28) code = info.getLongVersionCode();
+        else code = info.versionCode;
+        versionName = info.versionName == null ? "" : info.versionName.trim();
+      }
+    } catch (RuntimeException ignored) {
+    }
+    return new PendingMeta(minSdk, code, versionName, size);
   }
 
   static String latestUrl(Context c) {
@@ -369,6 +423,8 @@ final class UpdateCenter {
                 newer = AppUpdater.isNewer(current, r.release.version);
                 ok = true;
                 release = r.release;
+                AppUpdater.Asset apkAsset = AppUpdater.pickApkAsset(r.release, r.release.version);
+                long apkSize = apkAsset == null ? 0L : apkAsset.size;
                 prefs(app)
                     .edit()
                     .putLong(KEY_LAST_CHECK, now)
@@ -376,6 +432,7 @@ final class UpdateCenter {
                     .putString(KEY_LATEST_NAME, r.release.name)
                     .putString(KEY_LATEST_BODY, r.release.body)
                     .putString(KEY_LATEST_URL, r.release.htmlUrl)
+                    .putLong(KEY_LATEST_SIZE, apkSize)
                     .putBoolean(KEY_AVAILABLE, newer)
                     .putBoolean(KEY_LAST_OK, true)
                     .putString(KEY_LAST_ERROR, "")

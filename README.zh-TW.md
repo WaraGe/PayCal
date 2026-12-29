@@ -8,18 +8,18 @@
 
 在月曆記錄班次，依工作地點估算韓國的薪資、津貼、扣款和實領金額。
 
-目前版本：**v0.4.5**（`versionCode 45`）· 套件名稱 `dev.warage.paycal` · 授權 GPL-3.0-only
+目前版本：**v0.4.6**（`versionCode 46`）· 套件名稱 `dev.warage.paycal` · 授權 GPL-3.0-only
 
-**v0.4.5 新功能**：日期與時間選擇統一支援**直接輸入數字**。日期選擇視窗新增**年·月·日數字滾輪**——上下滑動逐格選擇、點擊數字以鍵盤直接輸入，或在行事曆中點選日期；時間選擇（時 00~23·分 00~59）與行事曆的年·月選擇亦同。輸入**13月、0月、32日、0日、平年2月29日、2月30日、4月31日、24時、25時、60分或非數字**等超出範圍或不存在的值，在輸入時與按下[確認]時都會顯示**行內錯誤與提示並阻止確認/儲存**（不再像以前那樣悄悄調整為 1~12 或 0~23）。設定、班次編輯、退休金、入帳、掃描等其餘數字欄（休息時間·結算開始日·發薪日·固定休息日·年假等）也依同一 `NumberInput` 規則驗證。首頁月實領金額條新增**較上月·目標達成率·發薪日 D-day** 一行精簡摘要。PadCTS v1.2.8·PadGuard v0.2.5 交叉補丁修正了水晶玻璃 `setAlpha` 覆蓋半透明透明度、更新說明控制字元與 `html_url`/URL 反斜線驗證、橫屏頂欄 960dp 對齊。
+**v0.4.6 新功能**：從入帳、津貼、獎金、目標實領金額到時薪、餐補、基本工資、缺勤扣款，**所有金額輸入框**都會驗證。超過上限（`PayStore.MAX_*`，例如 100,000,000 韓元）、負數或非數字時，會**顯示行內錯誤和提示並阻止儲存·新增·套用**（"최대 100,000,000원까지 입력할 수 있습니다"），不再像以前那樣悄悄截到上限。正在輸入的文字和錯誤在切換標籤、重繪、重建、主題/語言切換後也以**輸入草稿（Draft）**恢復。360dp 窄螢幕日曆格的金额·標籤會依字數預算縮成 `13만`·`1.2억`·`…`，5 秒復原不會覆寫期間被其他輸入改過的班次。
 
-**v0.4.5 補充**：一鍵記錄復原、月份切換後保留日期、清晰水晶玻璃底部欄、5 大留白公式、2 個權限、不透明對話框、5 種圖示與純 `#FFFFFF`/`#000000` 畫布皆維持不變。
+**v0.4.6 補充**：PadCTS v1.3.0·PadFont v1.3.0·NextStop v0.1.22·SmoothOS v0.3.9 交叉補丁 — 只有真正跨越標籤邊界才響的觸感回饋（`crossedBoundary`）、拒絕協定相對 `//evil`·其他倉庫·`..` 路徑的更新標籤 Location 與手動 5 跳驗證、更新卡片上的版本說明摘要·APK 大小（MB）·待安裝 APK 中繼資料。清晰水晶玻璃底欄·5 大留白公式·2 個權限·不透明對話框·5 種圖示·純 `#FFFFFF`/`#000000` 畫布保持不變。
 
 ## 下載與安裝
 
 <div align="left">
 
-- Releases：<https://github.com/WaraGe/PayCal/releases/latest> — `PayCal-0.4.5.apk` 與 `PayCal-0.4.5.apk.sha256`
-- 版本說明：[docs/releases/v0.4.5.md](docs/releases/v0.4.5.md)
+- Releases：<https://github.com/WaraGe/PayCal/releases/latest> — `PayCal-0.4.6.apk` 與 `PayCal-0.4.6.apk.sha256`
+- 版本說明：[docs/releases/v0.4.6.md](docs/releases/v0.4.6.md)
 - 安裝前請驗證 SHA-256。簽章：僅 APK Signature Scheme v3（minSdk 28）。
 
 </div>
@@ -109,7 +109,7 @@ set -a; . /workspace/paycal-keystore/keystore.env; set +a
 apksigner sign --ks "$PAYCAL_KEYSTORE" --ks-type JKS --ks-key-alias "$PAYCAL_KEY_ALIAS" \
   --ks-pass env:PAYCAL_STORE_PASS --key-pass env:PAYCAL_KEY_PASS \
   --v1-signing-enabled false --v2-signing-enabled false --v3-signing-enabled true \
-  --min-sdk-version 28 --out PayCal-0.4.5.apk paycal-unsigned.apk
+  --min-sdk-version 28 --out PayCal-0.4.6.apk paycal-unsigned.apk
 ```
 
 </div>

@@ -230,6 +230,20 @@ public final class MainActivity extends Activity {
     Bundle capture();
   }
 
+  // v0.4.6 (NextStop v0.1.22·PadCTS v1.3.0 교차 패치): 입력 초안 보존
+  /** 메인 계산기 입력칸(연봉·퇴직금·목표 실수령·시급 환산)의 정수/소수·금액 초안. 다시 그리기·재생성에도 복원한다. */
+  private final java.util.HashMap<String, NumberInput.Draft> calcIntDrafts = new java.util.HashMap<>();
+  private final java.util.HashMap<String, MoneyInput.Draft> calcMoneyDrafts = new java.util.HashMap<>();
+  /** onSaveInstanceState에서 되살린 계산기 초안 원문 — 다음 그리기 때 해당 칸이 가져간다. */
+  private final java.util.HashMap<String, String> calcDraftsRestored = new java.util.HashMap<>();
+  /** 열린 입력 폼(추가 지급·차감, 근무지, 스캔 확인)의 입력 초안 캐처 — 테마 전환·재생성 때 복원한다. */
+  private interface FormDraftCapture {
+    Bundle capture();
+  }
+  private FormDraftCapture activeDialogFormDraft;
+  /** 테마/모드 전환·재생성 뒤 다시 여는 폼에 넣어 줄 초안 Bundle. */
+  private Bundle formDraftToRestore;
+
   // ---------------------------------------------------------------- lifecycle
 
   @Override
@@ -300,6 +314,15 @@ public final class MainActivity extends Activity {
       // v0.0.5: 화면이 재생성돼도 열어 둔 날짜 상세·근무 편집 입력칸을 잃지 않는다.
       openDayDialogDate = state.getString("dayDialogDate");
       shiftEditorDraftToRestore = state.getBundle("shiftEditorDraft");
+      // v0.4.6: 계산기 입력칸·열린 폼의 입력 초안 복원
+      Bundle calcDrafts = state.getBundle("calcDrafts");
+      if (calcDrafts != null) {
+        for (String key : calcDrafts.keySet()) {
+          String raw = calcDrafts.getString(key);
+          if (key != null && raw != null) calcDraftsRestored.put(key, raw);
+        }
+      }
+      formDraftToRestore = state.getBundle("formDraft");
     }
     // v0.0.9: SAF 흐름 없이 새로 시작(state null)했거나, 상태를 되살렸어도 대기 중인 내보내기가 없으면
     // 지난번에 남은 대기 내보내기 파일(급여 데이터 포함)을 정리한다. 대기 중(csv/json)이면 결과를 기다린다.
@@ -352,6 +375,16 @@ public final class MainActivity extends Activity {
       });
       return;
     }
+    // v0.4.6: 추가 지급·차감, 근무지, 스캔 확인 폼도 재생성 전 입력 초안으로 다시 연다.
+    final Bundle formDraft = formDraftToRestore;
+    formDraftToRestore = null;
+    if (formDraft != null) {
+      main.post(() -> {
+        if (!alive() || activeDialog != null) return;
+        reopenFormFromDraft(formDraft);
+      });
+      return;
+    }
     final String dayText = openDayDialogDate;
     if (dayText != null && !dayText.isEmpty()) {
       main.post(() -> {
@@ -369,6 +402,40 @@ public final class MainActivity extends Activity {
     Shift ex = eid.isEmpty() ? null : data.shift(eid);
     if (!eid.isEmpty() && ex == null) return; // 그 사이 지워진 근무면 되살리지 않는다
     openShiftEditor(ex, draft.getString("date", LocalDate.now().toString()), draft);
+  }
+
+  /**
+   * v0.4.6: 입력 초안(Bundle)으로 금액/스캔 입력 폼을 다시 연다(테마 전환·재생성 공용).
+   * "adj" = 추가 지급·차감, "wp" = 근무지, "scan" = 스캔 확인.
+   */
+  private void reopenFormFromDraft(final Bundle draft) {
+    if (draft == null || !alive()) return;
+    String kind = draft.getString("_kind", "");
+    if ("adj".equals(kind)) {
+      String id = draft.getString("id", "");
+      PayAdjustment ex = null;
+      for (PayAdjustment a : data.adjustments) if (a != null && id.equals(a.id)) { ex = a; break; }
+      if (!id.isEmpty() && ex == null) return;
+      formDraftToRestore = draft;
+      openAdjustmentEditor(ex, null);
+    } else if ("wp".equals(kind)) {
+      String id = draft.getString("id", "");
+      Workplace ex = id.isEmpty() ? null : data.workplace(id);
+      if (!id.isEmpty() && ex == null) return;
+      formDraftToRestore = draft;
+      openWorkplaceEditor(ex);
+    } else if ("scan".equals(kind)) {
+      formDraftToRestore = draft;
+      showScanConfirmDialog(new DocumentParser.Parsed());
+    }
+  }
+
+  /** v0.4.6: 복원해 둔 폼 초안을 해당 종류의 폼이 가져간다(다른 종류면 버린다). */
+  private Bundle takeFormDraft(String kind) {
+    Bundle d = formDraftToRestore;
+    formDraftToRestore = null;
+    if (d == null) return null;
+    return kind.equals(d.getString("_kind", "")) ? d : null;
   }
 
   private Bundle shiftEditorDraftToRestore;
@@ -420,6 +487,9 @@ public final class MainActivity extends Activity {
     if (shiftEditorDialogRef != null && shiftEditorDialogRef.isShowing() && shiftDraftCapture != null) {
       out.putBundle("shiftEditorDraft", shiftDraftCapture.capture());
     }
+    // v0.4.6: 계산기 입력칸·열린 폼의 입력 초안(입력 중 글자·오류)도 재생성 때 복원한다.
+    out.putBundle("calcDrafts", saveCalcDrafts());
+    if (activeDialogFormDraft != null) out.putBundle("formDraft", activeDialogFormDraft.capture());
   }
 
   @Override
@@ -509,6 +579,8 @@ public final class MainActivity extends Activity {
     final boolean wasEditor = dialog == shiftEditorDialogRef;
     final String dayText = openDayDialogDate;
     final Bundle draft = wasEditor && shiftDraftCapture != null ? shiftDraftCapture.capture() : null;
+    // v0.4.6: 금액/스캔 입력 폼의 입력 중 글자·오류도 새 팔레트로 그대로 옮긴다.
+    final Bundle formDraft = activeDialogFormDraft != null ? activeDialogFormDraft.capture() : null;
     final Runnable rebuild = activeDialogRebuilder;
     activeDialogRebuilder = null;
     dialog.dismiss();
@@ -521,6 +593,7 @@ public final class MainActivity extends Activity {
         LocalDate d = parseDateInput(dayText);
         if (d != null) showDayDialog(d);
       } else if (rebuild != null) {
+        if (formDraft != null) formDraftToRestore = formDraft;
         rebuild.run();
       }
     });
@@ -1024,6 +1097,11 @@ public final class MainActivity extends Activity {
       error.setVisibility(View.VISIBLE);
       return false;
     }
+
+    /** v0.4.6: 입력 초안 — 입력 중 글자와 오류를 재생성·다시 그리기 뒤에도 복원한다. */
+    NumberInput.Draft draft() {
+      return NumberInput.Draft.of(raw(), min, max, label);
+    }
   }
 
   /** v0.4.5: 소수(0.5일 단위 등) 입력칸 검증 상태. */
@@ -1066,11 +1144,84 @@ public final class MainActivity extends Activity {
       error.setVisibility(View.VISIBLE);
       return false;
     }
+
+    /** v0.4.6: 입력 초안 — 입력 중 글자와 오류를 재생성·다시 그리기 뒤에도 복원한다. */
+    NumberInput.Draft draft() {
+      return NumberInput.Draft.ofDecimal(raw(), min, max, label);
+    }
+  }
+
+  /**
+   * v0.4.6: 금액 입력칸 하나의 검증 상태 — 범위 밖(상한 초과·하한 미만)·음수·비숫자·빈 칸을
+   * {@link MoneyInput}으로 판정한다. 예전처럼 상한값으로 조용히 잘라 저장하지 않고 인라인 오류 +
+   * 토스트로 알리며 저장을 막는다.
+   */
+  private static final class MoneyCheck {
+    final EditText edit;
+    final long min;
+    final long max;
+    final String label;
+    final boolean allowEmpty;
+    final TextView error;
+
+    MoneyCheck(EditText edit, long min, long max, String label, boolean allowEmpty, TextView error) {
+      this.edit = edit;
+      this.min = min;
+      this.max = max;
+      this.label = label == null ? "" : label;
+      this.allowEmpty = allowEmpty;
+      this.error = error;
+    }
+
+    String raw() {
+      CharSequence cs = edit == null ? null : edit.getText();
+      return cs == null ? "" : cs.toString();
+    }
+
+    /** 유효하면 null, 아니면 인라인 오류 문장. 비우면 0원으로 쓰는 칸은 빈 값도 유효다. */
+    String message() {
+      int st = MoneyInput.state(raw(), min, max);
+      if (st == MoneyInput.STATE_VALID) return null;
+      if (st == MoneyInput.STATE_EMPTY) return allowEmpty ? null : MoneyInput.requiredText(label);
+      return MoneyInput.errorText(raw(), label, min, max);
+    }
+
+    boolean refresh() {
+      String m = message();
+      if (m == null) {
+        error.setVisibility(View.GONE);
+        return true;
+      }
+      error.setText(m);
+      error.setVisibility(View.VISIBLE);
+      return false;
+    }
+
+    /** 검증을 통과한 금액. 잘못된 글자·빈 값은 0원이다(저장·미리보기 전에 refresh로 확인한다). */
+    long value() {
+      return MoneyInput.isValid(raw(), min, max) ? MoneyInput.value(raw()) : 0L;
+    }
+
+    /** 화면 미리보기용 — 잘못된 글자면 계산에 쓰지 않도록 0원으로 본다. */
+    long valueOrZero() {
+      return message() == null ? value() : 0L;
+    }
+
+    /** v0.4.6: 입력 초안 — 입력 중 글자와 오류를 재생성·다시 그리기 뒤에도 복원한다. */
+    MoneyInput.Draft draft() {
+      return MoneyInput.Draft.of(raw(), min, max, label);
+    }
   }
 
   /** v0.4.5: 정수 입력칸 뒤에 인라인 오류 줄을 붙이고, 입력 중 바로 검증한다. */
   private NumberCheck attachNumberCheck(LinearLayout parent, final EditText edit, final int min, final int max,
       final String label, final boolean allowEmpty) {
+    return attachNumberCheck(parent, edit, min, max, label, allowEmpty, null);
+  }
+
+  /** v0.4.6: draftKey를 주면 입력 초안({@link NumberInput.Draft})을 계산기 칸 초안 지도에 보관/복원한다. */
+  private NumberCheck attachNumberCheck(LinearLayout parent, final EditText edit, final int min, final int max,
+      final String label, final boolean allowEmpty, final String draftKey) {
     final TextView error = textLabel("", Views.CAPTION, R.color.op_danger, true);
     error.setLineSpacing(0, 1.15f);
     error.setVisibility(View.GONE);
@@ -1078,17 +1229,26 @@ public final class MainActivity extends Activity {
     lp.setMargins(0, dp(4), 0, 0);
     parent.addView(error, lp);
     final NumberCheck check = new NumberCheck(edit, min, max, label, allowEmpty, error);
+    restoreIntDraft(edit, draftKey);
     edit.addTextChangedListener(new TextWatcher() {
       @Override public void beforeTextChanged(CharSequence s, int start, int count, int after) {}
       @Override public void onTextChanged(CharSequence s, int start, int before, int count) {}
-      @Override public void afterTextChanged(Editable s) { check.refresh(); }
+      @Override public void afterTextChanged(Editable s) { check.refresh(); rememberIntDraft(draftKey, check.draft()); }
     });
+    check.refresh();
+    rememberIntDraft(draftKey, check.draft());
     return check;
   }
 
   /** v0.4.5: 소수 입력칸 뒤에 인라인 오류 줄을 붙이고, 입력 중 바로 검증한다. */
   private DecimalCheck attachDecimalCheck(LinearLayout parent, final EditText edit, final double min,
       final double max, final String label, final boolean allowEmpty) {
+    return attachDecimalCheck(parent, edit, min, max, label, allowEmpty, null);
+  }
+
+  /** v0.4.6: draftKey를 주면 소수 칸 입력 초안도 보관/복원한다. */
+  private DecimalCheck attachDecimalCheck(LinearLayout parent, final EditText edit, final double min,
+      final double max, final String label, final boolean allowEmpty, final String draftKey) {
     final TextView error = textLabel("", Views.CAPTION, R.color.op_danger, true);
     error.setLineSpacing(0, 1.15f);
     error.setVisibility(View.GONE);
@@ -1096,11 +1256,41 @@ public final class MainActivity extends Activity {
     lp.setMargins(0, dp(4), 0, 0);
     parent.addView(error, lp);
     final DecimalCheck check = new DecimalCheck(edit, min, max, label, allowEmpty, error);
+    restoreIntDraft(edit, draftKey);
     edit.addTextChangedListener(new TextWatcher() {
       @Override public void beforeTextChanged(CharSequence s, int start, int count, int after) {}
       @Override public void onTextChanged(CharSequence s, int start, int before, int count) {}
-      @Override public void afterTextChanged(Editable s) { check.refresh(); }
+      @Override public void afterTextChanged(Editable s) { check.refresh(); rememberIntDraft(draftKey, check.draft()); }
     });
+    check.refresh();
+    rememberIntDraft(draftKey, check.draft());
+    return check;
+  }
+
+  /** v0.4.6: 금액 입력칸 뒤에 인라인 오류 줄을 붙이고, 입력 중 바로 검증한다. */
+  private MoneyCheck attachMoneyCheck(LinearLayout parent, final EditText edit, final long min, final long max,
+      final String label, final boolean allowEmpty) {
+    return attachMoneyCheck(parent, edit, min, max, label, allowEmpty, null);
+  }
+
+  /** v0.4.6: draftKey를 주면 금액 입력 초안({@link MoneyInput.Draft})을 계산기 칸 초안 지도에 보관/복원한다. */
+  private MoneyCheck attachMoneyCheck(LinearLayout parent, final EditText edit, final long min, final long max,
+      final String label, final boolean allowEmpty, final String draftKey) {
+    final TextView error = textLabel("", Views.CAPTION, R.color.op_danger, true);
+    error.setLineSpacing(0, 1.15f);
+    error.setVisibility(View.GONE);
+    LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(-1, -2);
+    lp.setMargins(0, dp(4), 0, 0);
+    parent.addView(error, lp);
+    final MoneyCheck check = new MoneyCheck(edit, min, max, label, allowEmpty, error);
+    restoreMoneyDraft(edit, draftKey);
+    edit.addTextChangedListener(new TextWatcher() {
+      @Override public void beforeTextChanged(CharSequence s, int start, int count, int after) {}
+      @Override public void onTextChanged(CharSequence s, int start, int before, int count) {}
+      @Override public void afterTextChanged(Editable s) { check.refresh(); rememberMoneyDraft(draftKey, check.draft()); }
+    });
+    check.refresh();
+    rememberMoneyDraft(draftKey, check.draft());
     return check;
   }
 
@@ -1117,6 +1307,58 @@ public final class MainActivity extends Activity {
     String m = check.message();
     if (m != null) toast(m);
     return false;
+  }
+
+  /** v0.4.6: 저장·추가·반영 직전 금액 검증 — 잘못된 값이면 인라인 오류 + 토스트로 알리고 차단한다. */
+  private boolean requireMoney(MoneyCheck check) {
+    if (check.refresh()) return true;
+    String m = check.message();
+    if (m != null) toast(m);
+    return false;
+  }
+
+  // ---------------------------------------------------------------- v0.4.6 입력 초안 보관소
+
+  private void restoreIntDraft(EditText edit, String key) {
+    if (key == null || edit == null) return;
+    NumberInput.Draft d = calcIntDrafts.get(key);
+    String raw = d != null ? d.raw : calcDraftsRestored.remove(key);
+    if (raw != null && !raw.equals(edit.getText().toString())) edit.setText(raw);
+  }
+
+  private void restoreMoneyDraft(EditText edit, String key) {
+    if (key == null || edit == null) return;
+    MoneyInput.Draft d = calcMoneyDrafts.get(key);
+    String raw = d != null ? d.raw : calcDraftsRestored.remove(key);
+    if (raw != null && !raw.equals(edit.getText().toString())) edit.setText(raw);
+  }
+
+  private void rememberIntDraft(String key, NumberInput.Draft d) {
+    if (key == null || d == null) return;
+    if (d.raw.isEmpty()) calcIntDrafts.remove(key);
+    else calcIntDrafts.put(key, d);
+  }
+
+  private void rememberMoneyDraft(String key, MoneyInput.Draft d) {
+    if (key == null || d == null) return;
+    if (d.raw.isEmpty()) calcMoneyDrafts.remove(key);
+    else calcMoneyDrafts.put(key, d);
+  }
+
+  /** v0.4.6: 초안 지도(계산기 입력칸)를 Bundle로 — 화면 재생성(onSaveInstanceState)에 넘긴다. */
+  private Bundle saveCalcDrafts() {
+    Bundle b = new Bundle();
+    for (java.util.Map.Entry<String, NumberInput.Draft> e : calcIntDrafts.entrySet()) {
+      b.putString(e.getKey(), e.getValue().raw);
+    }
+    for (java.util.Map.Entry<String, MoneyInput.Draft> e : calcMoneyDrafts.entrySet()) {
+      b.putString(e.getKey(), e.getValue().raw);
+    }
+    // 아직 다시 그리지 않아 가져가지 않은 복원 초안도 다음 재생성에 넘긴다.
+    for (java.util.Map.Entry<String, String> e : calcDraftsRestored.entrySet()) {
+      if (!b.containsKey(e.getKey()) && e.getValue() != null) b.putString(e.getKey(), e.getValue());
+    }
+    return b;
   }
 
   // ---------------------------------------------------------------- v0.1.2 date / time picker fields
@@ -3325,31 +3567,39 @@ public final class MainActivity extends Activity {
       cellBox.addView(tagRow, new LinearLayout.LayoutParams(-1, -2));
     }
 
+    // v0.4.6: 360dp 좁은 화면에서 금액·태그 글자가 칸 밖으로 잘리지 않게 글자 수 예산을 먼저 계산한다.
+    int chipMaxChars = NarrowLayout.calendarCellTextMaxChars(widthDp, fit.fontScale, fit.chipTextSp);
+
     // v0.4.3: 연장·특근 두 번째 태그 — 연+2 / 특근.
     if (fit.showOvertime && cell.inMonth && !extraTag.isEmpty()) {
       TextView ot = new TextView(this);
-      ot.setText(extraTag);
+      ot.setText(HomeCalendar.fitCellText(extraTag, chipMaxChars));
       Views.controlText(ot, fit.chipTextSp);
       ot.setTypeface(Views.medium());
       ot.setTextColor(ink(R.color.op_text_secondary));
       ot.setIncludeFontPadding(false);
       ot.setSingleLine(true);
+      ot.setEllipsize(TextUtils.TruncateAt.END);
       ot.setGravity(Gravity.CENTER);
       ot.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO);
       cellBox.addView(ot, new LinearLayout.LayoutParams(-1, -2));
     }
 
     // v0.4.3: 예상 일당/수당 숫자(tabular-nums) — 12.5만. 정직원 기본 시간 안(가산 0원)은 생략.
+    // v0.4.6: 칸 글자 예산을 넘는 큰 금액(예: 1234.5만)은 1235만·1.2억으로 줄이거나 …로 자른다.
     if (cell.inMonth && cell.minutes > 0) {
       if (fit.showPay && cell.pay > 0) {
+        float paySp = Math.min(fit.chipTextSp, 9f);
+        int payMaxChars = NarrowLayout.calendarCellTextMaxChars(widthDp, fit.fontScale, paySp);
         TextView pay = new TextView(this);
-        pay.setText(PayRules.manwon(cell.pay));
-        Views.controlText(pay, Math.min(fit.chipTextSp, 9f));
+        pay.setText(HomeCalendar.cellPayLabel(cell.pay, payMaxChars));
+        Views.controlText(pay, paySp);
         Views.tabular(pay);
         pay.setTypeface(Views.medium());
         pay.setTextColor(ink(R.color.op_text_secondary));
         pay.setIncludeFontPadding(false);
         pay.setSingleLine(true);
+        pay.setEllipsize(TextUtils.TruncateAt.END);
         pay.setGravity(Gravity.CENTER);
         pay.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO);
         cellBox.addView(pay, new LinearLayout.LayoutParams(-1, -2));
@@ -4615,8 +4865,10 @@ public final class MainActivity extends Activity {
     }
     activeDialog = dialog;
     activeDialogRebuilder = rebuilder;
+    activeDialogFormDraft = null;
     dialog.setOnDismissListener(d -> {
       if (activeDialog == dialog) activeDialog = null;
+      if (activeDialog == dialog) activeDialogFormDraft = null;
       if (activeDialog == null) activeDialogRebuilder = null;
       if (dialog == dayDialogRef) {
         dayDialogRef = null;
@@ -5805,9 +6057,12 @@ public final class MainActivity extends Activity {
     LinearLayout.LayoutParams dlp = new LinearLayout.LayoutParams(-1, -2);
     dlp.setMargins(0, dp(4), 0, 0);
     card.addView(depositEdit, dlp);
+    // v0.4.6: 상한 초과·음수·비숫자 입금 금액은 인라인 오류 + 토스트로 알리고 기록을 막는다.
+    final MoneyCheck depositCheck = attachMoneyCheck(card, depositEdit, 1L, PayStore.MAX_ADJUSTMENT_AMOUNT, "입금 금액", false);
     LinearLayout depositRow = Views.actions(card);
     Views.primaryButton(depositRow, "입금 기록 추가", () -> {
-      long amt = Math.min(PayStore.MAX_ADJUSTMENT_AMOUNT, parseMoney(depositEdit.getText().toString()));
+      if (!requireMoney(depositCheck)) return;
+      long amt = depositCheck.value();
       if (amt <= 0L) {
         toast("입금 금액을 입력해 주세요");
         return;
@@ -6397,15 +6652,17 @@ public final class MainActivity extends Activity {
     final boolean isNew = existing == null;
     final PayAdjustment init = isNew ? (presetLabel != null ? PayAdjustment.preset(presetLabel) : new PayAdjustment()) : existing.copy();
     if (init.month == null || init.month.isEmpty()) init.month = PayAdjustment.monthKey(payYear, payMonth);
+    // v0.4.6: 테마 전환·재생성으로 다시 열 때 입력 중 글자·오류를 되살린다.
+    final Bundle draft = takeFormDraft("adj");
 
     LinearLayout content = new LinearLayout(this);
     content.setOrientation(LinearLayout.VERTICAL);
 
-    final EditText labelEdit = field("예: 상여금", init.label, InputType.TYPE_CLASS_TEXT);
-    final EditText amountEdit = field("예: 500000", init.amount > 0 ? String.valueOf(init.amount) : "", InputType.TYPE_CLASS_NUMBER);
-    final EditText monthEdit = field("예: 2026-12", init.month, InputType.TYPE_CLASS_TEXT);
-    final boolean[] deduct = {init.deduct};
-    final boolean[] taxable = {init.taxable};
+    final EditText labelEdit = field("예: 상여금", draft != null ? draft.getString("label", init.label) : init.label, InputType.TYPE_CLASS_TEXT);
+    final EditText amountEdit = field("예: 500000", draft != null ? draft.getString("amount", init.amount > 0 ? String.valueOf(init.amount) : "") : (init.amount > 0 ? String.valueOf(init.amount) : ""), InputType.TYPE_CLASS_NUMBER);
+    final EditText monthEdit = field("예: 2026-12", draft != null ? draft.getString("month", init.month) : init.month, InputType.TYPE_CLASS_TEXT);
+    final boolean[] deduct = {draft != null ? draft.getBoolean("deduct", init.deduct) : init.deduct};
+    final boolean[] taxable = {draft != null ? draft.getBoolean("taxable", init.taxable) : init.taxable};
     final String[] deductKeys = {"지급", "차감"};
     final boolean[] deductVals = {false, true};
     final String[] taxableKeys = {"과세", "비과세"};
@@ -6434,6 +6691,8 @@ public final class MainActivity extends Activity {
     content.addView(labelEdit);
     content.addView(formLabel("금액 (원)"));
     content.addView(amountEdit);
+    // v0.4.6: 금액 상한 초과·음수·비숫자 금액은 인라인 오류 + 저장 차단(조용히 상한값으로 자르지 않는다).
+    final MoneyCheck amountCheck = attachMoneyCheck(content, amountEdit, 1L, PayStore.MAX_ADJUSTMENT_AMOUNT, "금액", false);
 
     content.addView(formLabel("구분"));
     final LinearLayout deductRow = chipRow();
@@ -6469,7 +6728,7 @@ public final class MainActivity extends Activity {
     Views.caption(content, "예: 2026-12. 이 정산 월에만 더해지거나 빠집니다.");
 
     content.addView(formLabel("근무지"));
-    final String[] chosenWid = {init.workplaceId == null ? "" : init.workplaceId};
+    final String[] chosenWid = {draft != null ? draft.getString("wid", init.workplaceId == null ? "" : init.workplaceId) : (init.workplaceId == null ? "" : init.workplaceId)};
     if (!chosenWid[0].isEmpty() && data.workplace(chosenWid[0]) == null) chosenWid[0] = "";
     final LinearLayout wRow = chipRow();
     final List<TextView> wChips = new ArrayList<>();
@@ -6519,11 +6778,9 @@ public final class MainActivity extends Activity {
         toast("항목명을 입력해 주세요");
         return false;
       }
-      long amount = parseMoney(amountEdit.getText().toString());
-      if (amount <= 0) {
-        toast("금액을 입력해 주세요");
-        return false;
-      }
+      // v0.4.6: 금액은 MoneyCheck로 먼저 검증한다(상한 초과·음수·비숫자는 인라인 오류 + 토스트로 저장 차단).
+      if (!requireMoney(amountCheck)) return false;
+      long amount = amountCheck.value();
       String month = PayAdjustment.normalizeMonth(monthEdit.getText().toString());
       if (month.isEmpty()) {
         toast("귀속 월을 2026-12 형식으로 입력해 주세요");
@@ -6532,7 +6789,7 @@ public final class MainActivity extends Activity {
       PayAdjustment a = isNew ? new PayAdjustment() : existing;
       if (isNew) a.id = PayData.newId("adj", data.adjustmentIds());
       a.label = label;
-      a.amount = Math.min(PayStore.MAX_ADJUSTMENT_AMOUNT, amount);
+      a.amount = amount;
       a.month = month;
       a.deduct = deduct[0];
       a.taxable = taxable[0];
@@ -6544,6 +6801,19 @@ public final class MainActivity extends Activity {
     }, null, false);
     if (editorRef[0] != null) {
       activeDialogRebuilder = () -> openAdjustmentEditor(isNew ? null : existing, null);
+      // v0.4.6: 입력 중 글자·오류를 테마 전환·재생성 뒤에도 복원할 캐처.
+      activeDialogFormDraft = () -> {
+        Bundle b = new Bundle();
+        b.putString("_kind", "adj");
+        b.putString("id", isNew ? "" : existing.id);
+        b.putString("label", labelEdit.getText().toString());
+        b.putString("amount", amountEdit.getText().toString());
+        b.putString("month", monthEdit.getText().toString());
+        b.putBoolean("deduct", deduct[0]);
+        b.putBoolean("taxable", taxable[0]);
+        b.putString("wid", chosenWid[0]);
+        return b;
+      };
     }
   }
 
@@ -6559,12 +6829,13 @@ public final class MainActivity extends Activity {
     body.addView(formLabel("월급 (원/월)"));
     final EditText monthlyEdit = field("예: 2500000", r.gross > 0 ? String.valueOf(r.gross) : "", InputType.TYPE_CLASS_NUMBER);
     body.addView(monthlyEdit);
+    final MoneyCheck monthlyCheck = attachMoneyCheck(body, monthlyEdit, 0L, PayStore.MAX_BASE_SALARY, "월급", true, "calc.monthly");
     Views.caption(body, "이번 정산의 세전 총액을 미리 채웠습니다. 다른 금액으로 바꿔도 됩니다.");
 
     body.addView(formLabel("재직 개월 수"));
     final EditText monthsEdit = field("예: 24", "", InputType.TYPE_CLASS_NUMBER);
     body.addView(monthsEdit);
-    attachNumberCheck(body, monthsEdit, 0, 1200, "재직 개월 수", true);
+    attachNumberCheck(body, monthsEdit, 0, 1200, "재직 개월 수", true, "calc.months");
 
     final TextView out = textLabel("", Views.BODY, R.color.op_text, true);
     out.setLineSpacing(0, 1.15f);
@@ -6575,8 +6846,9 @@ public final class MainActivity extends Activity {
     subOut.setLineSpacing(0, 1.15f);
 
     final Runnable refresh = () -> {
-      long monthly = parseMoney(monthlyEdit.getText().toString());
-      int months = parseIntOr(monthsEdit.getText().toString(), 0);
+      // v0.4.6: 잘못된 금액·개월 수는 계산에 쓰지 않는다(인라인 오류가 먼저 보인다).
+      long monthly = monthlyCheck.valueOrZero();
+      int months = NumberInput.isValid(monthsEdit.getText().toString(), 0, 1200) ? NumberInput.parse(monthsEdit.getText().toString()) : 0;
       if (monthly <= 0) {
         out.setText("월급을 입력하면 연봉과 예상 퇴직금을 계산합니다.");
         subOut.setText("");
@@ -6643,9 +6915,10 @@ public final class MainActivity extends Activity {
     // v0.3.8: 급여소급분·일회성 정산금 제외 입력 — 최근 3개월 세전 합계에서 뺀다.
     final EditText excludeEdit = field("예: 500000", "", InputType.TYPE_CLASS_NUMBER);
     excludeEdit.setContentDescription("제외할 소급·일회성 금액 입력");
-
     body.addView(formLabel(Severance.EXCLUDE_LABEL));
     body.addView(excludeEdit);
+    // v0.4.6: 금액 칸마다 MoneyCheck·입력 초안(Draft)을 붙인다 — 잘못된 금액은 계산하지 않고 오류를 보여 준다.
+    final MoneyCheck excludeCheck = attachMoneyCheck(body, excludeEdit, 0L, PayStore.MAX_BASE_SALARY, "제외 금액", true, "calc.exclude");
     Views.caption(body, Severance.EXCLUDE_NOTE);
 
     final TextView loadInfo = textLabel("", Views.CAPTION, R.color.op_text_secondary, false);
@@ -6656,7 +6929,7 @@ public final class MainActivity extends Activity {
     body.addView(loadInfo, loadInfoLp);
     final Runnable applyRecentLoad = () -> {
       LocalDate leave = DateTimeInput.dateOr(pickerDateValue(leaveDateField), severanceToday);
-      long exclude = Math.min(PayStore.MAX_BASE_SALARY, parseMoney(excludeEdit.getText().toString()));
+      long exclude = excludeCheck.valueOrZero();
       Severance.RecentThreeMonths rec = Severance.recentThreeMonths(data.workplaces, data.shifts, leave, payFilter, exclude);
       String line = rec.loadLine();
       loadInfo.setVisibility(View.VISIBLE);
@@ -6689,13 +6962,17 @@ public final class MainActivity extends Activity {
 
     body.addView(formLabel("평균 월급 (원/월)"));
     body.addView(avgMonthlyEdit);
+    final MoneyCheck avgMonthlyCheck = attachMoneyCheck(body, avgMonthlyEdit, 0L, PayStore.MAX_BASE_SALARY, "평균 월급", true, "calc.avgMonthly");
     body.addView(formLabel("1일 평균임금 (원/일)"));
     body.addView(avgDailyEdit);
+    final MoneyCheck avgDailyCheck = attachMoneyCheck(body, avgDailyEdit, 0L, PayStore.MAX_BASE_SALARY, "1일 평균임금", true, "calc.avgDaily");
     Views.caption(body, "평균 월급·연간 상여금·연차수당과 퇴직일이 속한 달 직전 3개월 일수(89~92일)로 1일 평균임금을 자동 계산해 채웁니다. 1일 평균임금을 직접 고쳐도 됩니다.");
     body.addView(formLabel("연간 상여금 (원/년, 선택)"));
     body.addView(annualBonusEdit);
+    final MoneyCheck annualBonusCheck = attachMoneyCheck(body, annualBonusEdit, 0L, PayStore.MAX_BASE_SALARY, "연간 상여금", true, "calc.bonus");
     body.addView(formLabel("연간 연차수당 (원/년, 선택)"));
     body.addView(annualLeaveEdit);
+    final MoneyCheck annualLeaveMoneyCheck = attachMoneyCheck(body, annualLeaveEdit, 0L, PayStore.MAX_BASE_SALARY, "연간 연차수당", true, "calc.leaveAllow");
     Views.caption(body, Severance.ACCURACY_NOTE);
 
     final TextView severanceOut = textLabel("", Views.BODY, R.color.op_text, true);
@@ -6709,6 +6986,7 @@ public final class MainActivity extends Activity {
     final EditText raiseEdit = field("예: 100000", "", InputType.TYPE_CLASS_NUMBER);
     raiseEdit.setContentDescription("월급 인상 예정액 입력");
     body.addView(raiseEdit);
+    final MoneyCheck raiseCheck = attachMoneyCheck(body, raiseEdit, 0L, PayStore.MAX_BASE_SALARY, "월급 인상 예정액", true, "calc.raise");
     final TextView linkToggleChip = choiceChip(Severance.LINK_TOGGLE_LABEL, false, () -> {});
     linkToggleChip.setContentDescription(Severance.LINK_TOGGLE_LABEL + " 꺼짐");
     linkToggleChip.setOnClickListener(v -> {
@@ -6734,9 +7012,9 @@ public final class MainActivity extends Activity {
     final Runnable syncSeveranceDaily = () -> {
       LocalDate leave = DateTimeInput.dateOr(pickerDateValue(leaveDateField), severanceToday);
       int periodDays = Severance.threeMonthDays(leave);
-      long avgMonthly = Math.min(PayStore.MAX_BASE_SALARY, parseMoney(avgMonthlyEdit.getText().toString()));
-      long bonus = Math.min(PayStore.MAX_BASE_SALARY, parseMoney(annualBonusEdit.getText().toString()));
-      long leaveAllow = Math.min(PayStore.MAX_BASE_SALARY, parseMoney(annualLeaveEdit.getText().toString()));
+      long avgMonthly = avgMonthlyCheck.valueOrZero();
+      long bonus = annualBonusCheck.valueOrZero();
+      long leaveAllow = annualLeaveMoneyCheck.valueOrZero();
       if (avgMonthly <= 0L) return;
       long daily = Severance.dailyAverageFromMonthly(avgMonthly, bonus, leaveAllow, periodDays);
       String next = daily > 0L ? String.valueOf(daily) : "";
@@ -6748,18 +7026,18 @@ public final class MainActivity extends Activity {
     final Runnable refreshSeverance = () -> {
       LocalDate join = DateTimeInput.dateOr(pickerDateValue(joinDateField), severanceToday);
       LocalDate leave = DateTimeInput.dateOr(pickerDateValue(leaveDateField), severanceToday);
-      long avgMonthly = Math.min(PayStore.MAX_BASE_SALARY, parseMoney(avgMonthlyEdit.getText().toString()));
-      long avgDaily = Math.min(PayStore.MAX_BASE_SALARY, parseMoney(avgDailyEdit.getText().toString()));
-      long bonus = Math.min(PayStore.MAX_BASE_SALARY, parseMoney(annualBonusEdit.getText().toString()));
-      long leaveAllow = Math.min(PayStore.MAX_BASE_SALARY, parseMoney(annualLeaveEdit.getText().toString()));
-      long monthlyForOrdinary = Math.min(PayStore.MAX_BASE_SALARY, parseMoney(monthlyEdit.getText().toString()));
+      long avgMonthly = avgMonthlyCheck.valueOrZero();
+      long avgDaily = avgDailyCheck.valueOrZero();
+      long bonus = annualBonusCheck.valueOrZero();
+      long leaveAllow = annualLeaveMoneyCheck.valueOrZero();
+      long monthlyForOrdinary = monthlyCheck.valueOrZero();
       Severance.Quote quote = Severance.calculate(join, leave, avgMonthly, avgDaily, bonus, leaveAllow, monthlyForOrdinary);
       severanceQuoteRef[0] = quote;
       String text = quote.uiText();
       severanceOut.setText(text);
       severanceOut.setContentDescription(text.replace('\n', ' '));
       // v0.3.8: 퇴직 시점 비교표 + 월급 인상 시뮬레이터 — 입력한 퇴직일·+3개월 뒤·다음 근속연수 올림 경계.
-      long raise = Math.min(PayStore.MAX_BASE_SALARY, parseMoney(raiseEdit.getText().toString()));
+      long raise = raiseCheck.valueOrZero();
       Severance.RecentThreeMonths loadedRec = loadedRecRef[0];
       long linkedMonthly = (loadedRec != null && loadedRec.recordedMonths > 0 && loadedRec.avgMonthlyWage == avgMonthly)
           ? loadedRec.linkedMonthlyWage() : 0L;
@@ -6817,6 +7095,7 @@ public final class MainActivity extends Activity {
     final EditText netTargetEdit = field("예: 2500000", r.net > 0 ? String.valueOf(r.net) : "", InputType.TYPE_CLASS_NUMBER);
     netTargetEdit.setContentDescription("목표 실수령액 입력");
     body.addView(netTargetEdit);
+    final MoneyCheck netTargetCheck = attachMoneyCheck(body, netTargetEdit, 0L, PayStore.MAX_BASE_SALARY, "목표 실수령액", true, "calc.netTarget");
     final String targetTaxMode = extrasTaxMode();
     final long targetNonTax = NetTarget.nonTaxableOf(r);
     Views.caption(body, "목표 실수령액을 받는 가장 작은 세전 금액을 계산합니다. 이번 정산의 공제 방식(" + PayRules.taxModeLabel(targetTaxMode)
@@ -6829,7 +7108,7 @@ public final class MainActivity extends Activity {
     final TextView targetSub = Views.caption(body, "");
     targetSub.setLineSpacing(0, 1.15f);
     final Runnable refreshTarget = () -> {
-      long target = parseMoney(netTargetEdit.getText().toString());
+      long target = netTargetCheck.valueOrZero();
       if (target <= 0) {
         targetOut.setText("받고 싶은 실수령액을 넣으면 필요한 세전 금액·통상시급을 계산합니다.");
         targetOut.setContentDescription(null);
@@ -6850,6 +7129,7 @@ public final class MainActivity extends Activity {
     final EditText hourlyRateEdit = field("예: 10320", hourlyPrefill(r), InputType.TYPE_CLASS_NUMBER);
     hourlyRateEdit.setContentDescription("시급 환산 입력");
     body.addView(hourlyRateEdit);
+    final MoneyCheck hourlyRateCheck = attachMoneyCheck(body, hourlyRateEdit, 0L, PayStore.MAX_HOURLY_WAGE, "시급", true, "calc.hourlyRate");
     final TextView rateOut = textLabel(PayRate.EMPTY_HINT, Views.BODY, R.color.op_text, true);
     rateOut.setLineSpacing(0, 1.15f);
     LinearLayout.LayoutParams rolp = new LinearLayout.LayoutParams(-1, -2);
@@ -6857,7 +7137,7 @@ public final class MainActivity extends Activity {
     body.addView(rateOut, rolp);
     Views.caption(body, PayRate.CAPTION);
     final Runnable refreshRate = () -> {
-      long hourly = parseMoney(hourlyRateEdit.getText().toString());
+      long hourly = hourlyRateCheck.valueOrZero();
       PayRate.Quote q = PayRate.of(hourly);
       rateOut.setText(q.hourlyLine());
       rateOut.setContentDescription(q.hourlyLine());
@@ -8396,7 +8676,9 @@ public final class MainActivity extends Activity {
    * v0.1.4: draft를 주면 야간/주간 모드가 바뀌어 다이얼로그를 다시 그릴 때도 고치던 값(반영 대상·이름·
    * 시급·휴게·식대·정산일·지급일·공제·5인 이상·근무 시간·템플릿 저장)을 그대로 새 팔레트로 다시 연다.
    */
-  private void showScanConfirmDialog(final DocumentParser.Parsed p, final Bundle draft) {
+  private void showScanConfirmDialog(final DocumentParser.Parsed p, final Bundle draftIn) {
+    // v0.4.6: 테마 전환·재생성으로 다시 열 때 입력 중 글자·오류를 되살린다.
+    final Bundle draft = draftIn != null ? draftIn : takeFormDraft("scan");
     LinearLayout content = new LinearLayout(this);
     content.setOrientation(LinearLayout.VERTICAL);
 
@@ -8454,12 +8736,14 @@ public final class MainActivity extends Activity {
     String dWage = draft == null ? null : draft.getString("wage");
     final EditText wageEdit = field("10320", dWage != null ? dWage : String.valueOf(p.hourlyWage != null ? p.hourlyWage : (base != null ? base.hourlyWage : PayRules.minWageForYear(year))), InputType.TYPE_CLASS_NUMBER);
     content.addView(wageEdit);
+    // v0.4.6: 스캔 확인 창의 시급·식대도 금액 상한 초과·음수·비숫자를 인라인 오류로 알리고 반영을 막는다.
+    final MoneyCheck scanWageCheck = attachMoneyCheck(content, wageEdit, 1L, PayStore.MAX_HOURLY_WAGE, "시급", false);
     final TextView wageNotice = textLabel("", Views.CAPTION, R.color.op_warning, false);
     LinearLayout.LayoutParams wnlp = new LinearLayout.LayoutParams(-1, -2);
     wnlp.setMargins(dp(2), dp(4), 0, 0);
     content.addView(wageNotice, wnlp);
     final Runnable refreshWarn = () -> {
-      String warn = PayRules.minWageWarning(year, parseMoney(wageEdit.getText().toString()));
+      String warn = PayRules.minWageWarning(year, scanWageCheck.valueOrZero());
       wageNotice.setText(warn == null ? "" : "안내: " + warn + " (" + PayRules.minWageBasisYear(year) + "년 기준)");
     };
     refreshWarn.run();
@@ -8489,6 +8773,7 @@ public final class MainActivity extends Activity {
     String dMeal = draft == null ? null : draft.getString("meal");
     final EditText mealEdit = field("0", dMeal != null ? dMeal : String.valueOf(p.mealAllowance != null ? p.mealAllowance : (base != null ? base.mealAllowance : 0)), InputType.TYPE_CLASS_NUMBER);
     content.addView(mealEdit);
+    final MoneyCheck scanMealCheck = attachMoneyCheck(content, mealEdit, 0L, PayStore.MAX_ALLOWANCE, "식대·수당", true);
     if (p.mealAllowance != null) {
       Views.caption(content, "명세서의 식대·수당은 월 합계일 수 있습니다. PayCal은 출근일당 금액으로 계산하니 1일 금액인지 확인하세요.");
     }
@@ -8558,18 +8843,19 @@ public final class MainActivity extends Activity {
     Views.caption(content, "급여 지급일은 달력 요약의 D-day 배지에 쓰입니다. 급여명세서의 지급·공제 금액은 확인용이며 따로 저장하지 않습니다.");
 
     Dialog confirmDialog = showFormDialog("문서에서 읽은 내용 확인", content, "반영", "취소", () -> {
-      if (!requireNumber(scanBreakCheck) || !requireNumber(scanStartDayCheck) || !requireNumber(scanPayDayCheck)) return false;
+      if (!requireNumber(scanBreakCheck) || !requireNumber(scanStartDayCheck) || !requireNumber(scanPayDayCheck)
+          || !requireMoney(scanWageCheck) || !requireMoney(scanMealCheck)) return false;
       String name = nameEdit.getText().toString().trim();
       Workplace w = data.workplace(target[0]);
       if (w == null) {
         if (name.isEmpty()) name = "새 근무지";
-        w = new Workplace(PayData.newId("w", data.workplaceIds()), name, data.workplaces.size() % Workplace.Colors.FILL.length, parseMoney(wageEdit.getText().toString()));
+        w = new Workplace(PayData.newId("w", data.workplaceIds()), name, data.workplaces.size() % Workplace.Colors.FILL.length, scanWageCheck.value());
         data.workplaces.add(w);
       }
       if (!name.isEmpty()) w.name = name;
-      w.hourlyWage = Math.min(PayStore.MAX_HOURLY_WAGE, parseMoney(wageEdit.getText().toString()));
+      w.hourlyWage = scanWageCheck.value();
       w.breakMinutes = Math.max(0, Math.min(600, parseIntOr(breakEdit.getText().toString(), 0)));
-      w.mealAllowance = Math.min(PayStore.MAX_ALLOWANCE, parseMoney(mealEdit.getText().toString()));
+      w.mealAllowance = scanMealCheck.value();
       w.payStartDay = PayCycle.normalizeStartDay(parseIntOr(startDayEdit.getText().toString(), 1));
       w.payDay = PayCycle.normalizePayDay(parseIntOr(payDayEdit.getText().toString(), 0));
       w.taxMode = taxMode[0];
@@ -8597,9 +8883,11 @@ public final class MainActivity extends Activity {
       return true;
     }, null, false);
     // v0.1.4: 야간/주간 모드가 바뀌어도 고치던 값을 그대로 새 팔레트로 다시 연다(스캔 탭 확인 창).
+    // v0.4.6: 입력 초안 캐처를 activeDialogFormDraft로 묶어 재생성(onSaveInstanceState)에도 복원한다.
     if (confirmDialog != null) {
-      activeDialogRebuilder = () -> {
+      final FormDraftCapture scanDraft = () -> {
         Bundle d = new Bundle();
+        d.putString("_kind", "scan");
         d.putString("target", target[0]);
         d.putString("name", nameEdit.getText().toString());
         d.putString("wage", wageEdit.getText().toString());
@@ -8612,8 +8900,10 @@ public final class MainActivity extends Activity {
         d.putString("scanStart", scanStartEdit.getText().toString());
         d.putString("scanEnd", scanEndEdit.getText().toString());
         d.putBoolean("addTemplate", addTemplate[0]);
-        showScanConfirmDialog(p, d);
+        return d;
       };
+      activeDialogFormDraft = scanDraft;
+      activeDialogRebuilder = () -> showScanConfirmDialog(p, null);
     }
   }
 
@@ -9156,15 +9446,17 @@ public final class MainActivity extends Activity {
 
   private void openWorkplaceEditor(final Workplace existing) {
     final boolean isNew = existing == null;
+    // v0.4.6: 테마 전환·재생성으로 다시 열 때 입력 중 글자·오류를 되살린다.
+    final Bundle draft = takeFormDraft("wp");
     LinearLayout content = new LinearLayout(this);
     content.setOrientation(LinearLayout.VERTICAL);
 
     content.addView(formLabel("근무지 이름"));
-    final EditText nameEdit = field("예: ○○카페", isNew ? "" : existing.name, InputType.TYPE_CLASS_TEXT);
+    final EditText nameEdit = field("예: ○○카페", draft != null ? draft.getString("name", isNew ? "" : existing.name) : (isNew ? "" : existing.name), InputType.TYPE_CLASS_TEXT);
     content.addView(nameEdit);
 
     content.addView(formLabel("색상 (달력 칩 색)"));
-    final int[] color = {isNew ? (data.workplaces.size() % Workplace.Colors.FILL.length) : Workplace.Colors.normalize(existing.color)};
+    final int[] color = {draft != null ? draft.getInt("color", isNew ? (data.workplaces.size() % Workplace.Colors.FILL.length) : Workplace.Colors.normalize(existing.color)) : (isNew ? (data.workplaces.size() % Workplace.Colors.FILL.length) : Workplace.Colors.normalize(existing.color))};
     final LinearLayout colorRow = chipRow();
     final List<View> colorDots = new ArrayList<>();
     for (int i = 0; i < Workplace.Colors.FILL.length; i++) {
@@ -9184,7 +9476,7 @@ public final class MainActivity extends Activity {
 
     // ---- v0.2.4: 시급제 / 월급제 모드 분리 — v0.2.6: 폼 맨 위 전체 폭 2분할 토글
     content.addView(formLabel("급여 모드"));
-    final String[] payMode = {isNew ? PayRules.PAY_HOURLY : existing.effectivePayType()};
+    final String[] payMode = {draft != null ? draft.getString("payMode", isNew ? PayRules.PAY_HOURLY : existing.effectivePayType()) : (isNew ? PayRules.PAY_HOURLY : existing.effectivePayType())};
     final TextView hourlyModeChip = choiceChip("시급제 (알바)", PayRules.PAY_HOURLY.equals(payMode[0]), () -> {});
     final TextView salaryModeChip = choiceChip("월급제 (정직원)", PayRules.PAY_SALARY.equals(payMode[0]), () -> {});
     hourlyModeChip.setGravity(Gravity.CENTER);
@@ -9205,14 +9497,16 @@ public final class MainActivity extends Activity {
     content.addView(hourlySection, new LinearLayout.LayoutParams(-1, -2));
 
     hourlySection.addView(formLabel("시급 (원/시간)"));
-    final EditText wageEdit = field("10320", String.valueOf(isNew ? PayRules.minWageForYear(year) : existing.hourlyWage), InputType.TYPE_CLASS_NUMBER);
+    final EditText wageEdit = field("10320", draft != null ? draft.getString("wage", String.valueOf(isNew ? PayRules.minWageForYear(year) : existing.hourlyWage)) : String.valueOf(isNew ? PayRules.minWageForYear(year) : existing.hourlyWage), InputType.TYPE_CLASS_NUMBER);
     hourlySection.addView(wageEdit);
+    // v0.4.6: 시급·식대·월 기본급 등 금액 칸 전수 MoneyCheck — 상한 초과·음수·비숫자는 인라인 오류 + 저장 차단.
+    final MoneyCheck wpWageCheck = attachMoneyCheck(hourlySection, wageEdit, 1L, PayStore.MAX_HOURLY_WAGE, "시급", false);
     final TextView wageNotice = textLabel("", Views.CAPTION, R.color.op_warning, false);
     LinearLayout.LayoutParams wnlp = new LinearLayout.LayoutParams(-1, -2);
     wnlp.setMargins(dp(2), dp(4), 0, 0);
     hourlySection.addView(wageNotice, wnlp);
     final Runnable refreshWarn = () -> {
-      long v = parseMoney(wageEdit.getText().toString());
+      long v = wpWageCheck.valueOrZero();
       String warn = PayRules.minWageWarning(year, v);
       if (v <= 0) wageNotice.setText("시급을 입력해 주세요");
       else if (warn == null) wageNotice.setText(PayRules.minWageBasisYear(year) + "년 최저시급 " + PayRules.won(PayRules.minWageForYear(year)) + "원 이상입니다");
@@ -9237,8 +9531,9 @@ public final class MainActivity extends Activity {
         (buttonView, isChecked) -> weeklyAllowance[0] = isChecked);
 
     hourlySection.addView(formLabel("식대·수당 (원/출근일, 선택)"));
-    final EditText mealEdit = field("0", String.valueOf(isNew ? 0 : existing.mealAllowance), InputType.TYPE_CLASS_NUMBER);
+    final EditText mealEdit = field("0", draft != null ? draft.getString("meal", String.valueOf(isNew ? 0 : existing.mealAllowance)) : String.valueOf(isNew ? 0 : existing.mealAllowance), InputType.TYPE_CLASS_NUMBER);
     hourlySection.addView(mealEdit);
+    final MoneyCheck wpMealCheck = attachMoneyCheck(hourlySection, mealEdit, 0L, PayStore.MAX_ALLOWANCE, "식대·수당", true);
     Views.caption(hourlySection, "식대는 비과세로 보고 3.3%·4대보험 공제 대상에서 뺍니다.");
 
     // ---- 월급제(정규직) 전용 입력칸
@@ -9247,8 +9542,10 @@ public final class MainActivity extends Activity {
     content.addView(salarySection, new LinearLayout.LayoutParams(-1, -2));
 
     salarySection.addView(formLabel("월 기본급 (원)"));
-    final EditText salaryEdit = field("예: 1900000", isNew || existing.baseSalary <= 0 ? "" : String.valueOf(existing.baseSalary), InputType.TYPE_CLASS_NUMBER);
+    final String salaryInit = isNew || existing.baseSalary <= 0 ? "" : String.valueOf(existing.baseSalary);
+    final EditText salaryEdit = field("예: 1900000", draft != null ? draft.getString("salary", salaryInit) : salaryInit, InputType.TYPE_CLASS_NUMBER);
     salarySection.addView(salaryEdit);
+    final MoneyCheck wpSalaryCheck = attachMoneyCheck(salarySection, salaryEdit, 1L, PayStore.MAX_BASE_SALARY, "월 기본급", false);
     Views.caption(salarySection, "정직원 월 기본급은 근무 일수와 상관없이 매달 이 금액 그대로 유지되고, 추가 수당만 더해집니다.");
 
     // v0.2.7: 공휴일 급여 방식 — 기본은 법정 기준, 빨간날 별도 1.5배를 원하면 추가수당형을 고른다.
@@ -9327,31 +9624,37 @@ public final class MainActivity extends Activity {
     regEndBtn.addTextChangedListener(watcherOf(() -> { if (refreshReg[0] != null) refreshReg[0].run(); }));
 
     salarySection.addView(formLabel("한 달 고정 휴무일 (회)"));
-    final EditText offDaysEdit = field("예: 6", isNew || existing.monthlyOffDays <= 0 ? "" : String.valueOf(existing.monthlyOffDays), InputType.TYPE_CLASS_NUMBER);
+    final String offDaysInit = isNew || existing.monthlyOffDays <= 0 ? "" : String.valueOf(existing.monthlyOffDays);
+    final EditText offDaysEdit = field("예: 6", draft != null ? draft.getString("offDays", offDaysInit) : offDaysInit, InputType.TYPE_CLASS_NUMBER);
     salarySection.addView(offDaysEdit);
     final NumberCheck offDaysCheck = attachNumberCheck(salarySection, offDaysEdit, 0, 31, "한 달 고정 휴무일(회)", true);
     Views.caption(salarySection, "한 달에 쉬는 날 수입니다. 달력 날짜 상세의 정기 휴무 사용/남음 계산에 쓰입니다.");
 
     salarySection.addView(formLabel("연간 유급휴가 (일, 기본 15)"));
-    final EditText annualLeaveEdit = field("예: 15", LeaveBalance.dayLabel(isNew ? LeaveBalance.DEFAULT_ANNUAL_PAID_DAYS : existing.annualPaidLeaveDays), InputType.TYPE_CLASS_NUMBER | InputType.TYPE_NUMBER_FLAG_DECIMAL);
+    final String annualLeaveInit = LeaveBalance.dayLabel(isNew ? LeaveBalance.DEFAULT_ANNUAL_PAID_DAYS : existing.annualPaidLeaveDays);
+    final EditText annualLeaveEdit = field("예: 15", draft != null ? draft.getString("annualLeave", annualLeaveInit) : annualLeaveInit, InputType.TYPE_CLASS_NUMBER | InputType.TYPE_NUMBER_FLAG_DECIMAL);
     salarySection.addView(annualLeaveEdit);
     final DecimalCheck annualLeaveCheck = attachDecimalCheck(salarySection, annualLeaveEdit, 0, LeaveBalance.MAX_ANNUAL_PAID_DAYS, "연간 유급휴가(일)", true);
     Views.caption(salarySection, "연차·반차(0.5일) 사용 시 차감되는 한 해 유급휴가 일수입니다(0.5일 단위).");
 
     salarySection.addView(formLabel("월 고정 수당 (원/월, 선택)"));
-    final EditText allowEdit = field("예: 200000", isNew || existing.fixedAllowance <= 0 ? "" : String.valueOf(existing.fixedAllowance), InputType.TYPE_CLASS_NUMBER);
+    final String allowInit = isNew || existing.fixedAllowance <= 0 ? "" : String.valueOf(existing.fixedAllowance);
+    final EditText allowEdit = field("예: 200000", draft != null ? draft.getString("allow", allowInit) : allowInit, InputType.TYPE_CLASS_NUMBER);
     salarySection.addView(allowEdit);
+    final MoneyCheck wpAllowCheck = attachMoneyCheck(salarySection, allowEdit, 0L, PayStore.MAX_FIXED_ALLOWANCE, "월 고정 수당", true);
     Views.caption(salarySection, "직책·자격·포괄고정 수당처럼 매달 고정으로 받는 과세 수당입니다. 통상시급 환산에 포함합니다.");
 
     salarySection.addView(formLabel("월 비과세 식대 (원/월, 선택)"));
-    final EditText fixedMealEdit = field("예: 200000", isNew || existing.fixedMealNonTax <= 0 ? "" : String.valueOf(existing.fixedMealNonTax), InputType.TYPE_CLASS_NUMBER);
+    final String fixedMealInit = isNew || existing.fixedMealNonTax <= 0 ? "" : String.valueOf(existing.fixedMealNonTax);
+    final EditText fixedMealEdit = field("예: 200000", draft != null ? draft.getString("fixedMeal", fixedMealInit) : fixedMealInit, InputType.TYPE_CLASS_NUMBER);
     salarySection.addView(fixedMealEdit);
+    final MoneyCheck wpFixedMealCheck = attachMoneyCheck(salarySection, fixedMealEdit, 0L, PayStore.MAX_FIXED_ALLOWANCE, "월 비과세 식대", true);
     final TextView fixedMealNotice = textLabel("", Views.CAPTION, R.color.op_text_secondary, false);
     LinearLayout.LayoutParams fmlp = new LinearLayout.LayoutParams(-1, -2);
     fmlp.setMargins(dp(2), dp(4), 0, 0);
     salarySection.addView(fixedMealNotice, fmlp);
     final Runnable refreshFixedMeal = () -> {
-      long v = parseMoney(fixedMealEdit.getText().toString());
+      long v = wpFixedMealCheck.valueOrZero();
       if (v <= 0) {
         fixedMealNotice.setText("월 " + PayRules.won(PayRules.MEAL_NONTAX_MONTHLY_LIMIT) + "원까지 비과세입니다.");
         fixedMealNotice.setTextColor(ink(R.color.op_text_secondary));
@@ -9368,16 +9671,18 @@ public final class MainActivity extends Activity {
     fixedMealEdit.addTextChangedListener(watcherOf(refreshFixedMeal));
 
     salarySection.addView(formLabel("통상시급 (원/시간, 비우면 자동)"));
-    final EditText autoWageEdit = field("비우면 (기본급 + 고정수당) ÷ 209", isNew || existing.hourlyWage <= 0 ? "" : String.valueOf(existing.hourlyWage), InputType.TYPE_CLASS_NUMBER);
+    final String autoWageInit = isNew || existing.hourlyWage <= 0 ? "" : String.valueOf(existing.hourlyWage);
+    final EditText autoWageEdit = field("비우면 (기본급 + 고정수당) ÷ 209", draft != null ? draft.getString("autoWage", autoWageInit) : autoWageInit, InputType.TYPE_CLASS_NUMBER);
     salarySection.addView(autoWageEdit);
+    final MoneyCheck wpAutoWageCheck = attachMoneyCheck(salarySection, autoWageEdit, 0L, PayStore.MAX_HOURLY_WAGE, "통상시급", true);
     final TextView autoWageNotice = textLabel("", Views.CAPTION, R.color.op_text_secondary, false);
     LinearLayout.LayoutParams awlp = new LinearLayout.LayoutParams(-1, -2);
     awlp.setMargins(dp(2), dp(4), 0, 0);
     salarySection.addView(autoWageNotice, awlp);
     final Runnable refreshAutoWage = () -> {
-      long base = parseMoney(salaryEdit.getText().toString());
-      long allow = parseMoney(allowEdit.getText().toString());
-      long direct = parseMoney(autoWageEdit.getText().toString());
+      long base = wpSalaryCheck.valueOrZero();
+      long allow = wpAllowCheck.valueOrZero();
+      long direct = wpAutoWageCheck.valueOrZero();
       long auto = PayRules.salaryHourlyRate(base, allow);
       if (direct > 0) {
         autoWageNotice.setText("직접 입력한 통상시급 " + PayRules.won(direct) + "원을 연장·야간·휴일 가산 환산에 씁니다.");
@@ -9398,8 +9703,8 @@ public final class MainActivity extends Activity {
       regTitle.setVisibility(regEnabled[0] ? View.VISIBLE : View.GONE);
       regRow.setVisibility(regEnabled[0] ? View.VISIBLE : View.GONE);
       if (regEnabled[0] && RegularHours.isSet(rs, re)) {
-        long base = parseMoney(salaryEdit.getText().toString());
-        long allow = parseMoney(allowEdit.getText().toString());
+        long base = wpSalaryCheck.valueOrZero();
+        long allow = wpAllowCheck.valueOrZero();
         long auto = PayRules.salaryHourlyRate(base, allow);
         regNotice.setText("기본 " + PayRules.hoursLabel(RegularHours.lengthMinutes(rs, re))
             + " · 범위 밖 근무 자동 연장 1.5배 · 통상시급 " + PayRules.won(auto) + "원 (기본급 ÷ 209)");
@@ -9416,16 +9721,17 @@ public final class MainActivity extends Activity {
 
     // ---- 공통 입력칸
     content.addView(formLabel("기본 휴게시간 (분)"));
-    final EditText breakEdit = field("30", String.valueOf(isNew ? 0 : existing.breakMinutes), InputType.TYPE_CLASS_NUMBER);
+    final String wpBreakInit = String.valueOf(isNew ? 0 : existing.breakMinutes);
+    final EditText breakEdit = field("30", draft != null ? draft.getString("break", wpBreakInit) : wpBreakInit, InputType.TYPE_CLASS_NUMBER);
     content.addView(breakEdit);
     final NumberCheck wpBreakCheck = attachNumberCheck(content, breakEdit, 0, 600, "기본 휴게시간(분)", true);
 
-    final boolean[] fivePlus = {!isNew && existing.fivePlus};
+    final boolean[] fivePlus = {draft != null ? draft.getBoolean("fivePlus", !isNew && existing.fivePlus) : (!isNew && existing.fivePlus)};
     Views.toggleRow(content, "상시 5인 이상 사업장", "켜면 연장(1일 8h·주 40h 초과)·야간(22~06시)·휴일(1.5배/8h 초과 2배) 가산 50%가 붙습니다. 끄면 가산 없이 기본급만 계산합니다.", fivePlus[0],
         (buttonView, isChecked) -> fivePlus[0] = isChecked);
 
     content.addView(formLabel("세금·공제 방식"));
-    final String[] taxMode = {isNew ? PayRules.TAX_NONE : PayRules.normalizeTaxMode(existing.taxMode)};
+    final String[] taxMode = {draft != null ? draft.getString("taxMode", isNew ? PayRules.TAX_NONE : PayRules.normalizeTaxMode(existing.taxMode)) : (isNew ? PayRules.TAX_NONE : PayRules.normalizeTaxMode(existing.taxMode))};
     final LinearLayout taxRow = chipRow();
     final String[] taxKeys = {PayRules.TAX_NONE, PayRules.TAX_FREELANCE, PayRules.TAX_INSURANCE};
     final String[] taxLabels = {"공제 없음", "3.3%", "4대보험"};
@@ -9444,12 +9750,12 @@ public final class MainActivity extends Activity {
 
     // v0.3.2: 정산 기간(Pay Period) 프리셋 — 매월 1일~말일 / 전월 16일~당월 15일 / 사용자 지정 시작일(1~28일)
     content.addView(formLabel("급여 정산 기간"));
-    final String[] periodPreset = {isNew ? PayPeriod.PRESET_MONTH : PayPeriod.presetOf(existing.payStartDay, existing.payPeriodMode)};
-    final int[] customStartDay = {PayCycle.normalizeStartDay(isNew ? 1 : existing.payStartDay)};
+    final String[] periodPreset = {draft != null ? draft.getString("periodPreset", isNew ? PayPeriod.PRESET_MONTH : PayPeriod.presetOf(existing.payStartDay, existing.payPeriodMode)) : (isNew ? PayPeriod.PRESET_MONTH : PayPeriod.presetOf(existing.payStartDay, existing.payPeriodMode))};
+    final int[] customStartDay = {PayCycle.normalizeStartDay(draft != null ? draft.getInt("customStartDay", isNew ? 1 : existing.payStartDay) : (isNew ? 1 : existing.payStartDay))};
     final String[] presetKeys = {PayPeriod.PRESET_MONTH, PayPeriod.PRESET_PREV16, PayPeriod.PRESET_CUSTOM};
     final LinearLayout presetRow = chipRow();
     final List<TextView> presetChips = new ArrayList<>();
-    final EditText customStartEdit = field("1", String.valueOf(customStartDay[0]), InputType.TYPE_CLASS_NUMBER);
+    final EditText customStartEdit = field("1", draft != null ? draft.getString("customStart", String.valueOf(customStartDay[0])) : String.valueOf(customStartDay[0]), InputType.TYPE_CLASS_NUMBER);
     final LinearLayout customBox = new LinearLayout(this);
     customBox.setOrientation(LinearLayout.VERTICAL);
     customBox.addView(formLabel("매월 며칠부터 정산할까요? (1~28일)"));
@@ -9491,23 +9797,28 @@ public final class MainActivity extends Activity {
 
     content.addView(formLabel("급여 지급일 (1~31일, 비우면 미설정)"));
     int initPayDay = isNew ? 0 : existing.payDay;
-    final EditText payDayEdit = field("예: 10", initPayDay > 0 ? String.valueOf(initPayDay) : "", InputType.TYPE_CLASS_NUMBER);
+    final String payDayInit = initPayDay > 0 ? String.valueOf(initPayDay) : "";
+    final EditText payDayEdit = field("예: 10", draft != null ? draft.getString("payDay", payDayInit) : payDayInit, InputType.TYPE_CLASS_NUMBER);
     content.addView(payDayEdit);
     final NumberCheck payDayCheck = attachNumberCheck(content, payDayEdit, 0, 31, "급여 지급일", true);
     Views.caption(content, "설정하면 달력 요약에 다음 급여일 D-day 배지가 표시됩니다. 29~31일은 짧은 달의 말일로 당겨집니다.");
 
     content.addView(formLabel("결근 차감 (원/결근일, 선택)"));
-    final EditText absentEdit = field("0", String.valueOf(isNew ? 0 : existing.absenceDeduct), InputType.TYPE_CLASS_NUMBER);
+    final String absentInit = String.valueOf(isNew ? 0 : existing.absenceDeduct);
+    final EditText absentEdit = field("0", draft != null ? draft.getString("absent", absentInit) : absentInit, InputType.TYPE_CLASS_NUMBER);
     content.addView(absentEdit);
+    final MoneyCheck wpAbsentCheck = attachMoneyCheck(content, absentEdit, 0L, PayStore.MAX_ALLOWANCE, "결근 차감", true);
     Views.caption(content, "결근 표시가 있는 날 하루당 차감합니다. 연차·반차·무급휴가에는 적용하지 않습니다.");
 
     content.addView(formLabel("월 목표 실수령액 (원, 비우면 미설정)"));
-    final EditText goalEdit = field("예: 2000000", isNew || existing.monthlyGoal <= 0 ? "" : String.valueOf(existing.monthlyGoal), InputType.TYPE_CLASS_NUMBER);
+    final String goalInit = isNew || existing.monthlyGoal <= 0 ? "" : String.valueOf(existing.monthlyGoal);
+    final EditText goalEdit = field("예: 2000000", draft != null ? draft.getString("goal", goalInit) : goalInit, InputType.TYPE_CLASS_NUMBER);
     content.addView(goalEdit);
+    final MoneyCheck wpGoalCheck = attachMoneyCheck(content, goalEdit, 0L, PayStore.MAX_MONTHLY_GOAL, "월 목표 실수령액", true);
     Views.caption(content, "설정하면 달력·급여 요약에 목표 대비 진행률 막대가 표시됩니다. 전체 보기에서는 목표가 설정된 근무지 금액을 합산합니다.");
 
     content.addView(formLabel("메모 (선택)"));
-    final EditText memoEdit = field("예: 사장님 연락처, 급여일", isNew ? "" : existing.memo, InputType.TYPE_CLASS_TEXT);
+    final EditText memoEdit = field("예: 사장님 연락처, 급여일", draft != null ? draft.getString("memo", isNew ? "" : existing.memo) : (isNew ? "" : existing.memo), InputType.TYPE_CLASS_TEXT);
     content.addView(memoEdit);
 
     // 모드 칩 — 고른 모드의 입력칸만 보여 준다.
@@ -9553,8 +9864,16 @@ public final class MainActivity extends Activity {
       }
       final String mode = payMode[0];
       final boolean salaried = PayRules.PAY_SALARY.equals(mode);
-      long baseSalary = Math.max(0, parseMoney(salaryEdit.getText().toString()));
-      long wage = salaried ? parseMoney(autoWageEdit.getText().toString()) : parseMoney(wageEdit.getText().toString());
+      // v0.4.6: 고른 급여 모드의 금액 칸과 공통 금액 칸을 모두 먼저 검증한다(인라인 오류 + 토스트 + 저장 차단).
+      if (salaried) {
+        if (!requireMoney(wpSalaryCheck) || !requireMoney(wpAllowCheck) || !requireMoney(wpFixedMealCheck)
+            || !requireMoney(wpAutoWageCheck)) return false;
+      } else {
+        if (!requireMoney(wpWageCheck) || !requireMoney(wpMealCheck)) return false;
+      }
+      if (!requireMoney(wpAbsentCheck) || !requireMoney(wpGoalCheck)) return false;
+      long baseSalary = salaried ? wpSalaryCheck.value() : 0L;
+      long wage = salaried ? wpAutoWageCheck.value() : wpWageCheck.value();
       if (!salaried && wage <= 0) {
         toast("시급을 입력해 주세요");
         return false;
@@ -9575,12 +9894,12 @@ public final class MainActivity extends Activity {
       w.name = name;
       w.color = color[0];
       w.payType = mode;
-      w.hourlyWage = Math.min(PayStore.MAX_HOURLY_WAGE, Math.max(0, wage));
+      w.hourlyWage = wage;
       // v0.2.3: 정규직(월급제) 월 기본급·한 달 고정 휴무일(0~31). v0.2.4: 시급제로 바꾸면 월급제 값은 지운다.
-      w.baseSalary = Math.min(PayStore.MAX_BASE_SALARY, salaried ? baseSalary : 0);
+      w.baseSalary = salaried ? baseSalary : 0;
       w.monthlyOffDays = salaried ? PayRules.normalizeOffDays(parseIntOr(offDaysEdit.getText().toString(), 0)) : 0;
-      w.fixedAllowance = salaried ? Math.min(PayStore.MAX_FIXED_ALLOWANCE, parseMoney(allowEdit.getText().toString())) : 0;
-      w.fixedMealNonTax = salaried ? Math.min(PayStore.MAX_FIXED_ALLOWANCE, parseMoney(fixedMealEdit.getText().toString())) : 0;
+      w.fixedAllowance = salaried ? wpAllowCheck.value() : 0;
+      w.fixedMealNonTax = salaried ? wpFixedMealCheck.value() : 0;
       // v0.2.6: 정직원 기본 출퇴근 시간·야간 가산·연간 유급휴가.
       int regStart = regEnabled[0] ? parseClockMinutes(regStartBtn.getText().toString(), -1) : RegularHours.UNSET;
       int regEnd = regEnabled[0] ? parseClockMinutes(regEndBtn.getText().toString(), -1) : RegularHours.UNSET;
@@ -9598,11 +9917,9 @@ public final class MainActivity extends Activity {
       w.payStartDay = startDay;
       w.payPeriodMode = periodMode;
       w.payDay = PayCycle.normalizePayDay(parseIntOr(payDayEdit.getText().toString(), 0));
-      w.mealAllowance = salaried ? 0 : Math.min(PayStore.MAX_ALLOWANCE, parseMoney(mealEdit.getText().toString()));
-      w.absenceDeduct = Math.min(PayStore.MAX_ALLOWANCE, parseMoney(absentEdit.getText().toString()));
-      w.monthlyGoal = parseMoney(goalEdit.getText().toString());
-      // v0.0.5: 백업 복원·다음 실행 때 PayStore가 자르는 상한과 같은 값으로 바로 저장한다(저장값과 재시동 후 값 불일치 방지).
-      if (w.monthlyGoal > PayStore.MAX_MONTHLY_GOAL) w.monthlyGoal = PayStore.MAX_MONTHLY_GOAL;
+      w.mealAllowance = salaried ? 0 : wpMealCheck.value();
+      w.absenceDeduct = wpAbsentCheck.value();
+      w.monthlyGoal = wpGoalCheck.value();
       w.memo = memoEdit.getText().toString().trim();
       if (isNew) data.workplaces.add(w);
       if (activeWorkplaceId.isEmpty() || data.workplace(activeWorkplaceId) == null) activeWorkplaceId = w.id;
@@ -9613,6 +9930,34 @@ public final class MainActivity extends Activity {
     if (editorRef[0] != null) {
       // v0.0.8: 야간/주간 모드가 바뀌면 같은 대상으로 새 팔레트에 다시 연다.
       activeDialogRebuilder = () -> openWorkplaceEditor(isNew ? null : existing);
+      // v0.4.6: 입력 중 글자·오류를 테마 전환·재생성 뒤에도 복원할 캐처.
+      activeDialogFormDraft = () -> {
+        Bundle b = new Bundle();
+        b.putString("_kind", "wp");
+        b.putString("id", isNew ? "" : existing.id);
+        b.putString("name", nameEdit.getText().toString());
+        b.putInt("color", color[0]);
+        b.putString("payMode", payMode[0]);
+        b.putString("wage", wageEdit.getText().toString());
+        b.putString("meal", mealEdit.getText().toString());
+        b.putString("salary", salaryEdit.getText().toString());
+        b.putString("offDays", offDaysEdit.getText().toString());
+        b.putString("annualLeave", annualLeaveEdit.getText().toString());
+        b.putString("allow", allowEdit.getText().toString());
+        b.putString("fixedMeal", fixedMealEdit.getText().toString());
+        b.putString("autoWage", autoWageEdit.getText().toString());
+        b.putString("break", breakEdit.getText().toString());
+        b.putString("customStart", customStartEdit.getText().toString());
+        b.putInt("customStartDay", customStartDay[0]);
+        b.putString("periodPreset", periodPreset[0]);
+        b.putString("payDay", payDayEdit.getText().toString());
+        b.putString("absent", absentEdit.getText().toString());
+        b.putString("goal", goalEdit.getText().toString());
+        b.putString("memo", memoEdit.getText().toString());
+        b.putBoolean("fivePlus", fivePlus[0]);
+        b.putString("taxMode", taxMode[0]);
+        return b;
+      };
     }
   }
 
@@ -9981,6 +10326,9 @@ public final class MainActivity extends Activity {
 
   // ---- UPDATE
 
+  /** v0.4.6: UPDATE 카드 릴리스 노트 한 줄 요약 길이(글자). */
+  private static final int UPDATE_NOTES_MAX_CHARS = 140;
+
   private void buildUpdateCard(LinearLayout page) {
     LinearLayout card = Views.card(page);
     Views.cardHeader(card, "UPDATE", "앱 업데이트", "GitHub WaraGe/PayCal Releases의 최신 버전을 확인합니다.");
@@ -10007,11 +10355,29 @@ public final class MainActivity extends Activity {
       Views.caption(card, "마지막 확인: " + formatCheckTime(last));
     }
 
+    // v0.4.6 (PadCTS v1.3.0·NextStop v0.1.22 교차 패치): 최신 릴리스 노트 한 줄 요약과 APK 자산 크기
+    // (십진 KB/MB/GB — MiB 금지) — 새 버전이 있을 때만 보여 준다.
+    if (UpdateCenter.available(this) && !latest.isEmpty()) {
+      String notes = AppUpdater.summarizeLine(UpdateCenter.latestBody(this), UPDATE_NOTES_MAX_CHARS);
+      if (!notes.isEmpty()) Views.body(card, "릴리스 노트: " + notes);
+      long apkSize = UpdateCenter.latestApkSize(this);
+      if (apkSize > 0L) Views.caption(card, "APK 크기: " + AppUpdater.formatBytes(apkSize));
+    }
+
     String pending = UpdateCenter.pendingApk(this);
     if (!pending.isEmpty()) {
       Views.caption(card, "받아 둔 업데이트: " + pending);
       String sha = UpdateCenter.pendingSha(this);
       if (sha != null && !sha.isEmpty()) Views.caption(card, "SHA-256 검증 통과: " + sha);
+      // v0.4.6: 받아 둔 검증 APK 파일에서 직접 읽은 메타 정보(버전·버전 코드·최소 SDK·용량).
+      UpdateCenter.PendingMeta meta = UpdateCenter.pendingMeta(this, pending);
+      if (meta != null) {
+        String vName = meta.versionName.isEmpty() ? "?" : "v" + meta.versionName;
+        String codeText = meta.versionCode > 0L ? String.valueOf(meta.versionCode) : "?";
+        String minText = meta.minSdk > 0 ? String.valueOf(meta.minSdk) : "?";
+        Views.caption(card, "대기 APK 정보: " + vName + " · 버전 코드 " + codeText + " · 최소 SDK " + minText
+            + " · " + AppUpdater.formatBytes(meta.sizeBytes));
+      }
       int signer = UpdateCenter.signerState(this, pending);
       if (signer == UpdateCenter.SIGNER_MISMATCH) {
         Views.callout(card, Views.Tone.WARNING, "서명 키가 다릅니다",

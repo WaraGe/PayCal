@@ -47,7 +47,9 @@ public final class AppUpdater {
   public static final String RELEASES_DOWNLOAD_BASE =
       "https://github.com/" + REPO + "/releases/download/";
   /** User-Agent sent with every update request. */
-  public static final String USER_AGENT = "PayCal/0.4.5";
+  public static final String USER_AGENT = "PayCal/0.4.6";
+  /** v0.4.6: 리다이렉트를 직접 따라갈 때 최대 홉 수 — API 확인·태그 확인·다운로드 모두 같은 상한(5홉). */
+  public static final int MAX_REDIRECT_HOPS = 5;
   /** Connect/read timeout for the release check. */
   public static final int TIMEOUT_MS = 8000;
   /** Download timeout for the APK (bytes can be slower than the JSON check). */
@@ -917,6 +919,77 @@ public final class AppUpdater {
    */
   /** v0.0.7: 태그 최대 길이(글자). 이보다 긴 태그는 잘라 돌려주지 않고 잘못된 후보로 버린다. */
   public static final int MAX_TAG_CHARS = 96;
+
+  /**
+   * v0.4.6 (PadFont v1.3.0 교차 패치): 리다이렉트 {@code Location}이 이 저장소의 릴리스 태그 주소인지.
+   * 루트 기준 경로({@code /WaraGe/PayCal/releases/tag/v0.4.6}) 또는 https의 github.com 같은 경로만 허용한다.
+   *
+   * <p>예전에는 호스트만 보았기 때문에 protocol-relative {@code //evil.example/WaraGe/PayCal/releases/tag/v9.9.9}
+   * 나 다른 저장소 {@code /Other/Repo/releases/tag/v1}·dot segment({@code ..}) 경로도 태그로 삼킬 수 있었다.
+   * 이제 {@code //}로 시작하는 protocol-relative, 다른 저장소 경로, {@code .}/{@code ..} 구간, 공백·제어/형식
+   * 문자를 모두 거절한다.
+   */
+  static boolean isAllowedTagLocation(String location) {
+    if (location == null) return false;
+    String l = location.trim();
+    if (l.isEmpty() || !l.equals(location)) return false;
+    for (int i = 0; i < l.length(); i++) {
+      char ch = l.charAt(i);
+      if (ch <= 0x20 || ch >= 0x7f || Character.getType(ch) == Character.FORMAT) return false;
+    }
+    if (l.startsWith("/")) {
+      if (l.startsWith("//")) return false;
+      String path = l;
+      int cut = path.length();
+      for (char stop : new char[] {'?', '#'}) {
+        int k = path.indexOf(stop);
+        if (k >= 0 && k < cut) cut = k;
+      }
+      path = path.substring(0, cut);
+      return hasSafePath(path) && path.startsWith("/" + REPO + "/releases/tag/");
+    }
+    try {
+      URL u = new URL(l);
+      if (!asciiEqualsIgnoreCase("https", u.getProtocol())) return false;
+      if (u.getUserInfo() != null) return false;
+      int port = u.getPort();
+      if (port != -1 && port != 443) return false;
+      String host = u.getHost();
+      if (host == null) return false;
+      host = host.toLowerCase(Locale.ROOT);
+      if (!host.equals("github.com")) return false;
+      String path = u.getPath();
+      return path != null && hasSafePath(path) && path.startsWith("/" + REPO + "/releases/tag/");
+    } catch (Exception e) {
+      return false;
+    }
+  }
+
+  /**
+   * v0.4.6: 경로 구간은 글자 그대로여야 한다 — {@code .}/{@code ..} 구간 금지, 허용 글자는 영문·대문자·
+   * 숫자·{@code - _ . ~ /} 뿐이다. {@code /WaraGe/PayCal/../../Other/Repo} 같은 경로가 서버 정규화로
+   * 허용 접두사를 벗어나는 것을 막는다.
+   */
+  static boolean hasSafePath(String path) {
+    if (path == null || path.isEmpty() || !path.startsWith("/")) return false;
+    for (int i = 0; i < path.length(); i++) {
+      char ch = path.charAt(i);
+      boolean ok =
+          (ch >= 'a' && ch <= 'z')
+              || (ch >= 'A' && ch <= 'Z')
+              || (ch >= '0' && ch <= '9')
+              || ch == '/'
+              || ch == '-'
+              || ch == '_'
+              || ch == '.'
+              || ch == '~';
+      if (!ok) return false;
+    }
+    for (String seg : path.split("/", -1)) {
+      if (seg.equals(".") || seg.equals("..")) return false;
+    }
+    return true;
+  }
 
   /**
    * Extracts the tag (e.g. "v1.1.2") from a github.com {@code /releases/tag/<tag>} location.
@@ -2398,6 +2471,55 @@ public final class AppUpdater {
     return out;
   }
 
+  /**
+   * v0.4.6 (PadCTS v1.3.0·NextStop v0.1.22 교차 패치): 업데이트 카드용 한 줄 릴리스 노트 요약.
+   * {@link #summarizeBody}로 정제한 줄들을 {@code " · "}로 이어 한 줄로 만들고 {@code maxChars}자로
+   * 자른다(서로게이트 안전, {@code …} 중복 없음). 비었으면 빈 문자열.
+   */
+  public static String summarizeLine(String body, int maxChars) {
+    String s = summarizeBody(body, maxChars);
+    if (s.isEmpty()) return "";
+    StringBuilder sb = new StringBuilder();
+    for (String raw : s.split("\n")) {
+      String line = raw.trim();
+      if (line.isEmpty()) continue;
+      if (sb.length() > 0) sb.append(" \u00b7 ");
+      sb.append(line);
+    }
+    String out = sb.toString();
+    if (maxChars > 0 && out.length() > maxChars) {
+      int end = Math.max(0, maxChars - 1);
+      if (end > 0 && Character.isHighSurrogate(out.charAt(end - 1))) end--;
+      out = out.substring(0, end).trim();
+      if (!out.endsWith("\u2026")) out = out + "\u2026";
+    }
+    return out;
+  }
+
+  /**
+   * v0.4.6: 십진수 용량 표기 — {@code KB}/{@code MB}/{@code GB}/{@code TB}만 쓴다(1,000 B = 1 KB,
+   * 1,000,000 B = 1 MB). 음수는 빈 문자열. 이진 단위(KiB/MiB/GiB)는 내지 않는다.
+   */
+  public static String formatBytes(long bytes) {
+    if (bytes < 0L) return "";
+    if (bytes < 1000L) return bytes + " B";
+    double v = bytes / 1000.0;
+    String unit = "KB";
+    if (v >= 1000.0) {
+      v /= 1000.0;
+      unit = "MB";
+    }
+    if (v >= 1000.0) {
+      v /= 1000.0;
+      unit = "GB";
+    }
+    if (v >= 1000.0) {
+      v /= 1000.0;
+      unit = "TB";
+    }
+    return String.format(Locale.ROOT, "%.2f %s", v, unit);
+  }
+
   // ---------------------------------------------------------------- network
 
   /**
@@ -2439,7 +2561,7 @@ public final class AppUpdater {
       // 넘어가도 그대로 따라갔다.
       String target = apiUrl;
       int code = -1;
-      for (int hop = 0; hop < 5; hop++) {
+      for (int hop = 0; hop < MAX_REDIRECT_HOPS; hop++) {
         URL u = new URL(target);
         if (!isAllowedUpdateUrl(u)) return CheckResult.error("untrusted host");
         conn = (HttpURLConnection) u.openConnection();
@@ -2484,39 +2606,54 @@ public final class AppUpdater {
    * it. GitHub answers 302 with {@code Location: https://github.com/WaraGe/PayCal/releases/tag/v1.1.2}.
    */
   static String fetchLatestTag(String webLatestUrl) throws IOException {
-    HttpURLConnection c = null;
-    try {
-      c = (HttpURLConnection) new URL(webLatestUrl).openConnection();
-      c.setConnectTimeout(TIMEOUT_MS);
-      c.setReadTimeout(TIMEOUT_MS);
-      c.setRequestMethod("GET");
-      c.setInstanceFollowRedirects(false);
-      c.setRequestProperty("User-Agent", USER_AGENT);
-      int code = c.getResponseCode();
-      String location = c.getHeaderField("Location");
-      if (location == null) location = c.getHeaderField("location");
-      // v0.4.4: 리다이렉트 목적지가 GitHub(또는 로컬 테스트 서버)가 아니면 태그로 삼키지 않는다.
-      if (location != null && !location.trim().isEmpty()
-          && !isAllowedUpdateUrl(new URL(new URL(webLatestUrl), location.trim()))) {
-        throw new IOException("redirect to untrusted host");
+    String target = webLatestUrl;
+    for (int hop = 0; hop < MAX_REDIRECT_HOPS; hop++) {
+      URL u = new URL(target);
+      if (!isAllowedUpdateUrl(u)) throw new IOException("redirect to untrusted host");
+      HttpURLConnection c = (HttpURLConnection) u.openConnection();
+      try {
+        c.setConnectTimeout(TIMEOUT_MS);
+        c.setReadTimeout(TIMEOUT_MS);
+        c.setRequestMethod("GET");
+        c.setInstanceFollowRedirects(false);
+        c.setRequestProperty("User-Agent", USER_AGENT);
+        int code = c.getResponseCode();
+        String location = c.getHeaderField("Location");
+        if (location == null) location = c.getHeaderField("location");
+        boolean redirect = code == 301 || code == 302 || code == 303 || code == 307 || code == 308;
+        if (redirect) {
+          if (location == null || location.trim().isEmpty()) throw new IOException("redirect without location");
+          String loc = location.trim();
+          // 해석한 목적지가 허용 호스트(https GitHub / 로컬 테스트 서버)가 아니면 즉시 거절한다.
+          URL next = new URL(u, loc);
+          if (!isAllowedUpdateUrl(next)) throw new IOException("redirect to untrusted host");
+          if (isAllowedTagLocation(location)) {
+            String tag = tagFromReleaseLocation(location);
+            if (tag != null) return tag;
+          }
+          // 태그 주소가 아닌 중간 리다이렉트는 이 저장소 경로의 안전한 주소일 때만 다음 홉으로 따라간다.
+          String path = next.getPath() == null ? "" : next.getPath();
+          if (!hasSafePath(path) || !path.startsWith("/" + REPO + "/")) {
+            throw new IOException("redirect to untrusted tag location");
+          }
+          target = next.toString();
+          continue;
+        }
+        if (code == HttpURLConnection.HTTP_OK) {
+          // Some networks/proxies already resolve the redirect: look for /releases/tag/<tag> in the body.
+          // v0.0.4: parse the tag out of HTML markup (quotes, tags) — see tagFromHtml.
+          // v0.0.6: readHtmlTag streams the page byte by byte so a tag cut at the read cap or at a
+          // read() chunk boundary is never returned half-finished.
+          String t = readHtmlTag(c.getInputStream());
+          if (t != null && !hasPrerelease(normalizeVersion(t))) return t;
+          throw new IOException(t != null ? "prerelease tag in page" : "latest release tag not found in page");
+        }
+        throw new IOException("redirect HTTP " + code);
+      } finally {
+        c.disconnect();
       }
-      String tag = tagFromReleaseLocation(location);
-      if (tag != null && (code == 301 || code == 302 || code == 303 || code == 307 || code == 308)) {
-        return tag;
-      }
-      if (code == HttpURLConnection.HTTP_OK) {
-        // Some networks/proxies already resolve the redirect: look for /releases/tag/<tag> in the body.
-        // v0.0.4: parse the tag out of HTML markup (quotes, tags) — see tagFromHtml.
-        // v0.0.6: readHtmlTag streams the page byte by byte so a tag cut at the read cap or at a
-        // read() chunk boundary is never returned half-finished.
-        String t = readHtmlTag(c.getInputStream());
-        if (t != null && !hasPrerelease(normalizeVersion(t))) return t;
-        throw new IOException(t != null ? "prerelease tag in page" : "latest release tag not found in page");
-      }
-      throw new IOException("redirect HTTP " + code);
-    } finally {
-      if (c != null) c.disconnect();
     }
+    throw new IOException("too many redirects");
   }
 
   /**
@@ -2689,7 +2826,7 @@ public final class AppUpdater {
     HttpURLConnection conn = null;
     try {
       String target = url;
-      for (int hop = 0; hop < 5; hop++) {
+      for (int hop = 0; hop < MAX_REDIRECT_HOPS; hop++) {
         URL u = new URL(target);
         // v0.4.4: 첫 주소와 모든 리다이렉트 홉은 https GitHub 호스트(또는 로컬 테스트 서버)만 허용한다.
         if (!isAllowedUpdateUrl(u)) return null;
