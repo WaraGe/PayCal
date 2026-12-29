@@ -23,9 +23,9 @@
 5. **한 홉의 `timeout` 0 전달 위험**: 예산이 떨어졌을 때 `setConnectTimeout(0)`(무한 대기)을 넘기지 않고 연결 전에 `timeout`으로 멈춥니다.
 
 ### 4. 저장·검증
-- JVM 단위 테스트: `v054Audit` 회귀 추가(합계는 최종 기록 참조).
+- JVM 단위 테스트 **3,200/3,200 PASS** (기존 3,152 유지 + `v054Audit` 회귀 48개).
 - 매니페스트 `versionCode 54` / `versionName 0.5.4`, `AppUpdater.USER_AGENT` `PayCal/0.5.4`, `AppFacts.FEATURE_SUMMARY`, `docs/SOURCES.md` 51절, 6개 언어 README v0.5.4, `docs/releases/v0.5.4.md`.
-- 릴리스 자산 `PayCal-0.5.4.apk` + `PayCal-0.5.4.apk.sha256` — GitHub Releases `Latest` (`downloads/PayCal-0.5.4.apk` · `.apk.sha256`, `sha256sum -c` 확인). 실제 크기·SHA-256·라이브 결과는 `docs/releases/v0.5.4.md`에 기록(십진 KB/MB/GB/TB만 사용).
+- 릴리스 자산 `PayCal-0.5.4.apk` **9,979,116 bytes = 9.98 MB** (십진, 9,979.12 KB) · SHA-256 `4d28e733181ffd25e956612c51f3e3e434098546e8a375a951c67ee2b41d858c` + `.sha256` 83 B (GitHub Releases `Latest`, 릴리스 id `502255677`). 라이브 확인: `fetchLatest()` → `v0.5.4`, 실제 GitHub 302 `Location` **955자**(`release-assets.githubusercontent.com`) 통과·다운로드 9,979,116 B·API digest·`.sha256` 일치, 확인 724ms(16초 예산 안)·지난 마감 0ms `timeout`. 상세는 `docs/releases/v0.5.4.md`(십진 KB/MB/GB/TB만 사용).
 
 ## v0.5.3 — 2026-12-29
 
