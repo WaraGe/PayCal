@@ -250,6 +250,70 @@ public final class MoneyInput {
     }
   }
 
+  // ---------------------------------------------------------------- v0.4.7 금액 보정 스텝·단축 금액 칩
+
+  /** v0.4.7: 큰 금액 칸의 스텝 단위 — 1만 원. */
+  public static final long STEP_MAN = 10_000L;
+  /** v0.4.7: 단축 금액 칩 — 5만 원. */
+  public static final long STEP_FIVE_MAN = 50_000L;
+  /** v0.4.7: 큰 금액 칸의 스텝 단위 — 10만 원. */
+  public static final long STEP_TEN_MAN = 100_000L;
+  /** v0.4.7: 시급처럼 작은 금액 칸의 스텝 단위 — 100원·500원·1,000원. */
+  public static final long STEP_HUNDRED = 100L;
+  public static final long STEP_FIVE_HUNDRED = 500L;
+  public static final long STEP_THOUSAND = 1_000L;
+
+  /** v0.4.7: 큰 금액 칸(월급·수당·입금·목표) 스텝 순서 — −10만 · −1만 · +1만 · +5만 · +10만. */
+  public static final long[] STEPS_SALARY = {
+    -STEP_TEN_MAN, -STEP_MAN, STEP_MAN, STEP_FIVE_MAN, STEP_TEN_MAN
+  };
+
+  /** v0.4.7: 시급·시급 환산 칸 스텝 순서 — −100 · +100 · +500 · +1,000. */
+  public static final long[] STEPS_HOURLY = {
+    -STEP_HUNDRED, STEP_HUNDRED, STEP_FIVE_HUNDRED, STEP_THOUSAND
+  };
+
+  /**
+   * v0.4.7: 금액 칸 보정 스텝 — 현재 글자의 금액에 {@code delta}를 더한 값을 새 글자(ASCII 숫자)로 돌려준다.
+   *
+   * <p>범위 밖·음수가 되어도 조용히 자르지 않고 그 값을 그대로 쓴다 — 화면의 {@code MoneyCheck}가 즉시
+   * 인라인 오류로 알리고 저장을 막는다. 빈 칸·비숫자 글자는 0원에서 시작하고, 합이 long 범위를 넘으면
+   * 포화시킨다(포화 값은 19자리라 어차피 범위 초과로 판정된다).
+   */
+  public static String step(String raw, long delta) {
+    long base = stepBase(raw);
+    long next;
+    if (delta > 0L && base > Long.MAX_VALUE - delta) next = Long.MAX_VALUE;
+    else if (delta < 0L && base < Long.MIN_VALUE - delta) next = Long.MIN_VALUE;
+    else next = base + delta;
+    return String.valueOf(next);
+  }
+
+  /** 스텝의 출발 금액 — 유효한 금액 그대로, 음수·상한 초과도 적은 수는 그대로 읽고, overflow만 포화한다. */
+  private static long stepBase(String raw) {
+    Scan s = scan(raw, Long.MIN_VALUE, Long.MAX_VALUE);
+    if (s.state == STATE_VALID) return s.value;
+    if (s.state == STATE_RANGE) return s.negative ? Long.MIN_VALUE : Long.MAX_VALUE;
+    return 0L;
+  }
+
+  /** v0.4.7: 스텝 칩 글자 — 예: {@code −1만}, {@code +5만}, {@code +10만}, {@code +1,000}. 1만 원 단위는 「만」으로 줄인다. */
+  public static String stepLabel(long delta) {
+    long a = delta == Long.MIN_VALUE ? Long.MAX_VALUE : Math.abs(delta);
+    String sign = delta < 0L ? "\u2212" : "+";
+    if (a >= STEP_MAN && a % STEP_MAN == 0L) return sign + PayRules.won(a / STEP_MAN) + "만";
+    return sign + PayRules.won(a);
+  }
+
+  /** v0.4.7: 스텝 칩 접근성 설명 — 예: {@code 금액 1만 원 더하기}. */
+  public static String stepDescription(long delta) {
+    long a = delta == Long.MIN_VALUE ? Long.MAX_VALUE : Math.abs(delta);
+    String amount = a >= STEP_MAN && a % STEP_MAN == 0L
+        ? PayRules.won(a / STEP_MAN) + "만 원"
+        : PayRules.won(a) + "원";
+    return "금액 " + amount + (delta < 0L ? " 빼기" : " 더하기");
+  }
+
   /** 입력 초안으로 보관할 글자를 다듬는다 — C0/DEL 제어 문자를 버리고 최대 {@value #MAX_DRAFT_CHARS}글자. */
   public static String draftText(String raw) {
     if (raw == null) return "";

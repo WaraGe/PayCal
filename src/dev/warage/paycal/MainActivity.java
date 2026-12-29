@@ -1294,6 +1294,30 @@ public final class MainActivity extends Activity {
     return check;
   }
 
+  /**
+   * v0.4.7: 금액 칸 보정 스텝·단축 금액 칩 — {@link #attachMoneyCheck} 바로 위에 붙인다.
+   * 큰 금액 칸은 [−10만] [−1만] [+1만] [+5만] [+10만], 시급 칸은 [−100] [+100] [+500] [+1,000].
+   * 누르면 입력칸 글자를 {@link MoneyInput#step(String, long)}으로 바꾸고, 범위 초과·음수면
+   * 기존 MoneyCheck TextWatcher가 즉시 인라인 오류를 띄우고 저장을 막는다(조용히 자르지 않는다).
+   */
+  private void attachMoneySteps(LinearLayout parent, final EditText edit, final long[] steps) {
+    if (parent == null || edit == null || steps == null || steps.length == 0) return;
+    LinearLayout row = chipRow();
+    for (int i = 0; i < steps.length; i++) {
+      final long delta = steps[i];
+      TextView chip = choiceChip(MoneyInput.stepLabel(delta), false, () -> {
+        String next = MoneyInput.step(edit.getText().toString(), delta);
+        edit.setText(next);
+        edit.setSelection(edit.getText().length());
+      });
+      chip.setContentDescription(MoneyInput.stepDescription(delta));
+      row.addView(chip);
+    }
+    LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(-1, -2);
+    lp.setMargins(0, dp(UiTokens.SPACE_8_DP), 0, 0);
+    parent.addView(scrollRow(row), lp);
+  }
+
   /** v0.4.5: 저장 직전 검증 — 잘못된 값이면 인라인 오류를 보이고 토스트로도 알린 뒤 false. */
   private boolean requireNumber(NumberCheck check) {
     if (check.refresh()) return true;
@@ -2769,10 +2793,11 @@ public final class MainActivity extends Activity {
     PayCalculator.Result prevMonthResult = PayCalculator.calculate(shownWorkplaces, shownShifts,
         prevRange[0], prevRange[1], null, data.adjustments,
         PayAdjustment.monthKey(prevAnchor.getYear(), prevAnchor.getMonthValue()));
+    final PaydayCountdown payday = PaydayCountdown.nearest(shownWorkplaces, today);
     final String strip = HomeCalendar.monthStrip(prevMonthResult, monthResult,
-        GoalProgress.totalGoal(shownWorkplaces, null), PaydayCountdown.nearest(shownWorkplaces, today));
+        GoalProgress.totalGoal(shownWorkplaces, null), payday);
     final String summary = monthSummaryLine(monthResult);
-    buildMonthBand(page, monthResult, summary, strip);
+    buildMonthBand(page, monthResult, summary, strip, payday);
 
     if (hasBothPayModes()) page.addView(calendarModeSwitcher());
     // v0.3.3: 출근 중이면 달력 위에 한 줄 컴팩트 실시간 수당 배지(LivePay) — 누르면 오늘 날짜 상세(퇴근 버튼).
@@ -2790,7 +2815,8 @@ public final class MainActivity extends Activity {
    * v0.4.3 컴팩트 월 예상 실수령액 요약 띠 — 단색 표면(op_surface) 위 18sp 볼드 금액(tnum) +
    * 「 · 근무 N일 · 연장 Nh」. 48dp 터치 영역, 누르면 급여·통계 탭으로 이동한다.
    */
-  private void buildMonthBand(LinearLayout page, final PayCalculator.Result r, String summary, String strip) {
+  private void buildMonthBand(LinearLayout page, final PayCalculator.Result r, String summary, String strip,
+      final PaydayCountdown payday) {
     // v0.4.5: 띠는 세로 상자(첫 줄 금액·요약 + 선택적 1줄 컴팩트 요약) — 높이 예산 48dp는 그대로 유지한다.
     LinearLayout band = new LinearLayout(this);
     band.setOrientation(LinearLayout.VERTICAL);
@@ -2838,6 +2864,20 @@ public final class MainActivity extends Activity {
     LinearLayout.LayoutParams lineLp = new LinearLayout.LayoutParams(0, -2, 1f);
     lineLp.setMargins(dp(UiTokens.SPACE_8_DP), 0, dp(UiTokens.SPACE_8_DP), 0);
     bandRow.addView(line, lineLp);
+
+    // v0.4.7: 급여일 D-day 배지 — 누르면 급여·통계 탭의 정산 요약(D-day 배지·다음 지급일)으로 이동한다.
+    // 급여일이 설정된 근무지가 없으면 배지를 그리지 않는다.
+    if (payday != null) {
+      TextView dday = tag(payday.badgeLabel(), R.color.op_on_primary_container, R.color.op_primary_container);
+      dday.setPadding(dp(UiTokens.SPACE_8_DP), dp(4), dp(UiTokens.SPACE_8_DP), dp(4));
+      dday.setClickable(true);
+      dday.setFocusable(true);
+      dday.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO);
+      dday.setOnClickListener(v -> selectTab(TAB_PAY));
+      LinearLayout.LayoutParams ddlp = new LinearLayout.LayoutParams(LinearLayout.LayoutParams.WRAP_CONTENT, -2);
+      ddlp.setMargins(0, 0, dp(UiTokens.SPACE_8_DP), 0);
+      bandRow.addView(dday, ddlp);
+    }
 
     ImageView chevron = Views.icon(this, R.drawable.op_ic_chevron_right, ink(R.color.op_text_muted), 18);
     chevron.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO);
@@ -2928,9 +2968,35 @@ public final class MainActivity extends Activity {
       buttons.addView(b, lp);
     }
 
+    // v0.4.7: 지난주 같은 요일 근무를 한 번에 복사 — ShiftPlanner.copySameWeekdayLastWeek 재사용.
+    Button copyLastWeek = quickActionButton("지난주 복사", false, "선택한 날에 지난주 같은 요일 근무 복사",
+        () -> copyLastWeekToSelected(date));
+    LinearLayout.LayoutParams clp = new LinearLayout.LayoutParams(-1, dp(UiTokens.MIN_TOUCH_DP));
+    clp.setMargins(0, dp(UiTokens.SPACE_8_DP), 0, 0);
+    panel.addView(copyLastWeek, clp);
+
     LinearLayout.LayoutParams plp = new LinearLayout.LayoutParams(-1, -2);
     plp.setMargins(0, dp(UiTokens.SPACE_8_DP), 0, 0);
     page.addView(panel, plp);
+  }
+
+  /**
+   * v0.4.7: 선택한 날에 지난주 같은 요일 근무를 복사한다(ShiftPlanner.copySameWeekdayLastWeek 재사용).
+   * 추가한 건수가 있으면 저장·다시 그리기·토스트, 없으면 안내만 한다.
+   */
+  private void copyLastWeekToSelected(LocalDate date) {
+    if (data.workplaces.isEmpty()) {
+      toast("먼저 근무지를 추가해 주세요");
+      return;
+    }
+    int copied = ShiftPlanner.copySameWeekdayLastWeek(data, date);
+    if (copied > 0) {
+      saveData();
+      render();
+      toast("지난주 같은 요일 근무 " + copied + "건을 복사했습니다");
+    } else {
+      toast("지난주 같은 요일에 복사할 근무가 없습니다");
+    }
   }
 
   /** v0.4.3 원탭 기록 바 버튼 하나 — 48dp 높이, 13sp medium, 주 버튼(정상)만 단색 채움. */
@@ -6058,6 +6124,8 @@ public final class MainActivity extends Activity {
     dlp.setMargins(0, dp(4), 0, 0);
     card.addView(depositEdit, dlp);
     // v0.4.6: 상한 초과·음수·비숫자 입금 금액은 인라인 오류 + 토스트로 알리고 기록을 막는다.
+    // v0.4.7: 금액 보정 스텝·단축 금액 칩 — MoneyCheck 바로 위에 붙인다.
+    attachMoneySteps(card, depositEdit, MoneyInput.STEPS_SALARY);
     final MoneyCheck depositCheck = attachMoneyCheck(card, depositEdit, 1L, PayStore.MAX_ADJUSTMENT_AMOUNT, "입금 금액", false);
     LinearLayout depositRow = Views.actions(card);
     Views.primaryButton(depositRow, "입금 기록 추가", () -> {
@@ -6692,6 +6760,8 @@ public final class MainActivity extends Activity {
     content.addView(formLabel("금액 (원)"));
     content.addView(amountEdit);
     // v0.4.6: 금액 상한 초과·음수·비숫자 금액은 인라인 오류 + 저장 차단(조용히 상한값으로 자르지 않는다).
+    // v0.4.7: 금액 보정 스텝·단축 금액 칩 — MoneyCheck 바로 위에 붙인다.
+    attachMoneySteps(content, amountEdit, MoneyInput.STEPS_SALARY);
     final MoneyCheck amountCheck = attachMoneyCheck(content, amountEdit, 1L, PayStore.MAX_ADJUSTMENT_AMOUNT, "금액", false);
 
     content.addView(formLabel("구분"));
@@ -6829,6 +6899,8 @@ public final class MainActivity extends Activity {
     body.addView(formLabel("월급 (원/월)"));
     final EditText monthlyEdit = field("예: 2500000", r.gross > 0 ? String.valueOf(r.gross) : "", InputType.TYPE_CLASS_NUMBER);
     body.addView(monthlyEdit);
+    // v0.4.7: 금액 보정 스텝·단축 금액 칩 — MoneyCheck 바로 위에 붙인다.
+    attachMoneySteps(body, monthlyEdit, MoneyInput.STEPS_SALARY);
     final MoneyCheck monthlyCheck = attachMoneyCheck(body, monthlyEdit, 0L, PayStore.MAX_BASE_SALARY, "월급", true, "calc.monthly");
     Views.caption(body, "이번 정산의 세전 총액을 미리 채웠습니다. 다른 금액으로 바꿔도 됩니다.");
 
@@ -6918,6 +6990,8 @@ public final class MainActivity extends Activity {
     body.addView(formLabel(Severance.EXCLUDE_LABEL));
     body.addView(excludeEdit);
     // v0.4.6: 금액 칸마다 MoneyCheck·입력 초안(Draft)을 붙인다 — 잘못된 금액은 계산하지 않고 오류를 보여 준다.
+    // v0.4.7: 금액 보정 스텝·단축 금액 칩 — MoneyCheck 바로 위에 붙인다.
+    attachMoneySteps(body, excludeEdit, MoneyInput.STEPS_SALARY);
     final MoneyCheck excludeCheck = attachMoneyCheck(body, excludeEdit, 0L, PayStore.MAX_BASE_SALARY, "제외 금액", true, "calc.exclude");
     Views.caption(body, Severance.EXCLUDE_NOTE);
 
@@ -6962,16 +7036,24 @@ public final class MainActivity extends Activity {
 
     body.addView(formLabel("평균 월급 (원/월)"));
     body.addView(avgMonthlyEdit);
+    // v0.4.7: 금액 보정 스텝·단축 금액 칩 — MoneyCheck 바로 위에 붙인다.
+    attachMoneySteps(body, avgMonthlyEdit, MoneyInput.STEPS_SALARY);
     final MoneyCheck avgMonthlyCheck = attachMoneyCheck(body, avgMonthlyEdit, 0L, PayStore.MAX_BASE_SALARY, "평균 월급", true, "calc.avgMonthly");
     body.addView(formLabel("1일 평균임금 (원/일)"));
     body.addView(avgDailyEdit);
+    // v0.4.7: 금액 보정 스텝·단축 금액 칩 — MoneyCheck 바로 위에 붙인다.
+    attachMoneySteps(body, avgDailyEdit, MoneyInput.STEPS_SALARY);
     final MoneyCheck avgDailyCheck = attachMoneyCheck(body, avgDailyEdit, 0L, PayStore.MAX_BASE_SALARY, "1일 평균임금", true, "calc.avgDaily");
     Views.caption(body, "평균 월급·연간 상여금·연차수당과 퇴직일이 속한 달 직전 3개월 일수(89~92일)로 1일 평균임금을 자동 계산해 채웁니다. 1일 평균임금을 직접 고쳐도 됩니다.");
     body.addView(formLabel("연간 상여금 (원/년, 선택)"));
     body.addView(annualBonusEdit);
+    // v0.4.7: 금액 보정 스텝·단축 금액 칩 — MoneyCheck 바로 위에 붙인다.
+    attachMoneySteps(body, annualBonusEdit, MoneyInput.STEPS_SALARY);
     final MoneyCheck annualBonusCheck = attachMoneyCheck(body, annualBonusEdit, 0L, PayStore.MAX_BASE_SALARY, "연간 상여금", true, "calc.bonus");
     body.addView(formLabel("연간 연차수당 (원/년, 선택)"));
     body.addView(annualLeaveEdit);
+    // v0.4.7: 금액 보정 스텝·단축 금액 칩 — MoneyCheck 바로 위에 붙인다.
+    attachMoneySteps(body, annualLeaveEdit, MoneyInput.STEPS_SALARY);
     final MoneyCheck annualLeaveMoneyCheck = attachMoneyCheck(body, annualLeaveEdit, 0L, PayStore.MAX_BASE_SALARY, "연간 연차수당", true, "calc.leaveAllow");
     Views.caption(body, Severance.ACCURACY_NOTE);
 
@@ -6986,6 +7068,8 @@ public final class MainActivity extends Activity {
     final EditText raiseEdit = field("예: 100000", "", InputType.TYPE_CLASS_NUMBER);
     raiseEdit.setContentDescription("월급 인상 예정액 입력");
     body.addView(raiseEdit);
+    // v0.4.7: 금액 보정 스텝·단축 금액 칩 — MoneyCheck 바로 위에 붙인다.
+    attachMoneySteps(body, raiseEdit, MoneyInput.STEPS_SALARY);
     final MoneyCheck raiseCheck = attachMoneyCheck(body, raiseEdit, 0L, PayStore.MAX_BASE_SALARY, "월급 인상 예정액", true, "calc.raise");
     final TextView linkToggleChip = choiceChip(Severance.LINK_TOGGLE_LABEL, false, () -> {});
     linkToggleChip.setContentDescription(Severance.LINK_TOGGLE_LABEL + " 꺼짐");
@@ -7095,6 +7179,8 @@ public final class MainActivity extends Activity {
     final EditText netTargetEdit = field("예: 2500000", r.net > 0 ? String.valueOf(r.net) : "", InputType.TYPE_CLASS_NUMBER);
     netTargetEdit.setContentDescription("목표 실수령액 입력");
     body.addView(netTargetEdit);
+    // v0.4.7: 금액 보정 스텝·단축 금액 칩 — MoneyCheck 바로 위에 붙인다.
+    attachMoneySteps(body, netTargetEdit, MoneyInput.STEPS_SALARY);
     final MoneyCheck netTargetCheck = attachMoneyCheck(body, netTargetEdit, 0L, PayStore.MAX_BASE_SALARY, "목표 실수령액", true, "calc.netTarget");
     final String targetTaxMode = extrasTaxMode();
     final long targetNonTax = NetTarget.nonTaxableOf(r);
@@ -7129,6 +7215,8 @@ public final class MainActivity extends Activity {
     final EditText hourlyRateEdit = field("예: 10320", hourlyPrefill(r), InputType.TYPE_CLASS_NUMBER);
     hourlyRateEdit.setContentDescription("시급 환산 입력");
     body.addView(hourlyRateEdit);
+    // v0.4.7: 금액 보정 스텝·단축 금액 칩 — MoneyCheck 바로 위에 붙인다.
+    attachMoneySteps(body, hourlyRateEdit, MoneyInput.STEPS_HOURLY);
     final MoneyCheck hourlyRateCheck = attachMoneyCheck(body, hourlyRateEdit, 0L, PayStore.MAX_HOURLY_WAGE, "시급", true, "calc.hourlyRate");
     final TextView rateOut = textLabel(PayRate.EMPTY_HINT, Views.BODY, R.color.op_text, true);
     rateOut.setLineSpacing(0, 1.15f);
@@ -8737,6 +8825,8 @@ public final class MainActivity extends Activity {
     final EditText wageEdit = field("10320", dWage != null ? dWage : String.valueOf(p.hourlyWage != null ? p.hourlyWage : (base != null ? base.hourlyWage : PayRules.minWageForYear(year))), InputType.TYPE_CLASS_NUMBER);
     content.addView(wageEdit);
     // v0.4.6: 스캔 확인 창의 시급·식대도 금액 상한 초과·음수·비숫자를 인라인 오류로 알리고 반영을 막는다.
+    // v0.4.7: 금액 보정 스텝·단축 금액 칩 — MoneyCheck 바로 위에 붙인다.
+    attachMoneySteps(content, wageEdit, MoneyInput.STEPS_HOURLY);
     final MoneyCheck scanWageCheck = attachMoneyCheck(content, wageEdit, 1L, PayStore.MAX_HOURLY_WAGE, "시급", false);
     final TextView wageNotice = textLabel("", Views.CAPTION, R.color.op_warning, false);
     LinearLayout.LayoutParams wnlp = new LinearLayout.LayoutParams(-1, -2);
@@ -8773,6 +8863,8 @@ public final class MainActivity extends Activity {
     String dMeal = draft == null ? null : draft.getString("meal");
     final EditText mealEdit = field("0", dMeal != null ? dMeal : String.valueOf(p.mealAllowance != null ? p.mealAllowance : (base != null ? base.mealAllowance : 0)), InputType.TYPE_CLASS_NUMBER);
     content.addView(mealEdit);
+    // v0.4.7: 금액 보정 스텝·단축 금액 칩 — MoneyCheck 바로 위에 붙인다.
+    attachMoneySteps(content, mealEdit, MoneyInput.STEPS_SALARY);
     final MoneyCheck scanMealCheck = attachMoneyCheck(content, mealEdit, 0L, PayStore.MAX_ALLOWANCE, "식대·수당", true);
     if (p.mealAllowance != null) {
       Views.caption(content, "명세서의 식대·수당은 월 합계일 수 있습니다. PayCal은 출근일당 금액으로 계산하니 1일 금액인지 확인하세요.");
@@ -9500,6 +9592,8 @@ public final class MainActivity extends Activity {
     final EditText wageEdit = field("10320", draft != null ? draft.getString("wage", String.valueOf(isNew ? PayRules.minWageForYear(year) : existing.hourlyWage)) : String.valueOf(isNew ? PayRules.minWageForYear(year) : existing.hourlyWage), InputType.TYPE_CLASS_NUMBER);
     hourlySection.addView(wageEdit);
     // v0.4.6: 시급·식대·월 기본급 등 금액 칸 전수 MoneyCheck — 상한 초과·음수·비숫자는 인라인 오류 + 저장 차단.
+    // v0.4.7: 금액 보정 스텝·단축 금액 칩 — MoneyCheck 바로 위에 붙인다.
+    attachMoneySteps(hourlySection, wageEdit, MoneyInput.STEPS_HOURLY);
     final MoneyCheck wpWageCheck = attachMoneyCheck(hourlySection, wageEdit, 1L, PayStore.MAX_HOURLY_WAGE, "시급", false);
     final TextView wageNotice = textLabel("", Views.CAPTION, R.color.op_warning, false);
     LinearLayout.LayoutParams wnlp = new LinearLayout.LayoutParams(-1, -2);
@@ -9533,6 +9627,8 @@ public final class MainActivity extends Activity {
     hourlySection.addView(formLabel("식대·수당 (원/출근일, 선택)"));
     final EditText mealEdit = field("0", draft != null ? draft.getString("meal", String.valueOf(isNew ? 0 : existing.mealAllowance)) : String.valueOf(isNew ? 0 : existing.mealAllowance), InputType.TYPE_CLASS_NUMBER);
     hourlySection.addView(mealEdit);
+    // v0.4.7: 금액 보정 스텝·단축 금액 칩 — MoneyCheck 바로 위에 붙인다.
+    attachMoneySteps(hourlySection, mealEdit, MoneyInput.STEPS_SALARY);
     final MoneyCheck wpMealCheck = attachMoneyCheck(hourlySection, mealEdit, 0L, PayStore.MAX_ALLOWANCE, "식대·수당", true);
     Views.caption(hourlySection, "식대는 비과세로 보고 3.3%·4대보험 공제 대상에서 뺍니다.");
 
@@ -9545,6 +9641,8 @@ public final class MainActivity extends Activity {
     final String salaryInit = isNew || existing.baseSalary <= 0 ? "" : String.valueOf(existing.baseSalary);
     final EditText salaryEdit = field("예: 1900000", draft != null ? draft.getString("salary", salaryInit) : salaryInit, InputType.TYPE_CLASS_NUMBER);
     salarySection.addView(salaryEdit);
+    // v0.4.7: 금액 보정 스텝·단축 금액 칩 — MoneyCheck 바로 위에 붙인다.
+    attachMoneySteps(salarySection, salaryEdit, MoneyInput.STEPS_SALARY);
     final MoneyCheck wpSalaryCheck = attachMoneyCheck(salarySection, salaryEdit, 1L, PayStore.MAX_BASE_SALARY, "월 기본급", false);
     Views.caption(salarySection, "정직원 월 기본급은 근무 일수와 상관없이 매달 이 금액 그대로 유지되고, 추가 수당만 더해집니다.");
 
@@ -9641,6 +9739,8 @@ public final class MainActivity extends Activity {
     final String allowInit = isNew || existing.fixedAllowance <= 0 ? "" : String.valueOf(existing.fixedAllowance);
     final EditText allowEdit = field("예: 200000", draft != null ? draft.getString("allow", allowInit) : allowInit, InputType.TYPE_CLASS_NUMBER);
     salarySection.addView(allowEdit);
+    // v0.4.7: 금액 보정 스텝·단축 금액 칩 — MoneyCheck 바로 위에 붙인다.
+    attachMoneySteps(salarySection, allowEdit, MoneyInput.STEPS_SALARY);
     final MoneyCheck wpAllowCheck = attachMoneyCheck(salarySection, allowEdit, 0L, PayStore.MAX_FIXED_ALLOWANCE, "월 고정 수당", true);
     Views.caption(salarySection, "직책·자격·포괄고정 수당처럼 매달 고정으로 받는 과세 수당입니다. 통상시급 환산에 포함합니다.");
 
@@ -9648,6 +9748,8 @@ public final class MainActivity extends Activity {
     final String fixedMealInit = isNew || existing.fixedMealNonTax <= 0 ? "" : String.valueOf(existing.fixedMealNonTax);
     final EditText fixedMealEdit = field("예: 200000", draft != null ? draft.getString("fixedMeal", fixedMealInit) : fixedMealInit, InputType.TYPE_CLASS_NUMBER);
     salarySection.addView(fixedMealEdit);
+    // v0.4.7: 금액 보정 스텝·단축 금액 칩 — MoneyCheck 바로 위에 붙인다.
+    attachMoneySteps(salarySection, fixedMealEdit, MoneyInput.STEPS_SALARY);
     final MoneyCheck wpFixedMealCheck = attachMoneyCheck(salarySection, fixedMealEdit, 0L, PayStore.MAX_FIXED_ALLOWANCE, "월 비과세 식대", true);
     final TextView fixedMealNotice = textLabel("", Views.CAPTION, R.color.op_text_secondary, false);
     LinearLayout.LayoutParams fmlp = new LinearLayout.LayoutParams(-1, -2);
@@ -9674,6 +9776,8 @@ public final class MainActivity extends Activity {
     final String autoWageInit = isNew || existing.hourlyWage <= 0 ? "" : String.valueOf(existing.hourlyWage);
     final EditText autoWageEdit = field("비우면 (기본급 + 고정수당) ÷ 209", draft != null ? draft.getString("autoWage", autoWageInit) : autoWageInit, InputType.TYPE_CLASS_NUMBER);
     salarySection.addView(autoWageEdit);
+    // v0.4.7: 금액 보정 스텝·단축 금액 칩 — MoneyCheck 바로 위에 붙인다.
+    attachMoneySteps(salarySection, autoWageEdit, MoneyInput.STEPS_HOURLY);
     final MoneyCheck wpAutoWageCheck = attachMoneyCheck(salarySection, autoWageEdit, 0L, PayStore.MAX_HOURLY_WAGE, "통상시급", true);
     final TextView autoWageNotice = textLabel("", Views.CAPTION, R.color.op_text_secondary, false);
     LinearLayout.LayoutParams awlp = new LinearLayout.LayoutParams(-1, -2);
@@ -9807,6 +9911,8 @@ public final class MainActivity extends Activity {
     final String absentInit = String.valueOf(isNew ? 0 : existing.absenceDeduct);
     final EditText absentEdit = field("0", draft != null ? draft.getString("absent", absentInit) : absentInit, InputType.TYPE_CLASS_NUMBER);
     content.addView(absentEdit);
+    // v0.4.7: 금액 보정 스텝·단축 금액 칩 — MoneyCheck 바로 위에 붙인다.
+    attachMoneySteps(content, absentEdit, MoneyInput.STEPS_SALARY);
     final MoneyCheck wpAbsentCheck = attachMoneyCheck(content, absentEdit, 0L, PayStore.MAX_ALLOWANCE, "결근 차감", true);
     Views.caption(content, "결근 표시가 있는 날 하루당 차감합니다. 연차·반차·무급휴가에는 적용하지 않습니다.");
 
@@ -9814,6 +9920,8 @@ public final class MainActivity extends Activity {
     final String goalInit = isNew || existing.monthlyGoal <= 0 ? "" : String.valueOf(existing.monthlyGoal);
     final EditText goalEdit = field("예: 2000000", draft != null ? draft.getString("goal", goalInit) : goalInit, InputType.TYPE_CLASS_NUMBER);
     content.addView(goalEdit);
+    // v0.4.7: 금액 보정 스텝·단축 금액 칩 — MoneyCheck 바로 위에 붙인다.
+    attachMoneySteps(content, goalEdit, MoneyInput.STEPS_SALARY);
     final MoneyCheck wpGoalCheck = attachMoneyCheck(content, goalEdit, 0L, PayStore.MAX_MONTHLY_GOAL, "월 목표 실수령액", true);
     Views.caption(content, "설정하면 달력·급여 요약에 목표 대비 진행률 막대가 표시됩니다. 전체 보기에서는 목표가 설정된 근무지 금액을 합산합니다.");
 
@@ -10368,7 +10476,13 @@ public final class MainActivity extends Activity {
     if (!pending.isEmpty()) {
       Views.caption(card, "받아 둔 업데이트: " + pending);
       String sha = UpdateCenter.pendingSha(this);
-      if (sha != null && !sha.isEmpty()) Views.caption(card, "SHA-256 검증 통과: " + sha);
+      int signer = UpdateCenter.signerState(this, pending);
+      if (sha != null && !sha.isEmpty()) {
+        Views.caption(card, "SHA-256 검증 통과: " + sha);
+        // v0.4.7 (PadCTS v1.2.9 교차 패치): 한 줄 설치 요약 — 짧은 SHA-256 + 서명 일치 비교.
+        Views.caption(card, "설치 요약: SHA-256 " + AppUpdater.shortSha(sha) + " · "
+            + AppUpdater.signerSummaryText(signer));
+      }
       // v0.4.6: 받아 둔 검증 APK 파일에서 직접 읽은 메타 정보(버전·버전 코드·최소 SDK·용량).
       UpdateCenter.PendingMeta meta = UpdateCenter.pendingMeta(this, pending);
       if (meta != null) {
@@ -10378,7 +10492,6 @@ public final class MainActivity extends Activity {
         Views.caption(card, "대기 APK 정보: " + vName + " · 버전 코드 " + codeText + " · 최소 SDK " + minText
             + " · " + AppUpdater.formatBytes(meta.sizeBytes));
       }
-      int signer = UpdateCenter.signerState(this, pending);
       if (signer == UpdateCenter.SIGNER_MISMATCH) {
         Views.callout(card, Views.Tone.WARNING, "서명 키가 다릅니다",
             "이전 버전과 서명 키가 다른 APK라서 덮어쓰기 설치가 안 됩니다. 앱 정보에서 제거한 뒤 새로 설치하세요.");
@@ -10408,7 +10521,31 @@ public final class MainActivity extends Activity {
     boolean enabled = !updateBusy && !updateChecking;
     checkBtn.setEnabled(enabled);
     checkBtn.setAlpha(enabled ? 1f : 0.45f);
+    // v0.4.7 (PadCTS v1.2.9·v1.3.1 교차 패치): 검증된 릴리스 페이지를 여는 버튼. UpdateCenter.latestUrl이
+    // 이 저장소의 https 릴리스 페이지이면 그 주소를, 아니면 고정 최신 릴리스 주소를 연다.
+    final String releasePage = AppUpdater.releasePageUrl(UpdateCenter.latestUrl(this));
+    if (AppUpdater.isAllowedReleasePageUrl(releasePage)) {
+      LinearLayout rr = Views.actions(card);
+      Views.button(rr, "릴리스 페이지 열기", () -> openReleasePage(releasePage));
+      Views.caption(card, "릴리스 페이지: " + releasePage);
+    }
     Views.caption(card, "하루 한 번 자동으로 확인하며, 받은 APK는 SHA-256을 검증한 뒤에만 설치 화면을 엽니다.");
+  }
+
+  /**
+   * v0.4.7 (PadCTS v1.2.9 교차 패치): 업데이트 카드의 [릴리스 페이지 열기]. 이 저장소의 https 릴리스
+   * 페이지 검증을 통과한 주소만 브라우저로 연다. 브라우저를 열 수 없으면 주소를 클립보드에 복사한다.
+   */
+  private void openReleasePage(final String url) {
+    if (!AppUpdater.isAllowedReleasePageUrl(url)) return;
+    try {
+      Intent i = new Intent(Intent.ACTION_VIEW, Uri.parse(url));
+      i.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
+      startActivity(i);
+    } catch (RuntimeException e) {
+      copyToClipboard(url, "PayCal 릴리스 페이지");
+      toast("브라우저를 열 수 없어 릴리스 주소를 복사했습니다");
+    }
   }
 
   private String formatCheckTime(long ms) {

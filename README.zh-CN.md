@@ -8,18 +8,18 @@
 
 在日历中记录排班，按工作地点估算韩国的工资、津贴、扣款和实发金额。
 
-当前版本：**v0.4.6**（`versionCode 46`）· 包名 `dev.warage.paycal` · 许可证 GPL-3.0-only
+当前版本：**v0.4.7**（`versionCode 47`）· 包名 `dev.warage.paycal` · 许可证 GPL-3.0-only
 
-**v0.4.6 新功能**：从入账、津贴、奖金、目标实发金额到时薪、餐补、基本工资、缺勤扣款，**所有金额输入框**都会校验。超过上限（`PayStore.MAX_*`，例如 100,000,000 韩元）、负数或非数字时，会**显示行内错误和提示并阻止保存·添加·应用**（"최대 100,000,000원까지 입력할 수 있습니다"），不再像以前那样悄悄截到上限。正在输入的文字和错误在切换标签、重绘、重建、主题/语言切换后也以**输入草稿（Draft）**恢复。360dp 窄屏日历格的金额·标签会按字数预算缩成 `13만`·`1.2억`·`…`，5 秒撤销不会覆盖期间被其他输入改过的班次。
+**v0.4.7 新功能**：所有金额输入框的 `MoneyCheck` 正上方新增金额调整步进·快捷金额芯片 — `[−10만] [−1만] [+1만] [+5만] [+10만]`（时薪框为 `[−100] [+100] [+500] [+1,000]`）。点一下即可调整金额，超出范围或负数时仍会立即显示行内错误并阻止保存。更新卡片新增打开已验证 `UpdateCenter.latestUrl` 的 `[릴리스 페이지 열기]` 按钮和一行安装摘要（`SHA-256 00421180c6e7… · 서명 일치`），`formatBytes` 会把 999,999 B 进位显示为 `1.00 MB`。主页选中日面板新增「지난주 복사」（复制上周同星期几）按钮，月度摘要带新增点击即跳转到工资·统计标签的工资日 D-day 徽章。
 
-**v0.4.6 补充**：PadCTS v1.3.0·PadFont v1.3.0·NextStop v0.1.22·SmoothOS v0.3.9 交叉补丁 — 只有真正跨过标签边界才响起的触感反馈（`crossedBoundary`）、拒绝协议相对 `//evil`·其他仓库·`..` 路径的更新标签 Location 与手动 5 跳验证、更新卡片上的发布说明摘要·APK 大小（MB）·待安装 APK 元数据。清晰水晶玻璃底栏·5 大留白公式·2 个权限·不透明对话框·5 种图标·纯 `#FFFFFF`/`#000000` 画布保持不变。
+**v0.4.7 补充**：交叉补丁（PadCTS v1.3.1·PadFont v1.3.0·PadRemote v0.1.20）— `AppUpdater.isAllowedCheckUrl` 限定为本仓库路径（`api.github.com/repos/WaraGe/PayCal`·`github.com/WaraGe/PayCal`），API 检查按策略验证包含首个 URL 在内的每一跳，200 HTML 回退通过 `tagFromLatestPageBody` 只读取本仓库标签。清晰水晶玻璃底栏·5 大留白公式·2 个权限·不透明对话框·5 种图标·纯 `#FFFFFF`/`#000000` 画布保持不变。
 
 ## 下载与安装
 
 <div align="left">
 
-- Releases：<https://github.com/WaraGe/PayCal/releases/latest> — `PayCal-0.4.6.apk` 与 `PayCal-0.4.6.apk.sha256`
-- 发行说明：[docs/releases/v0.4.6.md](docs/releases/v0.4.6.md)
+- Releases：<https://github.com/WaraGe/PayCal/releases/latest> — `PayCal-0.4.7.apk` 与 `PayCal-0.4.7.apk.sha256`
+- 发行说明：[docs/releases/v0.4.7.md](docs/releases/v0.4.7.md)
 - 安装前请校验 SHA-256。签名：仅 APK Signature Scheme v3（minSdk 28）。
 
 </div>
@@ -109,7 +109,7 @@ set -a; . /workspace/paycal-keystore/keystore.env; set +a
 apksigner sign --ks "$PAYCAL_KEYSTORE" --ks-type JKS --ks-key-alias "$PAYCAL_KEY_ALIAS" \
   --ks-pass env:PAYCAL_STORE_PASS --key-pass env:PAYCAL_KEY_PASS \
   --v1-signing-enabled false --v2-signing-enabled false --v3-signing-enabled true \
-  --min-sdk-version 28 --out PayCal-0.4.6.apk paycal-unsigned.apk
+  --min-sdk-version 28 --out PayCal-0.4.7.apk paycal-unsigned.apk
 ```
 
 </div>

@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0-only
-// PayCal v0.4.5 — 숫자 입력칸의 엄격한 정수 판정·범위 상태·한 칸 증감 규칙 (순수 Java, Android 의존 없음).
+// PayCal v0.4.5 → v0.4.7 — 숫자 입력칸의 엄격한 정수 판정·범위 상태·한 칸 증감 규칙 (순수 Java, Android 의존 없음).
+// v0.4.7 — 금액 칸 보정 스텝(MoneyInput.step)·입력 초안(NumberInput.Draft)과 같은 상태 상수를 공유한다.
 package dev.warage.paycal;
 
 /**

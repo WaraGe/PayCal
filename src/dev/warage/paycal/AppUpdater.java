@@ -47,7 +47,7 @@ public final class AppUpdater {
   public static final String RELEASES_DOWNLOAD_BASE =
       "https://github.com/" + REPO + "/releases/download/";
   /** User-Agent sent with every update request. */
-  public static final String USER_AGENT = "PayCal/0.4.6";
+  public static final String USER_AGENT = "PayCal/0.4.7";
   /** v0.4.6: 리다이렉트를 직접 따라갈 때 최대 홉 수 — API 확인·태그 확인·다운로드 모두 같은 상한(5홉). */
   public static final int MAX_REDIRECT_HOPS = 5;
   /** Connect/read timeout for the release check. */
@@ -1331,7 +1331,45 @@ public final class AppUpdater {
    * @return 완성된 태그(예: "v0.1.0"), 없으면 null
    */
   public static String readHtmlTag(InputStream in) throws IOException {
-    return readHtmlTag(in, MAX_HTML_BYTES);
+    // v0.4.7 (PadCTS v1.3.1 교차 패치): 200 /releases/latest HTML 폴백은 이 저장소
+    // (/WaraGe/PayCal/releases/tag/<숫자 버전>)만 인정한다. 예전에는 페이지 어디에나 있는 첫
+    // /releases/tag/ 링크를 썼기 때문에 다른 저장소 링크나 엉뚱한 태그도 믿을 수 있었다.
+    // 상한(MAX_HTML_BYTES)까지 읽은 본문에서 저장소 스코프로 읽고, 상한에서 잘린 후보는 버린다.
+    return readHtmlTagScoped(in, MAX_HTML_BYTES);
+  }
+
+  /**
+   * v0.4.7: 200 본문을 상한까지 읽어 {@link #tagFromLatestPageBody(String, boolean)}로 저장소 스코프 태그를
+   * 찾는다. 상한에 닿았는데 스트림에 더 있으면 잘린 것으로 보고 끝에서 끊긴 후보는 버린다.
+   */
+  static String readHtmlTagScoped(InputStream in, int maxBytes) throws IOException {
+    if (in == null) return null;
+    int cap = maxBytes <= 0 ? MAX_HTML_BYTES : maxBytes;
+    ByteArrayOutputStream out = new ByteArrayOutputStream();
+    byte[] buf = new byte[8 * 1024];
+    boolean eof = false;
+    int zeroReads = 0;
+    while (out.size() < cap) {
+      int n = in.read(buf, 0, Math.min(buf.length, cap - out.size()));
+      if (n < 0) {
+        eof = true;
+        break;
+      }
+      if (n == 0) {
+        if (++zeroReads > 64) throw new IOException("HTML 응답을 읽지 못했습니다");
+        continue;
+      }
+      zeroReads = 0;
+      out.write(buf, 0, n);
+    }
+    boolean truncated = false;
+    if (!eof && out.size() >= cap) {
+      int peek = 0;
+      for (int tries = 0; tries < 8 && peek == 0; tries++) peek = in.read(buf, 0, 1);
+      truncated = peek >= 0;
+    }
+    String body = new String(out.toByteArray(), "UTF-8");
+    return tagFromLatestPageBody(body, truncated);
   }
 
   public static String readHtmlTag(InputStream in, int maxBytes) throws IOException {
@@ -2503,21 +2541,139 @@ public final class AppUpdater {
   public static String formatBytes(long bytes) {
     if (bytes < 0L) return "";
     if (bytes < 1000L) return bytes + " B";
+    // v0.4.7 (PadCTS v1.3.1 교차 패치): 반올림해서 1000.00이 되는 경계는 다음 단위로 올린다 —
+    // 999,999 B가 "1000.00 KB"로 찍히던 것을 "1.00 MB"로 고친다. 십진 단위만 쓰고 KiB/MiB/GiB는 내지 않는다.
     double v = bytes / 1000.0;
-    String unit = "KB";
-    if (v >= 1000.0) {
+    String[] units = {"KB", "MB", "GB", "TB"};
+    int u = 0;
+    while (u < units.length - 1 && Math.round(v * 100.0) >= 100000L) {
       v /= 1000.0;
-      unit = "MB";
+      u++;
     }
-    if (v >= 1000.0) {
-      v /= 1000.0;
-      unit = "GB";
+    return String.format(Locale.ROOT, "%.2f %s", v, units[u]);
+  }
+
+  // ---------------------------------------------------------------- v0.4.7 update card helpers
+
+  /** 서명 비교 상태 — {@code UpdateCenter.SIGNER_*}와 같은 값. */
+  public static final int SIGNER_UNKNOWN = 0, SIGNER_MATCH = 1, SIGNER_MISMATCH = 2;
+
+  /**
+   * v0.4.7 (PadCTS v1.2.9 교차 패치): 설치 요약에 쓰는 짧은 SHA-256 — 앞 12자 + {@code …}.
+   * 16자 이하면 다듬은 그대로, null이면 빈 문자열.
+   */
+  public static String shortSha(String sha) {
+    if (sha == null) return "";
+    String s = sha.trim();
+    if (s.length() <= 16) return s;
+    return s.substring(0, 12) + "\u2026";
+  }
+
+  /** v0.4.7: 대기 APK 설치 요약의 서명 부분 문구. */
+  public static String signerSummaryText(int signerState) {
+    if (signerState == SIGNER_MATCH) return "서명 일치";
+    if (signerState == SIGNER_MISMATCH) return "서명 불일치";
+    return "서명 확인 불가";
+  }
+
+  /**
+   * v0.4.7 (PadCTS v1.2.9·v1.3.1 교차 패치): 업데이트 카드가 여는 릴리스 페이지. 확인된
+   * {@code html_url}이 이 저장소의 https 릴리스 페이지 검증을 통과하면 그 주소, 아니면 고정
+   * 최신 릴리스 주소. https·이 저장소 밖 주소는 절대 돌려주지 않는다.
+   */
+  public static String releasePageUrl(String checkedHtmlUrl) {
+    if (checkedHtmlUrl != null && isAllowedReleasePageUrl(checkedHtmlUrl)) return checkedHtmlUrl;
+    return RELEASES_LATEST;
+  }
+
+  /**
+   * v0.4.7: 릴리스 페이지 버튼이 열어도 되는 주소 — 이 저장소의 https github.com
+   * {@code /WaraGe/PayCal/releases/...} 경로만(API 주소·다른 저장소·dot segment·공백/제어/FORMAT 글자 거절).
+   */
+  public static boolean isAllowedReleasePageUrl(String url) {
+    if (url == null) return false;
+    String u = url.trim();
+    if (u.isEmpty() || u.length() > 2048 || !u.equals(url)) return false;
+    if (!isSafeWebUrl(u)) return false;
+    if (!u.startsWith("https://github.com/" + REPO + "/releases/")) return false;
+    return isAllowedCheckUrl(u);
+  }
+
+  /**
+   * v0.4.7 (PadCTS v1.3.1 교차 패치): 점으로 구분한 숫자 버전 태그인지 — 앞의 선택적 v/V,
+   * 숫자 핵심 부분(각 1~6자리), 선택적 {@code -pre} 접미사(영문·숫자·.·-·+). "..", "evil", 빈 문자열은 거절.
+   */
+  public static boolean isValidVersion(String version) {
+    if (version == null) return false;
+    String t = normalizeVersion(version);
+    if (t.isEmpty() || t.length() > 40) return false;
+    String core = t;
+    int dash = t.indexOf('-');
+    if (dash >= 0) {
+      core = t.substring(0, dash);
+      String pre = t.substring(dash + 1);
+      if (pre.isEmpty()) return false;
+      for (int i = 0; i < pre.length(); i++) {
+        char ch = pre.charAt(i);
+        boolean ok =
+            (ch >= '0' && ch <= '9')
+                || (ch >= 'a' && ch <= 'z')
+                || (ch >= 'A' && ch <= 'Z')
+                || ch == '.'
+                || ch == '-'
+                || ch == '+';
+        if (!ok) return false;
+      }
     }
-    if (v >= 1000.0) {
-      v /= 1000.0;
-      unit = "TB";
+    if (core.isEmpty()) return false;
+    String[] parts = core.split("\\.", -1);
+    for (String p : parts) {
+      if (p.isEmpty() || p.length() > 6) return false;
+      for (int i = 0; i < p.length(); i++) {
+        char ch = p.charAt(i);
+        if (ch < '0' || ch > '9') return false;
+      }
     }
-    return String.format(Locale.ROOT, "%.2f %s", v, unit);
+    return true;
+  }
+
+  /**
+   * v0.4.7 (PadCTS v1.3.1 교차 패치): 200 {@code /releases/latest} HTML 본문에서 이 저장소의
+   * {@code /WaraGe/PayCal/releases/tag/<태그>} 링크만 읽는다. 다른 저장소의 링크·버전 모양이 아닌
+   * 태그는 건너뛰고, 없으면 null. {@code truncatedAtEnd}면 본문 끝에서 잘린 후보는 버린다.
+   */
+  public static String tagFromLatestPageBody(String body, boolean truncatedAtEnd) {
+    if (body == null) return null;
+    String marker = "/" + REPO + "/releases/tag/";
+    int from = 0;
+    while (true) {
+      int i = body.indexOf(marker, from);
+      if (i < 0) return null;
+      int start = i + marker.length();
+      int end = start;
+      while (end < body.length()) {
+        char ch = body.charAt(end);
+        boolean ok =
+            (ch >= 'a' && ch <= 'z')
+                || (ch >= 'A' && ch <= 'Z')
+                || (ch >= '0' && ch <= '9')
+                || ch == '.'
+                || ch == '_'
+                || ch == '-'
+                || ch == '+';
+        if (!ok) break;
+        end++;
+      }
+      boolean atEnd = end == body.length();
+      String t = body.substring(start, end);
+      if (!t.isEmpty() && isValidVersion(t) && !(truncatedAtEnd && atEnd)) return t;
+      from = i + marker.length();
+    }
+  }
+
+  /** v0.4.7: 잘림 표시 없는 {@link #tagFromLatestPageBody(String, boolean)}. */
+  public static String tagFromLatestPageBody(String body) {
+    return tagFromLatestPageBody(body, false);
   }
 
   // ---------------------------------------------------------------- network
@@ -2531,12 +2687,34 @@ public final class AppUpdater {
    * with PadFont v1.1.1).
    */
   public static CheckResult fetchLatest() {
-    return fetchLatestFromUrls(API_LATEST, RELEASES_LATEST);
+    // v0.4.7: 운영 확인은 이 저장소의 GitHub API/웹 경로만 허용한다(isAllowedCheckUrl). loopback 허용은 테스트 이음새에만 둔다.
+    return fetchLatestFromUrls(API_LATEST, RELEASES_LATEST, AppUpdater::isAllowedCheckUrl);
   }
 
   /** Test seam for {@link #fetchLatest()}: the API URL and web redirect URL are injectable. */
   static CheckResult fetchLatestFromUrls(final String apiUrl, final String webLatestUrl) {
-    CheckResult api = fetchLatestApi(apiUrl);
+    return fetchLatestFromUrls(apiUrl, webLatestUrl, AppUpdater::isAllowedTestCheckUrl);
+  }
+
+  /**
+   * v0.4.7 (PadCTS v1.3.1 교차 패치): 테스트 서버(loopback)만 추가로 허용하는 확인 URL 정책 —
+   * 이 저장소의 GitHub 경로이거나 로컬 테스트 서버(http/https loopback)일 때만 참. 운영은 isAllowedCheckUrl만 쓴다.
+   */
+  static boolean isAllowedTestCheckUrl(String url) {
+    if (isAllowedCheckUrl(url)) return true;
+    if (url == null) return false;
+    try {
+      URL u = new URL(url);
+      return isLoopbackHost(u.getHost()) && isAllowedUpdateUrl(u);
+    } catch (Exception e) {
+      return false;
+    }
+  }
+
+  /** Test seam that also injects the API-hop URL policy (production passes isAllowedCheckUrl). */
+  static CheckResult fetchLatestFromUrls(
+      final String apiUrl, final String webLatestUrl, final java.util.function.Predicate<String> apiAllowed) {
+    CheckResult api = fetchLatestApi(apiUrl, apiAllowed);
     if (api.ok && api.release != null && !api.release.version.isEmpty() && api.release.isStable()) return api;
     String apiError = api.error == null || api.error.isEmpty() ? "API failed" : api.error;
     try {
@@ -2553,15 +2731,17 @@ public final class AppUpdater {
     }
   }
 
-  private static CheckResult fetchLatestApi(String apiUrl) {
+  static CheckResult fetchLatestApi(String apiUrl, java.util.function.Predicate<String> apiAllowed) {
     HttpURLConnection conn = null;
     try {
-      // v0.4.4: 리다이렉트를 직접 따라가며 GitHub 호스트(또는 로컬 테스트 서버)만 허용한다.
+      // v0.4.4/v0.4.7: 리다이렉트를 직접 따라가며 첫 URL을 포함한 모든 홉을 isAllowedCheckUrl 정책(이 저장소의
+      // https api.github.com/repos/WaraGe/PayCal · github.com/WaraGe/PayCal 경로만)으로 검증한다.
       // 예전에는 HttpURLConnection의 자동 리다이렉트(setInstanceFollowRedirects(true))가 임의의 호스트로
-      // 넘어가도 그대로 따라갔다.
+      // 넘어가도 그대로 따라갔고, v0.4.4의 수동 5홉도 호스트만 보고 다른 저장소 경로는 허용했다.
       String target = apiUrl;
       int code = -1;
       for (int hop = 0; hop < MAX_REDIRECT_HOPS; hop++) {
+        if (apiAllowed == null || !apiAllowed.test(target)) return CheckResult.error("disallowed check url");
         URL u = new URL(target);
         if (!isAllowedUpdateUrl(u)) return CheckResult.error("untrusted host");
         conn = (HttpURLConnection) u.openConnection();
@@ -2695,17 +2875,31 @@ public final class AppUpdater {
 
   /** v0.4.5: 업데이트 메타데이터·API 확인용 https GitHub 호스트(api.github.com·github.com)인지. */
   public static boolean isAllowedCheckUrl(String url) {
-    if (url == null || !isSafeWebUrl(url)) return false;
+    if (url == null) return false;
+    String u = url.trim();
+    if (u.isEmpty() || u.length() > 2048 || !u.equals(url)) return false;
+    if (!isSafeWebUrl(u)) return false;
     try {
-      URL u = new URL(url);
-      if (!asciiEqualsIgnoreCase(u.getProtocol(), "https")) return false;
-      if (u.getUserInfo() != null) return false;
-      int port = u.getPort();
+      URL uu = new URL(u);
+      if (!asciiEqualsIgnoreCase(uu.getProtocol(), "https")) return false;
+      if (uu.getUserInfo() != null) return false;
+      int port = uu.getPort();
       if (port != -1 && port != 443) return false;
-      String host = u.getHost();
+      String host = uu.getHost();
       if (host == null || host.isEmpty()) return false;
       host = host.toLowerCase(Locale.ROOT);
-      return host.equals("api.github.com") || host.equals("github.com");
+      String path = uu.getPath();
+      // v0.4.7 (PadCTS v1.3.1 교차 패치): 호스트만 보던 것을 이 저장소 경로로 제한한다 —
+      // api.github.com은 /repos/WaraGe/PayCal, github.com은 /WaraGe/PayCal 아래만 허용한다.
+      // 다른 저장소·dot segment·공백/제어/FORMAT 글자·2048자 초과·양끝 공백은 거절한다.
+      if (!hasSafePath(path)) return false;
+      if (host.equals("api.github.com")) {
+        return path.equals("/repos/" + REPO) || path.startsWith("/repos/" + REPO + "/");
+      }
+      if (host.equals("github.com")) {
+        return path.equals("/" + REPO) || path.startsWith("/" + REPO + "/");
+      }
+      return false;
     } catch (Exception e) {
       return false;
     }

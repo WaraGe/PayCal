@@ -1,5 +1,40 @@
 # PayCal — Changelog
 
+## v0.4.7 — 2026-12-29
+
+`versionCode 47`. **금액 칸 보정 스텝·단축 금액 칩 + 업데이트 카드 릴리스 페이지 열기·대기 APK 설치 요약 + 홈 「지난주 복사」·급여일 D-day 배지 탭 이동 + 교차 패치(AppUpdater API 첫 URL 포함 전 홉 경로 제한·tagFromLatestPageBody 저장소 스코프·formatBytes 999,999 B→1.00 MB 경계)** — v0.4.6 보고의 v0.4.7 후보 ①②③을 모두 반영했습니다. 기존 기능·데이터·권한 2개·불투명 다이얼로그·아이콘 5종·서명키(v3 전용)·순수 `#FFFFFF`/`#000000` 단색 배경·선명한 크리스탈 유리 하단바는 그대로입니다.
+
+### 1. 금액 칸 보정 `[−][+]` 스텝 + 단축 금액 칩 — `MoneyInput.step` · `attachMoneySteps`
+- **순수 Java `MoneyInput` 확장**: `step(raw, delta)`(유효한 금액에 더해 새 ASCII 숫자 글자 반환, 빈 칸·비숫자는 0원에서 시작, long 범위는 포화), `stepLabel(delta)`(`−1만`·`+5만`·`+10만`·`+1,000`), `stepDescription(delta)`(접근성용 `금액 1만 원 더하기`), `STEPS_SALARY`(5칸: −10만·−1만·+1만·+5만·+10만), `STEPS_HOURLY`(4칸: −100·+100·+500·+1,000), `STEP_*` 상수.
+- **범위 초과·음수는 기존 규칙 그대로**: `step`은 조용히 자르지 않고 결과 글자를 그대로 씁니다. 바로 위의 `MoneyCheck` TextWatcher가 `MoneyInput.state/errorText`로 즉시 인라인 오류("최대 100,000,000원까지 입력할 수 있습니다", "0원보다 작을 수 없습니다")를 띄우고 저장·추가·반영을 막습니다.
+- **`MainActivity.attachMoneySteps`**: `MoneyCheck` 바로 위에 48dp 칩 줄(가로 스크롤)을 붙입니다. 입금·추가 지급·차감·계산기 월급·평균 월급·1일 평균임금·연간 상여금·연차수당·제외 금액·인상 예정액·목표 실수령액·스캔 확인·근무지 등 **금액 칸 21곳 전수**에 배선했고, 시급·통상시급·시급 환산 4곳은 100/500/1,000원 스텝을 씁니다. 칩을 누르면 입력칸 글자가 바뀌고 커서는 끝으로 갑니다.
+
+### 2. 업데이트 카드 릴리스 링크·설치 요약 — `AppUpdater.releasePageUrl` · `shortSha` · `signerSummaryText`
+- **`[릴리스 페이지 열기]` 버튼**: `UpdateCenter.latestUrl`(검증된 `html_url`)이 이 저장소 `https://github.com/WaraGe/PayCal/releases/...` 페이지일 때만 그 주소를, 아니면 고정 `releases/latest` 주소를 엽니다. `openReleasePage`는 `isAllowedReleasePageUrl`을 통과한 주소만 `ACTION_VIEW`로 넘기고, 브라우저를 열 수 없으면 주소를 클립보드에 복사합니다. 카드에 릴리스 페이지 주소도 캡션으로 보여 줍니다.
+- **대기 APK 설치 요약**: `설치 요약: SHA-256 00421180c6e7… · 서명 일치` — 64자 SHA-256을 `shortSha`(앞 12자 + `…`)로 줄이고 `UpdateCenter.signerState` 결과를 `서명 일치/서명 불일치/서명 확인 불가`로 적습니다(기존 SHA-256 전문·대기 APK 메타 줄은 유지).
+- **`formatBytes` 999,999 B 경계 수정(PadCTS v1.3.1 교차 패치)**: 반올림해 `1000.00`이 되는 값은 다음 단위로 올립니다 — `999,999 B` → `1.00 MB`(예전에는 `1000.00 KB`), `999,999,999 B` → `1.00 GB`, `999,999,999,999 B` → `1.00 TB`. 십진 `KB`/`MB`/`GB`/`TB`만 씁니다.
+
+### 3. 홈 「지난주 복사」·급여일 D-day 배지 — `ShiftPlanner.copySameWeekdayLastWeek` · `PaydayCountdown` 재사용
+- **「지난주 복사」 버튼**: 달력 아래 선택한 날 요약 패널의 원탭 기록 바 아래에 48dp 전폭 버튼을 추가했습니다. 누르면 그 날짜의 7일 전 같은 요일 근무를 `ShiftPlanner.copySameWeekdayLastWeek`으로 복사하고 건수 안내(없으면 "지난주 같은 요일에 복사할 근무가 없습니다")를 띄웁니다.
+- **급여일 D-day 배지 탭 이동**: 월 예상 실수령액 띠 오른쪽에 `PaydayCountdown.nearest`의 `D-N`/`지급일!` 배지를 두고, 누르면 급여·통계 탭(정산 요약의 D-day 배지·다음 지급일)으로 이동합니다. 급여일이 설정된 근무지가 없으면 배지를 그리지 않습니다. 띠 자체의 급여 탭 이동은 그대로입니다.
+
+### 4. 교차 패치·감사 (PadCTS v1.3.1·PadFont v1.3.0·PadRemote v0.1.20)
+- **`AppUpdater.isAllowedCheckUrl` 경로 제한**: 호스트만 보던 것을 이 저장소 경로로 좁혔습니다 — `api.github.com`은 `/repos/WaraGe/PayCal`, `github.com`은 `/WaraGe/PayCal` 아래만(다른 저장소·dot segment·공백/제어/FORMAT·2048자 초과·양끝 공백 거절). `parseReleaseJson`의 `html_url` 필터와 `UpdateCenter.latestUrl` 재검증도 같은 규칙을 씁니다.
+- **`fetchLatestApi` 첫 URL 포함 전 홉 검증**: 리다이렉트를 최대 5홉(`MAX_REDIRECT_HOPS`) 직접 따라가며 **첫 URL과 모든 홉**을 `isAllowedCheckUrl` 정책으로 검사합니다(`fetchLatest()`는 운영 정책, 테스트 서버는 loopback만 허용하는 정책을 주입).
+- **`tagFromLatestPageBody` 저장소 스코프**: 200 `/releases/latest` HTML 폴백에서 이 저장소 `/WaraGe/PayCal/releases/tag/<숫자 버전>` 링크만 읽습니다(`isValidVersion`: 점 숫자 버전·선택적 `-pre`, `evil`·`v..2` 거절, 상한에서 잘린 후보 버림). 다른 저장소 링크뿐이면 실패로 처리합니다. 기존 `readHtmlTag(InputStream, int)` 스트림 스캐너는 옛 규칙 그대로 테스트에 남기고, 1인자 `readHtmlTag(InputStream)`이 새 저장소 스코프 스캐너(`readHtmlTagScoped`)를 탑니다.
+
+### 5. 저장·검증
+- JVM 단위 테스트 **2,911/2,911 PASS** (기존 2,874 유지 + v0.4.7 회귀, `v047Audit`).
+- 매니페스트 `versionCode 47` / `versionName 0.4.7`, `AppUpdater.USER_AGENT` `PayCal/0.4.7`, `AppFacts.FEATURE_SUMMARY`, `docs/releases/v0.4.7.md`, `docs/SOURCES.md` 44절, 6개 언어 README v0.4.7·`PayCal-0.4.7.apk`.
+- 릴리스 자산 `PayCal-0.4.7.apk`(9,945,881 bytes = 9.95 MB, 1 MB = 1,000,000 B, SHA-256 `c78076517adf991c8928d743081a5a456262a598f9cc75ed5b11263ca5ab8b10`) — GitHub Releases `Latest`.
+- 기존 `/workspace/paycal-keystore/` 서명키 재사용(SHA-256 `ace365e5…6470`)·APK Signature Scheme v3 전용·권한 2개(`INTERNET`, `REQUEST_INSTALL_PACKAGES`) 그대로. 용량 표기는 `KB`/`MB`/`GB`만 사용합니다.
+- **실기기 미검증**: OPD2515에서의 금액 보정 칩 터치·키보드 유지, 범위 초과 인라인 오류 표시, 업데이트 카드 릴리스 페이지 버튼·설치 요약 표시, 「지난주 복사」·D-day 배지 터치 이동은 이 빌드 환경(KVM·에뮬레이터 없음)에서 실행 검증하지 못했습니다.
+
+### v0.4.8 개선 후보
+1. **실기기 금액 칩 감각 다듬기**: OPD2515에서 스텝 칩 줄의 가로 스크롤·칩 높이 48dp·입력칸 포커스/키보드 유지 여부를 확인하고, 자주 쓰는 칸(월급·시급)에는 칩 순서를 줄이기.
+2. **업데이트 카드 릴리스 링크 공유·체인지로그 보기**: `[릴리스 페이지 열기]` 옆에 주소 복사·공유를 추가하고, 대기 APK 설치 요약에서 SHA-256 전문을 접이식으로 정리.
+3. **홈 반복 기록 확장**: 「지난주 복사」 직후 [되돌리기] 막대 연결(복사 건 일괄 되돌리기)과 요일 반복 칩을 한 줄로 묶기.
+
 ## v0.4.6 — 2026-12-29
 
 `versionCode 46`. **금액 입력칸 전수 검증(MoneyCheck — 상한 초과·음수·비숫자 인라인 오류 + 저장 차단) + 입력 초안(Draft) 보존 + 교차 패치(PadCTS v1.3.0·PadFont v1.3.0·NextStop v0.1.22·SmoothOS v0.3.9) + 360dp 달력 칸 글자 맞춤 + 원탭 되돌리기 경합 보호** — v0.4.5 보고의 v0.4.6 후보 ①(금액 칸 상한 초과 안내)을 반영하고, 모든 금액 입력칸이 상한(`PayStore.MAX_*`)을 넘는 값을 조용히 상한값으로 바꿔 저장하던 것을 **"최대 100,000,000원까지 입력할 수 있습니다" 인라인 오류 + 토스트 + 저장 차단**으로 바꿨습니다. 기능·데이터·권한 2개·불투명 다이얼로그·아이콘 5종·서명키(v3 전용)·순수 `#FFFFFF`/`#000000` 단색 배경·선명한 크리스탈 유리 하단바는 그대로입니다.
