@@ -23,7 +23,7 @@
 ### 4. 저장·검증
 - JVM 단위 테스트 **3,264/3,264 PASS** (기존 3,224 유지 + `v056Audit` 회귀 40개).
 - 매니페스트 `versionCode 56` / `versionName 0.5.6`, `AppUpdater.USER_AGENT` `PayCal/0.5.6`, `AppFacts.FEATURE_SUMMARY`, `docs/SOURCES.md` 53절, 6개 언어 README v0.5.6, `docs/releases/v0.5.6.md`.
-- 릴리스 자산 `PayCal-0.5.6.apk` **9,983,212 bytes = 9.98 MB** (십진, 9,983.21 KB) · SHA-256 `a9fcb1edcba372bba8b023bd58165483d8e34edbe1faa8edb1d9ace6b9c0bfbd` + `.sha256` 83 B (GitHub Releases `Latest`, 릴리스 `PayCal v0.5.6`·tag `v0.5.6`). 라이브 실서버 확인은 릴리스 게시 뒤 문서 후속 커밋에 실측값을 기록합니다. 상세는 `docs/releases/v0.5.6.md`(십진 KB/MB/GB/TB만 사용).
+- 릴리스 자산 `PayCal-0.5.6.apk` **9,983,212 bytes = 9.98 MB** (십진, 9,983.21 KB) · SHA-256 `a9fcb1edcba372bba8b023bd58165483d8e34edbe1faa8edb1d9ace6b9c0bfbd` + `.sha256` 83 B (GitHub Releases `Latest`, 릴리스 id `502320471`). 라이브 확인: `fetchLatest()` → `v0.5.6`(935 ms, 16초 예산 안)·실제 GitHub 302 `Location` **943자**(`release-assets.githubusercontent.com`) 통과, `downloadVerified` 9,983,212 B·414 ms·`partLeft=false`·`apkIntact=true`·SHA 일치, `historySummary=전체 3 · 성공 1 · 실패 2 · 최근 3건 중 성공 1건 (33%)`·9인자 진단 `확인 요약` 줄 확인. 상세는 `docs/releases/v0.5.6.md`(십진 KB/MB/GB/TB만 사용).
 
 ## v0.5.5 — 2026-12-29
 
