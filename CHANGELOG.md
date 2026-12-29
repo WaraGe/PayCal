@@ -1,5 +1,30 @@
 # PayCal — Changelog
 
+## v0.5.6 — 2026-12-29
+
+`versionCode 56`. **업데이트 다운로드 재시도(최대 3회·800/1,600 ms)·`.part` 안전 정리·선언 Content-Length 64 MB 사전 거부·short read 재시도·ENOSPC 즉시 중단·다운로드 전체 시간 예산 3분 + 확인 기록 요약(건수 배지·최근 성공률)을 진단 본문에 반영·소요 ms 단조 시계 + 교차 패치(UpdateCheck 시계 뺄셈 오버플로·나노초 경계·소켓 누수·Error 뒤 .part 정리) + 심층 감사 수정** — 업데이트 APK를 `cache/updates/PayCal-<버전>.apk.part`로 스트리밍하며 실패하면 800 ms → 1,600 ms 쉬고 최대 3회 다시 받습니다. 선언된 `Content-Length`가 64 MB를 넘으면 읽기 전에 거부하고, `short read`는 재시도하며, 저장 공간 부족(ENOSPC)은 첫 실패에서 멈춥니다. 다운로드 한 번은 3분 예산 안에서만 진행합니다. `[진단 복사]`·`[진단 공유]` 본문에 `확인 요약: 전체 3 · 성공 2 · 실패 1 · 최근 3건 중 성공 2건 (67%)` 줄이 추가됩니다. 새 권한 0개(권한 2개 유지).
+
+### 1. 다운로드 재시도 · `.part` 정리 · 전체 시간 예산
+- **`AppUpdater.downloadWithRetries` · `DownloadResult` · `Sleeper` · `PartOpener`**: 최대 `DOWNLOAD_MAX_TRIES`(3)회 시도, 실패 뒤 `downloadRetryPauseMs`(800 ms → 1,600 ms, 60초 상한), 재시도 때 진행률 `(0, -1)` 초기화. `isSpaceFailure`(ENOSPC) 즉시 중단, `isRetryableDownloadError`(5xx·408/429·short read·stalled·timeout·network만 재시도, 4xx·64 MB·크기/체크섬/무결성·정책·rename은 최종 실패).
+- **`AppUpdater.downloadVerified` · `downloadAttempt`**: `.part`에 `CREATE_NEW` 배타 생성으로 스트리밍, 선언 `Content-Length` 64 MB(`MAX_APK_BYTES` 상향) 사전 거부, 자산 크기 불일치 거부, `short read N/M` 재시도, `fileMatchesSha256`·`apkFileIntact` 통과 뒤에만 rename·`cleanupStaleApks`. `stored` 플래그 + `finally`로 `Error` 뒤에도 `.part` 삭제.
+- **`AppUpdater.openFollowingRedirects`**: 수동 5홉·홉마다 `isAllowedDownloadUrl`, 모든 비-반환 경로에서 `conn.disconnect()`(소켓 누수 방지). `DOWNLOAD_TOTAL_MS = 180_000`·`downloadDeadline(startNanos)`·`UpdateCheck.expired`로 읽기 사이 예산 확인(`download timeout`).
+- **`UpdateCenter.downloadAndVerify`**: APK를 메모리로 받지 않고 `downloadVerified` 경유. `.sha256` 자산·API `digest`를 먼저 `reconcileSha`로 대조(`update_sha_failed`), `SHA-256 mismatch` → `update_sha_failed`, 그 밖 → `update_download_failed`. 대기 APK prefs 쓰기 실패를 정직하게 실패로 보고. `MainActivity`는 ENOSPC에 `저장 공간이 부족합니다 — 불필요한 파일을 정리한 뒤 다시 시도하세요`.
+
+### 2. 확인 기록 요약을 진단에 + 소요 ms
+- **`UpdateHistory.historySummary(List<Record>)`**: `전체 3 · 성공 2 · 실패 1 · 최근 3건 중 성공 2건 (67%)` — 최신 3건만 세고 `chipLabel`·`summaryLine`과 같은 범위.
+- **`UpdateHistory.diagnostics` 9인자 오버로드**: `확인 요약: …` 줄을 `설치 서명 키` 뒤·`확인 기록` 앞에 추가(빈 요약은 생략, 8인자 호환). `MainActivity.buildUpdateDiagnostics`가 `historySummary(histRecords)`를 넘겨 `[진단 복사]`·`[진단 공유]` 본문에 포함.
+- **`UpdateHistory.elapsedSince`**: `System.nanoTime()` 단조 시계로 확인 소요 ms 측정(`UpdateCenter.startCheck`의 성공·실패·Throwable 3경로) — 벽시계 변경에 흔들리지 않음.
+
+### 3. 교차 패치 · 발견·수정한 실제 버그
+- **`UpdateCheck.remainingMs`/`hopTimeout`/`expired`**: 뺄셈 오버플로(deadline > now)를 예산 충분으로 처리, `expired`는 나노초 정확 판단(1ns 전은 아님).
+- **`UpdateHistory.parse`**: `ms`·`at`은 JSON 정수(`Long`)만 인정(소수·지수 거부).
+- 다운로드 성공 뒤 prefs 쓰기 예외를 다운로드 실패로 뒤집던 문제, 벽시계 소요 시간 측정, `expired` 1ms 미만 절삭, drip 다운로드 무한 지연, 메모리 전체 다운로드·크기 미확인, `Error` 뒤 `.part` 잔존, 리다이렉트 예외 시 소켓 누수를 수정했습니다.
+
+### 4. 저장·검증
+- JVM 단위 테스트 **3,264/3,264 PASS** (기존 3,224 유지 + `v056Audit` 회귀 40개).
+- 매니페스트 `versionCode 56` / `versionName 0.5.6`, `AppUpdater.USER_AGENT` `PayCal/0.5.6`, `AppFacts.FEATURE_SUMMARY`, `docs/SOURCES.md` 53절, 6개 언어 README v0.5.6, `docs/releases/v0.5.6.md`.
+- 릴리스 자산 `PayCal-0.5.6.apk` **9,983,212 bytes = 9.98 MB** (십진, 9,983.21 KB) · SHA-256 `a9fcb1edcba372bba8b023bd58165483d8e34edbe1faa8edb1d9ace6b9c0bfbd` + `.sha256` 83 B (GitHub Releases `Latest`, 릴리스 `PayCal v0.5.6`·tag `v0.5.6`). 라이브 실서버 확인은 릴리스 게시 뒤 문서 후속 커밋에 실측값을 기록합니다. 상세는 `docs/releases/v0.5.6.md`(십진 KB/MB/GB/TB만 사용).
+
 ## v0.5.5 — 2026-12-29
 
 `versionCode 55`. **확인 기록 필터 칩 건수 배지·최근 성공률 한 줄·실패 시 원탭 [다시 확인]과 다음 행동 안내 + 교차 패치(httpStatus 단어 경계·HTTP 우선 분류·isHostOnlyOffline 구분자-only·hopTimeout 올림 오버플로) + 심층 감사 수정** — 필터 칩에 `전체 3 · 성공 2 · 실패 1` 건수 배지와 TalkBack 선택 상태를 넣고, 최근 3건의 성공률을 `최근 3건 중 성공 2건 (67%)` 한 줄로 요약합니다. 필터 결과에 실패가 보이면 그 실패의 다음 행동 안내(오프라인 · HTTP 403 · 시간 초과)를 카드에 바로 보여 주고 원탭 `[다시 확인]` 버튼을 둡니다(진행 중 비활성). 새 권한 0개(권한 2개 유지).

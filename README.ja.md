@@ -8,18 +8,18 @@
 
 カレンダーに勤務時間を記録し、韓国での給与・手当・控除額・手取りの目安を勤務先ごとに確認できます。
 
-現在のバージョン：**v0.5.5**（`versionCode 55`）· パッケージ `dev.warage.paycal` · ライセンス GPL-3.0-only
+現在のバージョン：**v0.5.6**（`versionCode 56`）· パッケージ `dev.warage.paycal` · ライセンス GPL-3.0-only
 
-**v0.5.5 の新機能**：[アプリ更新] カードの**確認履歴**がより分かりやすくなりました — フィルターチップに**件数バッジ**（`全体 3 · 成功 2 · 失敗 1`）を付け、TalkBack が選択状態を読み上げ、直近 3 件を**最近の成功率**の 1 行（`最近 3 件中成功 2 件 (67%)`）で要約します。フィルター結果に**失敗が表示されているとき**は、その失敗の**次の行動**（オフライン · HTTP 403 · タイムアウト）をカードにすぐ表示し、ワンタップの **[再確認]** ボタンを置きます（確認・ダウンロード中は無効）。失敗行タップの詳細ダイアログ・最新 1 行の折りたたみ履歴・16 秒の確認予算・満杯のメインカレンダー・ホーム画面ウィジェット・ワンタップ記録・Undo・入金なし確認・分割入金・週別予想給与・退職金・OCR・バックアップ・リキッドグラス透明度設定・クリスタルガラスタブバー・余白 5 大公式・権限 2 つ・不透明ダイアログ・アイコン 5 種・単色 `#FFFFFF`/`#000000` キャンバスはそのままです。
+**v0.5.6 の新機能**：更新 APK のダウンロードがより安定しました — `cache/updates/PayCal-<バージョン>.apk.part` へストリーミングし、**最大 3 回の再試行**（失敗後 800 ms → 1,600 ms 休止）、**宣言された Content-Length が 64 MB を超える場合は読み取り前に拒否**、**`short read` の再試行**、**空き容量不足（ENOSPC）は即座に中断**、**ダウンロード全体の時間予算 3 分**を設けました。成功・失敗にかかわらず `.part` は残らず、サイズ・SHA-256・APK 構造をすべて通過してから初めてインストール待ちファイルへ名前を変更します。**[診断をコピー]**・**[診断を共有]** の本文には**確認要約**（`全体 3 · 成功 2 · 失敗 1 · 最近 3 件中成功 2 件 (67%)`）が加わり、確認の所要時間（ms）は単調クロックで計るため端末の時計を変えても揺れません。**件数バッジ**・**最近の成功率**・**[再確認]** ボタン・次の行動案内・満杯のメインカレンダー・ホーム画面ウィジェット・ワンタップ記録・入金なし確認・分割入金・週別予想給与・退職金・OCR・バックアップ・リキッドグラス透明度設定・クリスタルガラスタブバー・余白 5 大公式・権限 2 つ・不透明ダイアログ・アイコン 5 種・単色 `#FFFFFF`/`#000000` キャンバスはそのままです。
 
-**v0.5.5 追加**：クロスパッチ — 失敗分類は**単語境界の HTTP ステータス**（`myhttp 500` を拒否）だけを読み、**HTTP をオフライン・タイムアウトより先に**判定します（`HTTP 500 / timed out` → その他）。ホスト名だけの DNS 失敗は実際の GitHub ホストがあるときだけオフラインとし、`UpdateCheck.hopTimeout` の切り上げ除算は商と余りで計算してオーバーフローを防ぎます。監査修正 — 静かな自動確認が実行中の手動確認のコールバックを奪う競合、確認・ダウンロードの作業キュー拒否やメイン投函失敗でスロットが永久に埋まる問題、破損 prefs でカードが落ちない書き込みガード、失敗案内文の整形、履歴が空のとき残ったフィルターを初期化、再生成直後の adopt 拒否で busy フラグを戻す処理。
+**v0.5.6 追加**：クロスパッチ — `UpdateCheck.remainingMs`/`hopTimeout`/`expired` は時計の減算オーバーフローと 1 ナノ秒の境界を安全に扱い、`openFollowingRedirects` はすべての非返却経路でソケットを閉じ、`downloadAttempt` は未検査の `Error` でも `.part` を片付けます。監査修正 — 履歴の `ms`/`at` は JSON 整数だけを読み、確認の所要時間は単調クロック（`nanoTime`）で計測し、待機 APK の prefs 書き込み失敗を成功として案内せず、空き容量不足（ENOSPC）の案内文を追加しました。
 
 ## ダウンロードとインストール
 
 <div align="left">
 
-- リリース：<https://github.com/WaraGe/PayCal/releases/latest> — `PayCal-0.5.5.apk` と `PayCal-0.5.5.apk.sha256`
-- リリースノート：[docs/releases/v0.5.5.md](docs/releases/v0.5.5.md)
+- リリース：<https://github.com/WaraGe/PayCal/releases/latest> — `PayCal-0.5.6.apk` と `PayCal-0.5.6.apk.sha256`
+- リリースノート：[docs/releases/v0.5.6.md](docs/releases/v0.5.6.md)
 - インストール前に SHA-256 を確認してください。署名：APK Signature Scheme v3 のみ（minSdk 28）。
 
 </div>
@@ -109,7 +109,7 @@ set -a; . /workspace/paycal-keystore/keystore.env; set +a
 apksigner sign --ks "$PAYCAL_KEYSTORE" --ks-type JKS --ks-key-alias "$PAYCAL_KEY_ALIAS" \
   --ks-pass env:PAYCAL_STORE_PASS --key-pass env:PAYCAL_KEY_PASS \
   --v1-signing-enabled false --v2-signing-enabled false --v3-signing-enabled true \
-  --min-sdk-version 28 --out PayCal-0.5.5.apk paycal-unsigned.apk
+  --min-sdk-version 28 --out PayCal-0.5.6.apk paycal-unsigned.apk
 ```
 
 </div>

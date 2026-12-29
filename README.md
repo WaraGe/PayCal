@@ -8,18 +8,18 @@
 
 <img src="docs/icon.png" width="120" alt="PayCal 아이콘">
 
-현재 버전: **v0.5.5** (`versionCode 55`) · 패키지 `dev.warage.paycal` · 라이선스 GPL-3.0-only
+현재 버전: **v0.5.6** (`versionCode 56`) · 패키지 `dev.warage.paycal` · 라이선스 GPL-3.0-only
 
-**v0.5.5 새 기능**: `[앱 업데이트]` 카드의 **확인 기록**이 더 명확해졌습니다 — 필터 칩에 **건수 배지**(`전체 3 · 성공 2 · 실패 1`)를 붙이고 TalkBack이 선택 상태를 읽어 주며, 최근 3건의 **최근 성공률**을 한 줄(`최근 3건 중 성공 2건 (67%)`)로 요약합니다. 필터 결과에 **실패가 보이면** 그 실패의 **다음 행동 안내**(오프라인 · HTTP 403 · 시간 초과)를 카드에 바로 보여 주고 **원탭 `[다시 확인]`** 버튼을 둡니다(확인·다운로드가 진행 중이면 비활성). 실패 줄 탭 상세 다이얼로그·최근 1줄 접이식 기록·16초 확인 시간 예산·꽉 찬 메인 캘린더·홈 화면 위젯·원탭 기록·되돌리기(Undo)·입금 없음 확인·분할 입금·주차별 예상 급여·퇴직금·OCR·백업·리퀴드 글래스 투명도 설정·선명한 크리스탈 유리 탭바·여백 5대 공식·권한 2개·불투명 다이얼로그·아이콘 5종·단색 `#FFFFFF`/`#000000` 캔버스는 그대로입니다.
+**v0.5.6 새 기능**: 업데이트 APK 다운로드가 더 안정적으로 바뀌었습니다 — `cache/updates/PayCal-<버전>.apk.part`로 스트리밍하며 **최대 3회 재시도**(실패 뒤 800 ms → 1,600 ms 쉼), **선언된 Content-Length 64 MB 초과 사전 거부**, **`short read` 재시도**, **저장 공간 부족(ENOSPC) 즉시 중단**, **다운로드 전체 시간 예산 3분**을 두었습니다. 성공하든 실패하든 `.part` 임시 파일은 남지 않고, 크기·SHA-256·APK 구조를 모두 통과한 뒤에만 설치 대기 파일로 이름을 바꿉니다. `[진단 복사]`·`[진단 공유]` 본문에는 **확인 요약**(`전체 3 · 성공 2 · 실패 1 · 최근 3건 중 성공 2건 (67%)`)이 추가되고, 확인 소요 시간(ms)은 단조 시계로 재어 기기 시계를 바꿔도 흔들리지 않습니다. **건수 배지**·**최근 성공률**·원탭 **[다시 확인]** 버튼·**다음 행동 안내**·꽉 찬 메인 캘린더·홈 화면 위젯·원탭 기록·입금 없음 확인·분할 입금·주차별 예상 급여·퇴직금·OCR·백업·리퀴드 글래스 투명도 설정·선명한 크리스탈 유리 탭바·여백 5대 공식·권한 2개·불투명 다이얼로그·아이콘 5종·단색 `#FFFFFF`/`#000000` 캔버스는 그대로입니다.
 
-**v0.5.5 추가**: 교차 패치 — 실패 사유 분류가 **단어 경계의 HTTP 상태**(`myhttp 500` 거부)만 읽고 **HTTP를 오프라인·시간 초과보다 먼저** 봅니다(`HTTP 500 / timed out` → 그 밖). 호스트 이름만 남은 DNS 실패는 실제 GitHub 호스트가 있을 때만 오프라인으로 보고, `UpdateCheck.hopTimeout`의 올림 나눗셈을 몫·나머지로 계산해 오버플로를 막습니다. 감사 수정 — 조용한 자동 확인이 진행 중인 수동 확인의 콜백을 가로채던 경합, 확인·다운로드 작업 큐가 거절·게시 실패할 때 슬롯이 영구히 잠기던 문제, 손상된 prefs에서 카드가 죽지 않게 쓰기 가드, 실패 안내 문구 정제, 기록이 비었을 때 남은 필터 초기화, 재생성 직후 adopt가 거절되면 busy 플래그 되돌리기.
+**v0.5.6 추가**: 교차 패치 — `UpdateCheck.remainingMs`/`hopTimeout`/`expired`가 시계 뺄셈 오버플로와 1나노초 경계를 안전하게 처리하고, `openFollowingRedirects`가 모든 비-반환 경로에서 소켓을 닫으며, `downloadAttempt`는 처리되지 않은 `Error`가 나도 `.part`를 정리합니다. 감사 수정 — 확인 기록의 `ms`·`at`은 JSON 정수만 읽고, 확인 소요 시간은 단조 시계(`nanoTime`)로 측정하며, 대기 APK prefs 쓰기 실패를 성공으로 안내하지 않고, 저장 공간 부족(ENOSPC) 안내 문구를 추가했습니다.
 
 ## 다운로드 · 설치
 
 <div align="left">
 
-- 릴리스: <https://github.com/WaraGe/PayCal/releases/latest> — `PayCal-0.5.5.apk` 와 `PayCal-0.5.5.apk.sha256`
-- 릴리스 노트: [docs/releases/v0.5.5.md](docs/releases/v0.5.5.md)
+- 릴리스: <https://github.com/WaraGe/PayCal/releases/latest> — `PayCal-0.5.6.apk` 와 `PayCal-0.5.6.apk.sha256`
+- 릴리스 노트: [docs/releases/v0.5.6.md](docs/releases/v0.5.6.md)
 - SHA-256 확인 후 설치하세요. 서명: APK Signature Scheme v3 전용(minSdk 28).
 - 앱 안 `[근무지 · 설정] → 앱 업데이트`에서 새 버전을 확인할 수 있습니다(GitHub `WaraGe/PayCal`, SHA-256 검증 후 설치 화면).
 
@@ -122,7 +122,7 @@ set -a; . /workspace/paycal-keystore/keystore.env; set +a
 apksigner sign --ks "$PAYCAL_KEYSTORE" --ks-type JKS --ks-key-alias "$PAYCAL_KEY_ALIAS" \
   --ks-pass env:PAYCAL_STORE_PASS --key-pass env:PAYCAL_KEY_PASS \
   --v1-signing-enabled false --v2-signing-enabled false --v3-signing-enabled true \
-  --min-sdk-version 28 --out PayCal-0.5.5.apk paycal-unsigned.apk
+  --min-sdk-version 28 --out PayCal-0.5.6.apk paycal-unsigned.apk
 ```
 
 </div>

@@ -8,18 +8,18 @@
 
 Record shifts on a calendar to estimate wages, allowances, deductions and take-home pay for each workplace in South Korea.
 
-Current version: **v0.5.5** (`versionCode 55`) · package `dev.warage.paycal` · license GPL-3.0-only
+Current version: **v0.5.6** (`versionCode 56`) · package `dev.warage.paycal` · license GPL-3.0-only
 
-**New in v0.5.5**: The **check history** in the [App update] card is clearer — the filter chips now show a **count badge** (`All 3 · OK 2 · Failed 1`) with TalkBack announcing the selected state, and the last three checks are summarized in a **success rate** line (`2 of the last 3 succeeded (67%)`). When a **failure is visible** in the filtered list, the card shows that failure's **next action** (offline · HTTP 403 · timeout) right below the rows and offers a one-tap **[Retry]** button (disabled while a check or download is running). The failure detail dialog, collapsible latest-line history, 16-second budget, full calendar, home-screen widget, one-tap record, Undo, deposit-none check, split deposits, weekly estimates, severance, OCR, backup, liquid-glass opacity settings, crystal glass tab bar, five spacing rules, two permissions, opaque dialogs, five icons and the solid `#FFFFFF`/`#000000` canvas are unchanged.
+**New in v0.5.6**: Update APK downloads are sturdier — the APK streams into `cache/updates/PayCal-<version>.apk.part` with up to **3 tries** (800 ms → 1,600 ms pause after a failure), a **declared Content-Length over 64 MB is refused before reading**, **`short read` bodies are retried**, **a full volume (ENOSPC) stops at once**, and one download has a **3-minute overall time budget**. No `.part` remains after success or failure, and the file is renamed to the pending APK only after size, SHA-256 and APK structure all pass. The **[Copy diagnostics]** and **[Share diagnostics]** body now carries the **history summary** (`All 3 · OK 2 · Failed 1 · 2 of the last 3 succeeded (67%)`), and check elapsed time (ms) is measured with a monotonic clock. The **count badge**, **success rate** line, **[Retry]** button, next-action guidance, full calendar, home-screen widget, one-tap record, Undo, deposit-none check, split deposits, weekly estimates, severance, OCR, backup, liquid-glass opacity settings, crystal glass tab bar, five spacing rules, two permissions, opaque dialogs, five icons and the solid `#FFFFFF`/`#000000` canvas are unchanged.
 
-**Also in v0.5.5**: Cross patches — failure classification only reads a **word-boundary HTTP status** (`myhttp 500` refused) and checks **HTTP before offline/timeout** (`HTTP 500 / timed out` → other); host-only DNS failures require a real GitHub host, and `UpdateCheck.hopTimeout` uses quotient-and-remainder ceiling arithmetic to avoid overflow. Audit fixes — a quiet automatic check could hijack the running manual check's callback, a rejected worker or failed main-thread post could leave the check/download slot busy forever, prefs writes are guarded so a damaged prefs file cannot crash the UPDATE card, failure notices are sanitized, a leftover filter resets when history is empty, and a rejected adopt after recreation rolls the busy flags back.
+**Also in v0.5.6**: Cross patches — `UpdateCheck.remainingMs`/`hopTimeout`/`expired` handle clock-subtraction overflow and the 1 ns boundary, `openFollowingRedirects` closes the socket on every non-return path, and `downloadAttempt` removes `.part` even after an unchecked `Error`. Audit fixes — history `ms`/`at` accept only JSON integers, check elapsed time uses the monotonic clock (`nanoTime`), a failed pending-APK prefs write is reported as a failure, and an ENOSPC message is shown for a full volume.
 
 ## Download & install
 
 <div align="left">
 
-- Releases: <https://github.com/WaraGe/PayCal/releases/latest> — `PayCal-0.5.5.apk` and `PayCal-0.5.5.apk.sha256`
-- Release notes: [docs/releases/v0.5.5.md](docs/releases/v0.5.5.md)
+- Releases: <https://github.com/WaraGe/PayCal/releases/latest> — `PayCal-0.5.6.apk` and `PayCal-0.5.6.apk.sha256`
+- Release notes: [docs/releases/v0.5.6.md](docs/releases/v0.5.6.md)
 - Verify SHA-256 before installing. Signature: APK Signature Scheme v3 only (minSdk 28).
 
 </div>
@@ -110,7 +110,7 @@ set -a; . /workspace/paycal-keystore/keystore.env; set +a
 apksigner sign --ks "$PAYCAL_KEYSTORE" --ks-type JKS --ks-key-alias "$PAYCAL_KEY_ALIAS" \
   --ks-pass env:PAYCAL_STORE_PASS --key-pass env:PAYCAL_KEY_PASS \
   --v1-signing-enabled false --v2-signing-enabled false --v3-signing-enabled true \
-  --min-sdk-version 28 --out PayCal-0.5.5.apk paycal-unsigned.apk
+  --min-sdk-version 28 --out PayCal-0.5.6.apk paycal-unsigned.apk
 ```
 
 </div>

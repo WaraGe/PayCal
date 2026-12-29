@@ -11089,13 +11089,16 @@ public final class MainActivity extends Activity {
     String pendingLine = UpdateCenter.pendingApk(this);
     String fp = UpdateCenter.installedSignerFingerprint(this);
     List<String> histLines = new ArrayList<>();
-    for (UpdateHistory.Record rec : UpdateCenter.checkHistory(this)) {
+    List<UpdateHistory.Record> histRecords = UpdateCenter.checkHistory(this);
+    for (UpdateHistory.Record rec : histRecords) {
       histLines.add(UpdateHistory.line(rec, formatCheckTime(rec.atMs)));
     }
+    // v0.5.6: 건수 배지(전체·성공·실패)와 최근 성공률 요약을 [진단 복사]·[진단 공유] 본문에 함께 넣는다.
     String report = UpdateHistory.diagnostics(cur,
         UpdateHistory.environmentLine(Build.VERSION.RELEASE, UpdateCenter.currentVersionCode(this),
             Locale.getDefault().toLanguageTag()),
-        lastLine, latestLine, apkSizeLine, pendingLine, fp, histLines);
+        lastLine, latestLine, apkSizeLine, pendingLine, fp, histLines,
+        UpdateHistory.historySummary(histRecords));
     return report;
   }
 
@@ -11270,7 +11273,9 @@ public final class MainActivity extends Activity {
     if (!ok) {
       updateNotice = "update_sha_failed".equals(reasonKey)
           ? "SHA-256 검증 실패 — 설치하지 않았습니다"
-          : "다운로드 실패: " + updateErrorText(detail);
+          : AppUpdater.isSpaceFailure(detail)
+              ? "저장 공간이 부족합니다 — 불필요한 파일을 정리한 뒤 다시 시도하세요"
+              : "다운로드 실패: " + updateErrorText(detail);
       updateNoticeError = true;
       render();
       return;

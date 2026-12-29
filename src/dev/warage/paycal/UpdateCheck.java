@@ -46,18 +46,32 @@ public final class UpdateCheck {
   /**
    * v0.5.4: 마감까지 남은 시간(ms). 이미 지났으면 0(음수 없음). 마감이 {@link Long#MAX_VALUE}면 사실상
    * 무제한으로 보고 아주 큰 값을 돌려준다(시간 제한 없음 경로 — 테스트 이음새).
+   * v0.5.6 교차 패치(NextStop v0.1.30·PadGuard v0.3.3): 단조 시계는 0 아래에서 시작할 수 있으므로
+   * {@code deadline - now} 뺄셈이 넘쳐 음수가 될 수 있다 — {@code deadline > now}이면 예산이 충분한 것으로 본다.
    */
   public static long remainingMs(long deadlineNanos, long nowNanos) {
-    if (deadlineNanos == Long.MAX_VALUE) return Long.MAX_VALUE / 4;
-    if (nowNanos >= deadlineNanos) return 0L;
+    if (deadlineNanos == NO_DEADLINE) return Long.MAX_VALUE / 4;
     final long left = deadlineNanos - nowNanos;
-    if (left < 0L) return Long.MAX_VALUE / 4; // 뺄셈 넘침(now가 아주 작음) — 예산이 남은 것으로 본다
+    if (left <= 0L) {
+      // deadline > now 인데 뺄셈이 음수로 넘쳤다면 예산이 남은 것으로 본다.
+      if (deadlineNanos > nowNanos) return Long.MAX_VALUE / 4;
+      return 0L;
+    }
     return left / 1_000_000L;
   }
 
-  /** v0.5.4: 남은 예산이 0이면 확인을 더 진행하지 않는다. */
+  /**
+   * v0.5.4: 남은 예산이 0이면 확인을 더 진행하지 않는다.
+   * v0.5.6: 마감 1나노초 전은 아직 지나지 않은 것으로 본다(나노초 단위로 정확히 판단하고, 뺄셈 넘침은
+   * 예산이 남은 것으로 처리한다).
+   */
   public static boolean expired(long deadlineNanos, long nowNanos) {
-    return remainingMs(deadlineNanos, nowNanos) <= 0L;
+    if (deadlineNanos == NO_DEADLINE) return false;
+    final long left = deadlineNanos - nowNanos;
+    if (left > 0L) return false;
+    if (left == 0L) return true;
+    // left < 0: genuinely past, or subtraction overflow (deadline > now = budget still left).
+    return !(deadlineNanos > nowNanos);
   }
 
   /**
@@ -85,11 +99,18 @@ public final class UpdateCheck {
     if (wait <= 0) return 0;
     if (deadlineNanos == NO_DEADLINE) return wait;
     final long leftNanos = deadlineNanos - nowNanos;
+    long leftMs;
     if (leftNanos <= 0L) {
-      // 마감이 지났거나, 뺄셈이 넘쳤는데 deadline > now이면 예산이 남은 것으로 본다.
-      return deadlineNanos > nowNanos ? wait : 0;
+      // v0.5.6 교차 패치(NextStop v0.1.30): deadline > now 인데 뺄셈이 넘쳤다면 예산이 충분하다.
+      if (deadlineNanos > nowNanos) {
+        leftMs = Long.MAX_VALUE / 1_000_000L;
+      } else {
+        return 0;
+      }
+    } else {
+      // v0.5.5 감사: 올림 나눗셈을 몫과 나머지로 계산해 leftNanos + 999999 덧셈 오버플로를 막는다.
+      leftMs = leftNanos / 1_000_000L + (leftNanos % 1_000_000L == 0L ? 0L : 1L);
     }
-    final long leftMs = leftNanos / 1_000_000L + (leftNanos % 1_000_000L == 0L ? 0L : 1L);
     if (leftMs <= 0L) return 1;
     return (int) Math.max(1L, Math.min(wait, Math.min(leftMs, Integer.MAX_VALUE)));
   }

@@ -14,6 +14,7 @@ import android.os.Handler;
 import android.os.Looper;
 import android.provider.Settings;
 import java.io.File;
+import java.io.IOException;
 import java.util.List;
 import java.util.Locale;
 import java.util.concurrent.ExecutorService;
@@ -475,12 +476,13 @@ final class UpdateCenter {
               AppUpdater.ReleaseInfo release = null;
               boolean newer = false;
               String error = null;
-              // v0.5.1: 확인에 걸린 소요 시간(ms)을 이력·진단에 남긴다. 시계가 뒤로 가면 0.
-              final long startedAt = System.currentTimeMillis();
+              // v0.5.1: 확인에 걸린 소요 시간(ms)을 이력·진단에 남긴다. v0.5.6: 벽시계가 아니라 단조 시계(nanoTime)로 재어
+              // 사용자가 시계를 바꿔도 소요 시간이 흔들리지 않게 한다(clock going backwards → 0).
+              final long startedNanos = System.nanoTime();
               try {
                 final AppUpdater.CheckResult r = AppUpdater.fetchLatest();
                 final long now = System.currentTimeMillis();
-                final long elapsed = now >= startedAt ? now - startedAt : 0L;
+                final long elapsed = UpdateHistory.elapsedSince(startedNanos, System.nanoTime());
                 if (!r.ok) {
                   error = r.error;
                   try {
@@ -530,7 +532,7 @@ final class UpdateCenter {
                 release = null;
                 newer = false;
                 final long failedAt = System.currentTimeMillis();
-                final long failedElapsed = failedAt >= startedAt ? failedAt - startedAt : 0L;
+                final long failedElapsed = UpdateHistory.elapsedSince(startedNanos, System.nanoTime());
                 try {
                   // v0.4.9: 예기치 않은 런타임 예외도 실패 시각·last_ok=false·사유를 남기고,
                   // 확인 기록 3줄 이력에도 같은 결과를 더한다(성공 이력만 남아 오해를 사지 않게).
@@ -595,8 +597,10 @@ final class UpdateCenter {
 
   /**
    * Downloads the release APK, resolves the expected SHA-256 (API digest or the .sha256 asset),
-   * verifies it, and writes the verified bytes to {@code cache/updates/PayCal-<version>.apk}.
-   * Nothing is written before the SHA-256 matches.
+   * verifies it, and writes the verified APK to {@code cache/updates/PayCal-<version>.apk}.
+   * v0.5.6: the APK streams into {@code <name>.part} through {@link AppUpdater#downloadVerified}
+   * (up to 3 tries) and is renamed to the pending APK only after size, SHA-256 and APK structure
+   * all pass — no {@code .part} remains after success or failure.
    */
   static void downloadAndVerify(
       final Context c, final AppUpdater.ReleaseInfo release, final String version, final DownloadCallback cb) {
@@ -643,44 +647,56 @@ final class UpdateCenter {
                 reasonKey = "update_download_failed";
                 detail = "APK asset not found";
               } else {
-                final byte[] bytes = AppUpdater.downloadBytes(apk.url, progress);
-                if (bytes == null || bytes.length == 0) {
-                  reasonKey = "update_download_failed";
-                  detail = "download failed";
+                // v0.5.6 (NextStop v0.1.30·PadFont v1.3.8 교차 패치): APK를 메모리에 통째로 받아 두지 않고
+                // cache/updates/<name>.part 로 스트리밍하며 최대 3회(800/1,600 ms) 재시도한다. 예전에는 원격
+                // 자산 크기·Content-Length를 확인하지 않았고 20 MB 상한만 있었다.
+                // v1.1.2: use both SHA-256 sources. The API digest and the release's .sha256
+                // asset are independent; when both exist they must agree before anything is
+                // installed (parity with PadFont v1.1.1). The fallback path has no API digest,
+                // so the .sha256 asset is its only source.
+                String apiDigest = AppUpdater.expectedSha(apk, null);
+                String shaFileText = null;
+                AppUpdater.Asset shaAsset = AppUpdater.pickShaAsset(release, apk);
+                if (shaAsset != null && !shaAsset.url.isEmpty()) {
+                  byte[] shaBytes = AppUpdater.downloadBytes(shaAsset.url);
+                  if (shaBytes != null) {
+                    shaFileText =
+                        new String(shaBytes, java.nio.charset.Charset.forName("UTF-8"));
+                  }
+                }
+                String expected = AppUpdater.reconcileSha(apiDigest, shaFileText);
+                if (expected == null) {
+                  reasonKey = "update_sha_failed";
+                  detail = "no usable SHA-256 (missing or sources disagree)";
                 } else {
-                  // v1.1.2: use both SHA-256 sources. The API digest and the release's .sha256
-                  // asset are independent; when both exist they must agree before anything is
-                  // installed (parity with PadFont v1.1.1). The fallback path has no API digest,
-                  // so the .sha256 asset is its only source.
-                  String apiDigest = AppUpdater.expectedSha(apk, null);
-                  String shaFileText = null;
-                  AppUpdater.Asset shaAsset = AppUpdater.pickShaAsset(release, apk);
-                  if (shaAsset != null && !shaAsset.url.isEmpty()) {
-                    byte[] shaBytes = AppUpdater.downloadBytes(shaAsset.url);
-                    if (shaBytes != null) {
-                      shaFileText =
-                          new String(shaBytes, java.nio.charset.Charset.forName("UTF-8"));
+                  final String fileName =
+                      AppUpdater.apkFileName(version.isEmpty() ? release.version : version);
+                  long expectedSize = AppUpdater.cleanAssetSize(apk.size);
+                  try {
+                    // v0.5.6: .part에 받아 크기·SHA-256·APK 구조를 확인한 뒤에만 이름을 바꾼다(실패·성공 뒤 .part 없음).
+                    AppUpdater.downloadVerified(apk.url, UpdateProvider.updatesDir(app), fileName,
+                        expected, expectedSize, progress);
+                  } catch (IOException e) {
+                    String dlError = e.getMessage() == null ? e.getClass().getSimpleName() : e.getMessage();
+                    boolean shaFailed = "SHA-256 mismatch".equals(dlError);
+                    reasonKey = shaFailed ? "update_sha_failed" : "update_download_failed";
+                    detail = dlError;
+                  }
+                  if (reasonKey == null) {
+                    try {
+                      prefs(app)
+                          .edit()
+                          .putString(KEY_PENDING_APK, fileName)
+                          .putString(KEY_PENDING_SHA, expected)
+                          .apply();
+                    } catch (RuntimeException writeFailed) {
+                      // v0.5.6 감사: 손상된 prefs에 대기 APK 기록을 쓰지 못하면 설치 화면이 찾지 못한다 — 성공으로
+                      // 안내하지 않고 실패로 알린다(예전에는 바깥 catch(Throwable)가 처리했다).
+                      reasonKey = "update_download_failed";
+                      detail = "pending prefs write failed";
                     }
                   }
-                  String expected = AppUpdater.reconcileSha(apiDigest, shaFileText);
-                  if (expected == null) {
-                    reasonKey = "update_sha_failed";
-                    detail = "no usable SHA-256 (missing or sources disagree)";
-                  } else if (!AppUpdater.verifySha256(bytes, expected)) {
-                    reasonKey = "update_sha_failed";
-                    detail = "SHA-256 mismatch";
-                  } else {
-                    final String fileName =
-                        AppUpdater.apkFileName(version.isEmpty() ? release.version : version);
-                    // v1.1.4: atomic commit (tmp .part -> rename -> then drop older downloads).
-                    // A failed write keeps the previously verified pending APK that the install
-                    // screen may still be using, and leaves no partial file behind.
-                    AppUpdater.storeVerifiedApk(UpdateProvider.updatesDir(app), fileName, bytes);
-                    prefs(app)
-                        .edit()
-                        .putString(KEY_PENDING_APK, fileName)
-                        .putString(KEY_PENDING_SHA, expected)
-                        .apply();
+                  if (reasonKey == null) {
                     ok = true;
                     outFile = fileName;
                     sha = expected;

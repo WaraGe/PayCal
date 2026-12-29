@@ -8,18 +8,18 @@
 
 在月曆記錄班次，依工作地點估算韓國的薪資、津貼、扣款和實領金額。
 
-目前版本：**v0.5.5**（`versionCode 55`）· 套件名稱 `dev.warage.paycal` · 授權 GPL-3.0-only
+目前版本：**v0.5.6**（`versionCode 56`）· 套件名稱 `dev.warage.paycal` · 授權 GPL-3.0-only
 
-**v0.5.5 新功能**：[應用程式更新] 卡片中的**檢查記錄**更清晰 — 篩選標籤顯示**數量徽標**（`全部 3 · 成功 2 · 失敗 1`），TalkBack 朗讀選取狀態，並以一行**最近成功率**（`最近 3 次中成功 2 次 (67%)`）總結最近三次檢查。篩選結果中**出現失敗時**，卡片直接顯示該失敗的**下一步提示**（離線 · HTTP 403 · 逾時），並提供一鍵 **[重試]** 按鈕（檢查或下載進行中時停用）。失敗詳情對話框、最近一行可折疊記錄、16 秒檢查預算、完整行事曆、主畫面小工具、一鍵記錄、復原、未入帳確認、分筆入帳、每週預計工資、退職金、OCR、備份、玻璃透明度設定、水晶玻璃標籤列、五項間距規則、2 個權限、不透明對話框、5 種圖示與純色 `#FFFFFF`/`#000000` 畫布維持不變。
+**v0.5.6 新功能**：更新 APK 的下載更穩定 — APK 先串流寫入 `cache/updates/PayCal-<版本>.apk.part`，**最多重試 3 次**（失敗後暫停 800 ms → 1,600 ms），**宣告的 Content-Length 超過 64 MB 時讀取前即拒絕**，**`short read` 會重試**，**儲存空間不足（ENOSPC）立即停止**，並設有**整個下載 3 分鐘的時間預算**。無論成功或失敗都不會留下 `.part`，只有大小、SHA-256 與 APK 結構全部通過後才改名為待安裝檔案。**[複製診斷]** 與 **[分享診斷]** 的內文新增**檢查摘要**（`全部 3 · 成功 2 · 失敗 1 · 最近 3 次中成功 2 次 (67%)`），檢查耗時（ms）改用單調時鐘測量，更改裝置時間也不會波動。**數量徽標**、**最近成功率**、**[重試]** 按鈕、下一步提示、完整行事曆、主畫面小工具、一鍵記錄、未入帳確認、分筆入帳、每週預計工資、退職金、OCR、備份、玻璃透明度設定、水晶玻璃標籤列、五項間距規則、2 個權限、不透明對話框、5 種圖示與純色 `#FFFFFF`/`#000000` 畫布維持不變。
 
-**v0.5.5 補充**：交叉補丁 — 失敗分類只讀取**詞邊界上的 HTTP 狀態**（拒絕 `myhttp 500`），並**先判斷 HTTP 再判斷離線/逾時**（`HTTP 500 / timed out` → 其他）；僅含主機名稱的 DNS 失敗要求存在真正的 GitHub 主機；`UpdateCheck.hopTimeout` 用商與餘數向上取整避免溢位。稽核修正 — 靜默自動檢查劫持正在執行的手動檢查回呼、工作佇列拒絕或主執行緒投遞失敗導致檢查/下載槽位永久佔用、prefs 寫入加保護、失敗提示清理、記錄為空時重設殘留篩選、重建後 adopt 被拒時回滾 busy 旗標。
+**v0.5.6 補充**：交叉補丁 — `UpdateCheck.remainingMs`/`hopTimeout`/`expired` 安全處理時鐘減法溢位與 1 奈秒邊界，`openFollowingRedirects` 在所有非回傳路徑關閉通訊端，`downloadAttempt` 遇到未攔截的 `Error` 也會清理 `.part`。稽核修正 — 記錄的 `ms`/`at` 只讀取 JSON 整數，檢查耗時以單調時鐘（`nanoTime`）測量，待安裝 APK 的 prefs 寫入失敗不再回報成功，並新增 ENOSPC 提示文案。
 
 ## 下載與安裝
 
 <div align="left">
 
-- Releases：<https://github.com/WaraGe/PayCal/releases/latest> — `PayCal-0.5.5.apk` 與 `PayCal-0.5.5.apk.sha256`
-- 版本說明：[docs/releases/v0.5.5.md](docs/releases/v0.5.5.md)
+- Releases：<https://github.com/WaraGe/PayCal/releases/latest> — `PayCal-0.5.6.apk` 與 `PayCal-0.5.6.apk.sha256`
+- 版本說明：[docs/releases/v0.5.6.md](docs/releases/v0.5.6.md)
 - 安裝前請驗證 SHA-256。簽章：僅 APK Signature Scheme v3（minSdk 28）。
 
 </div>
@@ -109,7 +109,7 @@ set -a; . /workspace/paycal-keystore/keystore.env; set +a
 apksigner sign --ks "$PAYCAL_KEYSTORE" --ks-type JKS --ks-key-alias "$PAYCAL_KEY_ALIAS" \
   --ks-pass env:PAYCAL_STORE_PASS --key-pass env:PAYCAL_KEY_PASS \
   --v1-signing-enabled false --v2-signing-enabled false --v3-signing-enabled true \
-  --min-sdk-version 28 --out PayCal-0.5.5.apk paycal-unsigned.apk
+  --min-sdk-version 28 --out PayCal-0.5.6.apk paycal-unsigned.apk
 ```
 
 </div>

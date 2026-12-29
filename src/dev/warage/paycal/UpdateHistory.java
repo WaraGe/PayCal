@@ -127,6 +127,16 @@ public final class UpdateHistory {
   }
 
   /**
+   * v0.5.6: 단조 시계({@link System#nanoTime()}) 두 값 사이의 경과 시간(ms) — 벽시계를 뒤로 돌리는 사용자
+   * 변경·NTP 보정에 흔들리지 않는다. 끝이 시작보다 앞서거나(시계 역행·넘침) 1시간을 넘으면 0(모름).
+   */
+  public static long elapsedSince(long startNanos, long endNanos) {
+    final long diff = endNanos - startNanos;
+    if (diff <= 0L) return 0L;
+    return cleanElapsed(diff / 1_000_000L);
+  }
+
+  /**
    * 실패 사유를 카드에 한 줄로 보여 줄 안전한 글자로 정리한다: 제어·양방향/제로폭 문자 제거, 줄바꿈을
    * 공백으로 접고 연속 공백을 하나로, 서로게이트 정리, {@link #MAX_ERROR_CHARS} 상한(…).
    */
@@ -189,17 +199,18 @@ public final class UpdateHistory {
         Map<?, ?> m = (Map<?, ?>) o;
         Object okVal = m.get("ok");
         Object atVal = m.get("at");
-        if (!(okVal instanceof Boolean) || !(atVal instanceof Number)) continue;
-        long at = ((Number) atVal).longValue();
+        if (!(okVal instanceof Boolean) || !(atVal instanceof Long)) continue;
+        long at = (Long) atVal;
         // v0.5.2 감사: 0 이하·2100년 이후(예: 1e300 → Long.MAX_VALUE)는 손상된 값으로 버린다.
         if (at <= 0L || at > MAX_AT_MS) continue;
         boolean ok = (Boolean) okVal;
         Object errVal = m.get("error");
         String err = errVal instanceof String ? (String) errVal : "";
-        // v0.5.1: 소요 시간 — 숫자만, 범위 밖은 0(모름). 옛 기록(ms 없음)도 그대로 읽는다.
+        // v0.5.1: 소요 시간 — 정수(JSON 정수 = Long)만, 범위 밖·소수·지수(Double)는 0(모름). 옛 기록(ms 없음)도 그대로 읽는다.
+        // v0.5.6 감사(NextStop v0.1.30 패리티): 예전에는 어떤 Number든 longValue()로 잘라 Double 1.9를 1ms로 읽었다.
         long elapsed = 0L;
         Object msVal = m.get("ms");
-        if (msVal instanceof Number) elapsed = ((Number) msVal).longValue();
+        if (msVal instanceof Long) elapsed = cleanElapsed((Long) msVal);
         // v0.5.4: 오류 사유 전문(detail) — 문자열만, 없으면(옛 기록) 카드용 error에서 채운다.
         Object detailVal = m.get("detail");
         String detail = detailVal instanceof String ? sanitizeDetail((String) detailVal) : "";
@@ -307,6 +318,25 @@ public final class UpdateHistory {
       String pendingLine,
       String installedFp,
       List<String> historyLines) {
+    return diagnostics(appVersion, envLine, lastLine, latestLine, apkSizeLine, pendingLine, installedFp,
+        historyLines, "");
+  }
+
+  /**
+   * v0.5.6: 확인 기록 요약 한 줄({@link #historySummary(List)})을 "확인 요약" 줄로 넣는 진단 본문 —
+   * 건수 배지(전체 N · 성공 N · 실패 N)와 최근 성공률 요약이 [진단 복사]·[진단 공유] 본문에 함께 들어간다.
+   * 빈 요약은 줄을 넣지 않는다(기존 8인자 진단 본문과 같다).
+   */
+  public static String diagnostics(
+      String appVersion,
+      String envLine,
+      String lastLine,
+      String latestLine,
+      String apkSizeLine,
+      String pendingLine,
+      String installedFp,
+      List<String> historyLines,
+      String historySummary) {
     StringBuilder sb = new StringBuilder();
     sb.append("[PayCal 업데이트 진단]");
     appendReportLine(sb, "앱", appVersion);
@@ -316,6 +346,7 @@ public final class UpdateHistory {
     appendReportLine(sb, "APK 크기", apkSizeLine);
     appendReportLine(sb, "받아 둔 업데이트", pendingLine);
     appendReportLine(sb, "설치 서명 키", installedFp);
+    appendReportLine(sb, "확인 요약", historySummary);
     if (historyLines != null && !historyLines.isEmpty()) {
       int shown = 0;
       StringBuilder hist = new StringBuilder();
@@ -438,6 +469,25 @@ public final class UpdateHistory {
       if (r != null && !r.ok) return r;
     }
     return null;
+  }
+
+  /**
+   * v0.5.6 (PadCTS v1.3.10 패리티): [진단 복사]·[진단 공유] 본문에 넣는 확인 기록 요약 한 줄 —
+   * 건수 배지와 최근 성공률을 합친다: {@code 전체 3 · 성공 2 · 실패 1 · 최근 3건 중 성공 2건 (67%)}.
+   * 기록이 없으면(또는 null 항목뿐이면) 빈 문자열. 최대 {@link #MAX_RECORDS}건만 센다.
+   */
+  public static String historySummary(List<Record> records) {
+    if (records == null) return "";
+    // v0.5.6: 건수 배지와 성공률이 같은 범위(최신 MAX_RECORDS건)를 세도록 앞의 3건만 추린다.
+    List<Record> top = new ArrayList<>();
+    for (Record r : records) {
+      if (r == null) continue;
+      top.add(r);
+      if (top.size() >= MAX_RECORDS) break;
+    }
+    if (top.isEmpty()) return "";
+    return chipLabel(FILTER_ALL, top) + " · " + chipLabel(FILTER_OK, top) + " · "
+        + chipLabel(FILTER_FAIL, top) + " · " + summaryLine(top);
   }
 
   /** v0.5.2: [진단 공유]가 OS 공유 시트를 열지 못해 클립보드로 대신할 때의 안내 문장. */
