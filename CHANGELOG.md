@@ -40,11 +40,11 @@
 5. **`DownloadHistory` 손상/타입 불일치·거대 사유 방어**: 4096자·2,048자 원문 상한, JSON 정수(Long)만 `at` 인정, 모르는 결과 코드·범위 밖 시각 거부, 토큰 마스킹. 테스트: `v059Audit`.
 
 ### 7. 저장·검증
-- JVM 단위 테스트: 기존 3,320 유지 + `v059Audit` 회귀 추가 — **TBD/… PASS**(빌드 후 기록).
+- JVM 단위 테스트: 기존 3,320 유지 + `v059Audit` 회귀 19개 추가 — **3,339/3,339 PASS**.
 - 매니페스트 `versionCode 59` / `versionName 0.5.9`, `AppUpdater.USER_AGENT` `PayCal/0.5.9`, `AppFacts.FEATURE_SUMMARY`, `docs/SOURCES.md` 56절, 6개 언어 README v0.5.9, `docs/releases/v0.5.9.md`.
-- 릴리스 자산 `PayCal-0.5.9.apk` TBD bytes · SHA-256 TBD — GitHub Releases `Latest`(TBD).
-- 커밋 TBD · annotated tag `v0.5.9` TBD.
-- 라이브 `AppUpdater` 확인·실제 GitHub 302 `Location`·`downloadVerified` 실측은 릴리스 뒤 후속 문서 커밋에 기록합니다.
+- 릴리스 자산 `PayCal-0.5.9.apk` **9,991,559 bytes = 9.99 MB** · SHA-256 `b95b620a3262a3e39a873c9faf3470fa79a40c84876e418918c0a97611b72bfc` · `.apk.sha256` 83 B — GitHub Releases `Latest` (릴리스 id `502446411`, 자산 id apk `965325081` · sha256 `965325189`).
+- 커밋 `11338ba3c7341ad852ff59ad829ab0e071485dfd` · annotated tag `v0.5.9` 객체 `1f603846d099b14bec8d6ccd7011dbbb83c5cbdd`.
+- 라이브 `AppUpdater` 확인(636 ms): `fetchLatest()` ok·tag `v0.5.9`·`isNewer("0.5.8")=true`·`isNewer("0.5.9")=false`, 실제 GitHub 302 `Location` 941자(`release-assets.githubusercontent.com`)·서명 쿼리 817자·`downloadVerified` 9,991,559 B · 637 ms · `.part` 없음 · SHA/구조 일치 · 재시도 0회. 상세 값은 `docs/releases/v0.5.9.md`와 완료 보고에 기록.
 
 ## v0.5.8 — 2026-12-29
 
