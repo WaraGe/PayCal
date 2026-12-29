@@ -8,18 +8,18 @@
 
 <img src="docs/icon.png" width="120" alt="PayCal 아이콘">
 
-현재 버전: **v0.4.4** (`versionCode 44`) · 패키지 `dev.warage.paycal` · 라이선스 GPL-3.0-only
+현재 버전: **v0.4.5** (`versionCode 45`) · 패키지 `dev.warage.paycal` · 라이선스 GPL-3.0-only
 
-**v0.4.4 새 기능**: 홈(달력) 탭을 **꽉 찬 메인 캘린더**로 다시 짰습니다. 상단 컴팩트 헤더(근무지 1줄 + 추가·테마) 아래 **월 예상 실수령액 띠**(`2,619,527원 · 근무 18일 · 연장 50h`, 누르면 급여·통계), 화면 중앙의 **풀-폭 클린 달력**에 근무 유형별 은은한 상태 점과 짧은 태그(`16-22`·`연차`·`휴무`·`휴가`·`연+2`·`특근`)·예상 금액(tabular-nums)·오늘 링·선택일 반전 원 하이라이트를 넣었습니다. 달력 바로 아래 **선택한 날 요약 + 원탭 기록 바**(`[정상]` `[연장 +]` `[휴무]` `[상세]`, 48dp·8dp 간격)로 탭을 옮기지 않고 기록·편집합니다. 하단 **선명한 크리스탈 유리** 플로팅 탭바(서리 블러 0%·스펙큘러 림·상단 렌즈·1.07배·햅틱), 여백 5대 공식, 권한 2개·불투명 다이얼로그·아이콘 5종과 기존 기능(입금 없음 확인·분할 입금·주차별 예상 급여·퇴직금·OCR·백업·다국어), 리퀴드 글래스 투명도 설정은 그대로입니다.
+**v0.4.5 새 기능**: 날짜·시간 선택을 **직접 숫자 입력까지** 통일했습니다. 날짜 선택 창에 **연·월·일 숫자 휠**을 더해 ① 휠을 위아래로 밀어 한 칸씩 고르기 ② 숫자를 눌러 키패드로 직접 입력 ③ 달력에서 날짜 탭 — 세 가지로 고를 수 있고, 시간 선택(시 00~23·분 00~59)과 달력의 연도·월 선택도 같은 방식입니다. **13월·0월·32일·0일·평년 2월 29일·2월 30일·4월 31일·24시·25시·60분·비숫자**처럼 범위 밖이거나 없는 날짜·시간을 넣으면 입력 중과 [확인] 시점에 **인라인 오류와 토스트로 알리고 확인·저장을 막습니다**(예전처럼 1~12·0~23으로 조용히 맞춰 저장하지 않습니다). 설정·근무 편집·퇴직금·입금·스캔의 나머지 숫자 칸(휴게시간·정산 시작일·급여 지급일·고정 휴무·연차 등)도 같은 규칙(NumberInput)으로 범위를 검증합니다. 홈 월 실수령액 띠에는 **전월 대비·목표 달성률·급여일 D-day** 1줄 컴팩트 요약이 붙습니다. PadCTS v1.2.8·PadGuard v0.2.5 교차 패치로 크리스탈 유리 `setAlpha`가 반투명 알파를 덮어쓰던 버그, 업데이트 릴리스 노트의 제어 문자·`html_url`·URL 백슬래시, 가로모드 상단 바의 960dp 정렬을 고쳤습니다.
 
-**v0.4.4 추가**: 원탭 기록 직후 하단 탭바 위에 5초 동안 **[되돌리기]** 막대가 나타나 방금 추가한 정상 근무·연장 +2시간·휴무를 한 번에 되돌립니다(다른 화면 조작을 하면 기회가 끝납니다). 달을 좌우로 밀거나 이전·다음 달로 옮겨도 보던 날의 「일」을 유지하고(그 달에 없는 31일은 말일로), 달력 칸 TalkBack은 근무가 있는 날에만 길게 눌러 복사 안내를 붙입니다. reference-skills 5종 심층 감사로 따옴표 키+따옴표 없는 값(`"password": hunter2`)의 비밀 가림 누락, 업데이트·다운로드 리다이렉트 호스트 검증(GitHub https 호스트만·http 다운그레이드 거절), 하단 탭바 탭 경계·다중 손가락 취소·확대 알약 자름, 0분 근무를 기본 틀 삼아 24시간이 되던 원탭 기록 버그를 고쳤습니다.
+**v0.4.5 추가**: 원탭 기록 되돌리기(Undo)·월 이동 뒤 선택일 유지·선명한 크리스탈 유리 탭바(서리 블러 0%·스펙큘러 림·상단 렌즈·1.07배·햅틱), 여백 5대 공식, 입금 없음 확인·분할 입금·주차별 예상 급여·퇴직금·OCR·백업·리퀴드 글래스 투명도 설정, 권한 2개·불투명 다이얼로그·아이콘 5종·단색 `#FFFFFF`/`#000000` 캔버스는 그대로입니다.
 
 ## 다운로드 · 설치
 
 <div align="left">
 
-- 릴리스: <https://github.com/WaraGe/PayCal/releases/latest> — `PayCal-0.4.4.apk` 와 `PayCal-0.4.4.apk.sha256`
-- 릴리스 노트: [docs/releases/v0.4.4.md](docs/releases/v0.4.4.md)
+- 릴리스: <https://github.com/WaraGe/PayCal/releases/latest> — `PayCal-0.4.5.apk` 와 `PayCal-0.4.5.apk.sha256`
+- 릴리스 노트: [docs/releases/v0.4.5.md](docs/releases/v0.4.5.md)
 - SHA-256 확인 후 설치하세요. 서명: APK Signature Scheme v3 전용(minSdk 28).
 - 앱 안 `[근무지 · 설정] → 앱 업데이트`에서 새 버전을 확인할 수 있습니다(GitHub `WaraGe/PayCal`, SHA-256 검증 후 설치 화면).
 
@@ -122,7 +122,7 @@ set -a; . /workspace/paycal-keystore/keystore.env; set +a
 apksigner sign --ks "$PAYCAL_KEYSTORE" --ks-type JKS --ks-key-alias "$PAYCAL_KEY_ALIAS" \
   --ks-pass env:PAYCAL_STORE_PASS --key-pass env:PAYCAL_KEY_PASS \
   --v1-signing-enabled false --v2-signing-enabled false --v3-signing-enabled true \
-  --min-sdk-version 28 --out PayCal-0.4.4.apk paycal-unsigned.apk
+  --min-sdk-version 28 --out PayCal-0.4.5.apk paycal-unsigned.apk
 ```
 
 </div>
@@ -134,8 +134,8 @@ apksigner sign --ks "$PAYCAL_KEYSTORE" --ks-type JKS --ks-key-alias "$PAYCAL_KEY
 <div align="left">
 
 - **단색 무채색 배경만**: 라이트 `#FFFFFF`, 다크 `#000000` 캔버스(표면 단차 `#F5F6F8` / `#141414`). 그라데이션·오브·색조 배경 없음.
-- **선명한 크리스탈 유리 하단 탭바**(v0.4.4): 서리 블러 0%, 바깥 캡슐과 선택 알약 모두 반투명 유리 + 흰빛 스펙큘러 림·상단 렌즈 하이라이트. 카드·다이얼로그·배경은 0% 그라데이션 단색입니다. 투명도 슬라이더(`dock_glass_pct`·`card_glass_pct`, 0% 불투명 → 100% 완전 투명)는 그대로 동작합니다.
-- **홈 = 꽉 찬 메인 캘린더**(v0.4.4): 상단 컴팩트 헤더(근무지 1줄) + 월 예상 실수령액 띠(`2,619,527원 · 근무 18일 · 연장 50h`, 누르면 급여·통계) + 화면 중앙 풀-폭 클린 달력(상태 점·짧은 태그 `16-22`/`연차`/`휴무`/`연+2`·예상 금액 tabular-nums·오늘 링·선택일 반전 원+하이라이트) + 달력 바로 아래 선택한 날 요약과 원탭 기록 바(`[정상]` `[연장 +]` `[휴무]` `[상세]`, 48dp·8dp 간격).
+- **선명한 크리스탈 유리 하단 탭바**(v0.4.5): 서리 블러 0%, 바깥 캡슐과 선택 알약 모두 반투명 유리 + 흰빛 스펙큘러 림·상단 렌즈 하이라이트. 카드·다이얼로그·배경은 0% 그라데이션 단색입니다. 투명도 슬라이더(`dock_glass_pct`·`card_glass_pct`, 0% 불투명 → 100% 완전 투명)는 그대로 동작합니다.
+- **홈 = 꽉 찬 메인 캘린더**(v0.4.5): 상단 컴팩트 헤더(근무지 1줄) + 월 예상 실수령액 띠(`2,619,527원 · 근무 18일 · 연장 50h`, 누르면 급여·통계) + 화면 중앙 풀-폭 클린 달력(상태 점·짧은 태그 `16-22`/`연차`/`휴무`/`연+2`·예상 금액 tabular-nums·오늘 링·선택일 반전 원+하이라이트) + 달력 바로 아래 선택한 날 요약과 원탭 기록 바(`[정상]` `[연장 +]` `[휴무]` `[상세]`, 48dp·8dp 간격).
 - **여백 5대 공식**: 8·16·24dp만 · 같은 묶음 8dp · 묶음 사이 24dp · 왼쪽 시작선 16dp(넓은 화면 24dp) · 버튼 터치 영역 최소 48×48dp · 인접 버튼 8dp.
 - **모든 다이얼로그는 항상 불투명**(`GlassOpacity.DIALOG_PERCENT = 0`) — 슬라이더와 무관.
 
@@ -168,14 +168,15 @@ src/dev/warage/paycal/
   ShiftPlanner.java        지난주 복사·날짜 복사(copyDay)·요일 반복 등록 (순수 Java)
   ScanIntake.java          클립보드 문서 감지·요약 (순수 Java)
   CalendarGrid.java        월간 달력 격자(공휴일·오늘·근무 칩·연장/특근 상태)
-  HomeCalendar.java        홈 달력 문구·월 띠·짧은 태그(16-22/연+2/휴무)·선택한 날 요약·원탭 기록(정상/연장+/휴무) (순수 Java, v0.4.4)
+  HomeCalendar.java        홈 달력 문구·월 띠·짧은 태그(16-22/연+2/휴무)·선택한 날 요약·원탭 기록(정상/연장+/휴무) (순수 Java, v0.4.5)
   Json.java / PayStore.java            JSON 백업·복원, 저장소, CSV 급여명세서
   DocumentParser.java      명세서·근로계약서 한국어 텍스트 파서 — OCR 오인·2027 문구 보강 (순수 Java)
   OcrSpec.java             OCR 사양·번들 파일 해시·배율·글자 정리 (순수 Java, v0.1.1)
   LocalOcr.java            온디바이스 Tesseract OCR 래퍼 (assets/tessdata 복사·TessBaseAPI)
   OcrPrefs.java            본인 Gemini API 키 앱 전용 저장소 (paycal_secret, 비노출)
   GeminiOcr.java           선택형 Gemini API OCR 요청·응답·키 가림 (순수 Java, v0.1.1)
-  DateTimeInput.java       날짜·시각 피커 값 변환(요일 라벨·ISO·HH:MM·기본값·잘못된 값 방어) (순수 Java, v0.1.2)
+  DateTimeInput.java       날짜·시각 피커 값 변환·범위 검증(13월/32일/평년 2·29/24시/60분 거부) (순수 Java, v0.1.2/v0.4.5)
+  NumberInput.java         날짜·시간·숫자 입력칸 엄격 정수 판정·범위 상태·명시적 오류 (순수 Java, v0.4.5)
   PhotoOrientation.java    사진 EXIF 방향(1~8) 회전·반전·가로세로 바뀜 규칙 (순수 Java, v0.1.3)
   SafePrefs.java           SharedPreferences getAll() 타입 안전 읽기 (순수 Java, v0.1.4)
   ScanProvider.java        카메라 촬영용 앱 전용 content provider

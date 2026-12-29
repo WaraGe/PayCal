@@ -8,18 +8,18 @@
 
 Record shifts on a calendar to estimate wages, allowances, deductions and take-home pay for each workplace in South Korea.
 
-Current version: **v0.4.4** (`versionCode 44`) · package `dev.warage.paycal` · license GPL-3.0-only
+Current version: **v0.4.5** (`versionCode 45`) · package `dev.warage.paycal` · license GPL-3.0-only
 
-**New in v0.4.4**: the home (calendar) tab is rebuilt as a **full, living main calendar**. A compact header (one-line workplace + add/theme) sits above a **monthly estimated net-pay band** (`2,619,527원 · 18 days · 50h overtime`; tap to open Pay & Stats), and the full-width clean calendar in the center gives every date a subtle status dot, a short tag (`16-22`, `annual`, `off`, `leave`, `OT+2`, `special`) and the day's expected pay in tabular-nums, with a ring for today and an inverted circle + highlight for the selected day. Directly under the calendar, a **selected-day summary + one-tap record bar** (`[Normal]` `[Overtime +]` `[Day off]` `[Details]`, 48dp tall, 8dp gaps) lets you record and edit without leaving the tab. The **crystal glass** floating tab bar (0% blur, specular rim, top lens, 1.07× grab, springs, haptics), the 5-rule spacing system, 2 permissions, opaque dialogs, 5 icons and all existing features (severance, OCR, split deposits, weekly/annual, backup, languages) stay unchanged.
+**New in v0.4.5**: Date and time pickers now share one direct-entry design. The date picker adds **year, month and day number wheels** alongside the calendar — spin the wheels one step at a time, tap a number to type it with the keypad, or tap a day in the calendar; the time picker (hour 00–23, minute 00–59) and the calendar's year·month picker work the same way. Entering an out-of-range or impossible value — **month 13 or 0, day 32 or 0, Feb 29 in a non-leap year, Feb 30, Apr 31, 24:00, 25:00, 60 minutes or non-digits** — shows an inline error and a toast while typing and when pressing OK, and blocks confirm/save (no more silently clamping to 1–12 or 0–23). The remaining numeric fields in Settings, shift editing, severance, deposits and scan (break minutes, pay-period start day, payday, monthly days off, annual leave, etc.) use the same `NumberInput` range check. The home month band gains a one-line compact summary of **vs. last month, goal progress and payday D-day**. Cross-patches from PadCTS v1.2.8 and PadGuard v0.2.5 fix crystal glass `setAlpha` overwriting the translucent alpha, sanitize update release notes and validate `html_url`/URL backslashes, and align the landscape top bar to the 960dp page.
 
-**Also in v0.4.4**: right after a one-tap record, an **[Undo]** bar above the tab bar reverts the just-added shift, +2h overtime or day off for 5 seconds (it closes when you do anything else). Swiping or stepping to another month keeps the day of the month you were viewing (clamped to that month's last day), and the TalkBack long-press copy hint is added only on days that have a shift. A deep audit against reference-skills fixed masking of quoted secret keys with unquoted values (`"password": hunter2`), limited update and download redirects to GitHub HTTPS hosts (rejecting http downgrades), hardened tab-bar tap bounds, multi-touch cancel and the magnified pill clipping, and fixed a zero-length recent shift turning the one-tap default template into 24 hours.
+**Also in v0.4.5**: one-tap Undo, keeping the day after a month swipe, the clear crystal glass tab bar (0% blur, specular rim, top lens, 1.07× grab, haptics), the 5-rule spacing system, 2 permissions, opaque dialogs, 5 icons and the pure `#FFFFFF`/`#000000` canvas are unchanged.
 
 ## Download & install
 
 <div align="left">
 
-- Releases: <https://github.com/WaraGe/PayCal/releases/latest> — `PayCal-0.4.4.apk` and `PayCal-0.4.4.apk.sha256`
-- Release notes: [docs/releases/v0.4.4.md](docs/releases/v0.4.4.md)
+- Releases: <https://github.com/WaraGe/PayCal/releases/latest> — `PayCal-0.4.5.apk` and `PayCal-0.4.5.apk.sha256`
+- Release notes: [docs/releases/v0.4.5.md](docs/releases/v0.4.5.md)
 - Verify SHA-256 before installing. Signature: APK Signature Scheme v3 only (minSdk 28).
 
 </div>
@@ -110,7 +110,7 @@ set -a; . /workspace/paycal-keystore/keystore.env; set +a
 apksigner sign --ks "$PAYCAL_KEYSTORE" --ks-type JKS --ks-key-alias "$PAYCAL_KEY_ALIAS" \
   --ks-pass env:PAYCAL_STORE_PASS --key-pass env:PAYCAL_KEY_PASS \
   --v1-signing-enabled false --v2-signing-enabled false --v3-signing-enabled true \
-  --min-sdk-version 28 --out PayCal-0.4.4.apk paycal-unsigned.apk
+  --min-sdk-version 28 --out PayCal-0.4.5.apk paycal-unsigned.apk
 ```
 
 </div>

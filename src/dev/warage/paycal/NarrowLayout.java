@@ -41,6 +41,19 @@ public final class NarrowLayout {
   /** Full-width tablet layout threshold, the same 600 dp used by {@code Views.wide()}. */
   public static final int WIDE_MIN_DP = 600;
 
+  /** Maximum readable content width (dp) — mirrors {@code Views.READABLE_WIDTH} (960). */
+  public static final int READABLE_WIDTH_DP = 960;
+
+  /**
+   * v0.4.5 (PadCTS v1.2.8·PadGuard v0.2.5 교차 패치): 넓은/가로 화면에서 960dp로 묶여 가운데 정렬된
+   * 페이지(그리고 같은 폭으로 묶은 상단 바)의 내용이 시작하는 왼쪽 x(dp). 1280dp 가로 태블릿은
+   * (1280−960)/2 + 24 = 184dp, 800dp는 24dp, 360dp는 16dp다.
+   */
+  public static float contentLeftDp(int screenWidthDp) {
+    float pageWidth = Math.min(READABLE_WIDTH_DP, Math.max(0, screenWidthDp));
+    return (screenWidthDp - pageWidth) / 2f + pageSideDp(screenWidthDp);
+  }
+
   /** Narrow (multi-window) range checked by the tests: 360 dp … 480 dp. */
   public static final int NARROW_MIN_DP = 360;
   public static final int NARROW_MAX_DP = 480;

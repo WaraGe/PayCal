@@ -171,6 +171,7 @@ public final class LiquidGlassDrawable extends Drawable {
 
     indicatorPos = -1f;
     updateFill();
+    applyAlphaColors();
     LIVE.add(new WeakReference<>(this));
     if (LIVE.size() > 96) pruneLive();
   }
@@ -317,14 +318,37 @@ public final class LiquidGlassDrawable extends Drawable {
   private void updateFill() {
     if (style == STYLE_CAPSULE) {
       int capA = UiTokens.crystalCapsuleAlpha(dark, percent);
-      fillPaint.setColor((capA << 24) | UiTokens.crystalCapsuleRgb(dark));
       int pillA = UiTokens.crystalPillAlpha(dark, percent);
+      // v0.4.5 (PadCTS v1.2.8·PadGuard v0.2.5 교차 패치): Drawable 알파는 유리 농도(퍼센트 알파)를
+      // 덮어쓰지 않고 배수로만 조절한다 — 예전 setAlpha()는 Paint.setAlpha(alpha)를 모든 페인트에 불러
+      // 반투명 유리(0x14~0x34)를 불투명(255)으로 바꿔 버렸다.
+      if (alpha < 255) {
+        capA = UiTokens.scaleAlpha(capA, alpha);
+        pillA = UiTokens.scaleAlpha(pillA, alpha);
+      }
+      fillPaint.setColor((capA << 24) | UiTokens.crystalCapsuleRgb(dark));
       indicatorPaint.setColor((pillA << 24) | UiTokens.crystalPillRgb(dark));
     } else {
       int fillAlpha = GlassOpacity.fillAlpha(style, percent);
+      if (alpha < 255) fillAlpha = UiTokens.scaleAlpha(fillAlpha, alpha);
       fillPaint.setColor(withAlpha(fillRgb, fillAlpha));
-      indicatorPaint.setColor(UiTokens.surface(dark));
+      indicatorPaint.setColor(withAlpha(fillRgb, UiTokens.scaleAlpha(255, alpha)));
     }
+  }
+
+  /** v0.4.5: 색의 자체 알파에 Drawable 알파(alpha)를 배수로 곱한다. */
+  private int scaleColor(int argb) {
+    return (UiTokens.scaleAlpha((argb >>> 24) & 0xFF, alpha) << 24) | (argb & 0x00FFFFFF);
+  }
+
+  /**
+   * v0.4.5: 테두리와 캡슐 스펙큘러 림·렌즈 그라데이션 색을 alpha 배수로 다시 계산한다.
+   * setAlpha(255)이면 원래 반투명 유리 색 그대로다.
+   */
+  private void applyAlphaColors() {
+    borderPaint.setColor(scaleColor(style == STYLE_CAPSULE ? capsuleBorder : borderColor));
+    indicatorBorderPaint.setColor(scaleColor(pillBorder));
+    if (style == STYLE_CAPSULE) buildCapsuleHighlights();
   }
 
   /**
@@ -337,14 +361,14 @@ public final class LiquidGlassDrawable extends Drawable {
     rimPaint.setShader(
         new LinearGradient(
             l, t, r, b,
-            new int[] {rimTop, rimMid, rimBottom},
+            new int[] {scaleColor(rimTop), scaleColor(rimMid), scaleColor(rimBottom)},
             new float[] {0f, 0.45f, 1f},
             Shader.TileMode.CLAMP));
     float lensBottom = t + glass.height() * 0.45f;
     lensPaint.setShader(
         new LinearGradient(
             0f, t, 0f, lensBottom,
-            new int[] {lensTop, 0x00FFFFFF},
+            new int[] {scaleColor(lensTop), 0x00FFFFFF},
             null,
             Shader.TileMode.CLAMP));
     float pt = t + indicatorPad;
@@ -352,14 +376,14 @@ public final class LiquidGlassDrawable extends Drawable {
     indicatorRimPaint.setShader(
         new LinearGradient(
             l, pt, r, pb,
-            new int[] {pillRimTop, pillRimMid, pillRimBottom},
+            new int[] {scaleColor(pillRimTop), scaleColor(pillRimMid), scaleColor(pillRimBottom)},
             new float[] {0f, 0.45f, 1f},
             Shader.TileMode.CLAMP));
     float pillLensBottom = pt + (pb - pt) * 0.48f;
     indicatorLensPaint.setShader(
         new LinearGradient(
             0f, pt, 0f, pillLensBottom,
-            new int[] {pillLensTop, 0x00FFFFFF},
+            new int[] {scaleColor(pillLensTop), 0x00FFFFFF},
             null,
             Shader.TileMode.CLAMP));
   }
@@ -480,6 +504,7 @@ public final class LiquidGlassDrawable extends Drawable {
       indicatorLensPaint.setShader(null);
     }
     updateFill();
+    applyAlphaColors();
   }
 
   @Override
@@ -502,7 +527,6 @@ public final class LiquidGlassDrawable extends Drawable {
     float half = borderWidth / 2f;
     tmp.set(glass.left + half, glass.top + half, glass.right - half, glass.bottom - half);
     float br = Math.max(0f, radius - half);
-    borderPaint.setColor(style == STYLE_CAPSULE ? capsuleBorder : borderColor);
     canvas.drawRoundRect(tmp, br, br, borderPaint);
 
     // 3) Floating capsule only — iPhone UIGlassEffect: crisp white specular rim around the outer
@@ -578,15 +602,12 @@ public final class LiquidGlassDrawable extends Drawable {
 
   @Override
   public void setAlpha(int value) {
-    alpha = Math.max(0, Math.min(255, value));
-    fillPaint.setAlpha(alpha);
-    borderPaint.setAlpha(alpha);
-    indicatorPaint.setAlpha(alpha);
-    indicatorBorderPaint.setAlpha(alpha);
-    rimPaint.setAlpha(alpha);
-    lensPaint.setAlpha(alpha);
-    indicatorRimPaint.setAlpha(alpha);
-    indicatorLensPaint.setAlpha(alpha);
+    int a = Math.max(0, Math.min(255, value));
+    if (a == alpha) return;
+    alpha = a;
+    // v0.4.5: Paint.setAlpha로 덮어쓰지 않고 유리 알파에 배수로 적용한다(255로 되돌리면 원래 반투명).
+    updateFill();
+    applyAlphaColors();
     invalidateSelf();
   }
 

@@ -95,6 +95,7 @@ mkdir -p build/test-classes
   src/dev/warage/paycal/OcrSpec.java \
   src/dev/warage/paycal/OcrMessages.java \
   src/dev/warage/paycal/GeminiOcr.java \
+  src/dev/warage/paycal/NumberInput.java \
   src/dev/warage/paycal/DateTimeInput.java \
   src/dev/warage/paycal/PhotoOrientation.java \
   src/dev/warage/paycal/SafePrefs.java \

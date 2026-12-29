@@ -249,9 +249,22 @@ final class Views {
 
   // ---- Layout ----
 
+  /**
+   * v0.4.5 (PadCTS v1.2.8·PadGuard v0.2.5 교차 패치): 상단 바처럼 페이지 밖의 가로 줄도
+   * 960dp 폭으로 묶어 가운데 정렬된 페이지와 왼쪽 시작선을 맞추는 호스트.
+   */
+  static LinearLayout clamped(Context c) {
+    return new Clamped(c, dp(c, READABLE_WIDTH));
+  }
+
+  /** v0.4.5: 가로로 가운데 제목을 얹는 달력 상단 바용 960dp 폭 제한 FrameLayout. */
+  static FrameLayout clampedFrame(Context c) {
+    return new ClampedFrame(c, dp(c, READABLE_WIDTH));
+  }
+
   /** A page body whose width is capped for readable line lengths on large screens. */
   static LinearLayout page(Context c) {
-    LinearLayout l = new Clamped(c, dp(c, READABLE_WIDTH));
+    LinearLayout l = clamped(c);
     l.setOrientation(LinearLayout.VERTICAL);
     // v0.4.2 여백 5대 공식: 왼쪽 시작선 16dp (넓은 화면 24dp), 위 8dp — 8·16·24dp만.
     int side = wide(c) ? UiTokens.WIDE_PAGE_SIDE_DP : UiTokens.PAGE_SIDE_DP;
@@ -1148,6 +1161,23 @@ final class Views {
     parent.addView(row, rp);
     parent.addView(content, new LinearLayout.LayoutParams(-1, -2));
     return content;
+  }
+
+  /** v0.4.5: FrameLayout capped at a maximum width, centered by its parent (960dp top bars). */
+  private static final class ClampedFrame extends FrameLayout {
+    private final int max;
+
+    ClampedFrame(Context c, int max) {
+      super(c);
+      this.max = max;
+    }
+
+    @Override
+    protected void onMeasure(int widthSpec, int heightSpec) {
+      int size = MeasureSpec.getSize(widthSpec);
+      if (size > max) widthSpec = MeasureSpec.makeMeasureSpec(max, MeasureSpec.EXACTLY);
+      super.onMeasure(widthSpec, heightSpec);
+    }
   }
 
   /** LinearLayout capped at a maximum width, centered by its parent. */

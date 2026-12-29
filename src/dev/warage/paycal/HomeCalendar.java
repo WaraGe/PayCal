@@ -48,6 +48,39 @@ public final class HomeCalendar {
     return sb.toString();
   }
 
+  /**
+   * v0.4.5 홈 월 요약 띠의 1줄 컴팩트 요약 — 기존 계산을 그대로 재사용한다:
+   * 전월 대비({@link MonthCompare}), 목표 달성률({@link GoalProgress}), 급여일 D-day({@link PaydayCountdown}).
+   *
+   * <p>예: {@code 전월 +124,500원 (+6.4%) · 목표 72% · 급여일 D-5}. 직전 달 기록이 없으면 전월 항목을,
+   * 목표가 없으면 목표 항목을, 급여일이 설정되지 않았으면 D-day 항목을 빼고, 모두 없으면 빈 문자열이다.
+   * 목표를 달성했으면 {@code 목표 103% 달성}, 오늘이 지급일이면 {@code 급여일!}로 적는다.
+   */
+  public static String monthStrip(PayCalculator.Result previous, PayCalculator.Result current,
+      long goal, PaydayCountdown payday) {
+    StringBuilder sb = new StringBuilder();
+    MonthCompare.Summary mc = MonthCompare.of(previous, current);
+    if (mc.hasPrevious) {
+      if (mc.hasAnyDelta()) {
+        sb.append("전월 ").append(MonthCompare.signedWon(mc.netDelta));
+        if (mc.netDelta != 0L && mc.previousNet > 0L) sb.append(' ').append(mc.percentLabel());
+      } else {
+        sb.append("전월과 같음");
+      }
+    }
+    GoalProgress gp = GoalProgress.of(goal, current == null ? 0L : current.net);
+    if (gp.hasGoal()) {
+      if (sb.length() > 0) sb.append(" · ");
+      sb.append("목표 ").append(gp.percent()).append('%');
+      if (gp.reached()) sb.append(" 달성");
+    }
+    if (payday != null) {
+      if (sb.length() > 0) sb.append(" · ");
+      sb.append(payday.daysUntil == 0 ? "급여일!" : "급여일 " + payday.badgeLabel());
+    }
+    return sb.toString();
+  }
+
   // ---------------------------------------------------------------- calendar cell tags
 
   /** 시각을 달력 칸용 짧은 시 표기로 — 정시는 {@code 16}, 반시각은 {@code 9:30}, 자정 넘김은 0~23시로 접는다. */

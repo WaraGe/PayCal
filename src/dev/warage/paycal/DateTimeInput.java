@@ -20,6 +20,22 @@ import java.util.Locale;
 public final class DateTimeInput {
   private DateTimeInput() {}
 
+  // ---- v0.4.5: 날짜·시간 직접 입력의 범위와 명시적 오류
+  /** 연도 허용 범위 — PayPeriod·LocalDate 보정과 같은 1900~2999. */
+  public static final int MIN_YEAR = 1900;
+  public static final int MAX_YEAR = 2999;
+  /** 월 허용 범위 1~12. */
+  public static final int MIN_MONTH = 1;
+  public static final int MAX_MONTH = 12;
+  /** 일 허용 범위 1~31(실제 없는 날짜는 {@link #dateError(int, int, int)}가 거부). */
+  public static final int MIN_DAY = 1;
+  public static final int MAX_DAY = 31;
+  /** 시 0~23 · 분 0~59 — 24시·25시·60분은 거부한다. */
+  public static final int MIN_HOUR = 0;
+  public static final int MAX_HOUR = 23;
+  public static final int MIN_MINUTE = 0;
+  public static final int MAX_MINUTE = 59;
+
   /** 새 근무·템플릿의 기본 시작 시각(분). */
   public static final int DEFAULT_START_MIN = 9 * 60;
   /** 새 근무·템플릿의 기본 종료 시각(분) — v0.1.1 이하 기본값 09:00~15:00 유지. */
@@ -63,6 +79,104 @@ public final class DateTimeInput {
     LocalDate d = parseDate(raw);
     if (d != null) return d;
     return fallback == null ? LocalDate.now() : fallback;
+  }
+
+  /**
+   * v0.4.5: 연·월·일 값 검증 — 유효하면 null, 아니면 사용자에게 보여 줄 한국어 오류.
+   * 13월·0월·32일·0일·평년 2월 29일·2월 30일·4월 31일을 모두 거부한다(조용히 맞춰 저장하지 않는다).
+   */
+  public static String dateError(int year, int month, int day) {
+    if (year < MIN_YEAR || year > MAX_YEAR) {
+      return "연도가 올바르지 않습니다. " + MIN_YEAR + "~" + MAX_YEAR + " 사이로 입력해 주세요";
+    }
+    if (month < MIN_MONTH || month > MAX_MONTH) {
+      return "월이 올바르지 않습니다. " + MIN_MONTH + "~" + MAX_MONTH + "월 범위로 입력해 주세요";
+    }
+    if (day < MIN_DAY || day > MAX_DAY) {
+      return "일이 올바르지 않습니다. " + MIN_DAY + "~" + MAX_DAY + "일 범위로 입력해 주세요";
+    }
+    try {
+      LocalDate.of(year, month, day);
+      return null;
+    } catch (RuntimeException e) {
+      return year + "년 " + month + "월은 " + day + "일이 없습니다";
+    }
+  }
+
+  /**
+   * v0.4.5: 직접 입력한 연·월·일 글자 검증 — 유효하면 null, 아니면 오류 문장.
+   * 빈 칸·비숫자·범위 밖·없는 날짜를 구분한다.
+   */
+  public static String dateTextError(String yearText, String monthText, String dayText) {
+    int ys = NumberInput.state(stripSuffix(yearText, "년"), MIN_YEAR, MAX_YEAR);
+    if (ys == NumberInput.STATE_EMPTY) return "연도를 입력해 주세요 (" + MIN_YEAR + "~" + MAX_YEAR + ")";
+    if (ys == NumberInput.STATE_INVALID) return "연도를 숫자로 입력해 주세요";
+    if (ys == NumberInput.STATE_RANGE) return "연도가 올바르지 않습니다. " + MIN_YEAR + "~" + MAX_YEAR + " 사이로 입력해 주세요";
+    int ms = NumberInput.state(stripSuffix(monthText, "월"), MIN_MONTH, MAX_MONTH);
+    if (ms == NumberInput.STATE_EMPTY) return "월을 입력해 주세요 (1~12)";
+    if (ms == NumberInput.STATE_INVALID) return "월을 숫자로 입력해 주세요";
+    if (ms == NumberInput.STATE_RANGE) return "잘못된 날짜입니다. 1~12월 범위로 입력해 주세요";
+    int ds = NumberInput.state(stripSuffix(dayText, "일"), MIN_DAY, MAX_DAY);
+    if (ds == NumberInput.STATE_EMPTY) return "일을 입력해 주세요 (1~31)";
+    if (ds == NumberInput.STATE_INVALID) return "일을 숫자로 입력해 주세요";
+    if (ds == NumberInput.STATE_RANGE) return "잘못된 날짜입니다. 1~31일 범위로 입력해 주세요";
+    return dateError(NumberInput.parse(stripSuffix(yearText, "년")), NumberInput.parse(stripSuffix(monthText, "월")),
+        NumberInput.parse(stripSuffix(dayText, "일")));
+  }
+
+  /** 직접 입력한 날짜 글자를 LocalDate로 — 하나라도 잘못되면 null. */
+  public static LocalDate parseDateText(String yearText, String monthText, String dayText) {
+    if (dateTextError(yearText, monthText, dayText) != null) return null;
+    try {
+      return LocalDate.of(NumberInput.parse(stripSuffix(yearText, "년")),
+          NumberInput.parse(stripSuffix(monthText, "월")), NumberInput.parse(stripSuffix(dayText, "일")));
+    } catch (RuntimeException e) {
+      return null;
+    }
+  }
+
+  /**
+   * v0.4.5: 시·분 값 검증 — 유효하면 null, 아니면 오류 문장. 24시·25시·60분을 거부한다.
+   */
+  public static String timeError(int hour, int minute) {
+    if (hour < MIN_HOUR || hour > MAX_HOUR) {
+      return "잘못된 시간입니다. " + String.format(Locale.ROOT, "%02d", MIN_HOUR) + "~"
+          + String.format(Locale.ROOT, "%02d", MAX_HOUR) + "시 범위로 입력해 주세요";
+    }
+    if (minute < MIN_MINUTE || minute > MAX_MINUTE) {
+      return "잘못된 시간입니다. " + String.format(Locale.ROOT, "%02d", MIN_MINUTE) + "~"
+          + String.format(Locale.ROOT, "%02d", MAX_MINUTE) + "분 범위로 입력해 주세요";
+    }
+    return null;
+  }
+
+  /** v0.4.5: 직접 입력한 시·분 글자 검증 — 유효하면 null, 아니면 오류 문장. */
+  public static String timeTextError(String hourText, String minuteText) {
+    int hs = NumberInput.state(stripSuffix(hourText, "시"), MIN_HOUR, MAX_HOUR);
+    if (hs == NumberInput.STATE_EMPTY) return "시를 입력해 주세요 (00~23)";
+    if (hs == NumberInput.STATE_INVALID) return "시를 숫자로 입력해 주세요";
+    if (hs == NumberInput.STATE_RANGE) return "잘못된 시간입니다. 00~23시 범위로 입력해 주세요";
+    int ms = NumberInput.state(stripSuffix(minuteText, "분"), MIN_MINUTE, MAX_MINUTE);
+    if (ms == NumberInput.STATE_EMPTY) return "분을 입력해 주세요 (00~59)";
+    if (ms == NumberInput.STATE_INVALID) return "분을 숫자로 입력해 주세요";
+    if (ms == NumberInput.STATE_RANGE) return "잘못된 시간입니다. 00~59분 범위로 입력해 주세요";
+    return timeError(NumberInput.parse(stripSuffix(hourText, "시")), NumberInput.parse(stripSuffix(minuteText, "분")));
+  }
+
+  /** 직접 입력한 시·분 글자를 분(0~1439)으로 — 하나라도 잘못되면 -1. */
+  public static int parseTimeText(String hourText, String minuteText) {
+    if (timeTextError(hourText, minuteText) != null) return -1;
+    return NumberInput.parse(stripSuffix(hourText, "시")) * 60 + NumberInput.parse(stripSuffix(minuteText, "분"));
+  }
+
+  /** NumberPicker 표시 꼬리(년·월·일·시·분)를 떼고 앞뒤 공백을 지운다. */
+  static String stripSuffix(String raw, String suffix) {
+    if (raw == null) return "";
+    String s = raw.trim();
+    if (suffix != null && !suffix.isEmpty() && s.endsWith(suffix)) {
+      s = s.substring(0, s.length() - suffix.length()).trim();
+    }
+    return s;
   }
 
   /** DatePickerDialog 결과(year, month 1~12, day)를 저장 형식 ISO로 바꾼다. 잘못된 날짜면 null. */

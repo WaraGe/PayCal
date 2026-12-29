@@ -231,6 +231,17 @@ public final class UiTokens {
     return dark ? SELECTED_INK_DARK : SELECTED_INK_LIGHT;
   }
 
+  /**
+   * v0.4.5 (PadCTS v1.2.8·PadGuard v0.2.5 교차 패치): 8비트 알파에 그리기 가능(Drawable) 알파
+   * 배수를 반올림해 곱한다(0~255). {@code LiquidGlassDrawable.setAlpha}가 반투명 유리의 알파를
+   * 덮어써 불투명하게 만들지 않고 배수로만 조절하게 한다.
+   */
+  public static int scaleAlpha(int baseAlpha, int drawableAlpha) {
+    int a = Math.max(0, Math.min(255, baseAlpha));
+    int f = Math.max(0, Math.min(255, drawableAlpha));
+    return (a * f + 127) / 255;
+  }
+
   /** 반투명 색을 불투명 배경 위에 합성한 불투명 RGB (대비 검증용, 순수 Java). */
   public static int compositeOver(int rgbWithAlpha, int opaqueBg) {
     int a = (rgbWithAlpha >>> 24) & 0xFF;

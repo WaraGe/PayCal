@@ -1,5 +1,40 @@
 # PayCal — Changelog
 
+## v0.4.5 — 2026-12-29
+
+`versionCode 45`. **날짜·시간 직접 입력(휠 + 숫자 탭 키패드) + 범위 밖 값 오류 차단 + 홈 월 요약 1줄** — 성욱님 지시("paycal은 날짜랑 시간 눌릴때 선택 가능하셔나 한칸씩 위아래로 선택 가능한 섹션 추가했지? 전부다 그 기능이 들어가야한다? 눌려서 숫자편집도 가능하게해야해. 예를들면 13월이나 32일 이상눌리면 잘못됬다고 알려줘야하고.")를 모든 날짜·시간·숫자 칸에 반영하고, PadCTS v1.2.8·PadGuard v0.2.5 교차 패치와 홈 월 띠 1줄 요약을 더했습니다. 기능·데이터·권한 2개·불투명 다이얼로그·아이콘 5종·서명키(v3 전용)·순수 `#FFFFFF`/`#000000` 캔버스·선명한 크리스탈 유리 하단바는 그대로입니다.
+
+### 1. 모든 날짜·시간 선택 — 달력/휠 + 한 칸씩 위아래 + 숫자 탭 키패드
+- **날짜 피커(`openDatePicker`)**: 기존 달력 위에 **연(1900~2999)·월(1~12)·일(1~31) NumberPicker 휠 3개**를 추가했다. 휠을 위아래로 밀어 한 칸씩 고르기 · 숫자를 눌러 키패드로 직접 입력 · 달력 날짜 탭이 서로 맞춰지고 [오늘]·「선택한 날짜」 줄이 즉시 갱신된다.
+- **시간 피커(`openTimePicker`)**: 시 00~23·분 00~59 휠 + `[00][15][30][45]` 분 칩. 내부 EditText에 24시·25시·60분·비숫자를 직접 입력하면 인라인 오류 + 토스트로 알리고 [확인]을 막는다.
+- **연·월 피커(`openMonthPicker`)**: 연·월 휠의 13월·0월·비숫자 직접 입력도 같은 규칙으로 막는다.
+- **조용한 보정 제거**: 새 순수 Java `NumberInput`(엄격 정수 판정·EMPTY/VALID/INVALID/RANGE·명시적 오류 문장)과 `DateTimeInput.dateError/dateTextError/timeError/timeTextError`가 `13월`·`0월`·`32일`·`0일`·`2025-02-29`(평년)·`2026-02-30`·`2026-04-31`·`24시`·`25시`·`60분`·비숫자를 거부하고 `2024-02-29`(윤년)·`2026-01-31`·`00:00`·`23:59`는 허용한다.
+- **NumberPicker 내부 EditText 검증(`WheelField`·`bindWheel`·`setWheelValue`)**: 기본 포커스 리스너가 포커스 아웃 때 범위 밖 글자를 이전 값으로 되돌리던 동작을 대체해 실제 입력 글자를 읽어 검증한다. `pickerShell`은 `PickerConfirm`(boolean)으로 바뀌어 [확인]이 false면 다이얼로그를 닫지 않는다.
+
+### 2. 나머지 숫자 칸 전수 점검 — `NumberCheck`/`DecimalCheck`
+- `attachNumberCheck`/`attachDecimalCheck`로 인라인 오류 줄을 붙이고 저장을 막는다: 근무 편집·반복 패턴·템플릿의 휴게시간(분) 0~1440, 스캔 확인의 휴게시간 0~600·정산 시작일 1~28·급여 지급일 0~31, 근무지 편집의 고정 휴무일 0~31·연간 유급휴가 0~365(소수)·기본 휴게시간 0~600·정산 시작일 1~28·급여 지급일 0~31, 퇴직금 간편 계산의 재직 개월 수 0~1200.
+- 금액 칸은 기존 `MoneyInput`·`PayStore.MAX_*` 상한을 유지하고, 귀속 월(yyyy-MM)은 `PayAdjustment.normalizeMonth`가 형식을 검증한다.
+
+### 3. 홈 월 요약 띠 — 1줄 컴팩트 요약
+- `HomeCalendar.monthStrip`이 기존 계산을 재사용해 띠 아래에 **전월 대비**(`MonthCompare`) · **목표 달성률**(`GoalProgress`) · **급여일 D-day**(`PaydayCountdown`)를 ` · `로 이어 한 줄로 보여 준다(예: `전월 +124,500원 (+6.4%) · 목표 72% · 급여일 D-5`). 항목이 없으면 그 항목만 빠지고 모두 없으면 줄을 그리지 않으며, 띠 높이 예산 48dp는 유지한다.
+
+### 4. PadCTS v1.2.8·PadGuard v0.2.5 교차 패치
+- **크리스탈 유리 `setAlpha` 알파 배수**: `LiquidGlassDrawable.setAlpha()`가 Paint.setAlpha로 반투명 유리 알파를 덮어쓰던 버그를 `UiTokens.scaleAlpha` 배수 곱으로 고쳤다. 테두리·스펙큘러 림·상단 렌즈 그라데이션도 배수로 다시 계산하고 `setAlpha(255)`면 원래 색 그대로다.
+- **AppUpdater 릴리스 노트 정제·`html_url` 검증**: `summarizeBody`가 ANSI/VT 이스케이프·C0/C1 제어 문자·양방향/제로폭 FORMAT 문자·U+2028/U+2029를 걷어 낸 뒤 마크다운을 정리한다. `html_url`은 https의 `github.com`·`api.github.com`만 남기고 아니면 버리며, `isSafeWebUrl`·`hasUnsafeUrlChars`가 URL 백슬래시·공백·제어·FORMAT·user-info를 거절한다. `UpdateCenter.latestUrl`도 읽을 때 다시 검증한다.
+- **가로모드 상단 바 960dp 정렬**: `Views.clamped`/`clampedFrame`, 달력 페이지도 960dp 폭 상자(가운데 정렬)로 묶고 상단 바 좌우 여백을 페이지와 같은 왼쪽 시작선(16/24dp)으로 맞췄다. `NarrowLayout.contentLeftDp(1280)=184`·`800=24`·`360=16`.
+
+### 5. 저장·검증
+- JVM 단위 테스트 **2,841/2,841 PASS**(기존 2,800개 유지 + v0.4.5 회귀 41개, `v045InputAudit`). 검사: `v045InputAudit` — NumberInput·DateTimeInput 날짜/시간 경계(`13월`·`0월`·`32일`·`0일`·`2025-02-29` 거부·`2024-02-29` 허용·`2026-04-31` 거부·`24시`·`25시`·`60분` 거부), `monthStrip`, `UiTokens.scaleAlpha`, `AppUpdater` 릴리스 노트 정제·`html_url`·백슬래시 URL 거절, `contentLeftDp`, 피커·숫자 칸 소스 계약.
+- 매니페스트 `versionCode 45` / `versionName 0.4.5`, `AppUpdater.USER_AGENT` `PayCal/0.4.5`, `AppFacts.FEATURE_SUMMARY`, `docs/releases/v0.4.5.md`, `docs/SOURCES.md` 42절, 6개 언어 README v0.4.5·`PayCal-0.4.5.apk`.
+- 릴리스 자산 `PayCal-0.4.5.apk`(9,933,593 bytes = 9.93 MB, 1 MB = 1,000,000 B, SHA-256 `075ef30d…c9ef`) — GitHub Releases `Latest`.
+- 기존 `/workspace/paycal-keystore/` 서명키 재사용(SHA-256 `ace365e5…6470`)·APK Signature Scheme v3 전용·권한 2개(`INTERNET`, `REQUEST_INSTALL_PACKAGES`) 그대로. 용량 표기는 `KB`/`MB`/`GB`만 사용합니다.
+- **실기기 미검증**: OPD2515에서의 연·월·일 휠 높이·키패드 포커스 이동, 13월·32일 인라인 오류 표시, 홈 월 띠 1줄 요약 줄바꿈, 가로모드 상단 바 정렬은 이 빌드 환경(KVM·에뮬레이터 없음)에서 실행 검증하지 못했습니다.
+
+### v0.4.6 개선 후보
+1. **실기기 날짜·시간 입력 감각 미세 조정**: 연·월·일 휠 높이(112dp)·키패드 전환, 잘못된 값 진동 강조, `[연장 +]` 한 번에 더하는 시간 선택(1시간/30분).
+2. **금액 입력칸 상한 초과 안내**: `MoneyInput`이 상한 초과 시 조용히 상한값으로 저장하는 것을 "최대 100,000,000원까지 입력할 수 있습니다" 인라인 오류로 차단.
+3. **홈 위젯·연속 기록**: 이번 달 예상 실수령액·오늘 원탭 기록 위젯, 같은 요일 연속 반복 「지난주 복사」 칩, 급여일 D-day 탭 시 급여 탭 이동.
+
 ## v0.4.4 — 2026-12-29
 
 `versionCode 44`. **원탭 기록 되돌리기(Undo) + 월 이동 뒤 선택일 유지 + reference-skills 심층 감사 수정** — v0.4.3 홈(달력)의 원탭 기록 바를 더 쓸 수 있게 다듬고, 금액·날짜·분할 입금·OCR 마스킹·업데이트 리다이렉트 호스트·크리스탈 유리 탭바 경계를 다시 감사해 실제 결함을 고쳤습니다. 기능·데이터·권한 2개·불투명 다이얼로그·아이콘 5종·서명키(v3 전용)·순수 `#FFFFFF`/`#000000` 캔버스·서리 블러 0%의 선명한 크리스탈 유리 하단바는 그대로입니다.

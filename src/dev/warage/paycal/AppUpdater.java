@@ -47,7 +47,7 @@ public final class AppUpdater {
   public static final String RELEASES_DOWNLOAD_BASE =
       "https://github.com/" + REPO + "/releases/download/";
   /** User-Agent sent with every update request. */
-  public static final String USER_AGENT = "PayCal/0.4.4";
+  public static final String USER_AGENT = "PayCal/0.4.5";
   /** Connect/read timeout for the release check. */
   public static final int TIMEOUT_MS = 8000;
   /** Download timeout for the APK (bytes can be slower than the JSON check). */
@@ -465,9 +465,13 @@ public final class AppUpdater {
     // 선택 문자열(name·body·html_url)은 없음/null이면 빈 문자열, 문자열이 아니면 응답 자체를 거부한다.
     if (!isStringOrNull(map.get("name")) || !isStringOrNull(map.get("body"))
         || !isStringOrNull(map.get("html_url"))) return null;
-    String name = str(map.get("name"));
+    String name = cleanText(str(map.get("name")));
     String body = str(map.get("body"));
     String htmlUrl = str(map.get("html_url"));
+    // v0.4.5 (PadCTS v1.2.8 교차 패치): html_url은 "업데이트 페이지 열기"에 쓰는 주소다 — https의
+    // GitHub 호스트(api.github.com·github.com)가 아니거나 백슬래시·제어 문자·보이지 않는 FORMAT 문자가
+    // 섞였으면 버린다(빈 문자열 → 앱은 고정 최신 릴리스 주소를 쓴다).
+    if (!isSafeWebUrl(htmlUrl) || !isAllowedCheckUrl(htmlUrl)) htmlUrl = "";
     // prerelease·draft는 없으면 false, 있으면 반드시 불리언(true/false)만 — 문자열·숫자·null은 거부한다.
     Boolean preFlag = strictBool(map, "prerelease");
     Boolean draftFlag = strictBool(map, "draft");
@@ -2364,8 +2368,10 @@ public final class AppUpdater {
     if (body == null) return "";
     StringBuilder sb = new StringBuilder();
     String[] lines = body.replace("\r\n", "\n").replace('\r', '\n').split("\n");
-    for (String raw : lines) {
-      String line = raw.trim();
+    for (String rawLine : lines) {
+      // v0.4.5 (PadCTS v1.2.8 교차 패치): 릴리스 노트는 원격 글자다 — ANSI/VT 이스케이프, C0/C1 제어
+      // 문자, 양방향/제로폭 FORMAT 문자, U+2028/U+2029 줄 구분자를 먼저 걷어 낸 뒤 마크다운을 정리한다.
+      String line = cleanText(rawLine).trim(); // cleanText는 제어·FORMAT 문자만 걷어내고 서로게이트는 그대로 둔다
       if (line.isEmpty()) continue;
       if (isMarkdownRule(line) || isTableSeparator(line)) continue;
       while (line.startsWith(">")) line = line.substring(1).trim();
@@ -2534,6 +2540,77 @@ public final class AppUpdater {
     }
   }
 
+  /**
+   * v0.4.5 (PadCTS GuideLinks.isWebUrl 교차 패치): 브라우저에 넘겨도 되는 https 주소인지.
+   * 공백·제어 문자·보이지 않는 FORMAT 문자·백슬래시(브라우저가 '/'로 읽어 다른 호스트가 될 수 있음)를
+   * 거부한다.
+   */
+  public static boolean isSafeWebUrl(String url) {
+    if (url == null || !url.startsWith("https://") || url.length() <= "https://".length()) return false;
+    for (int i = 0; i < url.length(); i++) {
+      char c = url.charAt(i);
+      if (c <= 0x20 || c == 0x7f || Character.isWhitespace(c) || Character.isSpaceChar(c)) return false;
+      if (c == '\\') return false;
+      if (Character.getType(c) == Character.FORMAT) return false;
+    }
+    return true;
+  }
+
+  /** v0.4.5: 업데이트 메타데이터·API 확인용 https GitHub 호스트(api.github.com·github.com)인지. */
+  public static boolean isAllowedCheckUrl(String url) {
+    if (url == null || !isSafeWebUrl(url)) return false;
+    try {
+      URL u = new URL(url);
+      if (!asciiEqualsIgnoreCase(u.getProtocol(), "https")) return false;
+      if (u.getUserInfo() != null) return false;
+      int port = u.getPort();
+      if (port != -1 && port != 443) return false;
+      String host = u.getHost();
+      if (host == null || host.isEmpty()) return false;
+      host = host.toLowerCase(Locale.ROOT);
+      return host.equals("api.github.com") || host.equals("github.com");
+    } catch (Exception e) {
+      return false;
+    }
+  }
+
+  /**
+   * v0.4.5 (PadCTS Diagnostics.clean 교차 패치): 원격/기기 글자에서 ANSI·VT 이스케이프, C0/C1 제어
+   * 문자, 양방향·제로폭 FORMAT 문자, U+2028/U+2029를 걷어 낸다. 탭은 공백 하나로 바꾼다.
+   */
+  public static String cleanText(String raw) {
+    if (raw == null) return "";
+    StringBuilder out = new StringBuilder(raw.length());
+    for (int i = 0; i < raw.length(); i++) {
+      char c = raw.charAt(i);
+      if (c == 0x1b) {
+        // ESC [ … final / ESC ] … BEL or ST 시퀀스 건너뜀
+        int j = i + 1;
+        if (j < raw.length() && raw.charAt(j) == '[') {
+          j++;
+          while (j < raw.length() && (raw.charAt(j) < 0x40 || raw.charAt(j) > 0x7e)) j++;
+          i = j;
+          continue;
+        }
+        if (j < raw.length() && raw.charAt(j) == ']') {
+          j++;
+          while (j < raw.length() && raw.charAt(j) != 0x07 && raw.charAt(j) != 0x1b) j++;
+          if (j < raw.length() && raw.charAt(j) == 0x1b && j + 1 < raw.length() && raw.charAt(j + 1) == '\\') j++;
+          i = j;
+          continue;
+        }
+        continue;
+      }
+      if (c == '\t') { out.append(' '); continue; }
+      if (c == 0x2028 || c == 0x2029) { out.append(' '); continue; }
+      if (c < 0x20 || (c >= 0x7f && c <= 0x9f)) continue;
+      if (Character.getType(c) == Character.FORMAT) continue;
+      // 서로게이트는 여기서 건드리지 않는다 — summarizeBody 끝의 Json.stripLoneSurrogates가 기존 규칙대로 버린다.
+      out.append(c);
+    }
+    return out.toString();
+  }
+
   /** v0.4.4: 업데이트 확인·다운로드 URL 허용 호스트 — GitHub가 소유한 호스트(https만). */
   public static boolean isTrustedUpdateHost(String host) {
     if (host == null) return false;
@@ -2568,11 +2645,29 @@ public final class AppUpdater {
   /** v0.4.4: 업데이트 확인·다운로드에 허용되는 URL인지 — https GitHub 호스트 또는 로컬 테스트 서버(http/https). */
   public static boolean isAllowedUpdateUrl(URL u) {
     if (u == null) return false;
+    String raw = u.toString();
+    // v0.4.5: 백슬래시·제어 문자·FORMAT 문자 금지, user-info(https://a@b) 금지
+    if (hasUnsafeUrlChars(raw)) return false;
+    if (u.getUserInfo() != null) return false;
     String p = u.getProtocol() == null ? "" : u.getProtocol().toLowerCase(Locale.ROOT);
     String host = u.getHost();
     if (host == null || host.isEmpty()) return false;
     if (isLoopbackHost(host)) return "http".equals(p) || "https".equals(p);
+    int port = u.getPort();
+    if (port != -1 && port != 443) return false;
     return "https".equals(p) && isTrustedUpdateHost(host);
+  }
+
+  /** v0.4.5: URL 글자 안에 백슬래시·공백·제어 문자·FORMAT 문자가 있는지. */
+  static boolean hasUnsafeUrlChars(String url) {
+    if (url == null) return true;
+    for (int i = 0; i < url.length(); i++) {
+      char c = url.charAt(i);
+      if (c <= 0x20 || c == 0x7f || c == '\\') return true;
+      if (Character.isWhitespace(c) || Character.isSpaceChar(c)) return true;
+      if (Character.getType(c) == Character.FORMAT) return true;
+    }
+    return false;
   }
 
   /** v0.3.0: 내려받기 진행 콜백 — 받은 바이트와 전체 바이트(Content-Length를 모르면 0 이하). */

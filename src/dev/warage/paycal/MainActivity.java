@@ -981,6 +981,144 @@ public final class MainActivity extends Activity {
     return e;
   }
 
+  // ---------------------------------------------------------------- v0.4.5 숫자 입력칸 범위 검증
+
+  /** v0.4.5: 정수 입력칸 하나의 검증 상태 — 범위 밖·비숫자·빈 칸을 NumberInput으로 판정한다. */
+  private static final class NumberCheck {
+    final EditText edit;
+    final int min;
+    final int max;
+    final String label;
+    final boolean allowEmpty;
+    final TextView error;
+
+    NumberCheck(EditText edit, int min, int max, String label, boolean allowEmpty, TextView error) {
+      this.edit = edit;
+      this.min = min;
+      this.max = max;
+      this.label = label == null ? "" : label;
+      this.allowEmpty = allowEmpty;
+      this.error = error;
+    }
+
+    String raw() {
+      CharSequence cs = edit == null ? null : edit.getText();
+      return cs == null ? "" : cs.toString();
+    }
+
+    /** 유효하면 null, 아니면 인라인 오류 문장. 비우면 기본값을 쓰는 칸은 빈 값도 유효다. */
+    String message() {
+      int st = NumberInput.state(raw(), min, max);
+      if (st == NumberInput.STATE_VALID) return null;
+      if (st == NumberInput.STATE_EMPTY) return allowEmpty ? null : NumberInput.requiredText(label, min, max);
+      return NumberInput.errorText(label, min, max);
+    }
+
+    boolean refresh() {
+      String m = message();
+      if (m == null) {
+        error.setVisibility(View.GONE);
+        return true;
+      }
+      error.setText(m);
+      error.setVisibility(View.VISIBLE);
+      return false;
+    }
+  }
+
+  /** v0.4.5: 소수(0.5일 단위 등) 입력칸 검증 상태. */
+  private static final class DecimalCheck {
+    final EditText edit;
+    final double min;
+    final double max;
+    final String label;
+    final boolean allowEmpty;
+    final TextView error;
+
+    DecimalCheck(EditText edit, double min, double max, String label, boolean allowEmpty, TextView error) {
+      this.edit = edit;
+      this.min = min;
+      this.max = max;
+      this.label = label == null ? "" : label;
+      this.allowEmpty = allowEmpty;
+      this.error = error;
+    }
+
+    String raw() {
+      CharSequence cs = edit == null ? null : edit.getText();
+      return cs == null ? "" : cs.toString();
+    }
+
+    String message() {
+      int st = NumberInput.decimalState(raw(), min, max);
+      if (st == NumberInput.STATE_VALID) return null;
+      if (st == NumberInput.STATE_EMPTY) return allowEmpty ? null : label + " 값을 입력해 주세요";
+      return NumberInput.decimalErrorText(label, min, max);
+    }
+
+    boolean refresh() {
+      String m = message();
+      if (m == null) {
+        error.setVisibility(View.GONE);
+        return true;
+      }
+      error.setText(m);
+      error.setVisibility(View.VISIBLE);
+      return false;
+    }
+  }
+
+  /** v0.4.5: 정수 입력칸 뒤에 인라인 오류 줄을 붙이고, 입력 중 바로 검증한다. */
+  private NumberCheck attachNumberCheck(LinearLayout parent, final EditText edit, final int min, final int max,
+      final String label, final boolean allowEmpty) {
+    final TextView error = textLabel("", Views.CAPTION, R.color.op_danger, true);
+    error.setLineSpacing(0, 1.15f);
+    error.setVisibility(View.GONE);
+    LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(-1, -2);
+    lp.setMargins(0, dp(4), 0, 0);
+    parent.addView(error, lp);
+    final NumberCheck check = new NumberCheck(edit, min, max, label, allowEmpty, error);
+    edit.addTextChangedListener(new TextWatcher() {
+      @Override public void beforeTextChanged(CharSequence s, int start, int count, int after) {}
+      @Override public void onTextChanged(CharSequence s, int start, int before, int count) {}
+      @Override public void afterTextChanged(Editable s) { check.refresh(); }
+    });
+    return check;
+  }
+
+  /** v0.4.5: 소수 입력칸 뒤에 인라인 오류 줄을 붙이고, 입력 중 바로 검증한다. */
+  private DecimalCheck attachDecimalCheck(LinearLayout parent, final EditText edit, final double min,
+      final double max, final String label, final boolean allowEmpty) {
+    final TextView error = textLabel("", Views.CAPTION, R.color.op_danger, true);
+    error.setLineSpacing(0, 1.15f);
+    error.setVisibility(View.GONE);
+    LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(-1, -2);
+    lp.setMargins(0, dp(4), 0, 0);
+    parent.addView(error, lp);
+    final DecimalCheck check = new DecimalCheck(edit, min, max, label, allowEmpty, error);
+    edit.addTextChangedListener(new TextWatcher() {
+      @Override public void beforeTextChanged(CharSequence s, int start, int count, int after) {}
+      @Override public void onTextChanged(CharSequence s, int start, int before, int count) {}
+      @Override public void afterTextChanged(Editable s) { check.refresh(); }
+    });
+    return check;
+  }
+
+  /** v0.4.5: 저장 직전 검증 — 잘못된 값이면 인라인 오류를 보이고 토스트로도 알린 뒤 false. */
+  private boolean requireNumber(NumberCheck check) {
+    if (check.refresh()) return true;
+    String m = check.message();
+    if (m != null) toast(m);
+    return false;
+  }
+
+  private boolean requireDecimal(DecimalCheck check) {
+    if (check.refresh()) return true;
+    String m = check.message();
+    if (m != null) toast(m);
+    return false;
+  }
+
   // ---------------------------------------------------------------- v0.1.2 date / time picker fields
 
   /**
@@ -1071,16 +1209,162 @@ public final class MainActivity extends Activity {
     f.setContentDescription("시간 " + label + ", 누르면 시간 선택기가 열립니다");
   }
 
+  // ---------------------------------------------------------------- v0.4.5 날짜·시간 직접 입력 (휠 + 키패드 + 범위 오류)
+
+  /**
+   * v0.4.5: NumberPicker 한 칸의 실제 입력 글자와 범위 검증 상태.
+   * 성욱님 지시("눌려서 숫자편집도 가능하게 해야 해. 13월이나 32일 이상 눌리면 잘못됐다고 알려줘야 하고.")에 따라
+   * 휠 스크롤뿐 아니라 내부 EditText에 키보드로 직접 친 글자(예: 13월·32일·25시·60분)를 읽어 검증하고,
+   * 범위 밖·비숫자·빈 값이면 조용히 고치지 않고 오류를 보여 주며 [확인]·[이동]을 막는다.
+   */
+  private static final class WheelField {
+    final NumberPicker picker;
+    final int min;
+    final int max;
+    final String label;
+    final String suffix;
+    final boolean twoDigit;
+    EditText edit;
+    int value;
+    boolean valid = true;
+
+    WheelField(NumberPicker picker, int min, int max, String label, String suffix, boolean twoDigit) {
+      this.picker = picker;
+      this.min = min;
+      this.max = max;
+      this.label = label == null ? "" : label;
+      this.suffix = suffix == null ? "" : suffix;
+      this.twoDigit = twoDigit;
+      this.value = picker.getValue();
+    }
+
+    /** 지금 EditText에 보이는 실제 글자(없으면 휠 값). */
+    String rawText() {
+      if (edit != null) {
+        CharSequence cs = edit.getText();
+        return cs == null ? "" : cs.toString();
+      }
+      return formatted(value);
+    }
+
+    /** 표시 꼬리(년·월·일·시·분)를 뗀 숫자 글자. */
+    String numberText() {
+      return DateTimeInput.stripSuffix(rawText(), suffix);
+    }
+
+    int state() {
+      return NumberInput.state(numberText(), min, max);
+    }
+
+    int parsed() {
+      return NumberInput.parse(numberText());
+    }
+
+    String formatted(int v) {
+      return twoDigit ? String.format(Locale.ROOT, "%02d", v) : v + suffix;
+    }
+
+    /** 글자를 다시 읽어 유효하면 마지막 유효값(value)을 새 값으로 바꾼다. 범위 밖이면 valid=false만 둔다. */
+    void validateAndStore() {
+      int st = state();
+      if (st == NumberInput.STATE_VALID) {
+        valid = true;
+        value = parsed();
+      } else {
+        valid = false;
+      }
+    }
+
+    /** 이 칸의 인라인 오류 문장 — 유효하면 null. */
+    String errorText() {
+      int st = state();
+      if (st == NumberInput.STATE_VALID) return null;
+      if (st == NumberInput.STATE_EMPTY) {
+        return label + " 값을 입력해 주세요 (" + min + "~" + max + ")";
+      }
+      if (st == NumberInput.STATE_INVALID) return label + "을(를) 숫자로 입력해 주세요";
+      return "잘못된 " + label + "입니다. " + min + "~" + max + " 범위로 입력해 주세요";
+    }
+  }
+
+  /** NumberPicker 안의 실제 EditText(숫자를 눌러 키보드로 입력하는 칸) 찾기. */
+  private static EditText findPickerEditText(View v) {
+    if (v instanceof EditText) return (EditText) v;
+    if (v instanceof ViewGroup) {
+      ViewGroup g = (ViewGroup) v;
+      for (int i = 0; i < g.getChildCount(); i++) {
+        EditText e = findPickerEditText(g.getChildAt(i));
+        if (e != null) return e;
+      }
+    }
+    return null;
+  }
+
+  /**
+   * v0.4.5: NumberPicker를 직접 입력·검증 가능한 WheelField로 묶는다.
+   * NumberPicker의 기본 포커스 리스너는 포커스가 빠질 때 범위 밖 글자를 조용히 이전 값으로 되돌린다 —
+   * 여기서는 포커스 시 전체 선택, 포커스 아웃·IME 완료 시에는 검증만 하고 글자를 되돌리지 않는다
+   * (범위 밖 값은 [확인]에서 오류로 막는다). 글자가 바뀔 때마다 onChange로 화면의 오류 줄·달력 미리보기를 갱신한다.
+   */
+  private WheelField bindWheel(NumberPicker picker, int min, int max, String label, String suffix,
+      boolean twoDigit, final Runnable onChange) {
+    final WheelField f = new WheelField(picker, min, max, label, suffix, twoDigit);
+    final EditText et = findPickerEditText(picker);
+    if (et != null) {
+      f.edit = et;
+      et.setImeOptions(android.view.inputmethod.EditorInfo.IME_ACTION_DONE);
+      et.setOnFocusChangeListener((v, hasFocus) -> {
+        if (hasFocus) et.selectAll();
+        else {
+          f.validateAndStore();
+          if (onChange != null) onChange.run();
+        }
+      });
+      et.setOnEditorActionListener((v, actionId, event) -> {
+        f.validateAndStore();
+        if (onChange != null) onChange.run();
+        return true;
+      });
+      et.addTextChangedListener(new TextWatcher() {
+        @Override public void beforeTextChanged(CharSequence s, int start, int count, int after) {}
+        @Override public void onTextChanged(CharSequence s, int start, int before, int count) {}
+        @Override public void afterTextChanged(Editable s) {
+          f.validateAndStore();
+          if (onChange != null) onChange.run();
+        }
+      });
+    }
+    picker.setOnValueChangedListener((p, oldVal, newVal) -> {
+      // 휠 스크롤로 고른 값은 항상 범위 안이다 — 그 값을 기억하고 화면을 갱신한다.
+      f.value = newVal;
+      f.valid = true;
+      if (onChange != null) onChange.run();
+    });
+    return f;
+  }
+
+  /** v0.4.5: 코드에서 휠 값을 바꿀 때(달력 날짜 탭·오늘·빠른 칩) — 표시 글자까지 맞추고 오류를 지운다. */
+  private static void setWheelValue(WheelField f, int v) {
+    int clamped = NumberInput.clamp(v, f.min, f.max);
+    f.picker.setValue(clamped);
+    f.value = clamped;
+    f.valid = true;
+    if (f.edit != null) {
+      String text = f.formatted(clamped);
+      CharSequence cur = f.edit.getText();
+      if (cur == null || !text.contentEquals(cur)) f.edit.setText(text);
+    }
+  }
+
   /**
    * v0.2.3: 날짜 버튼을 누르면 현재 값(없으면 오늘)으로 앱이 직접 그린 월간 달력 다이얼로그를 연다.
    * ColorOS·기기 테마와 무관하게 항상 같은 불투명 달력이 뜬다 — < > 달 이동, 일~토 요일, 날짜 격자
    * (오늘·선택·공휴일 표시), [오늘] 빠른 버튼, 하단 고정 [취소]/[확인]. 확인하면 필드 값을 ISO(yyyy-MM-dd)로 바꾼다.
+   *
+   * <p>v0.4.5: 달력 위에 <b>연·월·일 숫자 휠(NumberPicker)</b> 3개를 더해 ① 휠을 위아래로 밀어 한 칸씩 고르기
+   * ② 숫자를 눌러 키패드로 직접 입력 ③ 달력 날짜 탭 — 세 가지를 모두 지원한다. 키패드로 13월·32일·0월·0일·
+   * 평년 2월 29일·4월 31일처럼 범위 밖이거나 존재하지 않는 날짜를 넣으면 인라인 오류를 보여 주고 [확인]을 막는다.
    */
-  private void openDatePicker(final Button field) {
-    openDatePicker(field, null);
-  }
-
-  /** v0.3.8: 확인을 누른 뒤 콜백(onPicked)을 불러 날짜에 따라 다른 계산 칸을 다시 채운다. */
   private void openDatePicker(final Button field, final Runnable onPicked) {
     if (!alive()) return;
     LocalDate start = DateTimeInput.dateOr(pickerDateValue(field), LocalDate.now());
@@ -1091,9 +1375,48 @@ public final class MainActivity extends Activity {
     // 360dp 창(내부 284dp)에서도 7칸이 넘치지 않는 날짜 원 크기
     final int daySize = Math.min(dp(40), Math.max(dp(24), (dialogWindowWidthPx() - dp(44)) / 7 - dp(2)));
     final int dayRowH = daySize + dp(6);
+    final boolean[] syncing = {false};
+    final LinearLayout calendarBox = new LinearLayout(this);
+    calendarBox.setOrientation(LinearLayout.VERTICAL);
     final Runnable[] renderMonth = new Runnable[1];
+    final Runnable[] onWheelChanged = new Runnable[1];
+    final Runnable wheelListener = () -> { if (onWheelChanged[0] != null) onWheelChanged[0].run(); };
+
+    // v0.4.5: 연·월·일 직접 입력 휠 — 숫자를 누르면 키패드로 직접 입력할 수 있다.
+    LinearLayout wheels = new LinearLayout(this);
+    wheels.setOrientation(LinearLayout.HORIZONTAL);
+    wheels.setGravity(Gravity.CENTER);
+    final NumberPicker yearPicker = wheelNumberPicker(DateTimeInput.MIN_YEAR, DateTimeInput.MAX_YEAR, start.getYear(), "년");
+    final NumberPicker monthPicker = wheelNumberPicker(DateTimeInput.MIN_MONTH, DateTimeInput.MAX_MONTH, start.getMonthValue(), "월");
+    final NumberPicker dayPicker = wheelNumberPicker(DateTimeInput.MIN_DAY, DateTimeInput.MAX_DAY, start.getDayOfMonth(), "일");
+    wheels.addView(yearPicker, new LinearLayout.LayoutParams(0, dp(112), 1.25f));
+    wheels.addView(monthPicker, new LinearLayout.LayoutParams(0, dp(112), 0.85f));
+    wheels.addView(dayPicker, new LinearLayout.LayoutParams(0, dp(112), 0.85f));
+    content.addView(wheels, new LinearLayout.LayoutParams(-1, -2));
+    final WheelField[] wf = new WheelField[3];
+    wf[0] = bindWheel(yearPicker, DateTimeInput.MIN_YEAR, DateTimeInput.MAX_YEAR, "연도", "년", false, wheelListener);
+    wf[1] = bindWheel(monthPicker, DateTimeInput.MIN_MONTH, DateTimeInput.MAX_MONTH, "월", "월", false, wheelListener);
+    wf[2] = bindWheel(dayPicker, DateTimeInput.MIN_DAY, DateTimeInput.MAX_DAY, "일", "일", false, wheelListener);
+    final TextView wheelError = textLabel("", Views.CAPTION, R.color.op_danger, true);
+    wheelError.setLineSpacing(0, 1.15f);
+    wheelError.setVisibility(View.GONE);
+    LinearLayout.LayoutParams welp = new LinearLayout.LayoutParams(-1, -2);
+    welp.setMargins(0, dp(4), 0, 0);
+    content.addView(wheelError, welp);
+    Views.caption(content, "연·월·일 숫자를 위아래로 밀거나 숫자를 눌러 키보드로 직접 입력하고, 달력에서 날짜를 눌러 고른 뒤 [확인]을 누르세요(1~12월 · 1~31일).");
+    content.addView(calendarBox, new LinearLayout.LayoutParams(-1, -2));
+
+    final Runnable syncWheelsFromChosen = () -> {
+      syncing[0] = true;
+      setWheelValue(wf[0], chosen[0].getYear());
+      setWheelValue(wf[1], chosen[0].getMonthValue());
+      setWheelValue(wf[2], chosen[0].getDayOfMonth());
+      syncing[0] = false;
+      wheelError.setVisibility(View.GONE);
+    };
+
     renderMonth[0] = () -> {
-      content.removeAllViews();
+      calendarBox.removeAllViews();
       // 달 이동 헤더: <  2026년 12월  >
       LinearLayout head = new LinearLayout(this);
       head.setOrientation(LinearLayout.HORIZONTAL);
@@ -1117,7 +1440,7 @@ public final class MainActivity extends Activity {
         shown[1] = d.getMonthValue();
         renderMonth[0].run();
       }));
-      content.addView(head, new LinearLayout.LayoutParams(-1, -2));
+      calendarBox.addView(head, new LinearLayout.LayoutParams(-1, -2));
 
       // 일~토 요일 머리글
       LinearLayout weekdays = new LinearLayout(this);
@@ -1133,7 +1456,7 @@ public final class MainActivity extends Activity {
       }
       LinearLayout.LayoutParams wlp = new LinearLayout.LayoutParams(-1, -2);
       wlp.setMargins(0, dp(8), 0, dp(4));
-      content.addView(weekdays, wlp);
+      calendarBox.addView(weekdays, wlp);
 
       // 날짜 격자 (일~토 시작 — CalendarGrid가 공휴일·오늘을 알려 준다)
       List<List<CalendarGrid.Cell>> weeks = CalendarGrid.build(shown[0], shown[1], LocalDate.now(), null, null);
@@ -1173,6 +1496,9 @@ public final class MainActivity extends Activity {
               + (selected ? " 선택됨" : ""));
           day.setOnClickListener(v -> {
             chosen[0] = d;
+            shown[0] = d.getYear();
+            shown[1] = d.getMonthValue();
+            syncWheelsFromChosen.run();
             renderMonth[0].run();
           });
           LinearLayout cellWrap = new LinearLayout(this);
@@ -1181,7 +1507,7 @@ public final class MainActivity extends Activity {
           cellWrap.addView(day, new LinearLayout.LayoutParams(daySize, daySize));
           weekRow.addView(cellWrap, new LinearLayout.LayoutParams(0, dayRowH, 1f));
         }
-        content.addView(weekRow, new LinearLayout.LayoutParams(-1, -2));
+        calendarBox.addView(weekRow, new LinearLayout.LayoutParams(-1, -2));
       }
 
       // 오늘 빠른 버튼 + 선택한 날짜 표시
@@ -1192,6 +1518,7 @@ public final class MainActivity extends Activity {
         chosen[0] = t;
         shown[0] = t.getYear();
         shown[1] = t.getMonthValue();
+        syncWheelsFromChosen.run();
         renderMonth[0].run();
       });
       todayBtn.setContentDescription("오늘 날짜 선택");
@@ -1200,21 +1527,50 @@ public final class MainActivity extends Activity {
       quick.addView(todayBtn, new LinearLayout.LayoutParams(LinearLayout.LayoutParams.WRAP_CONTENT, LinearLayout.LayoutParams.WRAP_CONTENT));
       LinearLayout.LayoutParams qlp = new LinearLayout.LayoutParams(-1, -2);
       qlp.setMargins(0, dp(8), 0, 0);
-      content.addView(quick, qlp);
+      calendarBox.addView(quick, qlp);
       TextView picked = textLabel("선택한 날짜: " + DateTimeInput.dateLabel(chosen[0].toString()), Views.CAPTION, R.color.op_text_secondary, false);
       picked.setGravity(Gravity.CENTER);
-      content.addView(picked, new LinearLayout.LayoutParams(-1, -2));
+      calendarBox.addView(picked, new LinearLayout.LayoutParams(-1, -2));
     };
+
+    onWheelChanged[0] = () -> {
+      if (syncing[0]) return;
+      String err = DateTimeInput.dateTextError(wf[0].rawText(), wf[1].rawText(), wf[2].rawText());
+      if (err == null) {
+        wheelError.setVisibility(View.GONE);
+        LocalDate d = DateTimeInput.parseDateText(wf[0].rawText(), wf[1].rawText(), wf[2].rawText());
+        if (d != null && !d.equals(chosen[0])) {
+          chosen[0] = d;
+          shown[0] = d.getYear();
+          shown[1] = d.getMonthValue();
+          renderMonth[0].run();
+        }
+      } else {
+        wheelError.setText(err);
+        wheelError.setVisibility(View.VISIBLE);
+      }
+    };
+
     renderMonth[0].run();
     pickerShell("날짜 선택", content, () -> {
-      int y = chosen[0].getYear();
-      int m = chosen[0].getMonthValue();
-      int d = chosen[0].getDayOfMonth();
-      String iso = DateTimeInput.formatDate(y, m, d);
-      if (iso != null) {
-        setDatePickerValue(field, iso);
-        if (onPicked != null) onPicked.run();
+      String err = DateTimeInput.dateTextError(wf[0].rawText(), wf[1].rawText(), wf[2].rawText());
+      if (err != null) {
+        wheelError.setText(err);
+        wheelError.setVisibility(View.VISIBLE);
+        toast(err);
+        return false;
       }
+      LocalDate picked = DateTimeInput.parseDateText(wf[0].rawText(), wf[1].rawText(), wf[2].rawText());
+      if (picked == null) {
+        err = "잘못된 날짜입니다. 1~12월 / 1~31일 범위로 입력해 주세요";
+        wheelError.setText(err);
+        wheelError.setVisibility(View.VISIBLE);
+        toast(err);
+        return false;
+      }
+      setDatePickerValue(field, picked.toString());
+      if (onPicked != null) onPicked.run();
+      return true;
     });
   }
 
@@ -1222,6 +1578,10 @@ public final class MainActivity extends Activity {
    * v0.2.3: 시간 버튼을 누르면 현재 값(없으면 기본)으로 숫자만 바꾸는 24시간 피커를 연다.
    * 원형 시계판이 아니라 NumberPicker 2개(시 00~23 · 분 00~59)로 숫자를 휠·키보드로 바꾼다.
    * [00][15][30][45] 분 빠른 칩과 하단 고정 [취소]/[확인].
+   *
+   * <p>v0.4.5: 시·분 휠의 내부 EditText에 키보드로 직접 입력한 글자(예: 24시·25시·60분·비숫자)를
+   * 입력 중과 [확인] 시점에 검증한다. 범위 밖이면 인라인 오류를 보여 주고 조용히 0~23·0~59로
+   * 맞춰 저장하지 않으며 [확인]을 막는다.
    */
   private void openTimePicker(final Button field) {
     if (!alive()) return;
@@ -1245,27 +1605,66 @@ public final class MainActivity extends Activity {
     clockRow.addView(minutePicker, new LinearLayout.LayoutParams(0, dp(168), 1f));
     content.addView(clockRow, new LinearLayout.LayoutParams(-1, -2));
 
+    final TextView timeError = textLabel("", Views.CAPTION, R.color.op_danger, true);
+    timeError.setLineSpacing(0, 1.15f);
+    timeError.setVisibility(View.GONE);
+    LinearLayout.LayoutParams telp = new LinearLayout.LayoutParams(-1, -2);
+    telp.setMargins(0, dp(4), 0, 0);
+    content.addView(timeError, telp);
+
+    final Runnable[] refreshError = new Runnable[1];
+    final Runnable onWheel = () -> { if (refreshError[0] != null) refreshError[0].run(); };
+    final WheelField wh = bindWheel(hourPicker, DateTimeInput.MIN_HOUR, DateTimeInput.MAX_HOUR, "시", "", true, onWheel);
+    final WheelField wm = bindWheel(minutePicker, DateTimeInput.MIN_MINUTE, DateTimeInput.MAX_MINUTE, "분", "", true, onWheel);
+    refreshError[0] = () -> {
+      String err = DateTimeInput.timeTextError(wh.rawText(), wm.rawText());
+      if (err == null) timeError.setVisibility(View.GONE);
+      else {
+        timeError.setText(err);
+        timeError.setVisibility(View.VISIBLE);
+      }
+    };
+
     // 자주 쓰는 분 빠른 칩: 00 · 15 · 30 · 45
     LinearLayout chips = new LinearLayout(this);
     chips.setOrientation(LinearLayout.HORIZONTAL);
     final int[] quickMinutes = {0, 15, 30, 45};
     for (int q = 0; q < quickMinutes.length; q++) {
       final int mm = quickMinutes[q];
-      Button chip = smallButton(String.format(Locale.ROOT, "%02d", mm), false, () -> minutePicker.setValue(mm));
+      Button chip = smallButton(String.format(Locale.ROOT, "%02d", mm), false, () -> {
+        setWheelValue(wm, mm);
+        if (refreshError[0] != null) refreshError[0].run();
+      });
       chip.setContentDescription("분 " + mm + " 선택");
       LinearLayout.LayoutParams clp = new LinearLayout.LayoutParams(0, -2, 1f);
       if (q > 0) clp.setMargins(dp(6), 0, 0, 0);
       chips.addView(chip, clp);
     }
     LinearLayout.LayoutParams chlp = new LinearLayout.LayoutParams(-1, -2);
-    chlp.setMargins(0, dp(6), 0, 0);
+    chlp.setMargins(0, dp(8), 0, 0);
     content.addView(chips, chlp);
-    Views.caption(content, "숫자를 누르면 키보드로 직접 입력할 수도 있습니다(시 00~23 · 분 00~59).");
+    Views.caption(content, "숫자를 위아래로 밀거나 숫자를 눌러 키보드로 직접 입력하세요(시 00~23 · 분 00~59). 범위 밖 값은 저장되지 않습니다.");
 
     pickerShell("시간 선택", content, () -> {
-      int hourOfDay = hourPicker.getValue();
-      int minute = minutePicker.getValue();
-      setTimePickerValue(field, DateTimeInput.minutesOf(hourOfDay, minute));
+      String err = DateTimeInput.timeTextError(wh.rawText(), wm.rawText());
+      if (err != null) {
+        timeError.setText(err);
+        timeError.setVisibility(View.VISIBLE);
+        toast(err);
+        return false;
+      }
+      int hourOfDay = wh.parsed();
+      int minute = wm.parsed();
+      int minutes = DateTimeInput.minutesOf(hourOfDay, minute);
+      if (minutes < 0) {
+        err = "잘못된 시간입니다. 00~23시 / 00~59분 범위로 입력해 주세요";
+        timeError.setText(err);
+        timeError.setVisibility(View.VISIBLE);
+        toast(err);
+        return false;
+      }
+      setTimePickerValue(field, minutes);
+      return true;
     });
   }
 
@@ -1288,7 +1687,12 @@ public final class MainActivity extends Activity {
    * v0.2.3: 앱이 직접 그리는 피커 다이얼로그의 뼈대 — 제목 + (스크롤되는) 내용 + 하단 고정 [취소] / [확인].
    * 실제 다이얼로그(activeDialog)와 따로 pickerDialog에 둬서 근무 편집 창 위에 겹쳐 띄운다.
    */
-  private Dialog pickerShell(String title, View content, final Runnable onConfirm) {
+  /** v0.4.5: 피커 [확인] 콜백 — true일 때만 다이얼로그를 닫는다(범위 밖 값이면 오류를 보여 주고 false로 막는다). */
+  private interface PickerConfirm {
+    boolean run();
+  }
+
+  private Dialog pickerShell(String title, View content, final PickerConfirm onConfirm) {
     if (!alive()) return null;
     dismissPicker();
     final Dialog dlg = new Dialog(this);
@@ -1316,8 +1720,7 @@ public final class MainActivity extends Activity {
     box.addView(row, rlp);
     Views.button(row, "취소", dlg::dismiss);
     Views.primaryButton(row, "확인", () -> {
-      onConfirm.run();
-      dlg.dismiss();
+      if (onConfirm.run()) dlg.dismiss();
     });
 
     dlg.setContentView(box);
@@ -1613,7 +2016,10 @@ public final class MainActivity extends Activity {
 
     LinearLayout shell = new LinearLayout(this);
     shell.setOrientation(LinearLayout.VERTICAL);
-    shell.addView(topBar());
+    // v0.4.5 (PadCTS v1.2.8·PadGuard v0.2.5 교차 패치): 상단 바를 페이지와 같은 960dp 상자에 가운데 정렬한다.
+    FrameLayout topWrap = new FrameLayout(this);
+    topWrap.addView(topBar(), new FrameLayout.LayoutParams(-1, -2, Gravity.CENTER_HORIZONTAL));
+    shell.addView(topWrap);
 
     LinearLayout page = TAB_CALENDAR.equals(tab) ? calendarPage() : Views.page(this);
     buildPage(page);
@@ -1650,9 +2056,11 @@ public final class MainActivity extends Activity {
   private View topBar() {
     // v0.1.3: 달력 탭은 초슬림 월 이동 바만 — 브랜드·부제목 카드를 두지 않는다.
     if (TAB_CALENDAR.equals(tab)) return calendarTopBar();
-    LinearLayout bar = new LinearLayout(this);
+    // v0.4.5: 상단 바도 960dp 폭 제한 + 페이지와 같은 왼쪽 시작선(16/24dp)을 쓴다.
+    LinearLayout bar = Views.clamped(this);
     bar.setGravity(Gravity.CENTER_VERTICAL);
-    bar.setPadding(dp(16), dp(8), dp(6), dp(2));
+    int side = Views.wide(this) ? UiTokens.WIDE_PAGE_SIDE_DP : UiTokens.PAGE_SIDE_DP;
+    bar.setPadding(dp(side), dp(8), dp(6), dp(2));
     ImageView logo = new ImageView(this);
     logo.setImageResource(logoRes(iconChoice));
     logo.setContentDescription("PayCal");
@@ -1713,7 +2121,8 @@ public final class MainActivity extends Activity {
    * 내용이 화면 높이를 그대로 채워 스크롤 없이 달력 한 장이 한 화면에 들어온다.
    */
   private LinearLayout calendarPage() {
-    LinearLayout l = new LinearLayout(this);
+    // v0.4.5: 달력 페이지도 960dp 폭 제한(가운데 정렬) — 상단 바와 왼쪽 시작선이 맞는다.
+    LinearLayout l = Views.clamped(this);
     l.setOrientation(LinearLayout.VERTICAL);
     // v0.4.2 여백 5대 공식: 왼쪽 시작선 16dp (넓은 화면 24dp), 위 8dp — 8·16·24dp만.
     int side = Views.wide(this) ? UiTokens.WIDE_PAGE_SIDE_DP : UiTokens.PAGE_SIDE_DP;
@@ -1728,8 +2137,12 @@ public final class MainActivity extends Activity {
    */
   private View calendarTopBar() {
     LocalDate today = LocalDate.now();
-    FrameLayout bar = new FrameLayout(this);
-    bar.setPadding(dp(8), 0, dp(8), 0);
+    // v0.4.5 (PadCTS v1.2.8·PadGuard v0.2.5 교차 패치): 상단 바를 960dp 상자로 묶어 가운데 정렬하고
+    // 페이지와 같은 왼쪽 시작선(16/24dp)을 쓴다.
+    FrameLayout outer = new FrameLayout(this);
+    FrameLayout bar = Views.clampedFrame(this);
+    int side = Views.wide(this) ? UiTokens.WIDE_PAGE_SIDE_DP : UiTokens.PAGE_SIDE_DP;
+    bar.setPadding(dp(side), 0, dp(side), 0);
     bar.setMinimumHeight(dp(48));
 
     ImageButton prev = slimIconButton(R.drawable.op_ic_chevron_left, "이전 달", () -> shiftMonth(-1));
@@ -1758,7 +2171,8 @@ public final class MainActivity extends Activity {
         FrameLayout.LayoutParams.WRAP_CONTENT, dp(48));
     rightLp.gravity = Gravity.END | Gravity.CENTER_VERTICAL;
     bar.addView(right, rightLp);
-    return bar;
+    outer.addView(bar, new FrameLayout.LayoutParams(-1, -2, Gravity.CENTER_HORIZONTAL));
+    return outer;
   }
 
   /** v0.2.5: 달력 상단 월 제목 단추 「2026년 12월 ▾」 — 누르면 연도·월 선택 창이 열린다. 터치 높이 48dp. */
@@ -1853,6 +2267,10 @@ public final class MainActivity extends Activity {
    * v0.2.5: 달력 상단 「2026년 12월 ▾」를 누르면 뜨는 연도·월 선택 창.
    * NumberPicker 2개(연도 ±10년 · 월 1~12)와 [오늘] · [취소] · [이동] 버튼을 둔다.
    * 다른 피커 창처럼 pickerDialog에 두어 테마 전환·종료 때 함께 닫힌다.
+   *
+   * <p>v0.4.5: 연·월 휠의 내부 EditText에 키보드로 직접 입력한 글자(예: 13월·0월·비숫자)를
+   * 입력 중과 [이동] 시점에 검증한다. 범위 밖이면 인라인 오류를 보여 주고 조용히 1~12로 맞춰
+   * 이동하지 않으며 [이동]을 막는다.
    */
   private void openMonthPicker() {
     if (!alive()) return;
@@ -1886,7 +2304,26 @@ public final class MainActivity extends Activity {
     wheels.addView(yearPicker, new LinearLayout.LayoutParams(0, -2, 1f));
     wheels.addView(monthPicker, new LinearLayout.LayoutParams(0, -2, 1f));
     content.addView(wheels, new LinearLayout.LayoutParams(-1, -2));
-    Views.caption(content, "연도와 월을 위아래로 밀거나 숫자를 눌러 고른 뒤 [이동]을 누르세요.");
+    final TextView monthError = textLabel("", Views.CAPTION, R.color.op_danger, true);
+    monthError.setLineSpacing(0, 1.15f);
+    monthError.setVisibility(View.GONE);
+    LinearLayout.LayoutParams melp = new LinearLayout.LayoutParams(-1, -2);
+    melp.setMargins(0, dp(4), 0, 0);
+    content.addView(monthError, melp);
+    final Runnable[] refreshError = new Runnable[1];
+    final Runnable onWheel = () -> { if (refreshError[0] != null) refreshError[0].run(); };
+    final WheelField wy = bindWheel(yearPicker, range[0], range[1], "연도", "년", false, onWheel);
+    final WheelField wm = bindWheel(monthPicker, MonthPicker.MIN_MONTH, MonthPicker.MAX_MONTH, "월", "월", false, onWheel);
+    refreshError[0] = () -> {
+      String err = wy.errorText() != null ? wy.errorText() : wm.errorText();
+      if (err == null) err = DateTimeInput.dateTextError(wy.rawText(), wm.rawText(), "1");
+      if (err == null) monthError.setVisibility(View.GONE);
+      else {
+        monthError.setText(err);
+        monthError.setVisibility(View.VISIBLE);
+      }
+    };
+    Views.caption(content, "연도와 월을 위아래로 밀거나 숫자를 눌러 키보드로 직접 입력한 뒤 [이동]을 누르세요(월 1~12).");
 
     ScrollView sv = cappedScroll(content, 10);
     box.addView(sv);
@@ -1903,8 +2340,17 @@ public final class MainActivity extends Activity {
     });
     Views.button(row, "취소", dlg::dismiss);
     Views.primaryButton(row, "이동", () -> {
-      int y = yearPicker.getValue();
-      int m = monthPicker.getValue();
+      // v0.4.5: 연도는 이 휠의 범위(올해 ±10년) 안이어야 한다 — 범위 밖 연도를 조용히 맞춰 이동하지 않는다.
+      String err = wy.errorText() != null ? wy.errorText() : wm.errorText();
+      if (err == null) err = DateTimeInput.dateTextError(wy.rawText(), wm.rawText(), "1");
+      if (err != null) {
+        monthError.setText(err);
+        monthError.setVisibility(View.VISIBLE);
+        toast(err);
+        return;
+      }
+      int y = wy.parsed();
+      int m = wm.parsed();
       dlg.dismiss();
       applyMonth(y, m);
     });
@@ -2075,8 +2521,16 @@ public final class MainActivity extends Activity {
     page.addView(headerRow, headerLp);
 
     // 2) 컴팩트 월 예상 실수령액 요약 띠 — 「2,619,527원 · 근무 18일 · 연장 50h」, 누르면 급여·통계 탭.
+    // v0.4.5: 띠 아래 1줄 컴팩트 요약 — 전월 대비(MonthCompare)·목표 달성률(GoalProgress)·급여일 D-day(PaydayCountdown).
+    LocalDate prevAnchor = LocalDate.of(year, month, 1).minusMonths(1);
+    LocalDate[] prevRange = PayCycle.calendarMonth(prevAnchor.getYear(), prevAnchor.getMonthValue());
+    PayCalculator.Result prevMonthResult = PayCalculator.calculate(shownWorkplaces, shownShifts,
+        prevRange[0], prevRange[1], null, data.adjustments,
+        PayAdjustment.monthKey(prevAnchor.getYear(), prevAnchor.getMonthValue()));
+    final String strip = HomeCalendar.monthStrip(prevMonthResult, monthResult,
+        GoalProgress.totalGoal(shownWorkplaces, null), PaydayCountdown.nearest(shownWorkplaces, today));
     final String summary = monthSummaryLine(monthResult);
-    buildMonthBand(page, monthResult, summary);
+    buildMonthBand(page, monthResult, summary, strip);
 
     if (hasBothPayModes()) page.addView(calendarModeSwitcher());
     // v0.3.3: 출근 중이면 달력 위에 한 줄 컴팩트 실시간 수당 배지(LivePay) — 누르면 오늘 날짜 상세(퇴근 버튼).
@@ -2094,8 +2548,10 @@ public final class MainActivity extends Activity {
    * v0.4.3 컴팩트 월 예상 실수령액 요약 띠 — 단색 표면(op_surface) 위 18sp 볼드 금액(tnum) +
    * 「 · 근무 N일 · 연장 Nh」. 48dp 터치 영역, 누르면 급여·통계 탭으로 이동한다.
    */
-  private void buildMonthBand(LinearLayout page, final PayCalculator.Result r, String summary) {
-    LinearLayout band = horizontal();
+  private void buildMonthBand(LinearLayout page, final PayCalculator.Result r, String summary, String strip) {
+    // v0.4.5: 띠는 세로 상자(첫 줄 금액·요약 + 선택적 1줄 컴팩트 요약) — 높이 예산 48dp는 그대로 유지한다.
+    LinearLayout band = new LinearLayout(this);
+    band.setOrientation(LinearLayout.VERTICAL);
     band.setMinimumHeight(dp(UiTokens.MIN_TOUCH_DP));
     band.setPadding(dp(UiTokens.SPACE_16_DP), dp(UiTokens.SPACE_8_DP), dp(UiTokens.SPACE_8_DP), dp(UiTokens.SPACE_8_DP));
     GradientDrawable bg = Views.rounded(this, ink(R.color.op_surface), UiTokens.BUTTON_RADIUS_DP);
@@ -2103,8 +2559,12 @@ public final class MainActivity extends Activity {
     band.setClickable(true);
     band.setFocusable(true);
     String bandText = HomeCalendar.payBand(r.net, r.workedDays, r.overtimeMinutes);
-    band.setContentDescription("이번 달 예상 실수령액 " + bandText + ", 눌러서 급여·통계 보기");
+    boolean hasStrip = strip != null && !strip.isEmpty();
+    band.setContentDescription("이번 달 예상 실수령액 " + bandText + (hasStrip ? ", " + strip : "") + ", 눌러서 급여·통계 보기");
     band.setOnClickListener(v -> selectTab(TAB_PAY));
+
+    LinearLayout bandRow = horizontal();
+    band.addView(bandRow, new LinearLayout.LayoutParams(-1, -2));
 
     TextView amount = new TextView(this);
     amount.setText(PayRules.won(r.net) + "원");
@@ -2114,7 +2574,7 @@ public final class MainActivity extends Activity {
     Views.tabular(amount);
     amount.setSingleLine(true);
     amount.setIncludeFontPadding(false);
-    band.addView(amount);
+    bandRow.addView(amount);
 
     String metaText;
     if (r.workedDays <= 0 && r.net <= 0) {
@@ -2135,11 +2595,25 @@ public final class MainActivity extends Activity {
     line.setContentDescription(summary);
     LinearLayout.LayoutParams lineLp = new LinearLayout.LayoutParams(0, -2, 1f);
     lineLp.setMargins(dp(UiTokens.SPACE_8_DP), 0, dp(UiTokens.SPACE_8_DP), 0);
-    band.addView(line, lineLp);
+    bandRow.addView(line, lineLp);
 
     ImageView chevron = Views.icon(this, R.drawable.op_ic_chevron_right, ink(R.color.op_text_muted), 18);
     chevron.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO);
-    band.addView(chevron);
+    bandRow.addView(chevron);
+
+    if (hasStrip) {
+      TextView stripView = new TextView(this);
+      stripView.setText(strip);
+      Views.controlText(stripView, 11);
+      stripView.setTextColor(ink(R.color.op_text_secondary));
+      stripView.setSingleLine(true);
+      stripView.setEllipsize(TextUtils.TruncateAt.END);
+      stripView.setIncludeFontPadding(false);
+      stripView.setContentDescription(strip);
+      LinearLayout.LayoutParams slp = new LinearLayout.LayoutParams(-1, -2);
+      slp.setMargins(0, dp(2), dp(UiTokens.SPACE_8_DP), 0);
+      band.addView(stripView, slp);
+    }
 
     LinearLayout.LayoutParams blp = new LinearLayout.LayoutParams(-1, -2);
     blp.setMargins(0, 0, 0, dp(UiTokens.SPACE_8_DP));
@@ -3099,6 +3573,8 @@ public final class MainActivity extends Activity {
     timeBox.addView(formLabel("휴게시간 (분)"));
     final EditText breakEdit = field("0", String.valueOf(data.workplace(wid[0]) == null ? 0 : data.workplace(wid[0]).breakMinutes), InputType.TYPE_CLASS_NUMBER);
     timeBox.addView(breakEdit);
+    // v0.4.5: 휴게시간(분) 직접 입력 — 범위 밖·비숫자는 인라인 오류와 함께 저장을 막는다.
+    final NumberCheck breakCheck = attachNumberCheck(timeBox, breakEdit, 0, Shift.MAX_SPAN_MINUTES, "휴게시간(분)", true);
     if (!data.templates.isEmpty()) {
       timeBox.addView(formLabel("템플릿으로 시간 채우기 (누르면 시각·휴게가 채워집니다)"));
       LinearLayout tplRow = chipRow();
@@ -3252,6 +3728,7 @@ public final class MainActivity extends Activity {
           return false;
         }
         if (en < st) en += 1440;
+        if (!requireNumber(breakCheck)) return false;
         int br = Math.max(0, parseIntOr(breakEdit.getText().toString(), 0));
         if (br >= en - st) {
           toast("휴게시간이 근무 시간보다 깁니다");
@@ -4451,6 +4928,7 @@ public final class MainActivity extends Activity {
     Workplace initW = data.workplace(chosenWid[0]);
     final EditText breakEdit = field("0", draft != null ? draft.getString("break", "0") : String.valueOf(existing != null ? existing.breakMinutes : (initW != null ? initW.breakMinutes : 0)), InputType.TYPE_CLASS_NUMBER);
     content.addView(breakEdit);
+    final NumberCheck breakCheck = attachNumberCheck(content, breakEdit, 0, Shift.MAX_SPAN_MINUTES, "휴게시간(분)", true);
     attachBreakHelper(content, startEdit, endEdit, breakEdit);
 
     final boolean[] absent = {draft != null ? draft.getBoolean("absent", false) : (existing != null && existing.absent)};
@@ -4518,6 +4996,7 @@ public final class MainActivity extends Activity {
         en = 15 * 60;
       }
       if (en <= st) en += 1440;
+      if (!requireNumber(breakCheck)) return false;
       int br = parseIntOr(breakEdit.getText().toString(), 0);
       if (br < 0) br = 0;
       if (!isLeave && br >= en - st) {
@@ -6085,6 +6564,7 @@ public final class MainActivity extends Activity {
     body.addView(formLabel("재직 개월 수"));
     final EditText monthsEdit = field("예: 24", "", InputType.TYPE_CLASS_NUMBER);
     body.addView(monthsEdit);
+    attachNumberCheck(body, monthsEdit, 0, 1200, "재직 개월 수", true);
 
     final TextView out = textLabel("", Views.BODY, R.color.op_text, true);
     out.setLineSpacing(0, 1.15f);
@@ -8003,6 +8483,7 @@ public final class MainActivity extends Activity {
     String dBreak = draft == null ? null : draft.getString("break");
     final EditText breakEdit = field("0", dBreak != null ? dBreak : String.valueOf(p.breakMinutes != null ? p.breakMinutes : (base != null ? base.breakMinutes : 0)), InputType.TYPE_CLASS_NUMBER);
     content.addView(breakEdit);
+    final NumberCheck scanBreakCheck = attachNumberCheck(content, breakEdit, 0, 600, "휴게시간(분)", true);
 
     content.addView(formLabel("식대·수당 (원/출근일, 선택)"));
     String dMeal = draft == null ? null : draft.getString("meal");
@@ -8016,12 +8497,14 @@ public final class MainActivity extends Activity {
     String dStartDay = draft == null ? null : draft.getString("startDay");
     final EditText startDayEdit = field("1", dStartDay != null ? dStartDay : String.valueOf(p.payStartDay != null ? p.payStartDay : (base != null ? base.payStartDay : 1)), InputType.TYPE_CLASS_NUMBER);
     content.addView(startDayEdit);
+    final NumberCheck scanStartDayCheck = attachNumberCheck(content, startDayEdit, 1, 28, "정산 시작일", false);
 
     content.addView(formLabel("급여 지급일 (1~31, 비우면 미설정)"));
     int initialPayDay = p.payDay != null ? p.payDay : (base != null ? base.payDay : 0);
     String dPayDay = draft == null ? null : draft.getString("payDay");
     final EditText payDayEdit = field("예: 10", dPayDay != null ? dPayDay : (initialPayDay > 0 ? String.valueOf(initialPayDay) : ""), InputType.TYPE_CLASS_NUMBER);
     content.addView(payDayEdit);
+    final NumberCheck scanPayDayCheck = attachNumberCheck(content, payDayEdit, 0, 31, "급여 지급일", true);
 
     content.addView(formLabel("세금·공제 방식"));
     String dTax = draft == null ? null : draft.getString("taxMode");
@@ -8075,6 +8558,7 @@ public final class MainActivity extends Activity {
     Views.caption(content, "급여 지급일은 달력 요약의 D-day 배지에 쓰입니다. 급여명세서의 지급·공제 금액은 확인용이며 따로 저장하지 않습니다.");
 
     Dialog confirmDialog = showFormDialog("문서에서 읽은 내용 확인", content, "반영", "취소", () -> {
+      if (!requireNumber(scanBreakCheck) || !requireNumber(scanStartDayCheck) || !requireNumber(scanPayDayCheck)) return false;
       String name = nameEdit.getText().toString().trim();
       Workplace w = data.workplace(target[0]);
       if (w == null) {
@@ -8845,11 +9329,13 @@ public final class MainActivity extends Activity {
     salarySection.addView(formLabel("한 달 고정 휴무일 (회)"));
     final EditText offDaysEdit = field("예: 6", isNew || existing.monthlyOffDays <= 0 ? "" : String.valueOf(existing.monthlyOffDays), InputType.TYPE_CLASS_NUMBER);
     salarySection.addView(offDaysEdit);
+    final NumberCheck offDaysCheck = attachNumberCheck(salarySection, offDaysEdit, 0, 31, "한 달 고정 휴무일(회)", true);
     Views.caption(salarySection, "한 달에 쉬는 날 수입니다. 달력 날짜 상세의 정기 휴무 사용/남음 계산에 쓰입니다.");
 
     salarySection.addView(formLabel("연간 유급휴가 (일, 기본 15)"));
     final EditText annualLeaveEdit = field("예: 15", LeaveBalance.dayLabel(isNew ? LeaveBalance.DEFAULT_ANNUAL_PAID_DAYS : existing.annualPaidLeaveDays), InputType.TYPE_CLASS_NUMBER | InputType.TYPE_NUMBER_FLAG_DECIMAL);
     salarySection.addView(annualLeaveEdit);
+    final DecimalCheck annualLeaveCheck = attachDecimalCheck(salarySection, annualLeaveEdit, 0, LeaveBalance.MAX_ANNUAL_PAID_DAYS, "연간 유급휴가(일)", true);
     Views.caption(salarySection, "연차·반차(0.5일) 사용 시 차감되는 한 해 유급휴가 일수입니다(0.5일 단위).");
 
     salarySection.addView(formLabel("월 고정 수당 (원/월, 선택)"));
@@ -8932,6 +9418,7 @@ public final class MainActivity extends Activity {
     content.addView(formLabel("기본 휴게시간 (분)"));
     final EditText breakEdit = field("30", String.valueOf(isNew ? 0 : existing.breakMinutes), InputType.TYPE_CLASS_NUMBER);
     content.addView(breakEdit);
+    final NumberCheck wpBreakCheck = attachNumberCheck(content, breakEdit, 0, 600, "기본 휴게시간(분)", true);
 
     final boolean[] fivePlus = {!isNew && existing.fivePlus};
     Views.toggleRow(content, "상시 5인 이상 사업장", "켜면 연장(1일 8h·주 40h 초과)·야간(22~06시)·휴일(1.5배/8h 초과 2배) 가산 50%가 붙습니다. 끄면 가산 없이 기본급만 계산합니다.", fivePlus[0],
@@ -8967,6 +9454,7 @@ public final class MainActivity extends Activity {
     customBox.setOrientation(LinearLayout.VERTICAL);
     customBox.addView(formLabel("매월 며칠부터 정산할까요? (1~28일)"));
     customBox.addView(customStartEdit);
+    final NumberCheck customStartCheck = attachNumberCheck(customBox, customStartEdit, 1, 28, "정산 시작일", false);
     Views.caption(customBox, "25일이면 매월 25일~다음 달 24일을 한 정산 기간으로 계산합니다.");
     final TextView periodPreview = textLabel("", Views.CAPTION, R.color.op_text_secondary, true);
     periodPreview.setLineSpacing(0, 1.15f);
@@ -9005,6 +9493,7 @@ public final class MainActivity extends Activity {
     int initPayDay = isNew ? 0 : existing.payDay;
     final EditText payDayEdit = field("예: 10", initPayDay > 0 ? String.valueOf(initPayDay) : "", InputType.TYPE_CLASS_NUMBER);
     content.addView(payDayEdit);
+    final NumberCheck payDayCheck = attachNumberCheck(content, payDayEdit, 0, 31, "급여 지급일", true);
     Views.caption(content, "설정하면 달력 요약에 다음 급여일 D-day 배지가 표시됩니다. 29~31일은 짧은 달의 말일로 당겨집니다.");
 
     content.addView(formLabel("결근 차감 (원/결근일, 선택)"));
@@ -9074,6 +9563,8 @@ public final class MainActivity extends Activity {
         toast("월 기본급을 입력해 주세요");
         return false;
       }
+      if (!requireNumber(offDaysCheck) || !requireDecimal(annualLeaveCheck) || !requireNumber(wpBreakCheck)
+          || !requireNumber(customStartCheck) || !requireNumber(payDayCheck)) return false;
       int br = Math.max(0, Math.min(600, parseIntOr(breakEdit.getText().toString(), 0)));
       String preset = periodPreset[0];
       int startDay = PayPeriod.PRESET_CUSTOM.equals(preset)
@@ -9249,6 +9740,7 @@ public final class MainActivity extends Activity {
     content.addView(formLabel("휴게시간 (분)"));
     final EditText breakEdit = field("0", String.valueOf(existing != null ? existing.breakMinutes : 0), InputType.TYPE_CLASS_NUMBER);
     content.addView(breakEdit);
+    final NumberCheck tplBreakCheck = attachNumberCheck(content, breakEdit, 0, Shift.MAX_SPAN_MINUTES, "휴게시간(분)", true);
     attachBreakHelper(content, startEdit, endEdit, breakEdit);
 
     Dialog tplDialog = showFormDialog(existing == null ? "템플릿 추가" : "템플릿 수정", content, existing == null ? "추가" : "수정 저장", "취소", () -> {
@@ -9272,6 +9764,7 @@ public final class MainActivity extends Activity {
         return false;
       }
       if (en <= st) en += 1440;
+      if (!requireNumber(tplBreakCheck)) return false;
       int br = parseIntOr(breakEdit.getText().toString(), 0);
       if (br < 0 || br >= en - st) {
         toast("휴게시간이 근무 시간보다 깁니다");

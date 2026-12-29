@@ -163,7 +163,10 @@ final class UpdateCenter {
   }
 
   static String latestUrl(Context c) {
-    return str(c, KEY_LATEST_URL, "");
+    // v0.4.5 (PadCTS v1.2.8 교차 패치): 예전 버전이 검증 없이 저장한 html_url도 읽을 때 다시 검증한다 —
+    // https GitHub 호스트가 아니거나 백슬래시·제어 문자가 섞였으면 빈 문자열(고정 릴리스 주소로 대체).
+    String url = str(c, KEY_LATEST_URL, "");
+    return AppUpdater.isSafeWebUrl(url) && AppUpdater.isAllowedCheckUrl(url) ? url : "";
   }
 
   /**

@@ -1,0 +1,146 @@
+// SPDX-License-Identifier: GPL-3.0-only
+// PayCal v0.4.5 — 숫자 입력칸의 엄격한 정수 판정·범위 상태·한 칸 증감 규칙 (순수 Java, Android 의존 없음).
+package dev.warage.paycal;
+
+/**
+ * PayCal v0.4.5 — 날짜·시간·숫자 입력칸이 <b>조용히 값을 바꿔 저장하지 않도록</b> 하는 순수 Java 규칙.
+ *
+ * <p>성욱님 지시(2026-12-29): "눌려서 숫자편집도 가능하게 해야 해. 예를 들면 13월이나 32일
+ * 이상 눌리면 잘못됐다고 알려줘야 하고." 예전 {@code parseIntOr}는 글자에서 숫자만 뽑아 13월을 13으로
+ * 읽고 저장 직전에 1~12로 <i>조용히 잘라</i> 저장했습니다. 이제 범위 밖·비숫자·빈 값은
+ * {@link #STATE_RANGE}·{@link #STATE_INVALID}·{@link #STATE_EMPTY}로 알려 주고 화면은
+ * {@link #errorText(String, int, int)}·{@link #requiredText(String, int, int)}를 보여 주며 [확인]·[저장]을
+ * 막습니다.
+ */
+public final class NumberInput {
+  private NumberInput() {}
+
+  /** 빈 칸. */
+  public static final int STATE_EMPTY = 0;
+  /** [min, max] 안의 정수 — 적용해도 되는 유일한 상태. */
+  public static final int STATE_VALID = 1;
+  /** 정수가 아닌 글자(문자·기호·소수점·너무 긴 자리). */
+  public static final int STATE_INVALID = 2;
+  /** 정수이지만 [min, max] 범위 밖(예: 13월·32일·60분·101%). */
+  public static final int STATE_RANGE = 3;
+
+  /** 정수 입력칸이 받는 최대 자릿수 — 2000·1440·100000 같은 값과 터무니없는 큰 입력을 구분한다. */
+  public static final int MAX_DIGITS = 9;
+
+  /**
+   * 문자열을 <b>엄격하게</b> 정수로 읽는다. 앞뒤 공백은 허용하되 ASCII 0~9만, 선택적 맨 앞 '-'는
+   * 범위 밖(음수)으로 분류하기 위해 읽는다. 소수점·전각/아랍어 숫자·기호·빈 문자열·너무 긴 자리는
+   * {@code Integer.MIN_VALUE}.
+   */
+  public static int parse(String raw) {
+    if (raw == null) return Integer.MIN_VALUE;
+    String s = raw.trim();
+    if (s.isEmpty()) return Integer.MIN_VALUE;
+    int i = 0;
+    boolean neg = false;
+    if (s.charAt(0) == '-') {
+      neg = true;
+      i = 1;
+      if (s.length() == 1) return Integer.MIN_VALUE;
+    } else if (s.charAt(0) == '+') {
+      i = 1;
+      if (s.length() == 1) return Integer.MIN_VALUE;
+    }
+    if (s.length() - i > MAX_DIGITS) return Integer.MIN_VALUE;
+    long v = 0;
+    for (; i < s.length(); i++) {
+      char c = s.charAt(i);
+      if (c < '0' || c > '9') return Integer.MIN_VALUE;
+      v = v * 10 + (c - '0');
+    }
+    if (neg) v = -v;
+    if (v > Integer.MAX_VALUE || v < Integer.MIN_VALUE + 1L) return Integer.MIN_VALUE;
+    return (int) v;
+  }
+
+  /** 원시 글자를 [min, max]와 견줘 EMPTY / VALID / INVALID / RANGE로 분류한다. */
+  public static int state(String raw, int min, int max) {
+    if (raw == null || raw.trim().isEmpty()) return STATE_EMPTY;
+    int v = parse(raw);
+    if (v == Integer.MIN_VALUE) return STATE_INVALID;
+    if (v < min || v > max) return STATE_RANGE;
+    return STATE_VALID;
+  }
+
+  /** [min, max] 안의 정수일 때만 true — [확인]·[저장]이 적용해도 되는지. */
+  public static boolean isValid(String raw, int min, int max) {
+    return state(raw, min, max) == STATE_VALID;
+  }
+
+  /** 값을 [min, max]로 자른다(증감 버튼·초기값에만 쓴다 — 범위 밖 입력 글자를 자르는 데 쓰지 않는다). */
+  public static int clamp(int value, int min, int max) {
+    if (max < min) return min;
+    return Math.max(min, Math.min(max, value));
+  }
+
+  /** 증감 버튼 한 번: 현재 값에서 delta만큼 옮기고 [min, max] 안으로 맞춘다. */
+  public static int step(int current, int delta, int min, int max) {
+    return clamp(current + delta, min, max);
+  }
+
+  /**
+   * 지금 글자에서 증감 버튼 한 번. 글이 정수면(범위 밖이어도, 예: 101%에서 −) 그 정수를 기준으로 삼아
+   * 101 → 100으로 고친다. 정수가 아니면 마지막 유효값에서 움직이고 결과는 항상 범위 안이다.
+   */
+  public static int stepFromText(String raw, int fallback, int delta, int min, int max) {
+    int parsed = parse(raw);
+    int base = parsed == Integer.MIN_VALUE ? fallback : parsed;
+    return step(base, delta, min, max);
+  }
+
+  /** 소수점 허용 칸(연차 일수 0.5일 단위) 검사 — [min, max] 안의 소수(점 하나, ASCII 숫자)만 VALID. */
+  public static int decimalState(String raw, double min, double max) {
+    if (raw == null || raw.trim().isEmpty()) return STATE_EMPTY;
+    String s = raw.trim();
+    int digits = 0;
+    int dots = 0;
+    for (int i = 0; i < s.length(); i++) {
+      char c = s.charAt(i);
+      if (c == '.' || c == ',') {
+        dots++;
+        if (dots > 1) return STATE_INVALID;
+      } else if (c >= '0' && c <= '9') {
+        digits++;
+      } else {
+        return STATE_INVALID;
+      }
+    }
+    if (digits == 0 || s.length() > MAX_DIGITS + 1) return STATE_INVALID;
+    try {
+      double v = Double.parseDouble(s.replace(',', '.'));
+      if (Double.isNaN(v) || Double.isInfinite(v)) return STATE_INVALID;
+      if (v < min || v > max) return STATE_RANGE;
+      return STATE_VALID;
+    } catch (NumberFormatException e) {
+      return STATE_INVALID;
+    }
+  }
+
+  /** 범위 밖·비숫자 입력에 보여 줄 인라인 오류 — "휴게시간(분) 값이 올바르지 않습니다. 0~600 범위로 입력해 주세요". */
+  public static String errorText(String label, int min, int max) {
+    String name = label == null || label.isEmpty() ? "값" : label;
+    return name + " 값이 올바르지 않습니다. " + min + "~" + max + " 범위로 입력해 주세요";
+  }
+
+  /** 빈 칸에 보여 줄 안내 — "휴게시간(분) 값을 입력해 주세요 (0~600)". */
+  public static String requiredText(String label, int min, int max) {
+    String name = label == null || label.isEmpty() ? "값" : label;
+    return name + " 값을 입력해 주세요 (" + min + "~" + max + ")";
+  }
+
+  /** 소수 칸 오류 — "연간 유급휴가(일) 값이 올바르지 않습니다. 0~365 범위로 입력해 주세요". */
+  public static String decimalErrorText(String label, double min, double max) {
+    String name = label == null || label.isEmpty() ? "값" : label;
+    return name + " 값이 올바르지 않습니다. " + trimNum(min) + "~" + trimNum(max) + " 범위로 입력해 주세요";
+  }
+
+  private static String trimNum(double v) {
+    if (v == Math.rint(v)) return String.valueOf((long) v);
+    return String.valueOf(v);
+  }
+}
