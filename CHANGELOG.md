@@ -31,7 +31,7 @@
 ### 5. 검증
 - JVM 단위 테스트 **3,068/3,068 PASS (기존 3,035 유지 + v0.5.1 회귀 33개, `v051Audit`)** (기존 3,035 유지 + `v051Audit` 회귀).
 - 매니페스트 `versionCode 51` / `versionName 0.5.1`, `AppUpdater.USER_AGENT` `PayCal/0.5.1`, `AppFacts.FEATURE_SUMMARY`, `docs/SOURCES.md` 48절, 6개 언어 README v0.5.1, `docs/releases/v0.5.1.md`.
-- 릴리스 자산 `PayCal-0.5.1.apk` **9,966,828 bytes = 9.97 MB** (십진 1 MB = 1,000,000 B, 9,966.83 KB), SHA-256 `d29ff04587223dafeea8cc330735da743ffc91958c925f9dc3f198fdc08521de` — GitHub Releases `Latest`, 라이브 302 `Location` LIVE_PLACEHOLDER.
+- 릴리스 자산 `PayCal-0.5.1.apk` **9,966,828 bytes = 9.97 MB** (십진 1 MB = 1,000,000 B, 9,966.83 KB), SHA-256 `d29ff04587223dafeea8cc330735da743ffc91958c925f9dc3f198fdc08521de` — GitHub Releases `Latest`, 라이브 302 `Location` `fetchLatest()` → `v0.5.1`·`isNewer("0.5.0","0.5.1")=true`, 실제 GitHub 302 `Location` **945자**(호스트 `release-assets.githubusercontent.com`) `isAllowedDownloadUrl=true`, 9,966,828 B 다운로드·API digest·`.sha256` 자산 모두 SHA-256 일치·`verify=true`, `fetchLatestTag` → `v0.5.1`, 출시 자산 URL `releaseDownloadPath=true`·다른 자산 URL 거절.
 - 기존 `/workspace/paycal-keystore/` 서명키 재사용(SHA-256 `ace365e5d0d614da5116e4d5369a2ee56321d5f61a275a6a19f7b79d67a06470`, `apksigner verify` v1 false·v2 false·**v3 true**·v3.1 false·v4 false)·APK Signature Scheme v3 전용·`zipalign -c 4` OK·`aapt dump badging` `versionCode='51' versionName='0.5.1'`·권한 2개(`INTERNET`, `REQUEST_INSTALL_PACKAGES`) 그대로. 용량 표기는 `KB`/`MB`/`GB`/`TB`만 씁니다.
 
 ## v0.5.0 — 2026-12-29
