@@ -133,6 +133,14 @@ final class UpdateCenter {
    * result (dialog / error) because the result was posted to the destroyed activity's callback.
    */
   private static final Object CHECK_LOCK = new Object();
+  /**
+   * v0.6.1 (PadCTS v1.3.16 parity): [다운로드 취소] 확인·플래그 설정, 다운로드 시작(플래그 초기화),
+   * 워커 참조 등록, 결과 배달 완료(complete + take 시 플래그 해제)를 한 잠금으로 묶는다 — 취소가
+   * begin/배달과 경합해도 새 다운로드의 취소 요청을 지우거나 cancelDownload 상태가 오래 남지 않는다.
+   */
+  private static final Object CANCEL_LOCK = new Object();
+  /** v0.6.1: 다운로드 기록 읽기-수정-쓰기와 clearDownloadHistory가 함께 쓰는 잠금 — 지우기가 동시 append로 되살아나지 않는다. */
+  private static final Object DOWNLOAD_HISTORY_LOCK = new Object();
 
   private static final SingleFlight<CheckCallback> CHECK = new SingleFlight<>();
   /** True when the in-flight check came from a screen that showed the busy state (manual). */
@@ -176,11 +184,21 @@ final class UpdateCenter {
    * verified APK untouched. False when no download is in flight.
    */
   static boolean cancelDownload() {
+    // v0.6.1 (PadCTS v1.3.16 parity): re-check busy/delivering, set the flags and interrupt the worker
+    // under CANCEL_LOCK — deliver()/take() clear them under the same lock, so a cancel arriving right
+    // as the worker finishes either wins (handled as CANCEL_TOO_LATE) or is refused with no stale flag.
+    synchronized (CANCEL_LOCK) {
+      return cancelLocked();
+    }
+  }
+
+  /** v0.6.1: [다운로드 취소]의 확인과 플래그 설정은 {@link #CANCEL_LOCK} 안에서 한다. */
+  private static boolean cancelLocked() {
     if (!DOWNLOAD.isBusy() || DOWNLOAD.isDelivering()) return false;
     if (!downloadCancelRequested) cancelRequestedNanos = System.nanoTime();
     downloadCancelRequested = true;
     downloadCanceling = true;
-    Thread t = downloadWorker;
+    final Thread t = downloadWorker;
     if (t != null) t.interrupt();
     return true;
   }
@@ -249,9 +267,12 @@ final class UpdateCenter {
 
   /** v0.5.9: 최근 다운로드 기록만 지운다(받아 둔 업데이트·확인 기록·취소 ms는 그대로). 손상 prefs 가드. */
   static void clearDownloadHistory(Context c) {
-    try {
-      prefs(c).edit().remove(KEY_DOWNLOAD_HISTORY).apply();
-    } catch (RuntimeException ignored) {
+    // v0.6.1: 지우기와 worker의 기록 append가 같은 DOWNLOAD_HISTORY_LOCK을 잡아 동시 append로 지운 기록이 되살아나지 않는다.
+    synchronized (DOWNLOAD_HISTORY_LOCK) {
+      try {
+        prefs(c).edit().remove(KEY_DOWNLOAD_HISTORY).apply();
+      } catch (RuntimeException ignored) {
+      }
     }
   }
 
@@ -278,19 +299,25 @@ final class UpdateCenter {
    * v0.5.9: 다운로드 결과를 최근 3건 구조화 이력에 한 번만 저장한다(성공·취소·실패 — 시각·파일·사유).
    * 워커 스레드에서 결과 전달 직전에 불리므로 화면이 재생성돼 adopt된 새 화면으로 결과가 가도 이력은
    * 남는다. 손상된 prefs·쓰기 실패는 다운로드 결과를 뒤집지 않는다.
+   * v0.6.1: 소요 시간(ms)·기대/실제 SHA-256 앞 hex·단일 finishedAt 타임스탬프를 같은 기록에 넣고,
+   * 읽기-수정-쓰기를 {@link #DOWNLOAD_HISTORY_LOCK}으로 감는다(clear와의 경합 방지).
    */
   private static void recordDownloadOutcome(
-      Context app, boolean ok, String file, String reasonKey, String detail) {
+      Context app, boolean ok, String file, String reasonKey, String detail,
+      long elapsedMs, String shaExpected, String shaActual, long finishedAt) {
     if (app == null) return;
-    try {
-      SharedPreferences sp = prefs(app);
-      String result = DownloadHistory.resultCode(ok, reasonKey, detail);
-      if (result.isEmpty()) return;
-      String raw = SafePrefs.getString(sp.getAll(), KEY_DOWNLOAD_HISTORY, "");
-      String next = DownloadHistory.append(raw, result, System.currentTimeMillis(),
-          file == null ? "" : file, detail == null ? "" : detail);
-      sp.edit().putString(KEY_DOWNLOAD_HISTORY, next).apply();
-    } catch (RuntimeException ignored) {
+    synchronized (DOWNLOAD_HISTORY_LOCK) {
+      try {
+        SharedPreferences sp = prefs(app);
+        String result = DownloadHistory.resultCode(ok, reasonKey, detail);
+        if (result.isEmpty()) return;
+        String raw = SafePrefs.getString(sp.getAll(), KEY_DOWNLOAD_HISTORY, "");
+        String next = DownloadHistory.append(raw, result, finishedAt, elapsedMs,
+            file == null ? "" : file, detail == null ? "" : detail,
+            shaExpected == null ? "" : shaExpected, shaActual == null ? "" : shaActual);
+        sp.edit().putString(KEY_DOWNLOAD_HISTORY, next).apply();
+      } catch (RuntimeException ignored) {
+      }
     }
   }
 
@@ -603,6 +630,52 @@ final class UpdateCenter {
     return AppUpdater.isSha256Hex(sha) ? sha.toLowerCase(Locale.ROOT) : "";
   }
 
+  /**
+   * v0.6.1: 대기 APK 파일의 바이트 크기(파일이 없거나 안전하지 않은 이름·심볼릭 링크면 0).
+   * 상세 다이얼로그의 대기 APK 요약(이름·용량·SHA-256)에 쓴다.
+   */
+  static long pendingSizeBytes(Context c, String fileName) {
+    if (c == null || !UpdateProvider.isSafeName(fileName)) return 0L;
+    try {
+      File f = new File(UpdateProvider.updatesDir(c), fileName);
+      if (java.nio.file.Files.isSymbolicLink(f.toPath()) || !f.isFile()) return 0L;
+      return Math.max(0L, f.length());
+    } catch (RuntimeException e) {
+      return 0L;
+    }
+  }
+
+  /**
+   * v0.6.1: [파일 지우기] — 받아 둔 대기 APK 파일과 pending prefs를 지우고 오래된 APK·.part를 정리한다.
+   * 다운로드가 진행 중이면 지우지 않는다(false). 심볼릭 링크는 링크 자체만 지우며 대상을 따라가지 않고,
+   * 안전하지 않은 이름·이미 사라진 파일도 기록만 지우고 true(정리됨)를 돌려준다.
+   */
+  static boolean deletePendingApk(Context c) {
+    if (c == null || isDownloadInFlight()) return false;
+    try {
+      String name = str(c, KEY_PENDING_APK, "");
+      boolean gone = true;
+      if (UpdateProvider.isSafeName(name)) {
+        File f = new File(UpdateProvider.updatesDir(c), name);
+        try {
+          boolean link = java.nio.file.Files.isSymbolicLink(f.toPath());
+          if (link || f.isFile()) gone = f.delete();
+          else if (f.exists()) gone = false; // 진짜 디렉터리·특수 파일은 건드리지 않는다
+        } catch (RuntimeException ignored) {
+          gone = false;
+        }
+      }
+      try {
+        prefs(c).edit().remove(KEY_PENDING_APK).remove(KEY_PENDING_SHA).apply();
+      } catch (RuntimeException ignored) {
+      }
+      cleanupStaleApks(c);
+      return gone;
+    } catch (RuntimeException e) {
+      return false;
+    }
+  }
+
   /** v0.4.9: 최근 업데이트 확인 결과 이력(최신 순, 최대 3건). 손상된 값은 빈 목록. */
   static List<UpdateHistory.Record> checkHistory(Context c) {
     return UpdateHistory.parse(str(c, KEY_CHECK_HISTORY, ""));
@@ -817,9 +890,16 @@ final class UpdateCenter {
     // recreated while it runs can adopt the completion callback (see adoptDownload).
     // v1.1.7: one download at a time — a duplicate request hands its callback over instead of
     // queuing a second transfer that would deliver its result to the wrong callback.
-    if (!DOWNLOAD.begin(cb)) {
-      DOWNLOAD.adopt(cb);
-      return;
+    // v0.6.1 (PadCTS v1.3.16 parity): begin() and the flag reset share CANCEL_LOCK with
+    // cancelDownload(), so a cancel landing right after begin() can never be wiped by this reset.
+    synchronized (CANCEL_LOCK) {
+      if (!DOWNLOAD.begin(cb)) {
+        DOWNLOAD.adopt(cb);
+        return;
+      }
+      downloadCancelRequested = false;
+      downloadCanceling = false;
+      cancelRequestedNanos = 0L;
     }
     // v0.5.9: 진행률 스냅샷은 화면과 무관하게 UpdateCenter가 먼저 갱신한다 — 화면이 재생성돼도
     // adopt된 새 화면이 마지막 진행률(%)을 이어 보여 줄 수 있다. 원래 리스너(null 가능)에게도 그대로 전달.
@@ -835,9 +915,6 @@ final class UpdateCenter {
     // v0.5.7: a new download starts uncancelled. The worker thread reference is set inside run().
     // v0.5.9: 새 다운로드는 0바이트·재시도 0에서 시작한다(지난 다운로드의 100%가 남지 않게).
     resetDownloadProgress();
-    downloadCancelRequested = false;
-    downloadCanceling = false;
-    cancelRequestedNanos = 0L;
     try {
       NET.execute(
         new Runnable() {
@@ -846,12 +923,19 @@ final class UpdateCenter {
             // v0.5.7: [다운로드 취소] interrupts this thread; the finally below always clears the
             // interrupt flag so the pooled single-thread executor stays reusable.
             final Thread self = Thread.currentThread();
-            downloadWorker = self;
+            synchronized (CANCEL_LOCK) {
+              downloadWorker = self;
+            }
             boolean ok = false;
             String outFile = null;
             String sha = null;
             String reasonKey = null;
             String detail = null;
+            // v0.6.1: SHA-256 실패의 기대/실제 앞 hex(다른 결과는 빈 문자열) — 실패 상세의 SHA 앞부분 요약용.
+            String shaExpected = "";
+            String shaActual = "";
+            // v0.6.1: 다운로드 소요 시간(ms)을 단조 시계로 잰다 — 평균 소요 ms 통계에 쓴다.
+            final long startedNanos = System.nanoTime();
             try {
               // v0.5.7: cancelled before the worker started — no connection is opened.
               if (downloadCancelRequested) {
@@ -887,6 +971,14 @@ final class UpdateCenter {
                 if (expected == null) {
                   reasonKey = "update_sha_failed";
                   detail = "no usable SHA-256 (missing or sources disagree)";
+                  // v0.6.1 (SmoothOS v0.5.5 parity): API digest와 .sha256 자산이 둘 다 있고 서로 다를 때만
+                  // 두 앞 hex를 실패 상세에 남긴다.
+                  String fromApi = AppUpdater.sha256Digest(apk.digest);
+                  String fromFile = AppUpdater.parseSha256Text(shaFileText);
+                  if (fromApi != null && fromFile != null && !fromApi.equals(fromFile)) {
+                    shaExpected = fromApi;
+                    shaActual = fromFile;
+                  }
                 } else {
                   final String fileName =
                       AppUpdater.apkFileName(version.isEmpty() ? release.version : version);
@@ -913,6 +1005,12 @@ final class UpdateCenter {
                   } catch (IOException e) {
                     String dlError = e.getMessage() == null ? e.getClass().getSimpleName() : e.getMessage();
                     boolean shaFailed = "SHA-256 mismatch".equals(dlError);
+                    // v0.6.1 (SmoothOS v0.5.5 parity): 불일치 예외는 기대/실제 SHA-256 앞 hex를 나른다.
+                    if (e instanceof AppUpdater.Sha256MismatchException) {
+                      AppUpdater.Sha256MismatchException sm = (AppUpdater.Sha256MismatchException) e;
+                      shaExpected = sm.expectedSha;
+                      shaActual = sm.actualSha;
+                    }
                     reasonKey = shaFailed ? "update_sha_failed" : "update_download_failed";
                     detail = dlError;
                   }
@@ -955,20 +1053,27 @@ final class UpdateCenter {
               // 전달 직전 화면이 재생성돼도 "늦은 취소(CANCEL_TOO_LATE)"를 알 수 있게.
               if (downloadWorker == self) downloadWorker = null;
             }
+            // v0.6.1 감사: 완료·취소·실패 소요 시간은 단조 시계로, 기록 시각(finishedAt)은 한 번만 읽어
+            // 기록의 at과 다른 시각이 1 ms라도 어긋나지 않게 한다.
+            final long elapsedMs = UpdateHistory.elapsedSince(startedNanos, System.nanoTime());
+            final long finishedAt = System.currentTimeMillis();
             // v0.5.9: 다운로드 결과(성공·취소·실패 — 시각·파일·사유)를 최근 3건 구조화 이력으로 남긴다.
             // 결과 전달 직전에 워커에서 한 번만 기록해 화면 재생성과 무관하게 이력이 남는다.
-            recordDownloadOutcome(app, ok, outFile, reasonKey, detail);
+            recordDownloadOutcome(app, ok, outFile, reasonKey, detail, elapsedMs, shaExpected, shaActual, finishedAt);
             deliver(cb, ok, outFile, sha, reasonKey, detail);
           }
         });
     } catch (RuntimeException e) {
       // v0.5.5 감사: 다운로드 작업 큐가 거절해도 DOWNLOAD 슬롯을 끊고 실패를 전한다.
-      DOWNLOAD.reset();
-      downloadCancelRequested = false;
-      downloadCanceling = false;
-      downloadWorker = null;
+      synchronized (CANCEL_LOCK) {
+        DOWNLOAD.reset();
+        downloadCancelRequested = false;
+        downloadCanceling = false;
+        downloadWorker = null;
+      }
       final String msg = e.getMessage() == null ? e.getClass().getSimpleName() : e.getMessage();
-      recordDownloadOutcome(app, false, null, "update_download_failed", msg);
+      final long failedAt = System.currentTimeMillis();
+      recordDownloadOutcome(app, false, null, "update_download_failed", msg, 0L, "", "", failedAt);
       deliver(cb, false, null, null, "update_download_failed", msg);
     }
   }
@@ -983,25 +1088,36 @@ final class UpdateCenter {
     // v1.1.7: the background work is done but the flight stays busy (DELIVERING) until the
     // main-thread delivery runs, so a screen recreated in that window can still adopt it and
     // the result reaches the current screen instead of the destroyed activity's callback.
-    DOWNLOAD.complete();
+    // v0.6.1 (PadCTS v1.3.16 parity): complete() happens under CANCEL_LOCK, so a [다운로드 취소]
+    // racing the completion is either accepted (handled as CANCEL_TOO_LATE) or refused cleanly.
+    synchronized (CANCEL_LOCK) {
+      DOWNLOAD.complete();
+    }
     try {
       MAIN.post(
           new Runnable() {
             @Override
             public void run() {
-              DownloadCallback target = DOWNLOAD.take();
-              // v0.6.0: 결과가 배달되는 순간 이 다운로드의 취소 요청 상태를 끝낸다. 그 전까지
-              // downloadCanceling이 남아 있어야 재생성된 화면이 늦은 취소를 CANCEL_TOO_LATE로
-              // 받아 설치 화면을 자동으로 열지 않는다(한 번에 한 다운로드만 진행).
-              downloadCancelRequested = false;
-              downloadCanceling = false;
-              if (target == null) target = cb;
+              final DownloadCallback taken;
+              synchronized (CANCEL_LOCK) {
+                taken = DOWNLOAD.take();
+                // v0.6.0: 결과가 배달되는 순간 이 다운로드의 취소 요청 상태를 끝낸다. 그 전까지
+                // downloadCanceling이 남아 있어야 재생성된 화면이 늦은 취소를 CANCEL_TOO_LATE로
+                // 받아 설치 화면을 자동으로 열지 않는다(한 번에 한 다운로드만 진행).
+                downloadCancelRequested = false;
+                downloadCanceling = false;
+              }
+              final DownloadCallback target = taken == null ? cb : taken;
               if (target != null) target.onDownloaded(ok, fileName, sha, reasonKey, detail);
             }
           });
     } catch (RuntimeException e) {
       // v0.5.5 감사: 메인 루퍼가 죽어 게시가 던지면 DOWNLOAD 슬롯을 비운다.
-      DOWNLOAD.reset();
+      synchronized (CANCEL_LOCK) {
+        DOWNLOAD.reset();
+        downloadCancelRequested = false;
+        downloadCanceling = false;
+      }
     }
   }
 

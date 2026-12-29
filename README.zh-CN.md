@@ -8,7 +8,11 @@
 
 在日历中记录排班，按工作地点估算韩国的工资、津贴、扣款和实发金额。
 
-当前版本：**v0.6.0**（`versionCode 60`）
+当前版本：**v0.6.1**（`versionCode 61`）
+
+**v0.6.1 新功能**：最近下载记录下方新增**成功率 · 平均耗时**一行（`최근 3건 중 성공 1건 (33%) · 평균 447 ms`），同一统计也写入 `[진단 복사]` · `[진단 공유]` 报告的 `다운로드 통계:` 行。失败详情对话框和下载记录行新增 **[복사]**（长按该行也会复制同一内容），SHA-256 不匹配失败会显示 **`SHA 기대 01234567… · 실제 fedcba98…`** 前缀摘要。存在待安装 APK 时，可点击成功行查看**名称 · 大小 · SHA-256 摘要**并用 **[파일 지우기]** 清理。设置标签页新增 **[도움말 모두 접기]** 按钮，一次收起已打开的 25 个 `help.*` 帮助并清理孤立键。不新增权限（仍为 2 个）· 纯 `#FFFFFF`/`#000000` 背景 · 清晰水晶玻璃底栏保持不变。
+
+**v0.6.1 补充**：交叉补丁 — 来自 PadCTS v1.3.16 · SmoothOS v0.5.5 的下载统计一行、失败详情复制、SHA 前缀摘要与 `CANCEL_LOCK` / `DOWNLOAD_HISTORY_LOCK` / 单一 `finishedAt` 时间戳。审计修复 — 下载开始后立即重置导致取消请求被清除的竞态、`[다운로드 기록 지우기]` 与并发 append 使已清除记录复活的竞态、SHA-256 不匹配丢失期望/实际哈希的问题。
 
 **v0.6.0 新功能**：记住每个分区 `ⓘ` 帮助的展开状态（重新创建界面、切换标签后仍保持，并清理 `help.*` 白名单）。点击最近下载记录中**失败或已取消的行**会打开详情对话框，显示时间、结果、文件、清理后的完整原因（最多 200 字）和按分类给出的下一步，并提供**[重新下载]**快捷按钮。下载更新时在进度行下方显示**单色横向进度条**（已知总量时 0~100% 确定进度，未知时不确定，取消、完成或失败时隐藏）。迟到的[取消下载]不会再自动打开安装界面，旧工作线程的 `finally` 也不会清除新下载的取消状态。仍无新增权限（共 2 个），纯色 `#FFFFFF`/`#000000` 背景和透明水晶玻璃底栏保持不变。
 
@@ -34,8 +38,8 @@
 
 <div align="left">
 
-- Releases：<https://github.com/WaraGe/PayCal/releases/latest> — `PayCal-0.6.0.apk` 与 `PayCal-0.6.0.apk.sha256`
-- 发行说明：[docs/releases/v0.6.0.md](docs/releases/v0.6.0.md)
+- Releases：<https://github.com/WaraGe/PayCal/releases/latest> — `PayCal-0.6.1.apk` 与 `PayCal-0.6.1.apk.sha256`
+- 发行说明：[docs/releases/v0.6.1.md](docs/releases/v0.6.1.md)
 - 安装前请校验 SHA-256。签名：仅 APK Signature Scheme v3（minSdk 28）。
 
 </div>
@@ -111,7 +115,7 @@
 
 ```bash
 ./build.sh                 # → paycal-unsigned.apk（使用 ANDROID_HOME 或 /workspace/.cache/toolchain/sdk）
-sh tests/run-tests.sh      # 桌面 JVM 单元测试（3,357 项检查）
+sh tests/run-tests.sh      # 桌面 JVM 单元测试（3,378 项检查）
 ```
 
 </div>
@@ -125,7 +129,7 @@ set -a; . /workspace/paycal-keystore/keystore.env; set +a
 apksigner sign --ks "$PAYCAL_KEYSTORE" --ks-type JKS --ks-key-alias "$PAYCAL_KEY_ALIAS" \
   --ks-pass env:PAYCAL_STORE_PASS --key-pass env:PAYCAL_KEY_PASS \
   --v1-signing-enabled false --v2-signing-enabled false --v3-signing-enabled true \
-  --min-sdk-version 28 --out PayCal-0.6.0.apk paycal-unsigned.apk
+  --min-sdk-version 28 --out PayCal-0.6.1.apk paycal-unsigned.apk
 ```
 
 </div>

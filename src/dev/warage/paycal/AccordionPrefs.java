@@ -172,4 +172,47 @@ public final class AccordionPrefs {
     Object v = all.get(pref);
     return v instanceof Boolean ? (Boolean) v : fallback;
   }
+
+  // ---- v0.6.1: 도움말 모두 접기/초기화
+
+  /**
+   * v0.6.1: 지금 열어 둔 도움말({@code help.<허용 키>} = Boolean.TRUE)의 pref 이름을
+   * {@link #HELP_KEYS} 순서로 돌려준다. 허용 목록 밖 키·Boolean 아닌 손상 값·false는 넣지 않는다.
+   */
+  public static List<String> openHelpKeys(Map<?, ?> all) {
+    if (all == null || all.isEmpty()) return Collections.emptyList();
+    List<String> out = new ArrayList<>();
+    for (String k : HELP_KEYS) {
+      String pref = HELP_PREFIX + k;
+      Object v = all.get(pref);
+      if (v instanceof Boolean && (Boolean) v) out.add(pref);
+    }
+    return out;
+  }
+
+  /** v0.6.1: 지금 열어 둔 도움말 개수({@link #openHelpKeys(Map)}의 크기). */
+  public static int countOpenHelp(Map<?, ?> all) {
+    return openHelpKeys(all).size();
+  }
+
+  /**
+   * v0.6.1: [도움말 모두 접기]가 지울 키 — 남아 있는 모든 {@code help.*} 키(열림·닫힘·손상 값 포함)와
+   * {@link #staleKeys(Map)}의 고아·손상 {@code open.*} 키. 정렬해 돌려준다. {@code open.<허용 키>}·
+   * lang·theme·update pref처럼 다른 키는 절대 넣지 않는다. null·빈 맵은 빈 목록.
+   */
+  public static List<String> helpResetKeys(Map<?, ?> all) {
+    if (all == null || all.isEmpty()) return Collections.emptyList();
+    List<String> out = new ArrayList<>();
+    for (Map.Entry<?, ?> e : all.entrySet()) {
+      Object rawKey = e.getKey();
+      if (!(rawKey instanceof String)) continue;
+      String key = (String) rawKey;
+      if (key.startsWith(HELP_PREFIX) && !out.contains(key)) out.add(key);
+    }
+    for (String stale : staleKeys(all)) {
+      if (!out.contains(stale)) out.add(stale);
+    }
+    Collections.sort(out);
+    return out;
+  }
 }

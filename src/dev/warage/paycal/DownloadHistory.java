@@ -2,6 +2,8 @@
 // PayCal v0.5.9 — last three update-download outcomes (result · time · file · reason), pure Java,
 // no Android imports (PadCTS v1.3.14 · PadFont v1.3.11 parity).
 // v0.6.0 — tap a failed/canceled record for the detail dialog: full sanitized reason + next action.
+// v0.6.1 — stats line (success rate · average ms), expected/actual SHA prefix summary, pending APK
+//          summary + detail copy text (PadCTS v1.3.16 · SmoothOS v0.5.5 parity).
 package dev.warage.paycal;
 
 import java.util.ArrayList;
@@ -19,8 +21,11 @@ import java.util.Map;
  *       {@link #RESULT_SPACE}(저장 공간 부족) · {@link #RESULT_SHA}(SHA-256 검증 실패) ·
  *       {@link #RESULT_FAILED}(그 밖의 실패).</li>
  *   <li>{@link Record#atMs} — 다운로드가 끝난 시각(ms). 0 이하·{@link #MAX_TIME_MS} 초과는 손상으로 버린다.</li>
+ *   <li>v0.6.1: {@link Record#elapsedMs} — 다운로드 소요 시간(ms). 0~1시간 밖은 0(모름).</li>
  *   <li>{@link Record#file} — 성공한 검증 APK 파일 이름(정제·토큰 마스킹·{@link #MAX_FILE_CHARS} 상한).</li>
  *   <li>{@link Record#detail} — 실패·취소 사유 또는 성공 뒤 남은 상세(정제·토큰 마스킹·{@link #MAX_DETAIL_CHARS} 상한).</li>
+ *   <li>v0.6.1: {@link Record#shaExpected}/{@link Record#shaActual} — SHA-256 불일치·digest 불일치 실패의
+ *       기대/실제 SHA-256 앞 hex(최대 {@link #MAX_SHA_STORE_CHARS}자). 다른 결과는 빈 문자열.</li>
  * </ul>
  *
  * <p>{@link #append}는 새 결과를 맨 앞에 넣고 최대 3건만 JSON 배열로 직렬화한다. 모르는 결과 코드,
@@ -52,19 +57,42 @@ public final class DownloadHistory {
   public static final long MAX_TIME_MS = UpdateHistory.MAX_AT_MS;
   /** 정제 전 원문 사유의 상한(거대한 예외 메시지 방어). */
   static final int MAX_RAW_DETAIL_CHARS = 2048;
+  /** v0.6.1: 실패 상세에 보여 줄 기대/실제 SHA-256 앞 hex 자릿수. */
+  public static final int SHA_PREFIX_CHARS = 8;
+  /** v0.6.1: 저장하는 기대/실제 SHA-256 hex 최대 자릿수. */
+  public static final int MAX_SHA_STORE_CHARS = 16;
 
   /** 다운로드 결과 한 건. */
   public static final class Record {
     public final String result;
     public final long atMs;
+    /** v0.6.1: 다운로드 소요 시간(ms) — 0은 모름. */
+    public final long elapsedMs;
     public final String file;
     public final String detail;
+    /** v0.6.1: SHA-256 불일치·digest 불일치 실패의 기대/실제 SHA-256 앞 hex(최대 16자), 아니면 빈 문자열. */
+    public final String shaExpected;
+    public final String shaActual;
 
     public Record(String result, long atMs, String file, String detail) {
+      this(result, atMs, 0L, file, detail, "", "");
+    }
+
+    /** v0.6.1: 소요 시간(ms)을 함께 저장하는 기록(기존 4인자 기록은 elapsedMs 0 = 모름). */
+    public Record(String result, long atMs, long elapsedMs, String file, String detail) {
+      this(result, atMs, elapsedMs, file, detail, "", "");
+    }
+
+    /** v0.6.1: 소요 시간과 기대/실제 SHA-256 앞 hex까지 담는 기록. */
+    public Record(String result, long atMs, long elapsedMs, String file, String detail,
+        String shaExpected, String shaActual) {
       this.result = normalizeResult(result);
       this.atMs = atMs;
+      this.elapsedMs = UpdateHistory.cleanElapsed(elapsedMs);
       this.file = cleanFile(file);
       this.detail = cleanDetail(detail);
+      this.shaExpected = cleanSha(shaExpected);
+      this.shaActual = cleanSha(shaActual);
     }
   }
 
@@ -116,6 +144,89 @@ public final class DownloadHistory {
     int end = maxChars - 1;
     if (end > 0 && Character.isHighSurrogate(s.charAt(end - 1))) end--;
     return s.substring(0, end).trim() + "\u2026";
+  }
+
+  /** v0.6.1: SHA-256 앞 hex 정리 — hex 숫자만 소문자로 남기고 {@link #MAX_SHA_STORE_CHARS}자 상한. 없으면 빈 문자열. */
+  public static String cleanSha(String raw) {
+    if (raw == null) return "";
+    StringBuilder b = new StringBuilder(MAX_SHA_STORE_CHARS);
+    for (int i = 0; i < raw.length() && b.length() < MAX_SHA_STORE_CHARS; i++) {
+      char c = Character.toLowerCase(raw.charAt(i));
+      if ((c >= '0' && c <= '9') || (c >= 'a' && c <= 'f')) b.append(c);
+    }
+    return b.toString();
+  }
+
+  /** v0.6.1: SHA-256 앞부분 요약 — 앞 {@link #SHA_PREFIX_CHARS}자 hex + {@code …}. 없으면 빈 문자열. */
+  public static String shaPrefix(String raw) {
+    String hex = cleanSha(raw);
+    if (hex.isEmpty()) return "";
+    return hex.substring(0, Math.min(SHA_PREFIX_CHARS, hex.length())) + "\u2026";
+  }
+
+  /**
+   * v0.6.1 (SmoothOS v0.5.5 parity): 기대/실제 SHA-256 앞부분 비교 한 줄
+   * {@code SHA 기대 01234567… · 실제 fedcba98…}. 어느 한쪽이 없으면 빈 문자열(반쪽 줄을 보여 주지 않는다).
+   */
+  public static String shaSummaryLine(String expected, String actual) {
+    String e = shaPrefix(expected);
+    String a = shaPrefix(actual);
+    if (e.isEmpty() || a.isEmpty()) return "";
+    return "SHA 기대 " + e + " · 실제 " + a;
+  }
+
+  /** v0.6.1: 이 기록의 기대/실제 SHA 요약 줄(없으면 빈 문자열). */
+  public static String shaLine(Record rec) {
+    if (rec == null) return "";
+    return shaSummaryLine(rec.shaExpected, rec.shaActual);
+  }
+
+  /**
+   * v0.6.1 (PadCTS v1.3.16 parity): 최근 다운로드 기록의 성공률·평균 소요 시간 한 줄 —
+   * {@code 최근 3건 중 성공 1건 (33%) · 평균 447 ms}. 성공은 {@code ok} 결과만 세고 취소·실패는 전체에만 든다.
+   * 평균은 소요 시간(ms)이 있는 기록만으로 내고 하나도 없으면 성공률 문장만 보여 준다. 빈 목록·null은 빈 문자열.
+   */
+  public static String statsLine(List<Record> records) {
+    if (records == null) return "";
+    int total = 0;
+    int ok = 0;
+    int timed = 0;
+    long sum = 0L;
+    for (Record r : records) {
+      if (r == null) continue;
+      if (total >= MAX_RECORDS) break;
+      total++;
+      if (RESULT_OK.equals(r.result)) ok++;
+      long e = UpdateHistory.cleanElapsed(r.elapsedMs);
+      if (e > 0L) {
+        sum += e;
+        timed++;
+      }
+    }
+    if (total == 0) return "";
+    int pct = (int) Math.round(ok * 100.0 / total);
+    if (pct < 0) pct = 0;
+    if (pct > 100) pct = 100;
+    String rate = "최근 " + total + "건 중 성공 " + ok + "건 (" + pct + "%)";
+    if (timed == 0) return rate;
+    long avg = Math.round((double) sum / timed);
+    if (avg < 0L) avg = 0L;
+    return rate + " · 평균 " + String.format(Locale.ROOT, "%,d", avg) + " ms";
+  }
+
+  /**
+   * v0.6.1: 대기 APK 요약 한 줄 — {@code 받아 둔 업데이트 파일 · PayCal-0.6.1.apk · 9.99 MB · SHA-256 036d5a48…}.
+   * 이름이 없으면 빈 문자열. 용량은 십진 KB/MB/GB({@link AppUpdater#formatBytes(long)}), SHA는 64-hex일 때만
+   * 짧게 요약한다.
+   */
+  public static String pendingSummary(String name, long sizeBytes, String sha256) {
+    String file = cleanFile(name);
+    if (file.isEmpty()) return "";
+    StringBuilder sb = new StringBuilder("받아 둔 업데이트 파일 · ").append(file);
+    if (sizeBytes > 0L) sb.append(" · ").append(AppUpdater.formatBytes(sizeBytes));
+    String sha = AppUpdater.isSha256Hex(sha256) ? AppUpdater.shortSha(sha256.trim().toLowerCase(Locale.ROOT)) : "";
+    if (!sha.isEmpty()) sb.append(" · SHA-256 ").append(sha);
+    return sb.toString();
   }
 
   /** 결과 코드의 짧은 한국어 이름 — 성공 · 취소 · 실패. 모르는 코드는 빈 문자열. */
@@ -171,6 +282,16 @@ public final class DownloadHistory {
     return !r.isEmpty() && !RESULT_OK.equals(r);
   }
 
+  /**
+   * v0.6.1: 상세 다이얼로그를 열 수 있는 기록인지 — 실패·취소 기록(v0.6.0) 또는 받아 둔 대기 APK가 있을 때의
+   * 성공 기록. 대기 APK 정보와 [파일 지우기가 들어가는 성공 상세의 진입 조건이다.
+   */
+  public static boolean detailOpenable(Record rec, boolean hasPendingApk) {
+    if (rec == null) return false;
+    if (tappable(rec)) return true;
+    return hasPendingApk && RESULT_OK.equals(normalizeResult(rec.result));
+  }
+
   /** v0.6.0: 결과의 사람이 읽는 이름 — 성공 · 취소 · 실패(분류: 저장 공간 부족 / SHA-256 검증 실패 / 오프라인 / HTTP 403 / 시간 초과). */
   public static String resultDetail(Record rec) {
     if (rec == null) return "";
@@ -221,6 +342,7 @@ public final class DownloadHistory {
    * v0.6.0: 실패·취소 기록 줄을 탭했을 때 보여 줄 다이얼로그 본문 — 시각·결과·파일(있으면),
    * 정제된 사유 전문(저장 상한 200자, 토큰 마스킹 포함), 그리고 분류별 다음 행동.
    * 취소 사유가 기술 문자열(interrupted)뿐이면 사람이 읽는 문장으로 바꾼다.
+   * v0.6.1: 기대/실제 SHA-256 앞부분 요약({@link #shaSummaryLine})을 사유 뒤에 붙인다.
    */
   public static String detailMessage(Record rec, String timeText) {
     if (rec == null) return "";
@@ -229,15 +351,31 @@ public final class DownloadHistory {
     sb.append("시각 · ").append(t.isEmpty() ? "알 수 없음" : t);
     String detailName = resultDetail(rec);
     if (!detailName.isEmpty()) sb.append("\n결과 · ").append(detailName);
+    if (rec.elapsedMs > 0L) sb.append("\n소요 시간 · ").append(String.format(Locale.ROOT, "%,d", rec.elapsedMs)).append(" ms");
     if (!rec.file.isEmpty()) sb.append("\n파일 · ").append(rec.file);
     if (RESULT_OK.equals(normalizeResult(rec.result))) {
       sb.append("\n\nSHA-256 검증까지 끝난 업데이트 파일이에요.");
       return sb.toString();
     }
     sb.append("\n\n사유\n").append(reasonText(rec));
+    String shaLine = shaLine(rec);
+    if (!shaLine.isEmpty()) sb.append("\n").append(shaLine);
     String next = nextAction(rec);
     if (!next.isEmpty()) sb.append("\n\n다음 행동\n").append(next);
     return sb.toString();
+  }
+
+  /**
+   * v0.6.1: 상세 본문에 받아 둔 대기 APK 요약을 붙인 버전 — 이름·용량·SHA-256 요약
+   * ({@link #pendingSummary})을 본문 끝에 한 블록으로 더한다. 대기 APK가 없으면 기존 본문 그대로.
+   */
+  public static String detailMessage(Record rec, String timeText, String pendingName,
+      long pendingSizeBytes, String pendingSha256) {
+    String base = detailMessage(rec, timeText);
+    if (base.isEmpty()) return "";
+    String pending = pendingSummary(pendingName, pendingSizeBytes, pendingSha256);
+    if (pending.isEmpty()) return base;
+    return base + "\n\n" + pending;
   }
 
   /** v0.6.0: 상세 다이얼로그의 사유 문장 — 취소는 기술 문자열 대신 사람이 읽는 문장, 빈 사유는 안내 문장. */
@@ -260,6 +398,22 @@ public final class DownloadHistory {
     if (rec == null) return "";
     String line = line(rec, timeText);
     return tappable(rec) ? line + ". 탭하여 시각·결과·사유와 다음 행동을 자세히 봅니다" : line;
+  }
+
+  /** v0.6.1: 길게 누르면 상세 내용을 복사하는 줄의 TalkBack 안내 문장. */
+  public static final String LONG_PRESS_COPY_HINT = "길게 눌러 상세 내용을 복사합니다";
+
+  /**
+   * v0.6.1 (PadCTS v1.3.16 parity): 상세를 열 수 있는 줄의 TalkBack 설명 —
+   * {@link #detailA11y(Record, String)}에 길게 누르기 복사 안내를 덧붙인다. 열 수 없는 줄은 줄 그대로.
+   */
+  public static String rowA11y(Record rec, String timeText, boolean hasPendingApk) {
+    if (rec == null) return "";
+    if (!detailOpenable(rec, hasPendingApk)) return line(rec, timeText);
+    String base = tappable(rec)
+        ? detailA11y(rec, timeText)
+        : line(rec, timeText) + ". 탭하여 받아 둔 업데이트 파일을 자세히 봅니다";
+    return base + ". " + LONG_PRESS_COPY_HINT;
   }
 
   /**
@@ -287,14 +441,22 @@ public final class DownloadHistory {
         if (!(atVal instanceof Long)) continue;
         long at = (Long) atVal;
         if (at <= 0L || at > MAX_TIME_MS) continue;
+        // v0.6.1: 소요 시간(ms)은 JSON 정수(Long)만 — 없거나 손상돼도 기록 자체는 살리고 0(모름)으로 둔다.
+        Object msVal = m.get("ms");
+        long elapsed = msVal instanceof Long ? UpdateHistory.cleanElapsed((Long) msVal) : 0L;
         Object fileVal = m.get("file");
         Object detailVal = m.get("detail");
+        Object shaWantVal = m.get("shaWant");
+        Object shaGotVal = m.get("shaGot");
         out.add(
             new Record(
                 result,
                 at,
+                elapsed,
                 fileVal instanceof String ? (String) fileVal : "",
-                detailVal instanceof String ? (String) detailVal : ""));
+                detailVal instanceof String ? (String) detailVal : "",
+                shaWantVal instanceof String ? (String) shaWantVal : "",
+                shaGotVal instanceof String ? (String) shaGotVal : ""));
       }
     } catch (RuntimeException e) {
       return new ArrayList<>();
@@ -307,41 +469,51 @@ public final class DownloadHistory {
    * 범위 밖 시각(0 이하·2100년 이후)은 저장하지 않고 이전 기록만 남긴다. 손상된 이전 값은 무시한다.
    */
   public static String append(String raw, String result, long atMs, String file, String detail) {
+    return append(raw, result, atMs, 0L, file, detail, "", "");
+  }
+
+  /** v0.6.1: 소요 시간(ms)까지 저장하는 append(기대/실제 SHA 없음). */
+  public static String append(String raw, String result, long atMs, long elapsedMs, String file, String detail) {
+    return append(raw, result, atMs, elapsedMs, file, detail, "", "");
+  }
+
+  /** v0.6.1: 소요 시간과 기대/실제 SHA-256 앞 hex까지 저장하는 append. */
+  public static String append(String raw, String result, long atMs, long elapsedMs, String file, String detail,
+      String shaExpected, String shaActual) {
     List<Record> prev = parse(raw);
     List<Record> all = new ArrayList<>(MAX_RECORDS);
     String res = normalizeResult(result);
     if (!res.isEmpty() && atMs > 0L && atMs <= MAX_TIME_MS) {
-      all.add(new Record(res, atMs, file, detail));
+      all.add(new Record(res, atMs, elapsedMs, file, detail, shaExpected, shaActual));
     }
     for (Record r : prev) {
       if (all.size() >= MAX_RECORDS) break;
       if (r != null) all.add(r);
     }
     if (all.isEmpty()) return "";
+    String json = toJson(all);
+    // 정제 덕분에 3건은 4 KB 안에 들어가지만, 예외적으로 넘치면 오래된 기록부터 떨어뜨린다.
+    while (json.length() > MAX_RAW_CHARS && all.size() > 1) {
+      all.remove(all.size() - 1);
+      json = toJson(all);
+    }
+    return json.length() <= MAX_RAW_CHARS ? json : "";
+  }
+
+  /** v0.6.1: 기록 목록을 저장용 JSON 배열로 바꾸는 한 곳 — 모든 필드를 여기서만 직렬화한다. */
+  private static String toJson(List<Record> all) {
     List<Map<String, Object>> list = new ArrayList<>(all.size());
     for (Record r : all) {
       Map<String, Object> m = new LinkedHashMap<>();
       m.put("result", r.result);
       m.put("at", r.atMs);
+      m.put("ms", r.elapsedMs);
       m.put("file", r.file);
       m.put("detail", r.detail);
+      m.put("shaWant", r.shaExpected);
+      m.put("shaGot", r.shaActual);
       list.add(m);
     }
-    String json = Json.value(list);
-    // 정제 덕분에 3건은 4 KB 안에 들어가지만, 예외적으로 넘치면 오래된 기록부터 떨어뜨린다.
-    while (json.length() > MAX_RAW_CHARS && all.size() > 1) {
-      all.remove(all.size() - 1);
-      list.clear();
-      for (Record r : all) {
-        Map<String, Object> m = new LinkedHashMap<>();
-        m.put("result", r.result);
-        m.put("at", r.atMs);
-        m.put("file", r.file);
-        m.put("detail", r.detail);
-        list.add(m);
-      }
-      json = Json.value(list);
-    }
-    return json.length() <= MAX_RAW_CHARS ? json : "";
+    return Json.value(list);
   }
 }

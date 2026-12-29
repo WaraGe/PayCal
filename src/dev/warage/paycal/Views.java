@@ -1124,6 +1124,14 @@ final class Views {
    * 오른쪽 「›」 안내, TalkBack 설명(contentDescription). 누르면 오류 사유 전문과 다음 행동 안내 다이얼로그를 연다.
    */
   static void historyTap(TextView row, String a11y, Runnable onClick) {
+    historyTap(row, a11y, onClick, null);
+  }
+
+  /**
+   * v0.6.1 (PadCTS v1.3.16 parity): {@link #historyTap(TextView, String, Runnable)}에 선택적 길게 누르기 동작을
+   * 더한다(실패 상세 복사). 48dp 터치·리플·TalkBack 설명은 그대로이고, {@code onLongClick}이 null이면 예전과 같다.
+   */
+  static void historyTap(TextView row, String a11y, Runnable onClick, Runnable onLongClick) {
     if (row == null || onClick == null) return;
     Context c = row.getContext();
     row.setText(row.getText() + "  \u203a");
@@ -1140,6 +1148,14 @@ final class Views {
     row.setFocusable(true);
     if (a11y != null && !a11y.isEmpty()) row.setContentDescription(a11y);
     row.setOnClickListener(v -> onClick.run());
+    if (onLongClick != null) {
+      row.setLongClickable(true);
+      row.setOnLongClickListener(
+          v -> {
+            onLongClick.run();
+            return true;
+          });
+    }
   }
 
   /**

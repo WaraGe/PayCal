@@ -8,7 +8,11 @@
 
 Record shifts on a calendar to estimate wages, allowances, deductions and take-home pay for each workplace in South Korea.
 
-Current version: **v0.6.0** (`versionCode 60`)
+Current version: **v0.6.1** (`versionCode 61`)
+
+**New in v0.6.1**: A **success rate · average duration** line (`최근 3건 중 성공 1건 (33%) · 평균 447 ms`) now sits under the recent download history, and the same statistic is included as the `다운로드 통계:` line in the `[진단 복사]` / `[진단 공유]` report. The failure detail dialog and download history rows gain **[복사]** (long-pressing a row copies the same body), and SHA-256 mismatch failures show a masked **`SHA 기대 01234567… · 실제 fedcba98…`** prefix summary. When a pending APK is waiting, tapping a success row shows its **name · size · SHA-256 summary** and offers **[파일 지우기]**. The Settings tab gains **[도움말 모두 접기]** to collapse all 25 open `help.*` help panels at once and clean orphan keys. No new permissions (still 2) · pure `#FFFFFF`/`#000000` backgrounds · clear crystal-glass tab bar unchanged.
+
+**Also in v0.6.1**: Cross patches — the download stats line, failure-detail copy and SHA prefix summary from PadCTS v1.3.16 · SmoothOS v0.5.5, plus `CANCEL_LOCK` / `DOWNLOAD_HISTORY_LOCK` / a single `finishedAt` timestamp. Audit fixes — a cancel request wiped by the flag reset right after a download starts, a concurrent record append resurrecting cleared download history, and a SHA-256 mismatch losing its expected/actual digests.
 
 **New in v0.6.0**: The open state of a section's `ⓘ` help is remembered across screen recreation and tab changes (with a `help.*` allow-list cleanup). Tapping a **failed or canceled row in the recent download history** opens a dialog with the time, result, file, the full cleaned reason (up to 200 characters) and a per-class next step, plus a **[Download again]** shortcut. While an update downloads, a **solid horizontal progress bar** appears under the progress row (determinate 0–100%, indeterminate while the total is unknown, hidden on cancel, completion or failure). A late [Cancel download] no longer opens the install screen by itself, and a stale worker's `finally` can no longer clear a newer download's cancel state. Still zero new permissions (2 total), pure `#FFFFFF`/`#000000` backgrounds and the clear crystal-glass bottom bar.
 
@@ -34,8 +38,8 @@ Current version: **v0.6.0** (`versionCode 60`)
 
 <div align="left">
 
-- Releases: <https://github.com/WaraGe/PayCal/releases/latest> — `PayCal-0.6.0.apk` and `PayCal-0.6.0.apk.sha256`
-- Release notes: [docs/releases/v0.6.0.md](docs/releases/v0.6.0.md)
+- Releases: <https://github.com/WaraGe/PayCal/releases/latest> — `PayCal-0.6.1.apk` and `PayCal-0.6.1.apk.sha256`
+- Release notes: [docs/releases/v0.6.1.md](docs/releases/v0.6.1.md)
 - Verify SHA-256 before installing. Signature: APK Signature Scheme v3 only (minSdk 28).
 
 </div>
@@ -112,7 +116,7 @@ Requirements: JDK 17, Android SDK platform 35 + build-tools 35.0.0 (`aapt2`, `d8
 
 ```bash
 ./build.sh                 # → paycal-unsigned.apk (uses ANDROID_HOME or /workspace/.cache/toolchain/sdk)
-sh tests/run-tests.sh      # desktop JVM unit tests (3,357 checks)
+sh tests/run-tests.sh      # desktop JVM unit tests (3,378 checks)
 ```
 
 </div>
@@ -126,7 +130,7 @@ set -a; . /workspace/paycal-keystore/keystore.env; set +a
 apksigner sign --ks "$PAYCAL_KEYSTORE" --ks-type JKS --ks-key-alias "$PAYCAL_KEY_ALIAS" \
   --ks-pass env:PAYCAL_STORE_PASS --key-pass env:PAYCAL_KEY_PASS \
   --v1-signing-enabled false --v2-signing-enabled false --v3-signing-enabled true \
-  --min-sdk-version 28 --out PayCal-0.6.0.apk paycal-unsigned.apk
+  --min-sdk-version 28 --out PayCal-0.6.1.apk paycal-unsigned.apk
 ```
 
 </div>

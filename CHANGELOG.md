@@ -1,5 +1,45 @@
 # PayCal — Changelog
 
+## v0.6.1 — 2026-12-29
+
+`versionCode 61`. **다운로드 기록 통계 한 줄(성공률·평균 소요 ms) + 실패 상세 [복사]/롱프레스 복사·SHA 기대/실제 앞부분 요약 + 다운로드 기록 상세의 대기 APK 정보·[파일 지우기] + 설정 탭 [도움말 모두 접기] + 교차 패치(PadCTS v1.3.16·SmoothOS v0.5.5 — CANCEL_LOCK·DOWNLOAD_HISTORY_LOCK·단일 finishedAt·오래된 워커 경합 점검) + 심층 감사 수정** — 최근 다운로드 기록 아래에 `최근 3건 중 성공 1건 (33%) · 평균 447 ms` 통계 한 줄이 붙고 같은 값이 `[진단 복사]`·`[진단 공유]` 본문의 `다운로드 통계:` 줄에도 들어갑니다. 실패·취소 상세 다이얼로그에는 `[복사]`(다운로드 기록 줄을 길게 눌러도 같은 masked 본문을 복사)가 추가되고, SHA-256 불일치 실패에는 저장된 기대/실제 해시의 앞 8자 요약(`SHA 기대 01234567… · 실제 fedcba98…`)이 붙습니다. 받아 둔 대기 APK가 있으면 성공 기록 줄을 탭해 이름·용량·SHA-256 요약을 보고 `[파일 지우기]`로 정리할 수 있습니다. 설정 탭에는 열어 둔 도움말 `help.*` 25개를 한 번에 접고 고아·손상 키도 정리하는 `[도움말 모두 접기]` 버튼이 생겼습니다. 취소·시작·배달 경합을 `CANCEL_LOCK`, 기록 append/지우기 경합을 `DOWNLOAD_HISTORY_LOCK`, 완료 시각을 단일 `finishedAt`으로 묶었습니다. 새 권한 0개(권한 2개 유지)·단색 `#FFFFFF`/`#000000` 배경·선명한 크리스탈 유리 하단바·아이콘 5종·서명키(v3 전용)는 그대로입니다.
+
+### 1. 다운로드 기록 상세에 대기 APK 정보 + `[파일 지우기]`
+
+- **`DownloadHistory`**: `pendingSummary(name, sizeBytes, sha256)` = `받아 둔 업데이트 파일 · PayCal-0.6.1.apk · 10.00 MB · SHA-256 036d5a483b37…`(십진 `KB`/`MB`/`GB`, 64-hex일 때만 `shortSha`, 이름은 `cleanFile`로 토큰·제어문자 정제). `detailMessage(rec, timeText, pendingName, pendingSizeBytes, pendingSha256)`가 본문 끝에 이 블록을 붙입니다(대기 APK 없으면 기존 본문 그대로). `detailOpenable(rec, hasPendingApk)` = 실패·취소(v0.6.0) 또는 대기 APK가 있을 때의 성공 기록.
+- **`UpdateCenter.pendingSizeBytes`·`deletePendingApk`**: 대기 APK 바이트 크기(심볼릭 링크·없는 파일 0)와 `[파일 지우기]`(다운로드 중 거짓, 심볼릭 링크는 링크만 삭제, 진짜 디렉터리 보존, pending prefs 제거 + `cleanupStaleApks`).
+- **`MainActivity`**: `buildUpdateCard`가 `pendingApk`를 한 번만 읽어(`pendingApkNow`) 다운로드 기록 블록과 받아 둔 업데이트 블록이 같은 값을 씁니다. `showDownloadDetail(rec, pendingName)` — 실패·취소는 `[복사] · [닫기] · [다시 받기]`, 대기 APK가 있는 성공은 `[복사] · [닫기] · [파일 지우기]` 3버튼 열. `deletePendingApkFromDetail`은 진행 중 가드·토스트·`render()`.
+- 테스트: `v061Audit` — `pendingSummary`(십진 용량·잘못된 SHA 생략·null·토큰 정제)·`detailMessage` 대기 APK 블록·`detailOpenable`·`rowA11y`·소스 계약.
+
+### 2. 설정 탭 `[도움말 모두 접기]` (`AccordionPrefs` · `MainActivity`)
+
+- **`AccordionPrefs`**: `openHelpKeys(all)`(Boolean.TRUE인 허용 `help.*`만 `HELP_KEYS` 순서)·`countOpenHelp(all)`·`helpResetKeys(all)`(남아 있는 모든 `help.*` 키 — 열림·닫힘·손상 — 와 `staleKeys`의 고아·손상 `open.*` 키를 합쳐 정렬, 허용 `open.<키>`·`lang` 등은 보존).
+- **`MainActivity.buildSettingsPage`**: 헤더 아래 `열어 둔 도움말 N개` caption + `[도움말 모두 접기]` 버튼(열린 도움이 없으면 비활성·alpha 0.45·TalkBack `열어 둔 도움말 없음`). `collapseAllHelp()`가 `helpResetKeys`만 지우고 토스트·`render()`(RuntimeException 가드).
+- 테스트: `v061Audit` — `openHelpKeys`/`countOpenHelp`/`helpResetKeys` 경계·순서·보존, 설정 화면·`collapseAllHelp` 소스 계약.
+
+### 3. 교차 패치 (PadCTS v1.3.16 · SmoothOS v0.5.5)
+
+- **다운로드 통계 한 줄**: `DownloadHistory.Record`에 `elapsedMs`(0~1시간 밖은 0), `statsLine(records)` = `최근 3건 중 성공 1건 (33%) · 평균 447 ms`(성공은 `ok`만, 평균은 소요 시간이 있는 기록만; 없으면 성공률 문장만). `UpdateHistory.diagnostics` 12인자 오버로드가 `다운로드 통계:` 줄을 `다운로드 기록` 블록 뒤·`설치 서명 키` 앞에 넣습니다(11인자 호환). `buildUpdateCard`가 기록 제목 아래 caption으로, `buildUpdateDiagnostics`가 `dlStats`를 12번째 인자로 넘깁니다.
+- **실패 상세 `[복사]` / 롱프레스 복사**: `Views.historyTap(row, a11y, onClick, onLongClick)` 오버로드(48dp·리플·TalkBack 그대로, 롱프레스는 `true` 반환). `DownloadHistory.rowA11y`에 `길게 눌러 상세 내용을 복사합니다` 안내. `MainActivity.copyDownloadDetail`(빈 본문 안내, `복사할 내용이 없거나…` 실패 토스트).
+- **SHA 기대/실제 앞부분 요약**: `AppUpdater.Sha256MismatchException`(메시지 `SHA-256 mismatch` 그대로, `expectedSha`/`actualSha` 동봉)·`fileSha256Hex` 스트리밍 해시·`DownloadResult`가 불일치 해시를 실어 `downloadVerified`가 하위 예외로 던집니다. `UpdateCenter`가 예외에서 기대/실제를 기록하고, API `digest`와 `.sha256` 자산이 둘 다 있고 다를 때도 두 앞 hex를 기록합니다. `DownloadHistory.Record.shaExpected/shaActual`(hex 소문자 최대 16자)·`shaPrefix`(앞 8자+…)·`shaSummaryLine` = `SHA 기대 01234567… · 실제 fedcba98…`을 `detailMessage` 사유 뒤에 붙입니다. JSON `ms`·`shaWant`·`shaGot` 저장·파싱(잘못된 타입은 0/빈 값, 기록은 보존).
+- **`CANCEL_LOCK` / `DOWNLOAD_HISTORY_LOCK` / 단일 `finishedAt` / 오래된 워커 `finally` 경합 점검**: `cancelDownload()`→`cancelLocked()` 잠금, `begin()`+플래그 초기화·워커 참조 등록·`deliver()`의 `DOWNLOAD.complete()`·`take()`+플래그 해제·큐 거절 reset 모두 `CANCEL_LOCK`. 기록 append와 `clearDownloadHistory`는 `DOWNLOAD_HISTORY_LOCK`. 워커는 `elapsedSince(nanoTime)`와 `System.currentTimeMillis()`를 한 번씩만 읽어 `finishedAt`을 기록하고, `finally`는 `downloadWorker == self`일 때만 참조를 해제합니다(v0.6.0 유지).
+- 테스트: `v061Audit` — `statsLine` 혼합/100%/0%/소요 없음/빈 목록/3건 상한, 12인자 진단 줄 위치·11인자 호환, SHA 정리·요약·왕복, 로컬 HTTP 서버 실동작(`Sha256MismatchException` 기대/실제, `.part`/dest 없음, 올바른 SHA 성공), 잠금·`finishedAt`·`deletePendingApk` 소스 계약.
+
+### 4. 심층 감사 — 발견·수정한 실제 버그
+
+1. **취소 요청이 다운로드 시작 직후의 플래그 초기화에 지워지던 경합** (`UpdateCenter.downloadAndVerify` 시작부): `begin()` 뒤 `downloadCancelRequested=false`·`downloadCanceling=false`를 잠금 없이 되돌려, 그 사이에 누른 `[다운로드 취소]`가 사라지고 워커가 끝까지 내려받았습니다 → 시작·초기화·`cancelDownload()`를 `CANCEL_LOCK` 하나로 묶었습니다. 테스트: `v061Audit`.
+2. **`[다운로드 기록 지우기]`와 동시 기록 append가 지운 기록을 되살리던 경합** (`UpdateCenter.recordDownloadOutcome`·`clearDownloadHistory`): 읽기-수정-쓰기와 지우기가 서로 잠금 없이 실행돼 지우기 직후 오래된 스냅샷이 다시 저장될 수 있었습니다 → `DOWNLOAD_HISTORY_LOCK`으로 함께 감쌌습니다. 테스트: `v061Audit`.
+3. **SHA-256 불일치 실패가 기대/실제 해시를 잃던 문제** (`AppUpdater.downloadAttempt`·`downloadVerified`): `IOException("SHA-256 mismatch")`만 던져 상세에 어느 파일이 왜 다른지 알 수 없었습니다 → `.part` 삭제 전에 받은 파일의 SHA-256을 한 번 계산해 `Sha256MismatchException`으로 두 해시를 실었습니다. 테스트: `v061Audit`(실동작).
+4. **기록 완료 시각을 두 번 읽던 여지** (`UpdateCenter` worker): 소요 시간과 기록 시각을 각각 다른 시점에 읽지 않도록 `elapsedMs`(단조 시계)와 `finishedAt`(한 번)을 명시적으로 넘겨 `at`과 기록이 어긋나지 않게 했습니다. 테스트: `v061Audit`.
+
+### 5. 저장·검증
+
+- JVM 단위 테스트: 기존 3,357 유지 + `v061Audit` 21개 회귀 추가 — **3,378/3,378 PASS**.
+- 매니페스트 `versionCode 61` / `versionName 0.6.1`, `AppUpdater.USER_AGENT` `PayCal/0.6.1`, `AppFacts.FEATURE_SUMMARY`, `docs/SOURCES.md` 58절, 6개 언어 README v0.6.1, `docs/releases/v0.6.1.md`.
+- 릴리스 자산 `PayCal-0.6.1.apk` **TBD bytes = TBD MB** · SHA-256 `TBD` · `.apk.sha256` 83 B — GitHub Releases `Latest` (릴리스 id `TBD`, 자산 id apk `TBD` · sha256 `TBD`).
+- 커밋 `TBD` · annotated tag `v0.6.1` 객체 `TBD`.
+- 라이브 `AppUpdater` 확인(TBD ms): `fetchLatest()` ok·tag `v0.6.1`·`isNewer("0.6.0")=true`·`isNewer("0.6.1")=false`, 실제 GitHub 302 `Location`(TBD자, `release-assets.githubusercontent.com`)·`downloadVerified` TBD B · `.part` 없음 · SHA/구조 일치. 상세 값은 `docs/releases/v0.6.1.md`와 완료 보고에 기록.
+
 ## v0.6.0 — 2026-12-29
 
 `versionCode 60`. **도움말(ⓘ) 열림 상태 기억(`help.*` 허용 목록) + 다운로드 기록 실패·취소 줄 탭 상세 다이얼로그(사유 전문·다음 행동·[다시 받기]) + 단색 가로 진행 막대(0~100% 결정적·전체 크기 모름 indeterminate·취소/완료/실패 숨김) + 교차 패치(늦은 취소 시 설치 화면 미오픈·오래된 워커 `finally` 경합 방지) + 심층 감사 수정** — 섹션 `ⓘ` 도움말을 열어 둔 상태를 화면 재생성·탭 이동 뒤에도 이어 보여 주고(허용 목록 `AccordionPrefs.HELP_KEYS` 25개 밖 `help.*`·손상 값은 정리), 최근 다운로드 기록의 실패·취소 줄을 탭(48dp·TalkBack)하면 시각·결과·파일·정제된 사유 전문(최대 200자)과 분류별 다음 행동을 다이얼로그로 보여 주며 `[다시 받기]`로 바로 다시 내려받습니다. 업데이트를 내려받는 동안 진행 줄 아래 단색 가로 진행 막대가 움직이며, 전체 크기를 모르면 indeterminate, 취소·완료·실패에는 숨겨집니다. 늦게 누른 취소가 설치 화면을 자동으로 열지 않도록 결과 배달 순간까지 취소 상태를 유지하고, 오래된 워커의 `finally`가 새 다운로드의 상태를 지우지 않게 했습니다. 새 권한 0개(권한 2개 유지)·단색 `#FFFFFF`/`#000000` 배경·선명한 크리스탈 유리 하단바·아이콘 5종·서명키(v3 전용)는 그대로입니다.

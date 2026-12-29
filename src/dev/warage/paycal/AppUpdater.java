@@ -47,7 +47,7 @@ public final class AppUpdater {
   public static final String RELEASES_DOWNLOAD_BASE =
       "https://github.com/" + REPO + "/releases/download/";
   /** User-Agent sent with every update request. */
-  public static final String USER_AGENT = "PayCal/0.6.0";
+  public static final String USER_AGENT = "PayCal/0.6.1";
   /** v0.4.6: 리다이렉트를 직접 따라갈 때 최대 홉 수 — API 확인·태그 확인·다운로드 모두 같은 상한(5홉). */
   public static final int MAX_REDIRECT_HOPS = 5;
   /**
@@ -2112,6 +2112,51 @@ public final class AppUpdater {
   }
 
   /**
+   * v0.6.1: lowercase hex SHA-256 of a regular file, streamed in 16 KB chunks (no full-file buffer).
+   * A symlink, non-file, unreadable or oversized file returns "" so the caller never reports a fake digest.
+   */
+  static String fileSha256Hex(File file) {
+    if (file == null || isSymlink(file) || !file.isFile()) return "";
+    long len = file.length();
+    if (len <= 0L || len > MAX_APK_BYTES) return "";
+    InputStream in = null;
+    try {
+      in = java.nio.file.Files.newInputStream(file.toPath(), java.nio.file.LinkOption.NOFOLLOW_LINKS);
+      MessageDigest md = MessageDigest.getInstance("SHA-256");
+      byte[] buf = new byte[16 * 1024];
+      int n;
+      int zeroReads = 0;
+      long total = 0L;
+      while ((n = in.read(buf)) != -1) {
+        if (n == 0) {
+          if (++zeroReads > 64) return "";
+          continue;
+        }
+        zeroReads = 0;
+        total += n;
+        if (total > MAX_APK_BYTES) return "";
+        md.update(buf, 0, n);
+      }
+      byte[] digest = md.digest();
+      StringBuilder sb = new StringBuilder(digest.length * 2);
+      for (byte b : digest) {
+        sb.append(Character.forDigit((b >> 4) & 0xf, 16));
+        sb.append(Character.forDigit(b & 0xf, 16));
+      }
+      return sb.toString();
+    } catch (Exception e) {
+      return "";
+    } finally {
+      if (in != null) {
+        try {
+          in.close();
+        } catch (IOException ignored) {
+        }
+      }
+    }
+  }
+
+  /**
    * v0.0.4: checks a cached pending APK on disk against the SHA-256 recorded when it was verified.
    * A file that is missing, empty, larger than {@link #MAX_APK_BYTES}, or whose bytes no longer
    * match is reported false so {@code UpdateCenter.pendingApk} can delete the corrupt file.
@@ -3416,17 +3461,41 @@ public final class AppUpdater {
     public final long bytes;
     public final int attempts;
     public final String error;
+    /** v0.6.1: SHA-256 불일치의 기대/실제 hex(최대 16자). 다른 실패는 빈 문자열. */
+    public final String shaExpected;
+    public final String shaActual;
 
     DownloadResult(boolean ok, long bytes, int attempts, String error) {
+      this(ok, bytes, attempts, error, "", "");
+    }
+
+    DownloadResult(boolean ok, long bytes, int attempts, String error, String shaExpected, String shaActual) {
       this.ok = ok;
       this.bytes = bytes;
       this.attempts = attempts;
       this.error = error == null ? "" : error;
+      this.shaExpected = shaExpected == null ? "" : shaExpected;
+      this.shaActual = shaActual == null ? "" : shaActual;
     }
 
     /** True when the failure was a full cache volume (ENOSPC / "No space left on device"). */
     public boolean isSpace() {
       return !ok && isSpaceFailure(error);
+    }
+  }
+
+  /**
+   * v0.6.1 (SmoothOS v0.5.5 parity): SHA-256 검증 불일치 — 메시지는 그대로 {@code SHA-256 mismatch}이고,
+   * 실패 상세의 {@code SHA 기대 … · 실제 …} 요약을 위해 기대/실제 해시 앞 hex를 함께 나른다.
+   */
+  public static final class Sha256MismatchException extends IOException {
+    public final String expectedSha;
+    public final String actualSha;
+
+    public Sha256MismatchException(String expectedSha, String actualSha) {
+      super("SHA-256 mismatch");
+      this.expectedSha = expectedSha == null ? "" : expectedSha;
+      this.actualSha = actualSha == null ? "" : actualSha;
     }
   }
 
@@ -3562,6 +3631,10 @@ public final class AppUpdater {
         DOWNLOAD_MAX_TRIES, THREAD_SLEEPER, CREATENEW_PART_OPENER, downloadDeadline(System.nanoTime()),
         retryListener);
     if (r.ok) return r.bytes;
+    // v0.6.1: SHA-256 불일치는 기대/실제 해시를 실은 하위 예외로 던져 실패 상세에 앞부분 요약을 붙인다.
+    if (!r.shaExpected.isEmpty() || !r.shaActual.isEmpty()) {
+      throw new Sha256MismatchException(r.shaExpected, r.shaActual);
+    }
     throw new IOException(r.error);
   }
 
@@ -3604,6 +3677,8 @@ public final class AppUpdater {
     final int tries = Math.max(1, maxTries);
     final int totalRetries = Math.max(0, tries - 1);
     String lastError = "";
+    String shaExpected = "";
+    String shaActual = "";
     for (int attempt = 1; attempt <= tries; attempt++) {
       // v0.5.7: a cancelled download stops before opening another connection.
       if (Thread.currentThread().isInterrupted()) {
@@ -3617,11 +3692,17 @@ public final class AppUpdater {
         return new DownloadResult(true, bytes, attempt, "");
       } catch (IOException e) {
         lastError = e.getMessage() == null ? e.getClass().getSimpleName() : e.getMessage();
+        // v0.6.1: a SHA-256 mismatch carries the expected/received hex for the failure detail summary.
+        if (e instanceof Sha256MismatchException) {
+          Sha256MismatchException sm = (Sha256MismatchException) e;
+          shaExpected = sm.expectedSha;
+          shaActual = sm.actualSha;
+        }
       } catch (RuntimeException e) {
         lastError = e.getMessage() == null ? e.getClass().getSimpleName() : e.getMessage();
       }
       if (isSpaceFailure(lastError) || !isRetryableDownloadError(lastError) || attempt >= tries) {
-        return new DownloadResult(false, 0L, attempt, lastError);
+        return new DownloadResult(false, 0L, attempt, lastError, shaExpected, shaActual);
       }
       long pause = downloadRetryPauseMs(attempt);
       // v0.5.6: 전체 시간 예산이 쉼을 넘지 못하면 다음 시도를 시작하지 않는다.
@@ -3769,7 +3850,11 @@ public final class AppUpdater {
         throw new IOException("short read " + total + "/" + contentLength);
       }
       if (expectedSize > 0 && total != expectedSize) throw new IOException("APK size mismatch");
-      if (!fileMatchesSha256(part, expected)) throw new IOException("SHA-256 mismatch");
+      // v0.6.1: compute the received SHA-256 once and throw Sha256MismatchException carrying both digests.
+      String gotSha = fileSha256Hex(part);
+      if (gotSha.isEmpty() || !asciiEqualsIgnoreCase(gotSha, expected)) {
+        throw new Sha256MismatchException(expected, gotSha);
+      }
       if (!apkFileIntact(part)) throw new IOException("APK integrity check failed");
       if (!part.renameTo(dest)) {
         // rename(2) replaces dest atomically on Android; fall back only if the rename refused.

@@ -5264,6 +5264,18 @@ public final class MainActivity extends Activity {
 
   private void showGlassDialog(String title, String message, String positiveLabel, String negativeLabel,
       final Runnable onPositive, final Runnable onNegative, final boolean alwaysColumn) {
+    showGlassDialog(title, message, positiveLabel, negativeLabel, onPositive, onNegative, alwaysColumn,
+        null, null);
+  }
+
+  /**
+   * v0.6.1 (PadCTS v1.3.16 parity): 같은 다이얼로그에 선택적 중립 버튼 하나({@code extraLabel} — 실패 다운로드
+   * 상세의 [복사])를 함께 둔다. 버튼이 셋이면 폭과 무관하게 버튼 열(중립 · 닫기 · 주 동작)로 쌓아 360dp·
+   * 600dp 1.15×에서 글자가 잘리지 않는다. {@code extraLabel}이 null이면 기존 2버튼 다이얼로그와 같다.
+   */
+  private void showGlassDialog(String title, String message, String positiveLabel, String negativeLabel,
+      final Runnable onPositive, final Runnable onNegative, final boolean alwaysColumn,
+      final String extraLabel, final Runnable onExtra) {
     if (!alive()) return;
     final Dialog dialog = new Dialog(this);
     dialog.requestWindowFeature(Window.FEATURE_NO_TITLE);
@@ -5299,8 +5311,14 @@ public final class MainActivity extends Activity {
     box.addView(sv);
 
     boolean twoButtons = negativeLabel != null;
-    LinearLayout row = (twoButtons && !alwaysColumn && !NarrowLayout.stackDialogButtons(getResources().getConfiguration().screenWidthDp))
+    LinearLayout row = (twoButtons && extraLabel == null && !alwaysColumn && !NarrowLayout.stackDialogButtons(getResources().getConfiguration().screenWidthDp))
         ? Views.actions(box) : Views.buttonColumn(box);
+    if (extraLabel != null) {
+      Views.button(row, extraLabel, () -> {
+        dialog.dismiss();
+        if (onExtra != null) onExtra.run();
+      });
+    }
     if (twoButtons) {
       Views.button(row, negativeLabel, () -> {
         dialog.dismiss();
@@ -5320,7 +5338,7 @@ public final class MainActivity extends Activity {
       applyDialogWindowWidth(w);
     }
     // v0.0.8: 야간/주간 모드가 바뀌면 같은 문구·같은 동작으로 새 팔레트에 다시 띄운다.
-    activateDialog(dialog, () -> showGlassDialog(title, message, positiveLabel, negativeLabel, onPositive, onNegative, alwaysColumn));
+    activateDialog(dialog, () -> showGlassDialog(title, message, positiveLabel, negativeLabel, onPositive, onNegative, alwaysColumn, extraLabel, onExtra));
   }
 
   /** 반환값이 true면 다이얼로그를 닫는다. */
@@ -9329,6 +9347,20 @@ public final class MainActivity extends Activity {
     hc.setGravity(Gravity.END);
     header.addView(hc);
 
+    // v0.6.1: 다른 탭에서 열어 둔 도움말(ⓘ) help.* 25개를 한 번에 접는 버튼 — 허용 목록 밖·손상 help.*와
+    // 고아 open.* 키도 함께 정리한다. 열어 둔 도움말이 없으면 버튼을 비활성으로 둔다.
+    final java.util.Map<String, ?> uiHelpAll = Views.prefSnapshot(getSharedPreferences("ui", MODE_PRIVATE));
+    final int openHelpCount = AccordionPrefs.countOpenHelp(uiHelpAll);
+    Views.caption(page, openHelpCount > 0
+        ? "열어 둔 도움말 " + openHelpCount + "개 · 섹션 제목 옆 ⓘ를 누르면 설명이 펼쳐집니다"
+        : "열어 둔 도움말이 없습니다 · 섹션 제목 옆 ⓘ를 누르면 설명이 펼쳐집니다");
+    LinearLayout helpRow = Views.actions(page);
+    Button collapseHelpBtn = Views.button(helpRow, "도움말 모두 접기", this::collapseAllHelp);
+    collapseHelpBtn.setEnabled(openHelpCount > 0);
+    collapseHelpBtn.setAlpha(openHelpCount > 0 ? 1f : 0.45f);
+    collapseHelpBtn.setContentDescription(openHelpCount > 0
+        ? "열어 둔 도움말 " + openHelpCount + "개 모두 접기" : "열어 둔 도움말 없음");
+
     LinearLayout groupCard = null;
     for (int i = 0; i < SettingsGroups.count(); i++) {
       final String id = SettingsGroups.idAt(i);
@@ -10918,20 +10950,35 @@ public final class MainActivity extends Activity {
     Button shareBtn = Views.button(histActions, "진단 공유", this::shareUpdateDiagnostics);
     shareBtn.setContentDescription("업데이트 확인 기록과 오류 사유·소요 시간을 다른 앱으로 공유");
 
+    // v0.6.1: 받아 둔 대기 APK 정보(이름·용량·SHA-256)를 다운로드 기록 상세에 붙이고 [파일 지우기]를 제공한다.
+    // 대기 APK 검증(pendingApk)은 카드 그리기에서 여기서 한 번만 불러 아래 받아 둔 업데이트 블록과 같은 값을 쓴다.
+    final String pendingApkNow = UpdateCenter.pendingApk(this);
+    final long pendingSizeNow = pendingApkNow.isEmpty() ? 0L : UpdateCenter.pendingSizeBytes(this, pendingApkNow);
+    final String pendingShaNow = pendingApkNow.isEmpty() ? "" : UpdateCenter.pendingSha(this);
+
     // v0.5.9 (PadCTS v1.3.14 · PadFont v1.3.11 패리티): 최근 다운로드 결과 3건(성공·취소·실패 — 시각·파일·사유).
     // 확인 기록과 별개로 남으며, 같은 줄이 [진단 복사]·[진단 공유] 본문에도 들어간다. [다운로드 기록 지우기]는
     // 확인 기록·받아 둔 업데이트를 건드리지 않는다.
     List<DownloadHistory.Record> dlHistory = UpdateCenter.downloadHistory(this);
     if (!dlHistory.isEmpty()) {
       Views.caption(card, "다운로드 기록 (최근 " + dlHistory.size() + "건)");
+      // v0.6.1 (PadCTS v1.3.16 패리티): 최근 3건 성공률·평균 소요 ms 한 줄.
+      String dlStats = DownloadHistory.statsLine(dlHistory);
+      if (!dlStats.isEmpty()) Views.caption(card, dlStats);
+      final boolean dlHasPending = !pendingApkNow.isEmpty();
       for (DownloadHistory.Record dlRec : dlHistory) {
         TextView dlRow = Views.caption(card, "• " + DownloadHistory.line(dlRec, formatCheckTime(dlRec.atMs)));
         // v0.6.0 (SmoothOS v0.5.4 패리티): 실패·취소 줄만 탭(48dp·TalkBack)해 시각·결과·파일·정제된 사유
         // 전문·분류별 다음 행동을 다이얼로그로 보고 [다시 받기]로 바로 재시도한다. 성공 줄은 캡션 그대로.
-        if (DownloadHistory.tappable(dlRec)) {
+        // v0.6.1: 받아 둔 대기 APK가 있으면 성공 줄도 탭해 이름·용량·SHA-256 요약과 [파일 지우기]를 보고,
+        // 모든 상세 줄은 길게 누르면 같은 본문을 클립보드로 복사한다(PadCTS v1.3.16 · SmoothOS v0.5.5).
+        if (DownloadHistory.detailOpenable(dlRec, dlHasPending)) {
           final DownloadHistory.Record dlDetailRec = dlRec;
-          Views.historyTap(dlRow, DownloadHistory.detailA11y(dlRec, formatCheckTime(dlRec.atMs)),
-              () -> showDownloadDetail(dlDetailRec));
+          final String dlTime = formatCheckTime(dlRec.atMs);
+          Views.historyTap(dlRow, DownloadHistory.rowA11y(dlRec, dlTime, dlHasPending),
+              () -> showDownloadDetail(dlDetailRec, pendingApkNow),
+              () -> copyDownloadDetail(DownloadHistory.detailMessage(dlDetailRec, dlTime, pendingApkNow,
+                  pendingSizeNow, pendingShaNow)));
         }
       }
       Button clearDlBtn = Views.button(Views.actions(card), "다운로드 기록 지우기", this::clearDownloadHistory);
@@ -10982,7 +11029,7 @@ public final class MainActivity extends Activity {
       if (!installedFp.isEmpty()) Views.caption(card, "설치 서명 키: " + installedFp);
     }
 
-    String pending = UpdateCenter.pendingApk(this);
+    String pending = pendingApkNow;
     // v0.5.0 pref 위생: 대기 APK가 없으면 SHA-256 펼침 상태를 지운다.
     if (pending.isEmpty()) {
       SharedPreferences uiPrefs = getSharedPreferences("ui", MODE_PRIVATE);
@@ -11127,12 +11174,53 @@ public final class MainActivity extends Activity {
   /**
    * v0.6.0 (SmoothOS v0.5.4 패리티): 실패·취소 다운로드 기록 줄을 탭했을 때 — 시각·결과·파일·정제된 사유
    * 전문(최대 200자)·분류별 다음 행동을 보여 주고 [다시 받기] 바로가기로 최신 릴리스를 다시 확인·다운로드한다.
+   * v0.6.1 (PadCTS v1.3.16 · SmoothOS v0.5.5 패리티): 받아 둔 대기 APK의 이름·용량·SHA-256 요약을 본문에
+   * 붙이고, 실패 상세엔 [복사](롱프레스와 같은 본문)를, 대기 APK가 있는 성공 상세엔 [파일 지우기]를 둔다.
    * 제목·본문은 DownloadHistory 한 곳에서 만든다.
    */
-  private void showDownloadDetail(final DownloadHistory.Record rec) {
+  private void showDownloadDetail(final DownloadHistory.Record rec, final String pendingName) {
     if (rec == null || !alive()) return;
-    showGlassDialog(DownloadHistory.detailTitle(rec), DownloadHistory.detailMessage(rec, formatCheckTime(rec.atMs)),
-        "다시 받기", "닫기", this::retryUpdateDownload, null, false);
+    final String pending = pendingName == null ? "" : pendingName;
+    final String msg = DownloadHistory.detailMessage(rec, formatCheckTime(rec.atMs), pending,
+        pending.isEmpty() ? 0L : UpdateCenter.pendingSizeBytes(this, pending),
+        pending.isEmpty() ? "" : UpdateCenter.pendingSha(this));
+    final Runnable copyDetail = () -> copyDownloadDetail(msg);
+    if (DownloadHistory.tappable(rec)) {
+      // 실패·취소: [복사] · [닫기] · [다시 받기] 3버튼 열
+      showGlassDialog(DownloadHistory.detailTitle(rec), msg, "다시 받기", "닫기",
+          this::retryUpdateDownload, null, true, "복사", copyDetail);
+    } else if (!pending.isEmpty()) {
+      // 성공 + 대기 APK: [복사] · [닫기] · [파일 지우기] 3버튼 열
+      showGlassDialog(DownloadHistory.detailTitle(rec), msg, "파일 지우기", "닫기",
+          this::deletePendingApkFromDetail, null, true, "복사", copyDetail);
+    } else {
+      showGlassDialog(DownloadHistory.detailTitle(rec), msg, "확인", null, null, null, false);
+    }
+  }
+
+  /** v0.6.1: 상세 다이얼로그의 [복사]·롱프레스가 함께 쓰는 복사 — 빈 본문은 복사하지 않고 안내한다. */
+  private void copyDownloadDetail(String text) {
+    if (text == null || text.trim().isEmpty()) {
+      toast("복사할 상세 내용이 없습니다");
+      return;
+    }
+    boolean copied = copyToClipboard(text, "PayCal 다운로드 상세");
+    toastCopied(copied, "다운로드 상세를 복사했습니다");
+  }
+
+  /**
+   * v0.6.1: 상세 다이얼로그의 [파일 지우기] — 받아 둔 대기 APK 파일과 pending 기록을 지우고 카드를 다시 그린다.
+   * 다운로드가 진행 중이면 지우지 않는다.
+   */
+  private void deletePendingApkFromDetail() {
+    if (!alive()) return;
+    if (UpdateCenter.isDownloadInFlight()) {
+      toast("다운로드 중에는 받아 둔 파일을 지울 수 없습니다");
+      return;
+    }
+    boolean deleted = UpdateCenter.deletePendingApk(this);
+    toast(deleted ? "받아 둔 업데이트 파일을 지웠습니다" : "받아 둔 업데이트 파일을 지우지 못했습니다");
+    render();
   }
 
   /**
@@ -11179,6 +11267,26 @@ public final class MainActivity extends Activity {
       ed.apply();
     } catch (RuntimeException ignored) {
     }
+  }
+
+  /**
+   * v0.6.1: 설정 탭의 [도움말 모두 접기] — 모든 help.* 키(열림·닫힘·손상 값)와 고아·손상 open.* 키를
+   * 한 번에 지우고 다시 그린다. 허용 목록의 open.<키>·언어·테마·업데이트 pref는 건드리지 않는다.
+   */
+  private void collapseAllHelp() {
+    try {
+      SharedPreferences uiPrefs = getSharedPreferences("ui", MODE_PRIVATE);
+      List<String> keys = AccordionPrefs.helpResetKeys(Views.prefSnapshot(uiPrefs));
+      if (!keys.isEmpty()) {
+        SharedPreferences.Editor ed = uiPrefs.edit();
+        for (String key : keys) ed.remove(key);
+        ed.apply();
+      }
+      toast("도움말을 모두 접었습니다");
+    } catch (RuntimeException e) {
+      toast("도움말을 접지 못했습니다");
+    }
+    render();
   }
 
   /** v0.5.1: 확인 기록 3줄만 지운다(마지막 확인 결과·최신 버전 정보는 그대로).
@@ -11232,11 +11340,14 @@ public final class MainActivity extends Activity {
       histLines.add(UpdateHistory.line(rec, formatCheckTime(rec.atMs)));
     }
     // v0.5.9: 최근 다운로드 결과 3건(성공·취소·실패 — 시각·파일·사유)도 같은 보고서에 넣는다.
+    // v0.6.1 (PadCTS v1.3.16 패리티): 성공률·평균 소요 ms 통계 한 줄도 12번째 인자로 넣는다.
+    List<DownloadHistory.Record> dlHistory = UpdateCenter.downloadHistory(this);
     List<String> dlLines = new ArrayList<>();
-    for (DownloadHistory.Record dlRec : UpdateCenter.downloadHistory(this)) {
+    for (DownloadHistory.Record dlRec : dlHistory) {
       if (dlLines.size() >= DownloadHistory.MAX_RECORDS) break;
       dlLines.add(DownloadHistory.line(dlRec, formatCheckTime(dlRec.atMs)));
     }
+    String dlStats = DownloadHistory.statsLine(dlHistory);
     // v0.5.6: 건수 배지(전체·성공·실패)와 최근 성공률 요약을 [진단 복사]·[진단 공유] 본문에 함께 넣는다.
     String report = UpdateHistory.diagnostics(cur,
         UpdateHistory.environmentLine(Build.VERSION.RELEASE, UpdateCenter.currentVersionCode(this),
@@ -11244,7 +11355,8 @@ public final class MainActivity extends Activity {
         lastLine, latestLine, apkSizeLine, pendingLine, fp, histLines,
         UpdateHistory.historySummary(histRecords),
         UpdateHistory.cancelElapsedText(UpdateCenter.lastCancelMs(this)),
-        dlLines);
+        dlLines,
+        dlStats);
     return report;
   }
 

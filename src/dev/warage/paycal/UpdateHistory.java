@@ -365,7 +365,7 @@ public final class UpdateHistory {
       String historySummary,
       String cancelElapsed) {
     return buildDiagnostics(appVersion, envLine, lastLine, latestLine, apkSizeLine, pendingLine,
-        installedFp, historyLines, historySummary, cancelElapsed, null);
+        installedFp, historyLines, historySummary, cancelElapsed, null, "");
   }
 
   /**
@@ -387,7 +387,29 @@ public final class UpdateHistory {
       String cancelElapsed,
       List<String> downloadLines) {
     return buildDiagnostics(appVersion, envLine, lastLine, latestLine, apkSizeLine, pendingLine,
-        installedFp, historyLines, historySummary, cancelElapsed, downloadLines);
+        installedFp, historyLines, historySummary, cancelElapsed, downloadLines, "");
+  }
+
+  /**
+   * v0.6.1 (PadCTS v1.3.16 parity): 최근 다운로드 통계 한 줄({@link DownloadHistory#statsLine(List)})을
+   * {@code 다운로드 통계:} 줄로 넣는 진단 본문 — {@code 다운로드 기록 (최근 N건):} 블록 바로 뒤·
+   * {@code 설치 서명 키} 앞에 둔다. 빈 값은 줄을 넣지 않는다(11인자 결과와 같다).
+   */
+  public static String diagnostics(
+      String appVersion,
+      String envLine,
+      String lastLine,
+      String latestLine,
+      String apkSizeLine,
+      String pendingLine,
+      String installedFp,
+      List<String> historyLines,
+      String historySummary,
+      String cancelElapsed,
+      List<String> downloadLines,
+      String downloadStats) {
+    return buildDiagnostics(appVersion, envLine, lastLine, latestLine, apkSizeLine, pendingLine,
+        installedFp, historyLines, historySummary, cancelElapsed, downloadLines, downloadStats);
   }
 
   private static String buildDiagnostics(
@@ -401,7 +423,8 @@ public final class UpdateHistory {
       List<String> historyLines,
       String historySummary,
       String cancelElapsed,
-      List<String> downloadLines) {
+      List<String> downloadLines,
+      String downloadStats) {
     StringBuilder sb = new StringBuilder();
     sb.append("[PayCal 업데이트 진단]");
     appendReportLine(sb, "앱", appVersion);
@@ -412,6 +435,7 @@ public final class UpdateHistory {
     appendReportLine(sb, "받아 둔 업데이트", pendingLine);
     appendReportLine(sb, "다운로드 취소", cancelElapsed);
     appendDownloadLines(sb, downloadLines);
+    appendReportLine(sb, "다운로드 통계", downloadStats);
     appendReportLine(sb, "설치 서명 키", installedFp);
     appendReportLine(sb, "확인 요약", historySummary);
     if (historyLines != null && !historyLines.isEmpty()) {
