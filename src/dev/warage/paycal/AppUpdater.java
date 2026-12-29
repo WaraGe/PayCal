@@ -47,7 +47,7 @@ public final class AppUpdater {
   public static final String RELEASES_DOWNLOAD_BASE =
       "https://github.com/" + REPO + "/releases/download/";
   /** User-Agent sent with every update request. */
-  public static final String USER_AGENT = "PayCal/0.5.2";
+  public static final String USER_AGENT = "PayCal/0.5.3";
   /** v0.4.6: 리다이렉트를 직접 따라갈 때 최대 홉 수 — API 확인·태그 확인·다운로드 모두 같은 상한(5홉). */
   public static final int MAX_REDIRECT_HOPS = 5;
   /**
@@ -92,7 +92,10 @@ public final class AppUpdater {
     public final String name;
     public final String url;
     public final long size;
-    /** API "digest" field, e.g. "sha256:ab12…"; may be null on older GitHub responses. */
+    /**
+     * API "digest" field, normalized by {@link AppUpdater#sha256Digest(String)}: a lowercase 64-hex
+     * SHA-256, or "" when the response had no digest or a non-SHA-256 algorithm (sha512: / md5: etc.).
+     */
     public final String digest;
 
     public Asset(String name, String url, long size, String digest) {
@@ -513,7 +516,11 @@ public final class AppUpdater {
           if (!isValidAssetSize(size)) continue;
         }
         String digest = str(m.get("digest"));
-        assets.add(new Asset(assetName, url, size, digest));
+        // v0.5.3 (PadFont v1.3.6·PadRemote v0.1.25·NextStop v0.1.27 교차 패치): digest는 SHA-256만 인정한다 —
+        // "sha256:<64 hex>" 또는 맨 64-hex(대소문자 무관)만 소문자 64-hex로 정규화하고, "sha512:…"·"md5:…"
+        // 처럼 다른 알고리즘이거나 길이가 틀린 값은 버린다(그 자산은 .sha256 자산으로만 검증하게 된다).
+        String digestSha = sha256Digest(digest);
+        assets.add(new Asset(assetName, url, size, digestSha == null ? "" : digestSha));
       }
     }
     return new ReleaseInfo(
@@ -899,14 +906,37 @@ public final class AppUpdater {
   }
 
   /**
-   * Resolves the expected SHA-256 hex digest: the API {@code digest} field ("sha256:…") when
-   * present, otherwise the strictly-parsed 64-hex digest from the downloaded {@code .sha256} file.
+   * v0.5.3 (PadFont v1.3.6·PadRemote v0.1.25·NextStop v0.1.27 교차 패치): GitHub API asset의 {@code digest}
+   * 값에서 SHA-256만 인정한다.
+   *
+   * <ul>
+   *   <li>{@code sha256:<64 hex>} 또는 맨 64-hex(앞뒤 공백·대소문자 무관)만 소문자 64-hex로 돌려준다.</li>
+   *   <li>{@code sha512:<128 hex>}·{@code md5:<32 hex>}처럼 다른 알고리즘이거나, 길이가 틀리거나, 앞뒤</li>
+   *   <li>말고 다른 글자가 섞인 값은 모두 null(거절)로 돌려준다. 예전처럼 다른 알고리즘의 앞 64자를
+   *       SHA-256으로 삼거나, 값이 비정상인데도 자산 크기·해시 검증에 섞이지 않게 한다.</li>
+   * </ul>
+   */
+  public static String sha256Digest(String digest) {
+    if (digest == null) return null;
+    String d = digest.trim();
+    if (d.isEmpty() || d.length() > 128) return null;
+    int colon = d.indexOf(':');
+    if (colon >= 0) {
+      if (!asciiEqualsIgnoreCase(d.substring(0, colon).trim(), "sha256")) return null;
+      d = d.substring(colon + 1).trim();
+    }
+    return isSha256Hex(d) ? d.toLowerCase(Locale.ROOT) : null;
+  }
+
+  /**
+   * Resolves the expected SHA-256 hex digest: the API {@code digest} field ("sha256:…" or a bare
+   * 64-hex value) when it is a valid SHA-256, otherwise the strictly-parsed 64-hex digest from the
+   * downloaded {@code .sha256} file. v0.5.3: non-SHA-256 digests (sha512: / md5:) are rejected.
    */
   public static String expectedSha(Asset apk, String shaFileText) {
-    if (apk != null && apk.digest != null) {
-      String d = apk.digest.trim();
-      if (d.toLowerCase(Locale.ROOT).startsWith("sha256:")) d = d.substring(7).trim();
-      if (isSha256Hex(d)) return d.toLowerCase(Locale.ROOT);
+    if (apk != null) {
+      String d = sha256Digest(apk.digest);
+      if (d != null) return d;
     }
     return parseSha256Text(shaFileText);
   }

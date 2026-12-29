@@ -1,9 +1,10 @@
 // SPDX-License-Identifier: GPL-3.0-only
-// PayCal v0.5.0 → v0.5.2 — 홈 화면 위젯(AppWidgetProvider): 이번 달 예상 실수령·급여일 D-day 요약과
+// PayCal v0.5.0 → v0.5.3 — 홈 화면 위젯(AppWidgetProvider): 이번 달 예상 실수령·급여일 D-day 요약과
 // 오늘 [정상]·[휴무] 원탭 기록. 새 권한 없이 PendingIntent(앱 내부 비공개 리시버 브로드캐스트 +
 // MainActivity 열기)만 쓴다. v0.5.1: 크기별 레이아웃 — 좁은 위젯(2×2 등)은 예상 실수령액·급여일
 // D-day만, 넓은 위젯(4×2 등)은 오늘 상태·[정상]·[휴무] 버튼·안내까지 보여 준다. v0.5.2: 마지막
-// 갱신 시각·넓은 위젯 전월 대비 한 줄, 옵션 스냅샷 경합·빈 옵션 폴백 수정.
+// 갱신 시각·넓은 위젯 전월 대비 한 줄, 옵션 스냅샷 경합·빈 옵션 폴백 수정. v0.5.3: 상태 줄 5초
+// 되돌리기 손잡이(ACTION_UNDO)·전월 대비 한 줄 증감 방향 단색 강조.
 package dev.warage.paycal;
 
 import android.app.PendingIntent;
@@ -18,6 +19,7 @@ import android.view.View;
 import android.widget.RemoteViews;
 
 import java.time.LocalDate;
+import java.time.ZoneId;
 import java.util.Map;
 
 public final class PayCalWidget extends AppWidgetProvider {
@@ -67,7 +69,15 @@ public final class PayCalWidget extends AppWidgetProvider {
     Map<String, ?> wAll = wPrefs.getAll();
     String status = SafePrefs.getString(wAll, PayWidget.KEY_STATUS_TEXT, "");
     long statusAt = SafePrefs.getLong(wAll, PayWidget.KEY_STATUS_AT, 0L);
-    return PayWidget.model(data, LocalDate.now(), status, statusAt, System.currentTimeMillis());
+    // v0.5.3: 같은 스냅샷에서 되돌리기 손잡이 상태(스냅샷·시각·날짜)를 읽어 5초 안일 때만 누를 수 있게 한다.
+    String undoPayload = SafePrefs.getString(wAll, PayWidget.KEY_UNDO, "");
+    long undoAt = SafePrefs.getLong(wAll, PayWidget.KEY_UNDO_AT, 0L);
+    String undoDate = SafePrefs.getString(wAll, PayWidget.KEY_UNDO_DATE, "");
+    LocalDate today = LocalDate.now();
+    long nowMs = System.currentTimeMillis();
+    boolean undoReady = !undoPayload.isEmpty()
+        && PayWidget.undoAvailable(undoAt, nowMs, undoDate, today);
+    return PayWidget.model(data, today, status, statusAt, nowMs, ZoneId.systemDefault(), undoReady);
   }
 
   /** v0.5.0/v0.5.1: 지금 데이터로 홈 화면 위젯을 모두 새로 그린다(위젯마다 자기 폭에 맞춰). 없으면 0. */
@@ -137,6 +147,12 @@ public final class PayCalWidget extends AppWidgetProvider {
     }
     rv.setTextViewText(R.id.widget_today, model.today);
     rv.setTextViewText(R.id.widget_compare, model.compare == null ? "" : model.compare);
+    // v0.5.3: 전월 대비 한 줄을 증감 방향에 따라 단색으로 강조한다 — 늘면 op_success, 줄면 op_danger,
+    // 같거나 기록이 없으면 중립(op_text_secondary). 그라데이션 없음. 부호(+/-)가 글자에도 있어 색만으로 구분하지 않는다.
+    int compareColor = R.color.op_text_secondary;
+    if (model.compareSign > 0) compareColor = R.color.op_success;
+    else if (model.compareSign < 0) compareColor = R.color.op_danger;
+    rv.setTextColor(R.id.widget_compare, c.getColor(compareColor));
     rv.setTextViewText(R.id.widget_updated, model.updated == null ? "" : model.updated);
     rv.setTextViewText(R.id.widget_status, model.status);
     // v0.5.1: 좁은 위젯은 예상 실수령액·D-day만 — 나머지 줄은 GONE이라 TalkBack도 숨은 글자를 읽지 않는다.
@@ -162,6 +178,10 @@ public final class PayCalWidget extends AppWidgetProvider {
     if (!compact) {
       rv.setOnClickPendingIntent(R.id.widget_btn_normal, actionPending(c, PayWidget.ACTION_NORMAL, 2));
       rv.setOnClickPendingIntent(R.id.widget_btn_off, actionPending(c, PayWidget.ACTION_OFF, 3));
+      // v0.5.3: 탭 직후 5초 안(모델 canUndo)일 때만 상태 줄을 되돌리기 손잡이로 만든다 — 새 권한 0개.
+      if (model.canUndo) {
+        rv.setOnClickPendingIntent(R.id.widget_status, actionPending(c, PayWidget.ACTION_UNDO, 4));
+      }
     }
     return rv;
   }

@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-only
-// PayCal v0.3.7 → v0.5.2 — 전월 대비 증감 한 줄 요약 (순수 Java, Android 의존 없음).
+// PayCal v0.3.7 → v0.5.3 — 전월 대비 증감 한 줄 요약 (순수 Java, Android 의존 없음).
 // v0.5.2: 위젯·홈 월 띠용 짧은 한 줄(shortLine·widgetLine)과 홈 월 띠(HomeCalendar.monthStrip) 공유.
+// v0.5.3: 증감 방향(direction) — 위젯 전월 대비 한 줄의 양수·음수 단색 강조용.
 package dev.warage.paycal;
 
 import java.util.Locale;
@@ -52,6 +53,20 @@ public final class MonthCompare {
 
     public boolean hasAnyDelta() {
       return netDelta != 0L || overtimeDelta != 0 || specialWorkDelta != 0 || workedDaysDelta != 0;
+    }
+
+    /**
+     * v0.5.3: 증감 방향 — +1(늘음) / -1(줄음) / 0(같음·기록 없음). 실수령 증감이 있으면 그 부호를,
+     * 실수령은 같고 연장·특근·근무일만 바뀌었으면 처음 다른 항목의 부호를 쓴다(위젯 색 강조용).
+     */
+    public int direction() {
+      if (!hasPrevious || !hasAnyDelta()) return 0;
+      if (netDelta > 0L) return 1;
+      if (netDelta < 0L) return -1;
+      if (overtimeDelta != 0) return overtimeDelta > 0 ? 1 : -1;
+      if (specialWorkDelta != 0) return specialWorkDelta > 0 ? 1 : -1;
+      if (workedDaysDelta != 0) return workedDaysDelta > 0 ? 1 : -1;
+      return 0;
     }
 
     /** "지난달 대비 +124,500원 (+6.4%) · 연장 +2시간 · 근무 +1일" / "지난달 기록 없음" / "지난달과 같음". */

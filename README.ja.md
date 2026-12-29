@@ -8,18 +8,18 @@
 
 カレンダーに勤務時間を記録し、韓国での給与・手当・控除額・手取りの目安を勤務先ごとに確認できます。
 
-現在のバージョン：**v0.5.2**（`versionCode 52`）· パッケージ `dev.warage.paycal` · ライセンス GPL-3.0-only
+現在のバージョン：**v0.5.3**（`versionCode 53`）· パッケージ `dev.warage.paycal` · ライセンス GPL-3.0-only
 
-**v0.5.2 の新機能**：ホーム画面ウィジェットに最終更新時刻（`12/29 18:45 갱신`）が表示され、広いウィジェット（4×2 など）には先月比の 1 行要約（`MonthCompare` — 例：`전월 +124,500원 (+6.4%)`）が付きました。更新カードには [진단 복사] の隣に OS の共有シートで同じ診断を送る [진단 공유]（共有画面を開けない場合はクリップボードに代行、新しい権限なし）と、確認履歴の成功/失敗フィルターチップ（すべて・成功・失敗、件数付き）を追加しました。クロスパッチ：`api.github.com` のダウンロードパスをこのリポジトリの `releases` のみに制限し、設定の読み取りはすべて `getAll()` + `instanceof`（`SafePrefs`）を通すので型が違う値でもクラッシュしません（SmoothOS v0.4.6 · PadRemote v0.1.24 · PadCTS v1.3.6 · PadFont v1.3.5）。メインカレンダー、ホーム画面ウィジェット、ワンタップ記録、取り消し(Undo)、入金なし確認、分割入金、週別予想給与、退職金、OCR、バックアップ、リキッドグラスの透明度設定、クリスタルガラスのタブバー、余白 5 原則、権限 2 つ、不透明ダイアログ、アイコン 5 種、単色 `#FFFFFF`/`#000000` キャンバスはそのままです。
+**v0.5.3 の新機能**：ホーム画面ウィジェットで [정상] または [휴무] を押した直後 5 秒間、状態行（`탭하여 되돌리기 · …`）を押すとその記録を元に戻せます（Undo — 新しい権限なし、連続タップ防御の時計も解除されるのですぐ再記録可能）。広いウィジェットの先月比 1 行は増減の向きに応じて単色で強調 — 増加は `op_success`、減少は `op_danger`（グラデーション 0%、+/- 記号は文字に残るので色だけに頼りません）。[진단 복사]·[진단 공유] の診断本文に `기기: Android 15 · versionCode 53 · ko-KR` の環境行を追加しました。クロスパッチ：GitHub API アセットの `digest` は `sha256:` または 64 桁 hex のみ受理し `sha512:`/`md5:` を拒否（PadFont v1.3.6 · PadRemote v0.1.25 · NextStop v0.1.27）、JSON パーサーの 64 段の深さ上限と確認失敗経路の prefs 書き込み `RuntimeException` ガードは維持・強化しました。メインカレンダー、ホーム画面ウィジェット、ワンタップ記録、取り消し(Undo)、入金なし確認、分割入金、週別予想給与、退職金、OCR、バックアップ、リキッドグラスの透明度設定、クリスタルガラスのタブバー、余白 5 原則、権限 2 つ、不透明ダイアログ、アイコン 5 種、単色 `#FFFFFF`/`#000000` キャンバスはそのままです。
 
-**v0.5.2 追加**：監査修正 — ウィジェットのサイズ変更オプションに最小幅キーがないと小さいウィジェットが広いレイアウトで描画されていた問題、ウィジェット状態の設定を 2 回読んで文面と時刻がずれる競合、`sanitizeStatus` の連続空白折りたたみが O(n²) だった問題（1 回の線形走査へ）、更新カードの直接 `uiPrefs.getBoolean` が型違いの値で `ClassCastException` して落ちる問題（`SafePrefs`）、確認履歴の `at` が 2100 年以降・無限大の値だと誤った時刻を表示していた問題、履歴を消したあとに残ったフィルターが次の記録を隠していた問題。
+**v0.5.3 追加**：監査修正 — ウィジェットの Undo で削除した記録を、古いコピーを持つ画面がダイアログ保存時に復活させていた競合（保留中の Undo を `HomeCalendar.undo` で先に適用）；記録が変わらない拒否・失敗タップでも 5 秒の連続タップ時計が動き次の正常なタップを妨げていた問題（成功タップのみ開始）；Undo 後 5 秒は同じボタンを再押しできなかった問題（Undo で時計を解除）；ウィジェット prefs の破損した Undo スナップショットを検証せず適用していた経路（`decodeUndo` で型・範囲・id を検証）；`sha512:`/`md5:` ダイジェストを明示的に拒否（`sha256Digest`）。
 
 ## ダウンロードとインストール
 
 <div align="left">
 
-- リリース：<https://github.com/WaraGe/PayCal/releases/latest> — `PayCal-0.5.2.apk` と `PayCal-0.5.2.apk.sha256`
-- リリースノート：[docs/releases/v0.5.2.md](docs/releases/v0.5.2.md)
+- リリース：<https://github.com/WaraGe/PayCal/releases/latest> — `PayCal-0.5.3.apk` と `PayCal-0.5.3.apk.sha256`
+- リリースノート：[docs/releases/v0.5.3.md](docs/releases/v0.5.3.md)
 - インストール前に SHA-256 を確認してください。署名：APK Signature Scheme v3 のみ（minSdk 28）。
 
 </div>
@@ -109,7 +109,7 @@ set -a; . /workspace/paycal-keystore/keystore.env; set +a
 apksigner sign --ks "$PAYCAL_KEYSTORE" --ks-type JKS --ks-key-alias "$PAYCAL_KEY_ALIAS" \
   --ks-pass env:PAYCAL_STORE_PASS --key-pass env:PAYCAL_KEY_PASS \
   --v1-signing-enabled false --v2-signing-enabled false --v3-signing-enabled true \
-  --min-sdk-version 28 --out PayCal-0.5.2.apk paycal-unsigned.apk
+  --min-sdk-version 28 --out PayCal-0.5.3.apk paycal-unsigned.apk
 ```
 
 </div>

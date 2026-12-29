@@ -1,5 +1,35 @@
 # PayCal — Changelog
 
+## v0.5.3 — 2026-12-29
+
+`versionCode 53`. **위젯 5초 되돌리기(Undo)·전월 대비 양수/음수 단색 강조·진단 기기 줄 + 교차 패치(digest 알고리즘 엄격 검증·JSON 깊이 64·확인 슬롯 가드) + 심층 감사 수정** — 홈 화면 위젯에서 [정상]/[휴무]를 누른 직후 5초 동안 상태 줄(`탭하여 되돌리기 · …`)을 누르면 방금 기록을 되돌립니다(새 권한 0개). 넓은 위젯의 전월 대비 1줄은 증감 방향에 따라 늘면 `op_success`·줄면 `op_danger` 단색으로 강조하고(그라데이션 0%), 진단 본문에 `기기: Android 15 · versionCode 53 · ko-KR` 한 줄을 더했습니다. GitHub API 자산 `digest`는 `sha256:` 또는 64-hex만 인정하고 `sha512:`·`md5:`를 거부합니다. 기존 기능·데이터·권한 2개·v3 전용 서명·순수 `#FFFFFF`/`#000000` 단색 배경·크리스탈 유리 하단바는 그대로입니다.
+
+### 1. 위젯 5초 되돌리기(Undo) · 전월 대비 색 강조 · 진단 기기 줄
+- **`PayWidget.ACTION_UNDO`·`UNDO_WINDOW_MS = 5000`·`undoAvailable(undoAt, now, undoDate, today)`**: [정상]/[휴무] 탭 후 5초 안, 같은 날의 기록만 되돌릴 수 있습니다(시계 역행·자정 넘김·경계 5000ms 거절).
+- **`PayWidget.handleTap` → `TapResult.undo` · `encodeUndo`/`decodeUndo` · `handleUndo` · `UndoResult`**: 성공한 탭의 `HomeCalendar.Undo`를 JSON으로 위젯 prefs(`undo_payload`·`undo_at`·`undo_date`)에 남기고, 상태 줄을 누르면 `HomeCalendar.undo`의 경합 보호를 그대로 거쳐 되돌립니다. `decodeUndo`는 타입·정수 범위(0~2879분·휴게 0~1440)·id 글자·2KB 상한을 검증해 손상 값을 거절합니다.
+- **`PayWidget.model(..., boolean undoReady)`·`Model.canUndo`**: 5초 안이고 방금 탭 안내가 떠 있을 때만 상태 줄 맨 앞에 `탭하여 되돌리기 · ` 안내를 붙이고 TalkBack 문장에도 포함합니다.
+- **`PayCalWidget`**: `loadModel`이 같은 `wPrefs.getAll()` 스냅샷에서 되돌리기 상태를 읽어 `canUndo`일 때만 `widget_status`에 `ACTION_UNDO` PendingIntent(요청 코드 4)를 겁니다. `buildViews`는 `widget_compare` 글자색을 `compareSign`에 따라 `op_success`/`op_danger`/`op_text_secondary`로 칠합니다(부호 글자 유지, 대비 라이트 5.34/6.54·다크 11.53/9.20).
+- **`MonthCompare.Summary.direction()`**: +1(늘음)·-1(줄음)·0(같음·기록 없음) — 실수령 증감 우선, 같으면 연장·특근·근무일의 첫 변동 부호.
+- **`WidgetActionReceiver`**: `ACTION_UNDO` 처리(`applyUndo`) — 성공 시 데이터 저장·dirty 표시·중복 탭 시계 해제·대기 목록(`pending_undo`) 추가·내부 브로드캐스트, 실패 시 스냅샷 삭제. 바뀐 탭에만 `KEY_LAST_TAP_MS`를 적습니다.
+- **`UpdateHistory.environmentLine`·8인자 `diagnostics` · `UpdateCenter.currentVersionCode`**: 진단 본문에 `기기: Android … · versionCode … · 언어` 한 줄(앱 줄 바로 아래). 7인자 `diagnostics`는 그대로 호환됩니다.
+
+### 2. 교차 패치 — digest 엄격 검증 · JSON 깊이 64 · 확인 슬롯 가드
+- **`AppUpdater.sha256Digest` (PadFont v1.3.6·PadRemote v0.1.25·NextStop v0.1.27)**: `sha256:<64 hex>` 또는 맨 64-hex만 소문자 64-hex로 정규화하고 `sha512:`·`md5:`·길이/문자 오류는 null로 거부합니다. `parseReleaseJson`은 자산 `digest`를 이 값으로만 저장(아니면 `""`)하고, `expectedSha`도 이 헬퍼만 씁니다.
+- **JSON 중첩 깊이 64**: `Json.Parser.MAX_DEPTH`와 `AppUpdater.JsonParser.MAX_JSON_DEPTH`가 65단계부터 예외로 거절해 `StackOverflowError`를 막습니다(회귀 테스트로 64 허용·65 거절·적대적 10만 중첩 확인).
+- **`UpdateCenter.startCheck` 실패 경로**: `!r.ok` 실패 기록 쓰기와 `catch (Throwable)` 실패 기록 쓰기 모두 `RuntimeException`을 삼켜 `CHECK.complete()`가 항상 실행됩니다 — 손상된 prefs로 확인 슬롯이 영구히 잠기지 않습니다.
+
+### 3. 발견·수정한 실제 버그
+1. **`MainActivity.mergePendingWidgetChanges`가 위젯 되돌리기(Undo) deletions를 되살림**: 화면이 들고 있던 옛 사본에 위젯이 더한 기록이 남아 있으면 다이얼로그 저장 때 다시 저장해 되돌린 기록을 되살렸습니다 → 위젯이 성공한 되돌리기를 `pending_undo`에 남기고, 합치기 전에 `HomeCalendar.undo`로 적용한 뒤 지웁니다(`reloadIfWidgetChanged`도 전체 재읽기 때 비움). 테스트: `v053Audit` 대기 목록 왕복·상한·손상 + 소스 계약.
+2. **`WidgetActionReceiver`가 실패·거절 탭에도 5초 중복 탭 시계를 걸었음**: 기록이 바뀌지 않은 탭 뒤 5초 동안 정상 탭이 "방금 눌렀습니다"로 막혔습니다 → `res.changed`인 탭에만 `KEY_LAST_TAP_MS` 기록. 테스트: 소스 계약 + `handleTap` 실패 결과.
+3. **되돌린 뒤에도 5초 동안 같은 버튼이 막힘**: undo 성공 시 `KEY_LAST_TAP_MS`를 0으로 풀어 바로 다시 기록할 수 있게 했습니다. 테스트: 소스 계약.
+4. **위젯 prefs의 손상된 되돌리기 스냅샷을 검증 없이 적용할 수 있던 경로**: `decodeUndo`가 비객체·타입 불일치·소수·범위 밖 정수·허용 밖 id·2KB 초과를 거절합니다. 테스트: `v053Audit` 손상 입력 10종.
+5. **digest 알고리즘 검증 부재**: `sha512:`·`md5:` 등 비-SHA-256 digest를 명시적으로 거부하는 `sha256Digest`를 한 곳에서 쓰도록 통일했습니다. 테스트: 허용/거절 경계 + `parseReleaseJson`·`expectedSha` 회귀.
+
+### 4. 저장·검증
+- JVM 단위 테스트: `v053Audit` 회귀 추가(합계는 완료 보고에 기록).
+- 매니페스트 `versionCode 53` / `versionName 0.5.3`, `AppUpdater.USER_AGENT` `PayCal/0.5.3`, `AppFacts.FEATURE_SUMMARY`, `docs/SOURCES.md` 50절, 6개 언어 README v0.5.3, `docs/releases/v0.5.3.md`.
+- 릴리스 자산 `PayCal-0.5.3.apk` + `.sha256` (GitHub Releases `Latest`), 용량은 십진 `KB`/`MB`/`GB`/`TB`만 사용.
+
 ## v0.5.2 — 2026-12-29
 
 `versionCode 52`. **위젯 갱신 시각·넓은 위젯 전월 대비 한 줄 + 확인 기록 성공/실패 필터·진단 공유 + 교차 패치(api.github.com releases 제한·타입 안전 pref 읽기) + 심층 감사 수정** — 홈 화면 위젯에 마지막 갱신 시각(`12/29 18:45 갱신`)이 표시되고, 넓은 위젯(4×2 등)에 전월 대비 1줄 요약(`MonthCompare` — 예: `전월 +124,500원 (+6.4%)`)이 붙습니다. 업데이트 카드에는 `[진단 복사]` 옆에 OS 공유 시트로 진단을 보내는 `[진단 공유]`(실패 시 클립보드 폴백, 새 권한 0개)와 확인 기록 성공/실패 필터 칩(전체·성공·실패·개수)을 추가했습니다. `api.github.com` 다운로드 경로는 이 저장소의 `releases`만 허용하고, 모든 설정 읽기가 `SafePrefs` 타입 검사를 거칩니다. 기존 기능·데이터·권한 2개·v3 전용 서명·순수 `#FFFFFF`/`#000000` 단색 배경·크리스탈 유리 하단바는 그대로입니다.

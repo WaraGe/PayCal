@@ -8,18 +8,18 @@
 
 在月曆記錄班次，依工作地點估算韓國的薪資、津貼、扣款和實領金額。
 
-目前版本：**v0.5.2**（`versionCode 52`）· 套件名稱 `dev.warage.paycal` · 授權 GPL-3.0-only
+目前版本：**v0.5.3**（`versionCode 53`）· 套件名稱 `dev.warage.paycal` · 授權 GPL-3.0-only
 
-**v0.5.2 新功能**：主畫面小工具顯示最後更新時間（`12/29 18:45 갱신`），寬小工具（4×2 等）新增一行上月比較（`MonthCompare` — 例：`전월 +124,500원 (+6.4%)`）。更新卡片在 [진단 복사] 旁新增 [진단 공유]，透過系統分享面板傳送同一份診斷（無法開啟分享面板時改用剪貼簿，不新增權限），並為確認記錄加入成功/失敗篩選標籤（全部·成功·失敗，顯示數量）。交叉補丁：`api.github.com` 下載路徑僅限本儲存庫的 `releases` 端點，所有設定讀取改為 `getAll()` + `instanceof`（`SafePrefs`），類型不符的值也不會造成應用程式崩潰（SmoothOS v0.4.6 · PadRemote v0.1.24 · PadCTS v1.3.6 · PadFont v1.3.5）。完整主月曆、主畫面小工具、一鍵記錄、復原(Undo)、無入帳確認、分筆入帳、每週預估、退職金、OCR、備份、液態玻璃透明度設定、清晰水晶玻璃標籤欄、五項間距規則、2 項權限、不透明對話框、5 種圖示與純色 `#FFFFFF`/`#000000` 畫布均維持不變。
+**v0.5.3 新功能**：在主畫面小工具中點擊 [정상] 或 [휴무] 後的 5 秒內，點擊狀態列（`탭하여 되돌리기 · …`）即可復原剛才的記錄（Undo — 不新增權限，並解除重複點擊冷卻，可立即重新記錄）。寬小工具的一行上月比較會依增減方向以單色強調 — 增加為 `op_success`、減少為 `op_danger`（0% 漸層，文字保留 +/- 號，不只靠顏色區分），[진단 복사]·[진단 공유] 診斷內容新增 `기기: Android 15 · versionCode 53 · ko-KR` 環境列。交叉補丁：GitHub API 資源 `digest` 僅接受 `sha256:` 或 64 位元 hex，拒絕 `sha512:`/`md5:`（PadFont v1.3.6 · PadRemote v0.1.25 · NextStop v0.1.27），JSON 解析器 64 層深度上限與檢查失敗路徑 prefs 寫入的 `RuntimeException` 保護保留並加固。完整主月曆、主畫面小工具、一鍵記錄、復原(Undo)、無入帳確認、分筆入帳、每週預估、退職金、OCR、備份、液態玻璃透明度設定、清晰水晶玻璃標籤欄、五項間距規則、2 項權限、不透明對話框、5 種圖示與純色 `#FFFFFF`/`#000000` 畫布均維持不變。
 
-**v0.5.2 補充**：稽核修正 — 小工具尺寸變更回呼的選項缺少最小寬度鍵時，小工具會以寬版面繪製；小工具狀態設定被讀取兩次，導致文字與時間戳可能來自不同寫入；`sanitizeStatus` 的連續空格折疊為 O(n²)（已改為單次線性掃描）；更新卡片兩處直接 `uiPrefs.getBoolean` 遇到類型不符的值會以 `ClassCastException` 崩潰（改用 `SafePrefs`）；確認記錄時間戳為 2100 年以後或極大數值時顯示錯誤時間；清空記錄後殘留的篩選器會隱藏下一筆記錄。
+**v0.5.3 補充**：稽核修正 — 小工具復原的記錄會被持有舊副本的介面在儲存對話框時復活（現在先透過 `HomeCalendar.undo` 套用待處理的復原）；未改變資料的拒絕/失敗點擊也會啟動 5 秒防重複冷卻並阻擋下一次有效點擊（現在僅成功點擊啟動）；復原後 5 秒內同一按鈕仍被禁止（復原會解除冷卻）；小工具設定中損壞的復原快照未經校驗即被套用（`decodeUndo` 校驗類型、範圍與 id）；明確拒絕非 SHA-256 摘要（`sha256Digest`）。
 
 ## 下載與安裝
 
 <div align="left">
 
-- Releases：<https://github.com/WaraGe/PayCal/releases/latest> — `PayCal-0.5.2.apk` 與 `PayCal-0.5.2.apk.sha256`
-- 版本說明：[docs/releases/v0.5.2.md](docs/releases/v0.5.2.md)
+- Releases：<https://github.com/WaraGe/PayCal/releases/latest> — `PayCal-0.5.3.apk` 與 `PayCal-0.5.3.apk.sha256`
+- 版本說明：[docs/releases/v0.5.3.md](docs/releases/v0.5.3.md)
 - 安裝前請驗證 SHA-256。簽章：僅 APK Signature Scheme v3（minSdk 28）。
 
 </div>
@@ -109,7 +109,7 @@ set -a; . /workspace/paycal-keystore/keystore.env; set +a
 apksigner sign --ks "$PAYCAL_KEYSTORE" --ks-type JKS --ks-key-alias "$PAYCAL_KEY_ALIAS" \
   --ks-pass env:PAYCAL_STORE_PASS --key-pass env:PAYCAL_KEY_PASS \
   --v1-signing-enabled false --v2-signing-enabled false --v3-signing-enabled true \
-  --min-sdk-version 28 --out PayCal-0.5.2.apk paycal-unsigned.apk
+  --min-sdk-version 28 --out PayCal-0.5.3.apk paycal-unsigned.apk
 ```
 
 </div>

@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0-only
-// PayCal v0.4.9 → v0.5.2 — 업데이트 확인 결과 이력(성공/실패·시각·소요 시간 ms·사유, 최신 3건) 저장·읽기와
-// 업데이트 진단 문구, 성공/실패 필터 (순수 Java, Android 의존 없음).
+// PayCal v0.4.9 → v0.5.3 — 업데이트 확인 결과 이력(성공/실패·시각·소요 시간 ms·사유, 최신 3건) 저장·읽기와
+// 업데이트 진단 문구, 성공/실패 필터, 진단 본문 기기 줄 (순수 Java, Android 의존 없음).
 package dev.warage.paycal;
 
 import java.util.ArrayList;
@@ -223,6 +223,27 @@ public final class UpdateHistory {
   }
 
   /**
+   * v0.5.3: 진단 본문에 넣는 기기 환경 한 줄 — 예: {@code Android 15 · versionCode 53 · ko-KR}.
+   * Android 버전·언어는 {@link #cleanLine(String)}로 한 줄 정제하고, versionCode가 0 이하이면 그 항목을 뺀다.
+   * 비어 있는 항목은 건너뛰고, 모두 없으면 빈 문자열이다.
+   */
+  public static String environmentLine(String androidRelease, long versionCode, String language) {
+    StringBuilder sb = new StringBuilder();
+    String release = cleanLine(androidRelease);
+    if (!release.isEmpty()) sb.append("Android ").append(release);
+    if (versionCode > 0L) {
+      if (sb.length() > 0) sb.append(" · ");
+      sb.append("versionCode ").append(versionCode);
+    }
+    String lang = cleanLine(language);
+    if (!lang.isEmpty()) {
+      if (sb.length() > 0) sb.append(" · ");
+      sb.append(lang);
+    }
+    return sb.toString();
+  }
+
+  /**
    * v0.5.1: [진단 복사] 본문 — 앱 버전·마지막 확인(성공/실패·소요 시간 ms·사유)·최신 버전·APK 크기·받아 둔
    * 업데이트·설치 서명 키·확인 기록 3줄. 빈 값 줄은 빼고, 모든 줄을 {@link #cleanLine(String)}로 정제하며
    * 전체 길이는 {@link #MAX_REPORT_CHARS} 상한(서로게이트 안전)이다.
@@ -235,9 +256,25 @@ public final class UpdateHistory {
       String pendingLine,
       String installedFp,
       List<String> historyLines) {
+    return diagnostics(appVersion, "", lastLine, latestLine, apkSizeLine, pendingLine, installedFp, historyLines);
+  }
+
+  /**
+   * v0.5.3: 기기 환경 한 줄({@link #environmentLine})을 앱 버전 바로 밑에 넣는 진단 본문. 빈 환경 줄은 뺀다.
+   */
+  public static String diagnostics(
+      String appVersion,
+      String envLine,
+      String lastLine,
+      String latestLine,
+      String apkSizeLine,
+      String pendingLine,
+      String installedFp,
+      List<String> historyLines) {
     StringBuilder sb = new StringBuilder();
     sb.append("[PayCal 업데이트 진단]");
     appendReportLine(sb, "앱", appVersion);
+    appendReportLine(sb, "기기", envLine);
     appendReportLine(sb, "마지막 확인", lastLine);
     appendReportLine(sb, "최신 버전", latestLine);
     appendReportLine(sb, "APK 크기", apkSizeLine);

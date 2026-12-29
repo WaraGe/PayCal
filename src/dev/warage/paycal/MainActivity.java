@@ -586,6 +586,8 @@ public final class MainActivity extends Activity {
     if (!SafePrefs.getBoolean(appPrefs().getAll(), PayWidget.KEY_WIDGET_DIRTY, false)) return;
     if (activeDialog != null && activeDialog.isShowing()) return;
     appPrefs().edit().putBoolean(PayWidget.KEY_WIDGET_DIRTY, false).apply();
+    // v0.5.3: 전체를 새로 읽었으니 대기 중인 위젯 되돌리기 목록도 비운다(화면 옛 사본이 이미 버려졌다).
+    widgetPrefs().edit().remove(PayWidget.KEY_PENDING_UNDO).apply();
     data = PayStore.load(storage());
     if (!payFilter.isEmpty() && data.workplace(payFilter) == null) payFilter = "";
     if (activeWorkplaceId == null || data.workplace(activeWorkplaceId) == null) {
@@ -711,6 +713,11 @@ public final class MainActivity extends Activity {
     return getSharedPreferences(PREFS_APP, Context.MODE_PRIVATE);
   }
 
+  /** v0.5.3: 위젯 상태 prefs — 화면 옛 사본과의 되돌리기 경합 대기 목록만 읽고 지운다. */
+  private SharedPreferences widgetPrefs() {
+    return getSharedPreferences(PayWidget.PREFS_WIDGET, Context.MODE_PRIVATE);
+  }
+
   private PayStore.Storage storage() {
     return new PayStore.Storage() {
       @Override
@@ -740,9 +747,22 @@ public final class MainActivity extends Activity {
    * v0.5.1 감사: 위젯 기록 변경 표시(widget_data_dirty)가 켜져 있으면 저장소의 최신 기록에서 위젯이 더한
    * 근무·휴무(그리고 [휴무]가 켠 특근 표시)를 화면의 data에 합친다. dirty 표시는 지우지 않는다 —
    * 다이얼로그가 닫힌 뒤 reloadIfWidgetChanged가 저장소를 다시 읽어 화면을 맞춘다.
+   *
+   * <p>v0.5.3 감사: 위젯 상태 줄 되돌리기(Undo)는 저장소에서 방금 더한 기록을 지운다 — 화면의 옛 data가
+   * 그 기록을 그대로 들고 있으면 그대로 저장해 되돌린 기록을 되살려 버린다. 그래서 합치기 전에 대기 중인
+   * 되돌리기 스냅샷(KEY_PENDING_UNDO)을 HomeCalendar.undo로 같은 경합 보호를 거쳐 먼저 적용한다.
    */
   private void mergePendingWidgetChanges() {
     if (!SafePrefs.getBoolean(appPrefs().getAll(), PayWidget.KEY_WIDGET_DIRTY, false)) return;
+    String pendingRaw = SafePrefs.getString(widgetPrefs().getAll(), PayWidget.KEY_PENDING_UNDO, "");
+    List<String> pending = PayWidget.pendingUndos(pendingRaw);
+    if (!pending.isEmpty()) {
+      for (String payload : pending) {
+        HomeCalendar.Undo undo = PayWidget.decodeUndo(payload);
+        if (undo != null) HomeCalendar.undo(data, undo);
+      }
+      widgetPrefs().edit().remove(PayWidget.KEY_PENDING_UNDO).apply();
+    }
     PayWidget.mergeExternal(data, PayStore.load(storage()));
   }
 
@@ -10961,8 +10981,10 @@ public final class MainActivity extends Activity {
     for (UpdateHistory.Record rec : UpdateCenter.checkHistory(this)) {
       histLines.add(UpdateHistory.line(rec, formatCheckTime(rec.atMs)));
     }
-    String report = UpdateHistory.diagnostics(cur, lastLine, latestLine, apkSizeLine,
-        pendingLine, fp, histLines);
+    String report = UpdateHistory.diagnostics(cur,
+        UpdateHistory.environmentLine(Build.VERSION.RELEASE, UpdateCenter.currentVersionCode(this),
+            Locale.getDefault().toLanguageTag()),
+        lastLine, latestLine, apkSizeLine, pendingLine, fp, histLines);
     return report;
   }
 

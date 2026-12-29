@@ -319,6 +319,21 @@ final class UpdateCenter {
     }
   }
 
+  /**
+   * v0.5.3: 설치된 앱의 versionCode(진단 본문의 기기 줄에 쓴다). 읽지 못하면 0.
+   */
+  static long currentVersionCode(Context c) {
+    try {
+      PackageManager pm = c.getPackageManager();
+      PackageInfo info = Build.VERSION.SDK_INT >= 33
+          ? pm.getPackageInfo(c.getPackageName(), PackageManager.PackageInfoFlags.of(0))
+          : pm.getPackageInfo(c.getPackageName(), 0);
+      return info.getLongVersionCode();
+    } catch (PackageManager.NameNotFoundException | RuntimeException e) {
+      return 0L;
+    }
+  }
+
   /** True when a verified APK is waiting in cache/updates to be installed. */
   static String pendingApk(Context c) {
     String name = str(c, KEY_PENDING_APK, "");
@@ -442,14 +457,19 @@ final class UpdateCenter {
               final long elapsed = now >= startedAt ? now - startedAt : 0L;
               if (!r.ok) {
                 error = r.error;
-                prefs(app)
-                    .edit()
-                    .putLong(KEY_LAST_CHECK, now)
-                    .putBoolean(KEY_LAST_OK, false)
-                    .putString(KEY_LAST_ERROR, r.error)
-                    .putLong(KEY_LAST_ELAPSED, UpdateHistory.cleanElapsed(elapsed))
-                    .putString(KEY_CHECK_HISTORY, UpdateHistory.append(str(app, KEY_CHECK_HISTORY, ""), false, now, r.error, elapsed))
-                    .apply();
+                try {
+                  prefs(app)
+                      .edit()
+                      .putLong(KEY_LAST_CHECK, now)
+                      .putBoolean(KEY_LAST_OK, false)
+                      .putString(KEY_LAST_ERROR, r.error)
+                      .putLong(KEY_LAST_ELAPSED, UpdateHistory.cleanElapsed(elapsed))
+                      .putString(KEY_CHECK_HISTORY, UpdateHistory.append(str(app, KEY_CHECK_HISTORY, ""), false, now, r.error, elapsed))
+                      .apply();
+                } catch (RuntimeException ignored) {
+                  // v0.5.3 (PadRemote v0.1.25·NextStop v0.1.27 교차 패치): 실패 기록 쓰기가 던져도 실제 사유(r.error)를
+                  // 잃거나 바깥 catch로 튀지 않게 여기서 삼킨다 — 확인 슬롯은 아래 CHECK.complete()로 항상 풀린다.
+                }
               } else {
                 final String current = currentVersion(app);
                 newer = AppUpdater.isNewer(current, r.release.version);
@@ -484,6 +504,8 @@ final class UpdateCenter {
               try {
                 // v0.4.9: 예기치 않은 런타임 예외도 실패 시각·last_ok=false·사유를 남기고,
                 // 확인 기록 3줄 이력에도 같은 결과를 더한다(성공 이력만 남아 오해를 사지 않게).
+                // v0.5.3 (PadRemote v0.1.25·NextStop v0.1.27 교차 패치): 이 실패 기록 쓰기의 RuntimeException도
+                // 여기서 삼킨다 — 밖으로 튀면 CHECK.complete()를 건너뛰어 확인 슬롯이 영구히 잠긴다.
                 prefs(app)
                     .edit()
                     .putLong(KEY_LAST_CHECK, failedAt)
