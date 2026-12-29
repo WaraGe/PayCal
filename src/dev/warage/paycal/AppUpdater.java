@@ -47,7 +47,7 @@ public final class AppUpdater {
   public static final String RELEASES_DOWNLOAD_BASE =
       "https://github.com/" + REPO + "/releases/download/";
   /** User-Agent sent with every update request. */
-  public static final String USER_AGENT = "PayCal/0.5.6";
+  public static final String USER_AGENT = "PayCal/0.5.7";
   /** v0.4.6: 리다이렉트를 직접 따라갈 때 최대 홉 수 — API 확인·태그 확인·다운로드 모두 같은 상한(5홉). */
   public static final int MAX_REDIRECT_HOPS = 5;
   /**
@@ -3433,6 +3433,15 @@ public final class AppUpdater {
     void sleep(long ms) throws InterruptedException;
   }
 
+  /**
+   * v0.5.7: retry progress notice — called right before the pause between tries with the retry being
+   * prepared ({@code 1} of {@code totalRetries}); the UPDATE card shows {@code 다시 시도 1/2}
+   * (PadFont v1.3.9 parity).
+   */
+  public interface RetryListener {
+    void onRetry(int retry, int totalRetries);
+  }
+
   /** v0.5.6: opens the .part file exclusively (tests inject an ENOSPC / Error failure). */
   interface PartOpener {
     java.nio.channels.FileChannel open(File part) throws IOException;
@@ -3535,10 +3544,29 @@ public final class AppUpdater {
   public static long downloadVerified(
       String url, File dir, String fileName, String expectedSha256, long expectedSize,
       ProgressListener listener) throws IOException {
+    return downloadVerified(url, dir, fileName, expectedSha256, expectedSize, listener, null);
+  }
+
+  /**
+   * v0.5.7: {@link #downloadVerified} with a retry-progress listener ({@code 다시 시도 1/2}).
+   * A cancelled download interrupts the worker thread: the retry pause wakes at once with
+   * {@code InterruptedException}, the body loop stops at its next chunk and the call ends with
+   * {@code IOException("interrupted")} after its {@code .part} file is removed.
+   */
+  public static long downloadVerified(
+      String url, File dir, String fileName, String expectedSha256, long expectedSize,
+      ProgressListener listener, RetryListener retryListener) throws IOException {
     DownloadResult r = downloadWithRetries(url, dir, fileName, expectedSha256, expectedSize, listener,
-        DOWNLOAD_MAX_TRIES, THREAD_SLEEPER, CREATENEW_PART_OPENER, downloadDeadline(System.nanoTime()));
+        DOWNLOAD_MAX_TRIES, THREAD_SLEEPER, CREATENEW_PART_OPENER, downloadDeadline(System.nanoTime()),
+        retryListener);
     if (r.ok) return r.bytes;
     throw new IOException(r.error);
+  }
+
+  /** v0.5.7: true when the failure text says the download was cancelled by interrupting its thread. */
+  public static boolean isInterruptError(String error) {
+    if (error == null) return false;
+    return error.toLowerCase(Locale.ROOT).contains("interrupt");
   }
 
   /**
@@ -3550,9 +3578,35 @@ public final class AppUpdater {
   static DownloadResult downloadWithRetries(
       String url, File dir, String fileName, String expectedSha256, long expectedSize,
       ProgressListener listener, int maxTries, Sleeper sleeper, PartOpener opener, long deadlineNanos) {
+    return downloadWithRetries(url, dir, fileName, expectedSha256, expectedSize, listener, maxTries,
+        sleeper, opener, deadlineNanos, null);
+  }
+
+  /**
+   * v0.5.7: the retry core with a retry-progress listener and thread-interrupt cancellation.
+   * 
+   * <ul>
+   *   <li>Before each try a cancelled worker (interrupted flag already set) stops with
+   *       {@code interrupted} — no new connection is opened.</li>
+   *   <li>Right before the pause between tries the listener is told {@code onRetry(attempt, totalRetries)}
+   *       ({@code 다시 시도 1/2}) so the UPDATE card can show it.</li>
+   *   <li>Interrupting the worker during the pause wakes {@code Thread.sleep} immediately: the flag is
+   *       restored for the caller ({@code DownloadResult.error = "interrupted"}), and the worker's
+   *       {@code finally} clears it once the result is delivered.</li>
+   * </ul>
+   */
+  static DownloadResult downloadWithRetries(
+      String url, File dir, String fileName, String expectedSha256, long expectedSize,
+      ProgressListener listener, int maxTries, Sleeper sleeper, PartOpener opener, long deadlineNanos,
+      RetryListener retryListener) {
     final int tries = Math.max(1, maxTries);
+    final int totalRetries = Math.max(0, tries - 1);
     String lastError = "";
     for (int attempt = 1; attempt <= tries; attempt++) {
+      // v0.5.7: a cancelled download stops before opening another connection.
+      if (Thread.currentThread().isInterrupted()) {
+        return new DownloadResult(false, 0L, attempt, "interrupted");
+      }
       // v0.5.6: a retry starts from zero — the progress row must not keep the previous try's bytes.
       if (attempt > 1) notifyProgress(listener, 0L, -1L);
       try {
@@ -3570,7 +3624,14 @@ public final class AppUpdater {
       long pause = downloadRetryPauseMs(attempt);
       // v0.5.6: 전체 시간 예산이 쉼을 넘지 못하면 다음 시도를 시작하지 않는다.
       if (UpdateCheck.remainingMs(deadlineNanos, System.nanoTime()) <= pause) {
-        return new DownloadResult(false, 0L, attempt, lastError.isEmpty() ? "download timeout" : lastError);
+        return new DownloadResult(false, 0L, attempt, "download timeout");
+      }
+      // v0.5.7: tell the UI which retry is about to run ("다시 시도 1/2") before the pause.
+      if (retryListener != null) {
+        try {
+          retryListener.onRetry(attempt, totalRetries);
+        } catch (RuntimeException ignored) {
+        }
       }
       try {
         if (sleeper != null) sleeper.sleep(pause);
@@ -3579,7 +3640,7 @@ public final class AppUpdater {
         return new DownloadResult(false, 0L, attempt, "interrupted");
       }
       if (UpdateCheck.expired(deadlineNanos, System.nanoTime())) {
-        return new DownloadResult(false, 0L, attempt, lastError.isEmpty() ? "download timeout" : lastError);
+        return new DownloadResult(false, 0L, attempt, "download timeout");
       }
     }
     return new DownloadResult(false, 0L, tries, lastError);
@@ -3597,6 +3658,8 @@ public final class AppUpdater {
       String url, File dir, String fileName, String expectedSha256, long expectedSize,
       ProgressListener listener, PartOpener opener, long deadlineNanos) throws IOException {
     if (url == null || url.trim().isEmpty()) throw new IOException("no url");
+    // v0.5.7: a download cancelled before this try starts opens no connection.
+    if (Thread.currentThread().isInterrupted()) throw new IOException("interrupted");
     if (dir == null || !isSafeApkName(fileName)) throw new IOException("unsafe update file name");
     if (isSymlink(dir)) throw new IOException("unsafe cache dir");
     if (!dir.isDirectory() && !dir.mkdirs()) throw new IOException("cache dir");
@@ -3663,6 +3726,8 @@ public final class AppUpdater {
           long lastEmitMs = 0L;
           boolean finalSent = false;
           while ((n = in.read(buf)) != -1) {
+            // v0.5.7: [다운로드 취소]가 워커 스레드를 interrupt하면 다음 조각에서 즉시 멈추고 .part를 지운다.
+            if (Thread.currentThread().isInterrupted()) throw new IOException("interrupted");
             // v0.5.6: 전체 시간 예산을 넘기면 느린 drip 응답이라도 끊는다.
             if (UpdateCheck.expired(deadlineNanos, System.nanoTime())) throw new IOException("download timeout");
             if (n == 0) {
@@ -3751,6 +3816,8 @@ public final class AppUpdater {
   private static HttpURLConnection openFollowingRedirects(String url, long deadlineNanos) throws IOException {
     String target = url;
     for (int hop = 0; hop < MAX_REDIRECT_HOPS; hop++) {
+      // v0.5.7: a cancelled download stops between redirect hops (no further connection).
+      if (Thread.currentThread().isInterrupted()) throw new IOException("interrupted");
       if (!isAllowedDownloadUrl(target)) throw new IOException("disallowed download url");
       long remaining = UpdateCheck.remainingMs(deadlineNanos, System.nanoTime());
       if (remaining <= 0L) throw new IOException("download timeout");

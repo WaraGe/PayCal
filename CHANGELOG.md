@@ -1,5 +1,40 @@
 # PayCal — Changelog
 
+## v0.5.7 — 2026-12-29
+
+`versionCode 57`. **다운로드 재시도 진행 안내(`다시 시도 1/2`)와 [다운로드 취소](워커 스레드 interrupt·`.part` 정리) + 위젯 5초 되돌리기 안내 만료 자동 재그리기·상태 줄 48dp 터치 + 교차 패치([진단 공유] 제목 `PayCal v0.5.7 진단`·본문 머리말·`공유 앱이 없어 복사했습니다` · `UpdateHistory` 토큰 마스킹 `maskTokens` 멱등성 · `시간 초과 (16초 예산)` 라벨) + 심층 감사 수정** — 업데이트를 다시 받는 동안 진행 줄에 `다시 시도 1/2 — 연결이 끊겨 다시 내려받는 중…`을 보여 주고, `[다운로드 취소]`는 다운로드 워커를 interrupt해 800 ms 재시도 대기를 즉시 깨우고 자기 `.part`만 지웁니다(이전 대기 APK 보존). 홈 화면 위젯은 5초 되돌리기 창이 닫히면 스스로 다시 그려 `탭하여 되돌리기`를 상태 안내로 되돌리고 상태 줄 터치 영역을 48dp로 넓혔습니다. 새 권한 0개(권한 2개 유지).
+
+### 1. 다운로드 재시도 진행 안내 + [다운로드 취소]
+- **`AppUpdater.RetryListener` · `downloadVerified(..., RetryListener)` · `downloadWithRetries(..., RetryListener)`**: 재시도 쉼 직전에 `onRetry(attempt, tries - 1)`(`다시 시도 1/2`)를 부르고, 시도 시작 전·리다이렉트 홉·본문 읽기 루프에서 `Thread.currentThread().isInterrupted()`를 확인해 취소 시 즉시 `interrupted`로 멈춥니다. `InterruptedException`이면 플래그를 복원하고 `interrupted`를 돌려줍니다. `isInterruptError(String)` 추가.
+- **`UpdateProgress.retryLine(retry, totalRetries)`**: `다시 시도 1/2 — 연결이 끊겨 다시 내려받는 중…` (범위 밖 값은 1..total 보정).
+- **`UpdateCenter.downloadThread`·`downloadCancelRequested`·`cancelDownload()`**: `[다운로드 취소]`가 워커 스레드를 `interrupt()`합니다(결과 전달 중이면 거절). 워커 `finally`에서 `Thread.interrupted()`로 플래그를 지우고 스레드 참조·취소 표시를 초기화합니다. `DownloadCallback.onRetry` 기본 메서드로 재시도 안내가 지금 화면(adopt 포함)의 콜백으로 전달됩니다.
+- **`MainActivity`**: 다운로드 중 `[다운로드 취소]` 버튼(취소 후 `취소하는 중…` 비활성·alpha 0.45·contentDescription), `downloadCallback()`이 `onRetry`에서 진행 줄을 갱신, 취소로 끝나면 오류가 아니라 `업데이트 다운로드를 취소했습니다` 안내.
+
+### 2. 위젯 되돌리기 안내 만료 처리 + 상태 줄 48dp
+- **`PayWidget.undoRefreshDelayMs` · `shouldClearUndo`**: 5초 창이 닫히기까지 남은 시간과 스냅샷 정리 여부(시계 역행·시각 0 보호).
+- **`PayCalWidget.scheduleUndoRefresh` · `expireUndoIfDue`**: 창이 닫히면 메인 `Handler`(≈5초)와 불정밀 `AlarmManager.set`(새 권한 없음)으로 앱 내부 리시버 `ACTION_UNDO_CHECK`를 깨워 `KEY_UNDO`·`KEY_UNDO_AT`·`KEY_UNDO_DATE`를 지우고 위젯을 다시 그립니다. `updateAll`·`updateOne`이 예약을 새로 겁니다. 새 탭이 들어오면 이전 예약은 새 시각으로 다시 잡힙니다.
+- **`res/layout/widget_paycal.xml`**: `widget_status`에 `minHeight="48dp"`·`center_vertical`(48dp 터치 총 3곳: 버튼 2 + 상태 줄).
+
+### 3. 교차 패치 (SmoothOS v0.5.1 · PadCTS v1.3.11 · PadFont v1.3.9)
+- **[진단 공유] 템플릿**: `UpdateHistory.diagShareSubject(version)` = `PayCal v0.5.7 진단`, `diagShareBody(version, report, filter, records)` = 머리말 `PayCal v0.5.7 업데이트 진단 · 필터 선택: … · 최근 성공률` + 빈 줄 + 마스킹된 보고서, `filterStateLine`. `EXTRA_SUBJECT`로 제목을 보내고, 공유 앱이 없으면 `공유 앱이 없어 복사했습니다`(`shareFallbackMessage`).
+- **토큰 마스킹**: `UpdateHistory.maskTokens` — GitHub 토큰(`ghp_`·`github_pat_`…), `Authorization`/`Proxy-Authorization`/`X-Api-Key`/`X-Auth-Token` 헤더 값, 홀로 나온 `Bearer <토큰>`, URL `user:pass@`, 비밀스러운 쿼리·폼 파라미터(`token`·`sig`·`X-Amz-Signature`·`X-Amz-Credential`·`key`·`password`…) 값만 `***`로 바꾸고 비밀 아닌 파라미터는 유지하며 멱등입니다. `cleanAndClip`(sanitizeError·sanitizeDetail·cleanLine)에 적용해 카드·저장 이력·진단·상세 어느 경로로도 자격 증명이 나가지 않습니다.
+- **시간 초과 예산 라벨**: `UpdateHistory.timeoutBudgetLabel()` = `시간 초과 (16초 예산)` (`UpdateCheck.TOTAL_MS / 1000`에서 읽음). `failureLabel`·`reasonLabel`·`line`·`detailTitle`·카드 `확인 실패:`·진단 `마지막 확인` 줄에 적용하고, HTTP 403·HTTP 503 원문은 그대로 둡니다.
+- **실제 GitHub 302 `Location`(서명 쿼리 ~943자) 통과 라이브 검증 유지**.
+
+### 4. 발견·수정한 실제 버그 (파일 / 원인 / 영향 / 테스트)
+1. **진행률 용량이 1024×1024 기준 MB로 표시됨** (`UpdateProgress.megabytes`): 카드의 APK 크기(`AppUpdater.formatBytes`, 십진 KB/MB)와 진행률 숫자가 서로 어긋났습니다(9.98 MB APK가 진행률에서 9.52 MB처럼 보임) → 십진 1,000,000 B = 1 MB로 바꿨습니다. 테스트: `v057Audit`.
+2. **재시도 예산 부족이 마지막 네트워크 오류로 보고됨** (`AppUpdater.downloadWithRetries`): 남은 시간이 쉼보다 짧을 때 `HTTP 503` 같은 마지막 오류를 돌려줘 사용자가 예산 소진을 알 수 없었습니다 → 항상 `download timeout`으로 끝냅니다. 테스트: `v057Audit` 로컬 503 서버(≈100ms 예산).
+3. **되돌리기 안내가 5초 뒤에도 남음** (`PayCalWidget`·`WidgetActionReceiver`): 위젯이 다음 갱신(최대 30분)까지 `탭하여 되돌리기`를 그대로 보여 주고 상태 줄 터치 영역이 글자 높이뿐이었습니다 → 만료 자동 재그리기 예약(Handler + 불정밀 Alarm)과 48dp 터치.
+4. **저장된 확인 기록·진단의 오류 사유에 자격 증명이 그대로 남을 수 있음** (`UpdateHistory`): 예외 메시지에 GitHub 토큰·Authorization 헤더·URL 자격 증명·비밀 쿼리 파라미터가 섞이면 카드·클립보드·공유로 노출됐습니다 → `maskTokens`를 정리 공통부에 적용하고 멱등성을 고정했습니다. 테스트: `v057Audit`(12종 마스킹·멱등·경로 4곳).
+5. **대기 중 취소 시 시계 역행으로 유효한 되돌리기를 지울 수 있음** (`PayWidget.shouldClearUndo`): 시계가 뒤로 가면 `undoAvailable`이 거짓이 되어 만료 처리로 스냅샷을 지웠습니다 → `now < undoAt`이면 지우지 않습니다. 테스트: `v057Audit`.
+6. **다운로드 워커가 interrupt 플래그를 들고 재사용될 수 있음** (`UpdateCenter`): 취소 후 단일 스레드 풀 작업이 interrupt 상태로 남으면 다음 작업이 바로 중단될 수 있었습니다 → 워커 `finally`에서 `Thread.interrupted()`로 지우고 같은 스레드에서 다음 작업의 플래그가 clear임을 테스트로 고정했습니다.
+7. **시간 초과 기록이 원인 예산 없이 `timeout`으로만 표시됨** (`UpdateHistory`): `(16초 예산)` 라벨을 기록 줄·상세 제목·카드·진단에 붙였습니다. 테스트: `v057Audit`.
+
+### 5. 저장·검증
+- JVM 단위 테스트 3,264 유지 + `v057Audit` 회귀 추가(완료 보고에 총계 기록).
+- 매니페스트 `versionCode 57` / `versionName 0.5.7`, `AppUpdater.USER_AGENT` `PayCal/0.5.7`, `AppFacts.FEATURE_SUMMARY`, `docs/SOURCES.md` 54절, 6개 언어 README v0.5.7, `docs/releases/v0.5.7.md`.
+- 릴리스 자산·SHA·커밋·태그·라이브 검증 값은 완료 보고와 `docs/releases/v0.5.7.md`에 실측으로 기록(용량 표기는 십진 KB/MB/GB/TB만 사용).
+
 ## v0.5.6 — 2026-12-29
 
 `versionCode 56`. **업데이트 다운로드 재시도(최대 3회·800/1,600 ms)·`.part` 안전 정리·선언 Content-Length 64 MB 사전 거부·short read 재시도·ENOSPC 즉시 중단·다운로드 전체 시간 예산 3분 + 확인 기록 요약(건수 배지·최근 성공률)을 진단 본문에 반영·소요 ms 단조 시계 + 교차 패치(UpdateCheck 시계 뺄셈 오버플로·나노초 경계·소켓 누수·Error 뒤 .part 정리) + 심층 감사 수정** — 업데이트 APK를 `cache/updates/PayCal-<버전>.apk.part`로 스트리밍하며 실패하면 800 ms → 1,600 ms 쉬고 최대 3회 다시 받습니다. 선언된 `Content-Length`가 64 MB를 넘으면 읽기 전에 거부하고, `short read`는 재시도하며, 저장 공간 부족(ENOSPC)은 첫 실패에서 멈춥니다. 다운로드 한 번은 3분 예산 안에서만 진행합니다. `[진단 복사]`·`[진단 공유]` 본문에 `확인 요약: 전체 3 · 성공 2 · 실패 1 · 최근 3건 중 성공 2건 (67%)` 줄이 추가됩니다. 새 권한 0개(권한 2개 유지).

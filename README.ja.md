@@ -8,7 +8,11 @@
 
 カレンダーに勤務時間を記録し、韓国での給与・手当・控除額・手取りの目安を勤務先ごとに確認できます。
 
-現在のバージョン：**v0.5.6**（`versionCode 56`）· パッケージ `dev.warage.paycal` · ライセンス GPL-3.0-only
+現在のバージョン：**v0.5.7**（`versionCode 57`）· パッケージ `dev.warage.paycal` · ライセンス GPL-3.0-only
+
+**v0.5.7 の新機能**：ダウンロードの再試行待ちの間、進行行に **再試行 1/2 — 接続が切れたため再ダウンロード中…** を表示し、**[ダウンロードをキャンセル]** ボタンでワーカースレッドを interrupt して 800 ms の待ちを即座に解除し、`.part` だけを削除して中止できます（以前に検証済みの APK は残ります）。ホーム画面ウィジェットは 5 秒の元に戻す時間が過ぎると自ら再描画し、「タップして元に戻す」案内を状態案内へ戻し、状態行のタッチ領域を 48dp に広げました（新しい権限なし）。**[診断を共有]** は件名 `PayCal v0.5.7 진단` とヘッダー行（選択フィルター · 最近の成功率）を付けて送り、共有できるアプリがないときは `공유 앱이 없어 복사했습니다` と案内します。履歴と診断の失敗理由は**トークンマスキング**（`maskTokens` — GitHub トークン・Authorization/Bearer・URL 認証情報・秘密クエリパラメーターのみ `***`、冪等）を通り、タイムアウトは **시간 초과 (16초 예산)** と表示します。進行率の容量も十進 `MB` に揃えました。件数バッジ・成功率・**[再確認]**・次の行動案内・カレンダー・ウィジェット・ワンタップ記録・入金なし確認・分割入金・週別予想・退職金・OCR・バックアップ・ガラス設定・クリスタルガラスタブバー・余白ルール・権限 2 つ・不透明ダイアログ・アイコン 5 種・単色キャンバスはそのままです。
+
+**v0.5.7 追加**：クロスパッチ — SmoothOS v0.5.1 · PadCTS v1.3.11 · PadFont v1.3.9 の共有テンプレート・トークンマスキング・16 秒予算ラベルを反映。監査修正 — 残り予算が短いときは最後のエラーではなく `download timeout` で終わり、進行率の 1024×1024 MB を十進 MB に変更し、ウィジェットの期限切れは時計が戻っても有効な元に戻すを消しません。
 
 **v0.5.6 の新機能**：更新 APK のダウンロードがより安定しました — `cache/updates/PayCal-<バージョン>.apk.part` へストリーミングし、**最大 3 回の再試行**（失敗後 800 ms → 1,600 ms 休止）、**宣言された Content-Length が 64 MB を超える場合は読み取り前に拒否**、**`short read` の再試行**、**空き容量不足（ENOSPC）は即座に中断**、**ダウンロード全体の時間予算 3 分**を設けました。成功・失敗にかかわらず `.part` は残らず、サイズ・SHA-256・APK 構造をすべて通過してから初めてインストール待ちファイルへ名前を変更します。**[診断をコピー]**・**[診断を共有]** の本文には**確認要約**（`全体 3 · 成功 2 · 失敗 1 · 最近 3 件中成功 2 件 (67%)`）が加わり、確認の所要時間（ms）は単調クロックで計るため端末の時計を変えても揺れません。**件数バッジ**・**最近の成功率**・**[再確認]** ボタン・次の行動案内・満杯のメインカレンダー・ホーム画面ウィジェット・ワンタップ記録・入金なし確認・分割入金・週別予想給与・退職金・OCR・バックアップ・リキッドグラス透明度設定・クリスタルガラスタブバー・余白 5 大公式・権限 2 つ・不透明ダイアログ・アイコン 5 種・単色 `#FFFFFF`/`#000000` キャンバスはそのままです。
 
@@ -18,8 +22,8 @@
 
 <div align="left">
 
-- リリース：<https://github.com/WaraGe/PayCal/releases/latest> — `PayCal-0.5.6.apk` と `PayCal-0.5.6.apk.sha256`
-- リリースノート：[docs/releases/v0.5.6.md](docs/releases/v0.5.6.md)
+- リリース：<https://github.com/WaraGe/PayCal/releases/latest> — `PayCal-0.5.7.apk` と `PayCal-0.5.7.apk.sha256`
+- リリースノート：[docs/releases/v0.5.7.md](docs/releases/v0.5.7.md)
 - インストール前に SHA-256 を確認してください。署名：APK Signature Scheme v3 のみ（minSdk 28）。
 
 </div>
@@ -109,7 +113,7 @@ set -a; . /workspace/paycal-keystore/keystore.env; set +a
 apksigner sign --ks "$PAYCAL_KEYSTORE" --ks-type JKS --ks-key-alias "$PAYCAL_KEY_ALIAS" \
   --ks-pass env:PAYCAL_STORE_PASS --key-pass env:PAYCAL_KEY_PASS \
   --v1-signing-enabled false --v2-signing-enabled false --v3-signing-enabled true \
-  --min-sdk-version 28 --out PayCal-0.5.6.apk paycal-unsigned.apk
+  --min-sdk-version 28 --out PayCal-0.5.7.apk paycal-unsigned.apk
 ```
 
 </div>

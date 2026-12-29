@@ -82,6 +82,13 @@ final class UpdateCenter {
    */
   private static final SingleFlight<DownloadCallback> DOWNLOAD = new SingleFlight<>();
   /**
+   * v0.5.7: [다운로드 취소]가 interrupt할 현재 다운로드 워커 스레드. 재시도 대기(Thread.sleep)는
+   * interrupt로 즉시 깨고, 본문 읽기 루프는 다음 조각에서 멈춘다. 워커 finally가 플래그를 지운다.
+   */
+  private static volatile Thread downloadThread;
+  /** v0.5.7: 취소 요청 표시 — 워커가 스레드를 알리기 전에 취소를 눌러도 다음 기회에 멈춘다. */
+  private static volatile boolean downloadCancelRequested;
+  /**
    * v1.1.6/v1.1.7: one release check at a time, with the same callback handover as the download. A
    * screen recreated while a manual check ran used to lose the busy state, the guard and the
    * result (dialog / error) because the result was posted to the destroyed activity's callback.
@@ -101,6 +108,32 @@ final class UpdateCenter {
     /** Called on the main thread; {@code ok} false means failure with a localized reason key. */
     void onDownloaded(
         boolean ok, String fileName, String sha256, String reasonKey, String detail);
+
+    /**
+     * v0.5.7: Called on the main thread right before the pause between download tries
+     * ({@code retry} of {@code totalRetries}) — the UPDATE card shows {@code 다시 시도 1/2}.
+     * A default so existing one-method callbacks keep working.
+     */
+    default void onRetry(int retry, int totalRetries) {}
+  }
+
+  /** v0.5.7: true when [다운로드 취소] was requested for the in-flight download. */
+  static boolean isDownloadCancelling() {
+    return downloadCancelRequested;
+  }
+
+  /**
+   * v0.5.7: [다운로드 취소] — interrupts the download worker thread so the retry pause wakes
+   * immediately (and the body loop stops at its next chunk). The worker ends with detail
+   * {@code interrupted}, removes only its own regular {@code .part} file and leaves any earlier
+   * verified APK untouched. False when no download is in flight.
+   */
+  static boolean cancelDownload() {
+    if (!DOWNLOAD.isBusy() || DOWNLOAD.isDelivering()) return false;
+    downloadCancelRequested = true;
+    Thread t = downloadThread;
+    if (t != null) t.interrupt();
+    return true;
   }
 
   /** True while a download+verify is running in this process (v1.1.5). */
@@ -626,24 +659,33 @@ final class UpdateCenter {
       DOWNLOAD.adopt(cb);
       return;
     }
+    // v0.5.7: a new download starts uncancelled. The worker thread reference is set inside run().
+    downloadCancelRequested = false;
     try {
       NET.execute(
         new Runnable() {
           @Override
           public void run() {
-            // v1.1.6: the whole task is wrapped so EVERY exit path — including an unchecked
-            // failure in asset selection, the SHA downloads or the store step — goes through
-            // deliver() once. Before, a Throwable outside the inner try never called back and
-            // left the download slot busy forever (a recreated screen showed "downloading…" and
-            // every button stayed disabled until the app was restarted).
+            // v0.5.7: [다운로드 취소] interrupts this thread; the finally below always clears the
+            // interrupt flag so the pooled single-thread executor stays reusable.
+            final Thread self = Thread.currentThread();
+            downloadThread = self;
             boolean ok = false;
             String outFile = null;
             String sha = null;
             String reasonKey = null;
             String detail = null;
             try {
-              final AppUpdater.Asset apk = AppUpdater.pickApkAsset(release, version);
-              if (apk == null || apk.url.isEmpty()) {
+              // v0.5.7: cancelled before the worker started — no connection is opened.
+              if (downloadCancelRequested) {
+                reasonKey = "update_download_failed";
+                detail = "interrupted";
+              }
+              final AppUpdater.Asset apk = downloadCancelRequested ? null : AppUpdater.pickApkAsset(release, version);
+              if (downloadCancelRequested) {
+                reasonKey = "update_download_failed";
+                detail = "interrupted";
+              } else if (apk == null || apk.url.isEmpty()) {
                 reasonKey = "update_download_failed";
                 detail = "APK asset not found";
               } else {
@@ -674,8 +716,21 @@ final class UpdateCenter {
                   long expectedSize = AppUpdater.cleanAssetSize(apk.size);
                   try {
                     // v0.5.6: .part에 받아 크기·SHA-256·APK 구조를 확인한 뒤에만 이름을 바꾼다(실패·성공 뒤 .part 없음).
+                    // v0.5.7: 재시도 대기 전에 "다시 시도 1/2"를 지금 화면의 콜백에 알려 준다(어느 화면이든 adopt된 콜백).
                     AppUpdater.downloadVerified(apk.url, UpdateProvider.updatesDir(app), fileName,
-                        expected, expectedSize, progress);
+                        expected, expectedSize, progress, (retry, totalRetries) -> {
+                          final DownloadCallback running = DOWNLOAD.peek();
+                          if (running == null) return;
+                          try {
+                            MAIN.post(new Runnable() {
+                              @Override public void run() {
+                                DownloadCallback current = DOWNLOAD.peek();
+                                if (current != null) current.onRetry(retry, totalRetries);
+                              }
+                            });
+                          } catch (RuntimeException ignored) {
+                          }
+                        });
                   } catch (IOException e) {
                     String dlError = e.getMessage() == null ? e.getClass().getSimpleName() : e.getMessage();
                     boolean shaFailed = "SHA-256 mismatch".equals(dlError);
@@ -709,6 +764,11 @@ final class UpdateCenter {
               sha = null;
               reasonKey = "update_download_failed";
               detail = t.getMessage() == null ? t.getClass().getSimpleName() : t.getMessage();
+            } finally {
+              // v0.5.7: clear the interrupt flag [다운로드 취소] set so the pooled worker stays reusable.
+              Thread.interrupted();
+              if (downloadThread == self) downloadThread = null;
+              downloadCancelRequested = false;
             }
             deliver(cb, ok, outFile, sha, reasonKey, detail);
           }
@@ -716,6 +776,8 @@ final class UpdateCenter {
     } catch (RuntimeException e) {
       // v0.5.5 감사: 다운로드 작업 큐가 거절해도 DOWNLOAD 슬롯을 끊고 실패를 전한다.
       DOWNLOAD.reset();
+      downloadCancelRequested = false;
+      downloadThread = null;
       final String msg = e.getMessage() == null ? e.getClass().getSimpleName() : e.getMessage();
       deliver(cb, false, null, null, "update_download_failed", msg);
     }

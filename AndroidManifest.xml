@@ -2,8 +2,8 @@
 <!-- SPDX-License-Identifier: GPL-3.0-only -->
 <manifest xmlns:android="http://schemas.android.com/apk/res/android"
     package="dev.warage.paycal"
-    android:versionCode="56"
-    android:versionName="0.5.6">
+    android:versionCode="57"
+    android:versionName="0.5.7">
   <uses-sdk android:minSdkVersion="28" android:targetSdkVersion="35"/>
 
   <!-- Minimal permissions only:
@@ -160,7 +160,9 @@
     <!-- v0.5.1: 위젯 크기별 레이아웃(onAppWidgetOptionsChanged로 좁은 위젯은 예상 실수령·D-day만,
          넓은 위젯은 [정상]/[휴무]까지)도 같은 두 리시버만 쓴다 — 새 권한 0개.
          v0.5.2: 위젯 갱신 시각·넓은 위젯 전월 대비 한 줄, [진단 공유]는 OS 공유 시트(ACTION_SEND)라
-         선언하는 새 권한·쿼리가 없다(권한 2개 그대로). -->
+         선언하는 새 권한·쿼리가 없다(권한 2개 그대로).
+         v0.5.7: 5초 되돌리기 창이 닫히면 위젯이 스스로 다시 그린다 — 메인 Handler와 불정밀
+         AlarmManager.set(정밀 알림 권한 불필요)만 쓰므로 새 권한·리시버 0개(권한 2개 유지). -->
     <receiver
         android:name=".WidgetActionReceiver"
         android:exported="false"/>

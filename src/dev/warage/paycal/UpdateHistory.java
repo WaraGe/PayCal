@@ -8,6 +8,8 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
+import java.util.regex.Matcher;
+import java.util.regex.Pattern;
 
 /**
  * v0.4.9/v0.5.1: 업데이트 카드에 보여 줄 <b>마지막 확인 결과 3줄</b>을 만드는 작은 이력 저장소다.
@@ -159,10 +161,13 @@ public final class UpdateHistory {
     return cleanAndClip(raw, MAX_LINE_CHARS);
   }
 
-  /** v0.5.4: 한 줄 정리 공통부 — 줄바꿈 접기 → cleanText → 공백 접기 → 서로게이트 정리 → 상한(…). */
+  /**
+   * v0.5.7: 한 줄 정리 공통부 — 줄바꿈 접기 → cleanText → 토큰 마스킹({@link #maskTokens}) → 공백 접기 →
+   * 서로게이트 정리 → 상한(…). 마스킹을 정리 안에 넣어 카드·진단·상세 어느 경로로도 자격 증명이 나가지 않는다.
+   */
   private static String cleanAndClip(String raw, int maxChars) {
     if (raw == null) return "";
-    String cleaned = AppUpdater.cleanText(foldBreaks(raw));
+    String cleaned = maskTokens(AppUpdater.cleanText(foldBreaks(raw)));
     StringBuilder sb = new StringBuilder(Math.min(cleaned.length(), maxChars + 16));
     boolean lastSpace = false;
     for (int i = 0; i < cleaned.length(); i++) {
@@ -265,7 +270,8 @@ public final class UpdateHistory {
     String t = cleanLine(time);
     if (!t.isEmpty()) sb.append(" · ").append(t);
     if (rec.elapsedMs > 0L) sb.append(" · ").append(rec.elapsedMs).append("ms");
-    if (rec.hasError()) sb.append(" — ").append(rec.error);
+    // v0.5.7: 시간 초과 기록은 원인 예산을 함께 보여 주고(시간 초과 (16초 예산)), 나머지는 정제·토큰 가린 사유.
+    if (rec.hasError()) sb.append(" — ").append(reasonLabel(rec.error));
     return sb.toString();
   }
 
@@ -369,6 +375,93 @@ public final class UpdateHistory {
     String clean = cleanLine(value);
     if (clean.isEmpty()) return;
     sb.append('\n').append(label).append(": ").append(clean);
+  }
+
+  // ---------------------------------------------------------------- v0.5.7 토큰 마스킹 (PadCTS v1.3.11 패리티)
+
+  /** GitHub 토큰(ghp_/gho_/ghu_/ghs_/ghr_/github_pat_) — 접두사 뒤 토큰 전체를 가린다. */
+  private static final Pattern GITHUB_TOKEN =
+      Pattern.compile("(?i)\\b(gh[pousr]_|github_pat_)[A-Za-z0-9_]{8,}");
+  /** "Authorization: Bearer x" / "authorization=token x" / "X-Api-Key: x" 헤더 값. */
+  private static final Pattern AUTH_HEADER =
+      Pattern.compile(
+          "(?i)\\b((?:proxy-)?authorization\\s*[:=]\\s*|(?:x-api-key|x-auth-token)\\s*[:=]\\s*)"
+              + "(?:(bearer|token|basic)\\s+)?(?:[A-Za-z0-9._~+/=-]{4,}|\\*{3})");
+  /** 홀로 나온 "Bearer <토큰>" (이미 가린 "Bearer ***"는 그대로). */
+  private static final Pattern BEARER =
+      Pattern.compile("(?i)\\b(bearer)\\s+(?:[A-Za-z0-9._~+/=-]{8,}|\\*{3})");
+  /** URL 자격 증명: https://user:pass@host → https://***@host. */
+  private static final Pattern URL_USERINFO =
+      Pattern.compile("(?i)\\b(https?://)[^/\\s:@]+:[^/\\s@]+@");
+  /** 쿼리·폼 파라미터 name=value (비밀스러운 이름의 값만 가린다). */
+  private static final Pattern QUERY_PARAM =
+      Pattern.compile("(?i)([?&;,\\s]|^)([A-Za-z0-9_.-]+)=([^&#\\s\"'<>]+)");
+
+  /** v0.5.7: 비밀을 담는 파라미터 이름인지 — token·signature·key·credential… */
+  static boolean sensitiveParamName(String name) {
+    if (name == null) return false;
+    String n = name.toLowerCase(Locale.ROOT);
+    if (n.equals("key") || n.equals("sig") || n.equals("pwd") || n.equals("sas") || n.equals("sid")) {
+      return true;
+    }
+    return n.contains("token")
+        || n.contains("secret")
+        || n.contains("signature")
+        || n.contains("credential")
+        || n.contains("password")
+        || n.contains("passwd")
+        || n.contains("auth")
+        || n.contains("apikey")
+        || n.contains("api_key")
+        || n.endsWith("_key")
+        || n.endsWith("_sig");
+  }
+
+  /**
+   * v0.5.7 (SmoothOS v0.5.1 · PadCTS v1.3.11 · PadFont v1.3.9 교차 패치): 실패 사유·진단 본문에 섞일 수
+   * 있는 자격 증명을 가린다 — GitHub 토큰, Authorization/X-Api-Key 헤더 값, 홀로 나온 Bearer 토큰, URL
+   * {@code user:pass@}, 그리고 이름이 비밀스러운 쿼리·폼 파라미터 값(token·sig·signature·X-Amz-Signature·
+   * X-Amz-Credential·key·api_key·password…)만 {@code ***}로 바꾼다. {@code sp}·{@code sv}·{@code se}·
+   * {@code per_page} 같은 비밀 아닌 파라미터는 그대로 읽힌다. <b>멱등</b>이라 이미 가린 값을 다시 다듬어도
+   * 같은 결과를 돌려준다. 절대 던지지 않고 null은 빈 문자열.
+   */
+  public static String maskTokens(String raw) {
+    if (raw == null || raw.isEmpty()) return "";
+    String s = raw;
+    s = GITHUB_TOKEN.matcher(s).replaceAll("$1***");
+    s = replaceAuthHeader(s);
+    s = BEARER.matcher(s).replaceAll("$1 ***");
+    s = URL_USERINFO.matcher(s).replaceAll("$1***@");
+    s = maskQueryParams(s);
+    return s;
+  }
+
+  private static String replaceAuthHeader(String s) {
+    Matcher m = AUTH_HEADER.matcher(s);
+    StringBuffer sb = new StringBuffer();
+    while (m.find()) {
+      String scheme = m.group(2);
+      String masked = m.group(1) + (scheme == null ? "" : scheme + " ") + "***";
+      m.appendReplacement(sb, Matcher.quoteReplacement(masked));
+    }
+    m.appendTail(sb);
+    return sb.toString();
+  }
+
+  private static String maskQueryParams(String s) {
+    Matcher m = QUERY_PARAM.matcher(s);
+    StringBuffer sb = new StringBuffer();
+    boolean changed = false;
+    while (m.find()) {
+      String name = m.group(2);
+      if (sensitiveParamName(name)) {
+        m.appendReplacement(sb, Matcher.quoteReplacement(m.group(1) + name + "=***"));
+        changed = true;
+      }
+    }
+    if (!changed) return s;
+    m.appendTail(sb);
+    return sb.toString();
   }
 
   // ---------------------------------------------------------------- v0.5.2 확인 기록 필터
@@ -490,11 +583,95 @@ public final class UpdateHistory {
         + chipLabel(FILTER_FAIL, top) + " · " + summaryLine(top);
   }
 
-  /** v0.5.2: [진단 공유]가 OS 공유 시트를 열지 못해 클립보드로 대신할 때의 안내 문장. */
+  /**
+   * v0.5.7 (SmoothOS v0.5.1 · PadCTS v1.3.12 교차 패치): [진단 공유]가 OS 공유 시트를 열지 못해
+   * 클립보드로 대신할 때의 안내 문장 — 공유 앱이 없을 때는 {@code 공유 앱이 없어 복사했습니다}.
+   */
   public static String shareFallbackMessage(boolean copied) {
-    return copied
-        ? "공유 화면을 열 수 없어 진단 정보를 복사했습니다"
-        : "공유 화면을 열 수 없고 진단 정보도 복사하지 못했습니다";
+    return copied ? "공유 앱이 없어 복사했습니다" : "공유 앱이 없고 진단 정보도 복사하지 못했습니다";
+  }
+
+  // ---------------------------------------------------------------- v0.5.7 진단 공유 템플릿 · 시간 초과 예산 라벨
+
+  /**
+   * v0.5.7: 진단 공유 제목(EXTRA_SUBJECT) — {@code PayCal v0.5.7 진단}. 버전은 정제·짧게 잘라 넣는다.
+   * 버전이 없으면 {@code ?}.
+   */
+  public static String diagShareSubject(String version) {
+    String v = safeShareVersion(version);
+    return "PayCal v" + (v.isEmpty() ? "?" : v) + " 진단";
+  }
+
+  /**
+   * v0.5.7: 진단 공유 본문 — 보고서 위에 머리말 한 줄({@code PayCal v0.5.7 업데이트 진단 · 필터 선택: 전체 3 ·
+   * 최근 3건 중 성공 1건 (33%)})을 붙인다. 보고서가 비면 빈 문자열(빈 공유를 열지 않는다).
+   * 기록이 없으면 필터·요약 조각은 뺀다.
+   */
+  public static String diagShareBody(String version, String report, String filter, List<Record> records) {
+    String rep = report == null ? "" : report.trim();
+    if (rep.isEmpty()) return "";
+    String v = safeShareVersion(version);
+    StringBuilder header =
+        new StringBuilder(cleanLine("PayCal v" + (v.isEmpty() ? "?" : v) + " 업데이트 진단"));
+    if (records != null) {
+      boolean any = false;
+      for (Record r : records) {
+        if (r != null) {
+          any = true;
+          break;
+        }
+      }
+      if (any) {
+        String fs = filterStateLine(filter, records);
+        if (!fs.isEmpty()) header.append(" \u00b7 ").append(cleanLine(fs));
+        String sum = summaryLine(records);
+        if (!sum.isEmpty()) header.append(" \u00b7 ").append(cleanLine(sum));
+      }
+    }
+    return header + "\n\n" + rep;
+  }
+
+  /**
+   * v0.5.7: 지금 선택된 필터 칩과 건수 한 줄 — {@code 필터 선택: 전체 3}. 기록이 없으면 빈 문자열.
+   * 진단 보고서는 필터와 무관하게 전체 기록을 담고, 이 줄은 선택 상태만 알린다.
+   */
+  public static String filterStateLine(String filter, List<Record> records) {
+    if (records == null) return "";
+    int valid = 0;
+    for (Record r : records) {
+      if (r != null) valid++;
+    }
+    if (valid == 0) return "";
+    return "필터 선택: " + chipLabel(normalizeFilter(filter), records);
+  }
+
+  /** v0.5.7: 공유 제목·머리말에 넣는 짧고 안전한 버전 문자열(24자 상한, 서로게이트 안전). */
+  private static String safeShareVersion(String version) {
+    if (version == null) return "";
+    String v = cleanLine(version.trim());
+    if (v.length() > 24) {
+      int end = 23;
+      if (end > 0 && Character.isHighSurrogate(v.charAt(end - 1))) end--;
+      v = v.substring(0, end).trim();
+    }
+    return v;
+  }
+
+  /**
+   * v0.5.7: 시간 초과 라벨 — 확인 전체 시간 예산을 {@link UpdateCheck#TOTAL_MS}에서 읽어
+   * {@code 시간 초과 (16초 예산)}처럼 보여 준다(하드코딩 없음).
+   */
+  public static String timeoutBudgetLabel() {
+    return "시간 초과 (" + (UpdateCheck.TOTAL_MS / 1000) + "초 예산)";
+  }
+
+  /**
+   * v0.5.7: 카드·기록 줄에 보여 줄 실패 사유 — 시간 초과로 분류되는 사유는 {@link #timeoutBudgetLabel()}을
+   * 쓰고, 그 밖에는 정제·토큰 마스킹한 원문이다. 성공·빈 값은 빈 문자열.
+   */
+  public static String reasonLabel(String rawError) {
+    if (failureKind(rawError) == KIND_TIMEOUT) return timeoutBudgetLabel();
+    return sanitizeError(rawError);
   }
 
   // ---------------------------------------------------------------- v0.5.4 접이식 표시
@@ -633,12 +810,15 @@ public final class UpdateHistory {
     return rest.isEmpty();
   }
 
-  /** v0.5.4: 실패 분류의 짧은 이름 — "오프라인"·"HTTP 403"·"시간 초과", 그 밖은 빈 문자열. */
+  /**
+   * v0.5.4: 실패 분류의 짧은 이름 — "오프라인"·"HTTP 403"·시간 초과 라벨({@code 시간 초과 (16초 예산)}),
+   * 그 밖은 빈 문자열. v0.5.7: 시간 초과에는 확인 전체 예산을 함께 붙인다.
+   */
   public static String failureLabel(String rawError) {
     int kind = failureKind(rawError);
     if (kind == KIND_OFFLINE) return "오프라인";
     if (kind == KIND_HTTP_403) return "HTTP 403";
-    if (kind == KIND_TIMEOUT) return "시간 초과";
+    if (kind == KIND_TIMEOUT) return timeoutBudgetLabel();
     return "";
   }
 

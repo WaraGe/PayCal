@@ -7,6 +7,7 @@
 // 되돌리기 손잡이(ACTION_UNDO)·전월 대비 한 줄 증감 방향 단색 강조.
 package dev.warage.paycal;
 
+import android.app.AlarmManager;
 import android.app.PendingIntent;
 import android.appwidget.AppWidgetManager;
 import android.appwidget.AppWidgetProvider;
@@ -15,6 +16,8 @@ import android.content.Context;
 import android.content.Intent;
 import android.content.SharedPreferences;
 import android.os.Bundle;
+import android.os.Handler;
+import android.os.Looper;
 import android.view.View;
 import android.widget.RemoteViews;
 
@@ -23,6 +26,11 @@ import java.time.ZoneId;
 import java.util.Map;
 
 public final class PayCalWidget extends AppWidgetProvider {
+
+  /** v0.5.7: 메인 루퍼의 5초 만료 재그리기 예약(프로세스가 살아 있는 동안 정확히 5초 뒤). */
+  private static final Handler MAIN = new Handler(Looper.getMainLooper());
+  /** v0.5.7: 예약된 재그리기 러너 — 새 탭·새 예약이 오면 이전 것을 취소한다. */
+  private static Runnable pendingUndoRefresh;
 
   @Override
   public void onUpdate(Context context, AppWidgetManager appWidgetManager, int[] appWidgetIds) {
@@ -101,9 +109,89 @@ public final class PayCalWidget extends AppWidgetProvider {
         } catch (RuntimeException ignored) {
         }
       }
+      // v0.5.7: 되돌리기 창이 아직 살아 있으면 창이 닫힐 때 스스로 다시 그리도록 예약한다.
+      scheduleUndoRefresh(app);
       return updated;
     } catch (RuntimeException e) {
       return 0;
+    }
+  }
+
+  /**
+   * v0.5.7: 5초 되돌리기 창이 닫힐 때 위젯이 스스로 다시 그려 상태 줄의 {@code 탭하여 되돌리기}
+   * 안내를 평범한 상태 안내로 되돌린다. 프로세스가 살아 있으면 메인 Handler가 정확히 창이 닫힌
+   * 직후에 깨어나고, 프로세스가 사라진 경우를 위해 같은 시각의 불정밀 AlarmManager.set 예약도
+   * 남긴다(새 권한 없음 — 정밀 알림 권한이 필요한 정확한 시각 예약은 쓰지 않는다).
+   */
+  static void scheduleUndoRefresh(Context context) {
+    if (context == null) return;
+    final Context app = context.getApplicationContext() == null ? context : context.getApplicationContext();
+    try {
+      SharedPreferences wPrefs = app.getSharedPreferences(PayWidget.PREFS_WIDGET, Context.MODE_PRIVATE);
+      Map<String, ?> wAll = wPrefs.getAll();
+      String payload = SafePrefs.getString(wAll, PayWidget.KEY_UNDO, "");
+      long undoAt = SafePrefs.getLong(wAll, PayWidget.KEY_UNDO_AT, 0L);
+      if (payload.isEmpty() || undoAt <= 0L) return;
+      long now = System.currentTimeMillis();
+      long delay = PayWidget.undoRefreshDelayMs(undoAt, now);
+      if (delay <= 0L) return;
+      if (pendingUndoRefresh != null) MAIN.removeCallbacks(pendingUndoRefresh);
+      pendingUndoRefresh = new Runnable() {
+        @Override public void run() {
+          pendingUndoRefresh = null;
+          if (expireUndoIfDue(app)) {
+            updateAll(app);
+          } else {
+            // 새 탭이 들어와 창이 다시 살아났다 — 새 시각에 맞춰 다시 예약한다.
+            scheduleUndoRefresh(app);
+          }
+        }
+      };
+      MAIN.postDelayed(pendingUndoRefresh, Math.min(delay + 40L, PayWidget.UNDO_WINDOW_MS + 40L));
+      scheduleUndoAlarm(app, now + delay + 100L);
+    } catch (RuntimeException ignored) {
+    }
+  }
+
+  /** v0.5.7: 불정밀 알림 예약(새 권한 없음) — 프로세스가 죽어 Handler가 못 깨도 앱 내부 리시버가 다시 그린다. */
+  private static void scheduleUndoAlarm(Context app, long atMs) {
+    try {
+      AlarmManager am = (AlarmManager) app.getSystemService(Context.ALARM_SERVICE);
+      if (am == null) return;
+      Intent i = new Intent(app, WidgetActionReceiver.class);
+      i.setAction(PayWidget.ACTION_UNDO_CHECK);
+      i.setPackage(app.getPackageName());
+      PendingIntent pi = PendingIntent.getBroadcast(app, 5, i,
+          PendingIntent.FLAG_UPDATE_CURRENT | PendingIntent.FLAG_IMMUTABLE);
+      am.set(AlarmManager.RTC, atMs, pi);
+    } catch (RuntimeException ignored) {
+    }
+  }
+
+  /**
+   * v0.5.7: 되돌리기 창이 닫혔으면(또는 날짜가 바뀌었으면) 남아 있던 Undo 스냅샷을 지운다.
+   * 아직 창 안이면 아무것도 하지 않고 false. 위젯은 {@link PayWidget#shouldClearUndo}로 판단한다.
+   */
+  static boolean expireUndoIfDue(Context context) {
+    if (context == null) return false;
+    Context app = context.getApplicationContext() == null ? context : context.getApplicationContext();
+    try {
+      SharedPreferences wPrefs = app.getSharedPreferences(PayWidget.PREFS_WIDGET, Context.MODE_PRIVATE);
+      Map<String, ?> wAll = wPrefs.getAll();
+      String payload = SafePrefs.getString(wAll, PayWidget.KEY_UNDO, "");
+      long undoAt = SafePrefs.getLong(wAll, PayWidget.KEY_UNDO_AT, 0L);
+      String undoDate = SafePrefs.getString(wAll, PayWidget.KEY_UNDO_DATE, "");
+      if (!PayWidget.shouldClearUndo(payload, undoAt, System.currentTimeMillis(), undoDate, LocalDate.now())) {
+        return false;
+      }
+      wPrefs.edit()
+          .putString(PayWidget.KEY_UNDO, "")
+          .putLong(PayWidget.KEY_UNDO_AT, 0L)
+          .putString(PayWidget.KEY_UNDO_DATE, "")
+          .apply();
+      return true;
+    } catch (RuntimeException e) {
+      return false;
     }
   }
 
@@ -124,6 +212,7 @@ public final class PayCalWidget extends AppWidgetProvider {
       }
       boolean compact = PayWidget.compactForWidth(minWidthDp(options));
       mgr.updateAppWidget(appWidgetId, buildViews(app, loadModel(app), compact));
+      scheduleUndoRefresh(app);
       return 1;
     } catch (RuntimeException e) {
       return 0;

@@ -17,7 +17,11 @@ import java.util.Locale;
 public final class UpdateProgress {
   private UpdateProgress() {}
 
-  private static final long BYTES_PER_MB = 1024L * 1024L;
+  /**
+   * v0.5.7 감사: 십진 MB (1 MB = 1,000,000 B). 예전에는 1024×1024를 써서 카드의 APK 크기 표시
+   * ({@link AppUpdater#formatBytes}, 십진)와 진행률 숫자가 서로 어긋났다 — 용량 표기는 십진 KB/MB/GB/TB만 쓴다.
+   */
+  private static final double BYTES_PER_MB = 1_000_000.0;
 
   /** 콜백을 보내는 최소 간격(ms) — 같은 퍼센트라도 이 시간이 지나면 받은 용량을 갱신한다. */
   public static final long MIN_INTERVAL_MS = 150L;
@@ -43,10 +47,21 @@ public final class UpdateProgress {
     return (int) Math.max(0L, Math.min(99L, p));
   }
 
-  /** 메가바이트 표기(1024*1024 바이트 = 1MB, 소수 첫째 자리), 예: {@code "1.2"}. */
+  /** 메가바이트 표기(십진 1,000,000 바이트 = 1 MB, 소수 첫째 자리), 예: {@code "1.2"}. */
   public static String megabytes(long bytes) {
-    double mb = Math.max(0L, bytes) / (double) BYTES_PER_MB;
+    double mb = Math.max(0L, bytes) / BYTES_PER_MB;
+    if (Double.isNaN(mb) || Double.isInfinite(mb)) mb = 0.0;
     return String.format(Locale.ROOT, "%.1f", mb);
+  }
+
+  /**
+   * v0.5.7: 재시도 대기("다시 시도 1/2") 안내 — PadFont v1.3.9 패리티. {@code retry}는 1부터
+   * {@code totalRetries}(최대 시도 - 1)까지이고, 범위 밖 값은 1 / 1로 보정해 빈 문구를 만들지 않는다.
+   */
+  public static String retryLine(int retry, int totalRetries) {
+    int total = Math.max(1, totalRetries);
+    int r = Math.max(1, Math.min(retry, total));
+    return "다시 시도 " + r + "/" + total + " — 연결이 끊겨 다시 내려받는 중…";
   }
 
   /**

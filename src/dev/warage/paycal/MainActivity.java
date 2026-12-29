@@ -185,6 +185,10 @@ public final class MainActivity extends Activity {
   // 업데이트
   private boolean updateBusy;
   private boolean updateChecking;
+  /** v0.5.7: [다운로드 취소] 버튼을 보여 줄지 — 다운로드 중일 때만 참. */
+  private boolean updateDownloading;
+  /** v0.5.7: 취소 요청을 이미 눌렀다 — 버튼 비활성·"취소하는 중…" 표시. */
+  private boolean updateCancelRequested;
   private String updateBusyText = "";
   private String updateNotice;
   private boolean updateNoticeError;
@@ -360,10 +364,13 @@ public final class MainActivity extends Activity {
 
     if (UpdateCenter.isDownloadInFlight()) {
       updateBusy = true;
+      updateDownloading = true;
       updateBusyText = "업데이트 내려받는 중…";
       // v0.5.5 감사: isDownloadInFlight 확인과 adopt 사이에 다운로드가 끝났으면 busy를 되돌린다.
-      if (!UpdateCenter.adoptDownload(this::handleUpdateDownloadResult)) {
+      // v0.5.7: 재생성된 화면도 재시도 안내(onRetry)를 받을 수 있는 콜백을 넘긴다.
+      if (!UpdateCenter.adoptDownload(downloadCallback())) {
         updateBusy = false;
+        updateDownloading = false;
         updateBusyText = "";
       }
     } else if (UpdateCenter.isCheckInFlight()) {
@@ -10719,6 +10726,15 @@ public final class MainActivity extends Activity {
         (buttonView, isChecked) -> UpdateCenter.setPopupEnabled(this, isChecked));
 
     if (updateChecking || updateBusy) addBusyRow(card, updateBusyText == null || updateBusyText.isEmpty() ? "업데이트 확인 중…" : updateBusyText);
+    // v0.5.7: 다운로드 중(재시도 대기 포함)에는 [다운로드 취소] — 워커를 interrupt해 대기를 즉시 끊는다.
+    if (updateDownloading) {
+      LinearLayout cancelRow = Views.actions(card);
+      Button cancelBtn = Views.button(cancelRow,
+          updateCancelRequested ? "취소하는 중…" : "다운로드 취소", this::cancelUpdateDownload);
+      cancelBtn.setEnabled(!updateCancelRequested);
+      cancelBtn.setAlpha(updateCancelRequested ? 0.45f : 1f);
+      cancelBtn.setContentDescription("업데이트 다운로드 취소");
+    }
     if (updateNotice != null && !updateNotice.isEmpty()) {
       Views.callout(card, updateNoticeError ? Views.Tone.WARNING : Views.Tone.SUCCESS, updateNoticeError ? "문제" : "완료", updateNotice);
     }
@@ -10739,7 +10755,8 @@ public final class MainActivity extends Activity {
       Views.body(card, "아직 업데이트를 확인하지 않았습니다.");
     } else if (!UpdateCenter.lastCheckOk(this)) {
       // v0.5.4 감사: 마지막 확인이 실패했는데 예전 성공이 남긴 latest로 "최신 버전입니다"를 보여 주지 않는다.
-      String failReason = UpdateHistory.sanitizeError(err);
+      // v0.5.7: 시간 초과는 예산 라벨(시간 초과 (16초 예산)), 나머지는 정제·토큰 가린 사유.
+      String failReason = UpdateHistory.reasonLabel(err);
       Views.body(card, "확인 실패: " + (failReason.isEmpty() ? "알 수 없는 오류" : failReason));
       Views.caption(card, "마지막 확인: " + formatCheckTime(last));
     } else {
@@ -11078,7 +11095,8 @@ public final class MainActivity extends Activity {
       StringBuilder sb = new StringBuilder(formatCheckTime(last));
       sb.append(lastOk ? " · 성공" : " · 실패");
       if (lastElapsed > 0L) sb.append(" · ").append(lastElapsed).append("ms");
-      if (!lastOk && err != null && !err.isEmpty()) sb.append(" — ").append(err);
+      // v0.5.7: 오류 원문을 그대로 넣지 않고 정제·토큰 마스킹·시간 초과 예산 라벨을 거친다.
+      if (!lastOk && err != null && !err.isEmpty()) sb.append(" — ").append(UpdateHistory.reasonLabel(err));
       lastLine = sb.toString();
     }
     String latest = UpdateCenter.latestVersion(this);
@@ -11123,14 +11141,25 @@ public final class MainActivity extends Activity {
       toast("공유할 진단 정보가 없습니다");
       return;
     }
+    // v0.5.7 (SmoothOS v0.5.1 · PadCTS v1.3.12 교차 패치): 제목은 "PayCal v0.5.7 진단", 본문에는 머리말 한 줄
+    // (버전 · 필터 선택: … · 최근 성공률)을 붙인 뒤 마스킹된 보고서를 보낸다. [진단 복사]는 맨 보고서 그대로.
+    String curVersion = UpdateCenter.currentVersion(this);
+    List<UpdateHistory.Record> shareHist = UpdateCenter.checkHistory(this);
+    String body = UpdateHistory.diagShareBody(curVersion, report,
+        UpdateHistory.normalizeFilter(updateHistoryFilter), shareHist);
+    if (body.isEmpty()) {
+      toast("공유할 진단 정보가 없습니다");
+      return;
+    }
+    String subject = UpdateHistory.diagShareSubject(curVersion);
     Intent send = new Intent(Intent.ACTION_SEND);
     send.setType("text/plain");
-    send.putExtra(Intent.EXTRA_SUBJECT, "PayCal 업데이트 진단");
-    send.putExtra(Intent.EXTRA_TEXT, report);
+    send.putExtra(Intent.EXTRA_SUBJECT, subject);
+    send.putExtra(Intent.EXTRA_TEXT, body);
     try {
       startActivity(Intent.createChooser(send, "업데이트 진단 공유"));
     } catch (RuntimeException e) {
-      boolean copied = copyToClipboard(report, "PayCal 업데이트 진단");
+      boolean copied = copyToClipboard(body, subject);
       toast(UpdateHistory.shareFallbackMessage(copied));
     }
   }
@@ -11251,11 +11280,14 @@ public final class MainActivity extends Activity {
   private void startUpdateDownload(final AppUpdater.ReleaseInfo release) {
     if (updateBusy) return;
     updateBusy = true;
+    updateDownloading = true;
+    updateCancelRequested = false;
     updateBusyText = "업데이트 내려받는 중…";
     updateNotice = null;
     render();
     // v0.3.0: 내려받는 동안 받은 양·전체 크기를 UPDATE 카드 진행 줄에 보여 준다(콜백은 네트워크 스레드).
-    UpdateCenter.downloadAndVerify(this, release, release.version, this::handleUpdateDownloadResult,
+    // v0.5.7: 재시도 대기 중 "다시 시도 1/2" 안내(onRetry)와 [다운로드 취소]를 같은 콜백으로 받는다.
+    UpdateCenter.downloadAndVerify(this, release, release.version, downloadCallback(),
         (done, total) -> {
           final String line = UpdateProgress.busyLine(done, total);
           main.post(() -> {
@@ -11266,11 +11298,52 @@ public final class MainActivity extends Activity {
         });
   }
 
+  /**
+   * v0.5.7: 다운로드 완료·재시도 안내를 받는 콜백. 화면이 재생성돼도 adopt되어 지금 화면으로 온다.
+   */
+  private UpdateCenter.DownloadCallback downloadCallback() {
+    return new UpdateCenter.DownloadCallback() {
+      @Override
+      public void onRetry(int retry, int totalRetries) {
+        if (!alive()) return;
+        updateBusyText = UpdateProgress.retryLine(retry, totalRetries);
+        if (updateBusyView != null) updateBusyView.setText(updateBusyText);
+      }
+
+      @Override
+      public void onDownloaded(
+          boolean ok, String fileName, String sha256, String reasonKey, String detail) {
+        handleUpdateDownloadResult(ok, fileName, sha256, reasonKey, detail);
+      }
+    };
+  }
+
+  /**
+   * v0.5.7: [다운로드 취소] — 다운로드 워커 스레드를 interrupt해 재시도 대기를 즉시 깨우고 .part를 편다.
+   * 이미 검증된 이전 대기 APK는 건드리지 않는다.
+   */
+  private void cancelUpdateDownload() {
+    if (!updateDownloading || updateCancelRequested) return;
+    updateCancelRequested = true;
+    boolean requested = UpdateCenter.cancelDownload();
+    updateBusyText = requested ? "다운로드를 취소하는 중…" : "업데이트 내려받는 중…";
+    render();
+  }
+
   private void handleUpdateDownloadResult(boolean ok, String fileName, String sha, String reasonKey, String detail) {
     if (!alive()) return;
     updateBusy = false;
+    updateDownloading = false;
+    updateCancelRequested = false;
     updateBusyText = "";
     if (!ok) {
+      if (AppUpdater.isInterruptError(detail)) {
+        // v0.5.7: 사용자가 누른 [다운로드 취소]는 오류가 아니라 취소 안내를 보여 준다.
+        updateNotice = "업데이트 다운로드를 취소했습니다";
+        updateNoticeError = false;
+        render();
+        return;
+      }
       updateNotice = "update_sha_failed".equals(reasonKey)
           ? "SHA-256 검증 실패 — 설치하지 않았습니다"
           : AppUpdater.isSpaceFailure(detail)

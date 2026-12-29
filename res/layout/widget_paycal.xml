@@ -4,6 +4,7 @@
      v0.5.1 크기별 레이아웃: D-day 배지를 제목 줄 오른쪽으로 옮겨 금액이 전체 폭을 쓰고, 좁은 위젯에서는
      크기 변경 콜백이 widget_today·widget_buttons·widget_status를 GONE으로 숨긴다.
      v0.5.2: widget_compare(넓은 위젯 전월 대비 1줄, 좁은 위젯은 GONE)·widget_updated(마지막 갱신 시각, 두 레이아웃 모두).
+     v0.5.7: widget_status(5초 되돌리기 손잡이)에도 minHeight 48dp·세로 가운데 정렬을 주어 터치 영역 48dp를 확보한다.
      순수 단색 표면(#FFFFFF/#000000)·0% 그라데이션·48dp 이상 터치(버튼은 wrap_content + minHeight 48dp라 큰 글꼴에서도 잘리지 않는다). -->
 <LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
     android:id="@+id/widget_root"
@@ -158,11 +159,13 @@
       android:id="@+id/widget_status"
       android:layout_width="match_parent"
       android:layout_height="wrap_content"
-      android:layout_marginTop="4dp"
+      android:layout_marginTop="0dp"
+      android:minHeight="48dp"
+      android:gravity="center_vertical"
       android:singleLine="true"
       android:ellipsize="end"
       android:includeFontPadding="false"
       android:text="@string/widget_status_default"
       android:textColor="@color/op_text_muted"
-      android:textSize="11sp"/>
+      android:textSize="11sp"/> 
 </LinearLayout>

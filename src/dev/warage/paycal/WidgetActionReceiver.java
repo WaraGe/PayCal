@@ -20,7 +20,9 @@ public final class WidgetActionReceiver extends BroadcastReceiver {
     boolean normal = PayWidget.ACTION_NORMAL.equals(action);
     boolean off = PayWidget.ACTION_OFF.equals(action);
     boolean undo = PayWidget.ACTION_UNDO.equals(action);
-    if (!normal && !off && !undo) return;
+    // v0.5.7: 5초 되돌리기 창이 닫히면 위젯이 스스로 다시 그려 안내를 내린다.
+    boolean undoCheck = PayWidget.ACTION_UNDO_CHECK.equals(action);
+    if (!normal && !off && !undo && !undoCheck) return;
     Context app = context.getApplicationContext();
     if (app == null) app = context;
     SharedPreferences appPrefs = app.getSharedPreferences(PayStore.PREFS_APP, Context.MODE_PRIVATE);
@@ -28,12 +30,14 @@ public final class WidgetActionReceiver extends BroadcastReceiver {
     long now = System.currentTimeMillis();
     try {
       boolean didChange;
-      if (undo) {
+      if (undoCheck) {
+        didChange = PayCalWidget.expireUndoIfDue(app);
+      } else if (undo) {
         didChange = applyUndo(appPrefs, wPrefs, now);
       } else {
         didChange = recordTap(appPrefs, wPrefs, normal, now);
       }
-      if (didChange) {
+      if (didChange && !undoCheck) {
         // 열려 있는 MainActivity가 있으면 dirty 표시를 보고 다시 읽는다(패키지 한정 내부 브로드캐스트로도 알린다).
         Intent changed = new Intent(PayWidget.ACTION_DATA_CHANGED);
         changed.setPackage(app.getPackageName());
@@ -41,6 +45,7 @@ public final class WidgetActionReceiver extends BroadcastReceiver {
       }
     } catch (RuntimeException ignored) {
     }
+    // v0.5.7: updateAll이 지금 Undo 상태를 읽어 창이 닫힐 재그리기 예약도 새로 잡는다.
     PayCalWidget.updateAll(app);
   }
 

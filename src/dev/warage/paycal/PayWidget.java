@@ -39,6 +39,8 @@ public final class PayWidget {
   public static final String ACTION_OPEN = "dev.warage.paycal.action.WIDGET_OPEN";
   /** v0.5.3: 위젯 상태 줄([정상]/[휴무] 탭 직후 5초 안내)을 누르면 그 기록을 되돌리는 액션. */
   public static final String ACTION_UNDO = "dev.warage.paycal.action.WIDGET_UNDO";
+  /** v0.5.7: 5초 되돌리기 창이 닫힌 뒤 위젯이 스스로 다시 그려 안내를 내리는 앱 내부 액션. */
+  public static final String ACTION_UNDO_CHECK = "dev.warage.paycal.action.WIDGET_UNDO_CHECK";
 
   /** v0.5.0: 위젯 버튼 5초 중복 탭 방어 창(ms). */
   public static final long DUP_TAP_MS = 5000L;
@@ -442,6 +444,36 @@ public final class PayWidget {
     if (undoAtMs <= 0L || nowMs <= 0L || nowMs < undoAtMs) return false;
     if (nowMs - undoAtMs >= UNDO_WINDOW_MS) return false;
     return today != null && undoDate != null && undoDate.equals(today.toString());
+  }
+
+  /**
+   * v0.5.7: 되돌리기 창이 닫힌 뒤 위젯을 다시 그리기까지 남은 시간(ms).
+   *
+   * <ul>
+   *   <li>{@code undoAtMs <= 0} 또는 {@code nowMs <= 0}(시계 모름)이면 0 — 예약을 걸지 않는다.</li>
+   *   <li>시계가 뒤로 갔으면(now &lt; undoAt) 창 길이 {@link #UNDO_WINDOW_MS}를 돌려줌으로써
+   *       안내가 너무 일찍 사라지지 않게 한다.</li>
+   *   <li>창이 이미 닫혔으면(경과 ≥ 5초) 0.</li>
+   * </ul>
+   */
+  public static long undoRefreshDelayMs(long undoAtMs, long nowMs) {
+    if (undoAtMs <= 0L || nowMs <= 0L) return 0L;
+    if (nowMs < undoAtMs) return UNDO_WINDOW_MS;
+    long left = UNDO_WINDOW_MS - (nowMs - undoAtMs);
+    return left > 0L ? left : 0L;
+  }
+
+  /**
+   * v0.5.7: 저장된 되돌리기 스냅샷을 지워도 되는지 — 스냅샷이 비었으면 false(지울 것 없음),
+   * 시각이 없으면 손상된 값으로 보고 true, 아직 5초 창 안이고 날짜가 같으면 false(아직 유효).
+   */
+  public static boolean shouldClearUndo(
+      String undoPayload, long undoAtMs, long nowMs, String undoDate, LocalDate today) {
+    if (undoPayload == null || undoPayload.isEmpty()) return false;
+    if (undoAtMs <= 0L) return true;
+    // v0.5.7 감사: 시계가 뒤로 간 경우(now < undoAt)에는 창이 아직 안 닫혔을 수 있으므로 지우지 않는다.
+    if (nowMs <= 0L || nowMs < undoAtMs) return false;
+    return !undoAvailable(undoAtMs, nowMs, undoDate, today);
   }
 
   /**

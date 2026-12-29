@@ -8,7 +8,11 @@
 
 Record shifts on a calendar to estimate wages, allowances, deductions and take-home pay for each workplace in South Korea.
 
-Current version: **v0.5.6** (`versionCode 56`) · package `dev.warage.paycal` · license GPL-3.0-only
+Current version: **v0.5.7** (`versionCode 57`) · package `dev.warage.paycal` · license GPL-3.0-only
+
+**New in v0.5.7**: While a download retry waits, the progress line shows **Retry 1/2 — connection dropped, downloading again…**, and the **[Cancel download]** button interrupts the worker thread to wake the 800 ms pause at once and remove only its `.part` file (an earlier verified APK stays). The home-screen widget redraws itself when the 5-second undo window ends, turning the "tap to undo" hint back into the status guidance, and the status line now has a 48dp touch target (no new permissions). **[Share diagnostics]** sends the subject `PayCal v0.5.7 진단` and a header line (selected filter · recent success rate), and when no app can share it says `공유 앱이 없어 복사했습니다`. Failure reasons in the history and diagnostics are token-masked (`maskTokens` — GitHub tokens, Authorization/Bearer, URL credentials and secret query parameters only → `***`, idempotent), and a timeout shows **시간 초과 (16초 예산)**. Progress sizes now use decimal `MB` too. The count badge, success rate, one-tap **[Retry]**, next-action guidance, full calendar, widget, one-tap record, deposit-none check, split deposits, weekly estimates, severance, OCR, backup, liquid-glass settings, crystal glass tab bar, spacing rules, two permissions, opaque dialogs, five icons and the solid `#FFFFFF`/`#000000` canvas are unchanged.
+
+**Also in v0.5.7**: Cross patches — share template, token masking and 16-second budget label from SmoothOS v0.5.1 · PadCTS v1.3.11 · PadFont v1.3.9. Audit fixes — a short remaining budget ends as `download timeout` instead of the last error, progress sizes moved from 1024×1024 MB to decimal MB, and widget expiry no longer clears a valid undo while the clock moves backwards.
 
 **New in v0.5.6**: Update APK downloads are sturdier — the APK streams into `cache/updates/PayCal-<version>.apk.part` with up to **3 tries** (800 ms → 1,600 ms pause after a failure), a **declared Content-Length over 64 MB is refused before reading**, **`short read` bodies are retried**, **a full volume (ENOSPC) stops at once**, and one download has a **3-minute overall time budget**. No `.part` remains after success or failure, and the file is renamed to the pending APK only after size, SHA-256 and APK structure all pass. The **[Copy diagnostics]** and **[Share diagnostics]** body now carries the **history summary** (`All 3 · OK 2 · Failed 1 · 2 of the last 3 succeeded (67%)`), and check elapsed time (ms) is measured with a monotonic clock. The **count badge**, **success rate** line, **[Retry]** button, next-action guidance, full calendar, home-screen widget, one-tap record, Undo, deposit-none check, split deposits, weekly estimates, severance, OCR, backup, liquid-glass opacity settings, crystal glass tab bar, five spacing rules, two permissions, opaque dialogs, five icons and the solid `#FFFFFF`/`#000000` canvas are unchanged.
 
@@ -18,8 +22,8 @@ Current version: **v0.5.6** (`versionCode 56`) · package `dev.warage.paycal` ·
 
 <div align="left">
 
-- Releases: <https://github.com/WaraGe/PayCal/releases/latest> — `PayCal-0.5.6.apk` and `PayCal-0.5.6.apk.sha256`
-- Release notes: [docs/releases/v0.5.6.md](docs/releases/v0.5.6.md)
+- Releases: <https://github.com/WaraGe/PayCal/releases/latest> — `PayCal-0.5.7.apk` and `PayCal-0.5.7.apk.sha256`
+- Release notes: [docs/releases/v0.5.7.md](docs/releases/v0.5.7.md)
 - Verify SHA-256 before installing. Signature: APK Signature Scheme v3 only (minSdk 28).
 
 </div>
@@ -110,7 +114,7 @@ set -a; . /workspace/paycal-keystore/keystore.env; set +a
 apksigner sign --ks "$PAYCAL_KEYSTORE" --ks-type JKS --ks-key-alias "$PAYCAL_KEY_ALIAS" \
   --ks-pass env:PAYCAL_STORE_PASS --key-pass env:PAYCAL_KEY_PASS \
   --v1-signing-enabled false --v2-signing-enabled false --v3-signing-enabled true \
-  --min-sdk-version 28 --out PayCal-0.5.6.apk paycal-unsigned.apk
+  --min-sdk-version 28 --out PayCal-0.5.7.apk paycal-unsigned.apk
 ```
 
 </div>
