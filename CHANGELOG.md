@@ -1,5 +1,39 @@
 # PayCal — Changelog
 
+## v0.5.2 — 2026-12-29
+
+`versionCode 52`. **위젯 갱신 시각·넓은 위젯 전월 대비 한 줄 + 확인 기록 성공/실패 필터·진단 공유 + 교차 패치(api.github.com releases 제한·타입 안전 pref 읽기) + 심층 감사 수정** — 홈 화면 위젯에 마지막 갱신 시각(`12/29 18:45 갱신`)이 표시되고, 넓은 위젯(4×2 등)에 전월 대비 1줄 요약(`MonthCompare` — 예: `전월 +124,500원 (+6.4%)`)이 붙습니다. 업데이트 카드에는 `[진단 복사]` 옆에 OS 공유 시트로 진단을 보내는 `[진단 공유]`(실패 시 클립보드 폴백, 새 권한 0개)와 확인 기록 성공/실패 필터 칩(전체·성공·실패·개수)을 추가했습니다. `api.github.com` 다운로드 경로는 이 저장소의 `releases`만 허용하고, 모든 설정 읽기가 `SafePrefs` 타입 검사를 거칩니다. 기존 기능·데이터·권한 2개·v3 전용 서명·순수 `#FFFFFF`/`#000000` 단색 배경·크리스탈 유리 하단바는 그대로입니다.
+
+### 1. 위젯 갱신 시각 · 넓은 위젯 전월 대비 1줄
+- **`PayWidget.Model.updated` · `updatedLabel(today, nowMs, zone)`**: `M/d HH:mm 갱신` 표시(예: `12/29 18:45 갱신`). `nowMs`가 0 이하이거나 2100년 이후면 시:분 없이 날짜만. 시간대를 지정하는 6인자 `model(..., ZoneId)`를 추가하고 기존 5인자는 `ZoneId.systemDefault()`로 위임합니다.
+- **`MonthCompare.shortLine(Summary)` · `widgetLine(...)` · `SHORT_SAME = "전월과 같음"`**: 위젯·홈 월 띠용 짧은 전월 한 줄 — `전월 +124,500원 (+6.4%)` / `전월 실수령 같음 · 연장 +2시간` / `전월과 같음` / `지난달 기록 없음`. 실수령이 바뀌면 금액·증감률만, 실수령이 같으면 첫 번째로 바뀐 항목 하나만 덧붙입니다. `HomeCalendar.monthStrip`도 `shortLine`을 공유합니다.
+- **`PayWidget.Model.compare`·`a11y`·`a11yCompact`**: 전월 계산은 이번 달과 같은 `PayCalculator`·`PayAdjustment.monthKey`로 바로 전 달을 계산합니다. `a11yCompact`에 갱신 시각, `a11y`에 전월 대비 한 줄까지 포함합니다.
+- **`res/layout/widget_paycal.xml`**: `widget_compare`(11sp, 넓은 위젯 전용)·`widget_updated`(10sp, 두 레이아웃 모두) 추가 — `singleLine` + `ellipsize=end`, 기본 문자열 `widget_compare_default`·`widget_updated_default`. `PayCalWidget.buildViews`가 좁은 위젯에서 `widget_compare`를 `View.GONE`으로 숨깁니다.
+
+### 2. 진단 공유 · 확인 기록 성공/실패 필터
+- **`MainActivity.buildUpdateDiagnostics()`**: `[진단 복사]`·`[진단 공유]` 공통 진단 본문(필터와 무관하게 확인 기록 전체 3줄).
+- **[진단 공유] (`shareUpdateDiagnostics`)**: `Intent.ACTION_SEND` `text/plain` + `Intent.createChooser` — 새 권한 0개·`<queries>` 없음. 공유 화면을 열지 못하면(`RuntimeException`) 클립보드로 대신하고 `UpdateHistory.shareFallbackMessage(copied)` 안내 토스트.
+- **`UpdateHistory.FILTER_ALL`·`FILTER_OK`·`FILTER_FAIL` · `normalizeFilter` · `filterLabel` · `filter` · `countFilter`**: 확인 기록을 전체/성공/실패로 거르는 순수 Java 규칙. 모르는 필터는 전체로, null 목록·항목 안전.
+- **UPDATE 카드 필터 칩**: `전체 N · 성공 N · 실패 N` `choiceChip`(TalkBack `contentDescription`), 필터 결과가 없으면 `• 실패 기록이 없습니다`. `onSaveInstanceState` `updateHistoryFilter`로 상태 유지, `[기록 지우기]`는 필터도 전체로 되돌립니다.
+
+### 3. 교차 패치 — api.github.com releases 제한 · 타입 안전 pref 읽기
+- **`AppUpdater.isAllowedDownloadUrl` `api.github.com` 분기 (SmoothOS v0.4.6·PadRemote v0.1.24·PadCTS v1.3.6·PadFont v1.3.5)**: `/repos/WaraGe/PayCal/releases` 또는 `/repos/WaraGe/PayCal/releases/...`만 다운로드 대상으로 허용(`issues`·`contents` 등 거절).
+- **`MainActivity`**: `uiPrefs.getBoolean(KEY_UPDATE_NOTES_OPEN/KEY_UPDATE_SHA_OPEN, false)` 두 곳을 `SafePrefs.getBoolean(uiPrefs.getAll(), …)`로 교체 — 모든 SharedPreferences 읽기가 `getAll()` + `instanceof` 검사를 거칩니다.
+
+### 4. 발견·수정한 실제 버그
+1. **`MainActivity` 직접 `uiPrefs.getBoolean`이 타입 불일치 값에서 `ClassCastException`으로 앱을 죽임** → `SafePrefs`로 교체. 테스트: `v052Audit` 타입 불일치 맵 + 소스 계약.
+2. **`PayCalWidget.updateOne`이 최소 폭 키가 없는 빈 옵션을 받으면 작은 위젯을 넓은 레이아웃으로 그림** → 키가 있을 때만 새 옵션을 쓰고 아니면 `mgr.getAppWidgetOptions`로 폴백.
+3. **`PayCalWidget.loadModel`이 위젯 상태 prefs를 두 번 읽어 문장과 시각이 엇갈리는 경합** → `wPrefs.getAll()` 한 번의 스냅샷.
+4. **`PayWidget.sanitizeStatus`의 O(n²) 공백 접기** → 한 번 훑는 선형 루프 + 80자 조기 중단(서로게이트 안전 유지).
+5. **`UpdateHistory.parse`·`append`가 2100년 이후·1e300 시각을 기록으로 받아들임** → `MAX_AT_MS = 4,102,444,800,000` 상한.
+6. **`MainActivity.clearUpdateHistory`가 필터를 남겨 지운 뒤 다음 성공 기록을 숨김** → 기록을 지우면 필터를 `FILTER_ALL`로 되돌림.
+
+### 5. 검증
+- JVM 단위 테스트 **3,111/3,111 PASS (기존 3,068 유지 + v0.5.2 회귀 43개, `v052Audit`)**.
+- 매니페스트 `versionCode 52` / `versionName 0.5.2`, `AppUpdater.USER_AGENT` `PayCal/0.5.2`, `AppFacts.FEATURE_SUMMARY`, `docs/SOURCES.md` 49절, 6개 언어 README v0.5.2, `docs/releases/v0.5.2.md`.
+- 릴리스 자산 `PayCal-0.5.2.apk` **9,966,828 bytes = 9.97 MB** (십진 1 MB = 1,000,000 B), SHA-256 `a3bbd9f181b2f11c6f2a861b9a536d0d264a7fd7a7a422e220beb193dbb60931` — GitHub Releases `Latest`, 라이브 확인 `v0.5.2`·`isNewer("0.5.1","0.5.2")=true`·실제 GitHub 302 `Location` **LOCATION_LEN_PLACEHOLDER자**(`release-assets.githubusercontent.com`·`isAllowedDownloadUrl=true`)·SHA-256 일치(`sha256sum -c` OK).
+- 기존 `/workspace/paycal-keystore/` 서명키 재사용(SHA-256 `ace365e5e…6470` 전체 `ace365e5d0d614da5116e4d5369a2ee56321d5f61a275a6a19f7b79d67a06470`, `apksigner verify` v3 전용)·`zipalign -c 4` OK·권한 2개 그대로.
+
 ## v0.5.1 — 2026-12-29
 
 `versionCode 51`. **위젯 크기별 레이아웃 + 업데이트 확인 기록 지우기·진단 복사(오류 사유·소요 시간 ms) + GitHub 릴리스 경로 자산 바인딩(SmoothOS v0.4.5 교차 패치) + 심층 감사 수정** — v0.5.0 보고의 v0.5.1 후보 ①(위젯 크기별 레이아웃)과 ③(업데이트 확인 기록 정리·진단 복사)을 반영하고, 교차 패치로 GitHub 릴리스 다운로드 경로를 정확히 `<tag>/<asset>` 두 구간(`PayCal-<버전>.apk`/`.apk.sha256`만)으로 좁혔습니다. 새 권한 0개(기존 2개 그대로)·기존 데이터·불투명 다이얼로그·아이콘 5종·서명키(v3 전용)·순수 `#FFFFFF`/`#000000` 단색 배경·선명한 크리스탈 유리 하단바는 그대로입니다.

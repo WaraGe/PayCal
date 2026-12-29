@@ -1,8 +1,9 @@
 <?xml version="1.0" encoding="utf-8"?>
 <!-- SPDX-License-Identifier: GPL-3.0-only -->
-<!-- PayCal v0.5.0 → v0.5.1 홈 화면 위젯: 이번 달 예상 실수령 + 급여일 D-day + 오늘 상태 + [정상]/[휴무] 원탭 기록.
+<!-- PayCal v0.5.0 → v0.5.2 홈 화면 위젯: 이번 달 예상 실수령 + 급여일 D-day + 오늘 상태 + [정상]/[휴무] 원탭 기록.
      v0.5.1 크기별 레이아웃: D-day 배지를 제목 줄 오른쪽으로 옮겨 금액이 전체 폭을 쓰고, 좁은 위젯에서는
      크기 변경 콜백이 widget_today·widget_buttons·widget_status를 GONE으로 숨긴다.
+     v0.5.2: widget_compare(넓은 위젯 전월 대비 1줄, 좁은 위젯은 GONE)·widget_updated(마지막 갱신 시각, 두 레이아웃 모두).
      순수 단색 표면(#FFFFFF/#000000)·0% 그라데이션·48dp 이상 터치(버튼은 wrap_content + minHeight 48dp라 큰 글꼴에서도 잘리지 않는다). -->
 <LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
     android:id="@+id/widget_root"
@@ -79,6 +80,30 @@
         android:text="@string/widget_today_default"
         android:textColor="@color/op_text_secondary"
         android:textSize="12sp"/>
+
+    <TextView
+        android:id="@+id/widget_compare"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:layout_marginTop="3dp"
+        android:singleLine="true"
+        android:ellipsize="end"
+        android:includeFontPadding="false"
+        android:text="@string/widget_compare_default"
+        android:textColor="@color/op_text_secondary"
+        android:textSize="11sp"/>
+
+    <TextView
+        android:id="@+id/widget_updated"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:layout_marginTop="2dp"
+        android:singleLine="true"
+        android:ellipsize="end"
+        android:includeFontPadding="false"
+        android:text="@string/widget_updated_default"
+        android:textColor="@color/op_text_muted"
+        android:textSize="10sp"/>
   </LinearLayout>
 
   <LinearLayout

@@ -59,15 +59,9 @@ public final class HomeCalendar {
   public static String monthStrip(PayCalculator.Result previous, PayCalculator.Result current,
       long goal, PaydayCountdown payday) {
     StringBuilder sb = new StringBuilder();
+    // v0.5.2: 전월 항목 문구는 MonthCompare.shortLine 한 곳에서 만든다(위젯 전월 대비 한 줄과 같은 규칙).
     MonthCompare.Summary mc = MonthCompare.of(previous, current);
-    if (mc.hasPrevious) {
-      if (mc.hasAnyDelta()) {
-        sb.append("전월 ").append(MonthCompare.signedWon(mc.netDelta));
-        if (mc.netDelta != 0L && mc.previousNet > 0L) sb.append(' ').append(mc.percentLabel());
-      } else {
-        sb.append("전월과 같음");
-      }
-    }
+    sb.append(MonthCompare.shortLine(mc));
     GoalProgress gp = GoalProgress.of(goal, current == null ? 0L : current.net);
     if (gp.hasGoal()) {
       if (sb.length() > 0) sb.append(" · ");

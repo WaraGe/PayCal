@@ -8,18 +8,18 @@
 
 在月曆記錄班次，依工作地點估算韓國的薪資、津貼、扣款和實領金額。
 
-目前版本：**v0.5.1**（`versionCode 51`）· 套件名稱 `dev.warage.paycal` · 授權 GPL-3.0-only
+目前版本：**v0.5.2**（`versionCode 52`）· 套件名稱 `dev.warage.paycal` · 授權 GPL-3.0-only
 
-**v0.5.1 新功能**：主畫面小工具會隨尺寸調整 — 窄小工具（2×2 等）只簡潔顯示本月預估實領金額與發薪日 D-day，寬小工具（4×2 等）保留今天的 [정상]·[휴무] 一鍵按鈕與提示（`onAppWidgetOptionsChanged`，不新增權限）。更新卡片新增清除 3 行檢查記錄的 [기록 지우기] 與包含錯誤原因、耗時（ms）的 [진단 복사]（複製失敗會顯示失敗提示）。GitHub 發布下載路徑僅允許 `v<版本>/PayCal-<版本>.apk` 或 `.apk.sha256` 兩段（SmoothOS v0.4.5 交叉補丁）。完整主日曆·主畫面小工具·一鍵記錄·復原(Undo)·清晰水晶玻璃底欄·5 大留白公式·2 個權限·不透明對話框·5 種圖示·純 `#FFFFFF`/`#000000` 畫布保持不變。
+**v0.5.2 新功能**：主畫面小工具顯示最後更新時間（`12/29 18:45 갱신`），寬小工具（4×2 等）新增一行上月比較（`MonthCompare` — 例：`전월 +124,500원 (+6.4%)`）。更新卡片在 [진단 복사] 旁新增 [진단 공유]，透過系統分享面板傳送同一份診斷（無法開啟分享面板時改用剪貼簿，不新增權限），並為確認記錄加入成功/失敗篩選標籤（全部·成功·失敗，顯示數量）。交叉補丁：`api.github.com` 下載路徑僅限本儲存庫的 `releases` 端點，所有設定讀取改為 `getAll()` + `instanceof`（`SafePrefs`），類型不符的值也不會造成應用程式崩潰（SmoothOS v0.4.6 · PadRemote v0.1.24 · PadCTS v1.3.6 · PadFont v1.3.5）。完整主月曆、主畫面小工具、一鍵記錄、復原(Undo)、無入帳確認、分筆入帳、每週預估、退職金、OCR、備份、液態玻璃透明度設定、清晰水晶玻璃標籤欄、五項間距規則、2 項權限、不透明對話框、5 種圖示與純色 `#FFFFFF`/`#000000` 畫布均維持不變。
 
-**v0.5.1 補充**：稽核修正 — 輸入對話框開啟期間小工具寫入的記錄會被畫面下一次儲存覆蓋的競爭（儲存前合併小工具記錄）；原始日期無效或只勾選來源星期的 「월~금」複製復原後仍出現 [다시 복사] 的邊界；窄小工具中隱藏的今天狀態/提示被 TalkBack 讀取的問題。現有功能、2 個權限與 v3 專用簽章保持不變。
+**v0.5.2 補充**：稽核修正 — 小工具尺寸變更回呼的選項缺少最小寬度鍵時，小工具會以寬版面繪製；小工具狀態設定被讀取兩次，導致文字與時間戳可能來自不同寫入；`sanitizeStatus` 的連續空格折疊為 O(n²)（已改為單次線性掃描）；更新卡片兩處直接 `uiPrefs.getBoolean` 遇到類型不符的值會以 `ClassCastException` 崩潰（改用 `SafePrefs`）；確認記錄時間戳為 2100 年以後或極大數值時顯示錯誤時間；清空記錄後殘留的篩選器會隱藏下一筆記錄。
 
 ## 下載與安裝
 
 <div align="left">
 
-- Releases：<https://github.com/WaraGe/PayCal/releases/latest> — `PayCal-0.5.1.apk` 與 `PayCal-0.5.1.apk.sha256`
-- 版本說明：[docs/releases/v0.5.1.md](docs/releases/v0.5.1.md)
+- Releases：<https://github.com/WaraGe/PayCal/releases/latest> — `PayCal-0.5.2.apk` 與 `PayCal-0.5.2.apk.sha256`
+- 版本說明：[docs/releases/v0.5.2.md](docs/releases/v0.5.2.md)
 - 安裝前請驗證 SHA-256。簽章：僅 APK Signature Scheme v3（minSdk 28）。
 
 </div>
@@ -109,7 +109,7 @@ set -a; . /workspace/paycal-keystore/keystore.env; set +a
 apksigner sign --ks "$PAYCAL_KEYSTORE" --ks-type JKS --ks-key-alias "$PAYCAL_KEY_ALIAS" \
   --ks-pass env:PAYCAL_STORE_PASS --key-pass env:PAYCAL_KEY_PASS \
   --v1-signing-enabled false --v2-signing-enabled false --v3-signing-enabled true \
-  --min-sdk-version 28 --out PayCal-0.5.1.apk paycal-unsigned.apk
+  --min-sdk-version 28 --out PayCal-0.5.2.apk paycal-unsigned.apk
 ```
 
 </div>

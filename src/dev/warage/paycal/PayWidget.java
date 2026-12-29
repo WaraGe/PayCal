@@ -1,10 +1,14 @@
 // SPDX-License-Identifier: GPL-3.0-only
-// PayCal v0.5.0 → v0.5.1 — 홈 화면 위젯(이번 달 예상 실수령·급여일 D-day·오늘 [정상]/[휴무] 원탭 기록)의
+// PayCal v0.5.0 → v0.5.2 — 홈 화면 위젯(이번 달 예상 실수령·급여일 D-day·오늘 [정상]/[휴무] 원탭 기록)의
 // 표시 모델과 기록 규칙 (순수 Java, Android 의존 없음). v0.5.1: 크기별(좁은/넓은) 레이아웃 판정과
-// 위젯·앱 데이터 경합 합치기.
+// 위젯·앱 데이터 경합 합치기. v0.5.2: 마지막 갱신 시각(updated)과 넓은 위젯용 전월 대비 한 줄(compare,
+// MonthCompare.widgetLine), 상태 정리 선형화.
 package dev.warage.paycal;
 
+import java.time.Instant;
 import java.time.LocalDate;
+import java.time.LocalTime;
+import java.time.ZoneId;
 import java.util.ArrayList;
 import java.util.List;
 
@@ -77,6 +81,10 @@ public final class PayWidget {
     public String a11y = "";
     /** v0.5.1: 좁은 위젯용 TalkBack 문장 — 화면에 보이는 예상 실수령액·급여일 D-day만 읽는다. */
     public String a11yCompact = "";
+    /** v0.5.2: 마지막 갱신 시각 짧은 표시 — 예: {@code 12/29 18:45 갱신}. */
+    public String updated = "";
+    /** v0.5.2: 넓은 위젯(4×2)의 전월 대비 한 줄 요약 — {@link MonthCompare#widgetLine} (예: {@code 전월 +124,500원 (+6.4%)}). */
+    public String compare = "";
     public int todayState = STATE_NONE;
 
     public boolean hasDday() {
@@ -100,15 +108,26 @@ public final class PayWidget {
   private static final String[] WEEKDAY_KO = {"월", "화", "수", "목", "금", "토", "일"};
 
   /**
-   * v0.5.0: 위젯에 보여 줄 이번 달 예상 실수령액·급여일 D-day·오늘 상태·안내 문장을 만든다.
+   * v0.5.0/v0.5.2: 위젯에 보여 줄 이번 달 예상 실수령액·급여일 D-day·오늘 상태·안내 문장을 만든다.
+   * v0.5.2: 마지막 갱신 시각({@link #updatedLabel})과 전월 대비 한 줄({@link MonthCompare#widgetLine})도
+   * 같은 계산에서 만든다.
    *
    * @param lastStatus 마지막 버튼 탭 결과 문장(없으면 null/빈 값)
    * @param lastStatusAt 그 문장이 만들어진 시각(ms)
-   * @param nowMs 지금 시각(ms) — 5분({@link #STATUS_SHOW_MS}) 안의 탭 결과만 보여 준다
+   * @param nowMs 지금 시각(ms) — 5분({@link #STATUS_SHOW_MS}) 안의 탭 결과만 보여 주고, 갱신 시각 표시에 쓴다
    */
   public static Model model(PayData data, LocalDate today, String lastStatus, long lastStatusAt, long nowMs) {
+    return model(data, today, lastStatus, lastStatusAt, nowMs, ZoneId.systemDefault());
+  }
+
+  /**
+   * v0.5.2: 시간대를 지정하는 본체 — 기기 시간대 대신 고정 {@link ZoneId}로 갱신 시각을 만든다(테스트·재현용).
+   */
+  public static Model model(PayData data, LocalDate today, String lastStatus, long lastStatusAt, long nowMs,
+      ZoneId zone) {
     Model m = new Model();
-    LocalDate day = today == null ? LocalDate.now() : today;
+    ZoneId z = zone == null ? ZoneId.systemDefault() : zone;
+    LocalDate day = today == null ? LocalDate.now(z) : today;
     List<Workplace> workplaces = data == null ? new ArrayList<Workplace>() : data.workplaces;
     List<Shift> shifts = data == null ? new ArrayList<Shift>() : data.shifts;
     List<PayAdjustment> adjustments = data == null ? null : data.adjustments;
@@ -121,6 +140,14 @@ public final class PayWidget {
     m.amount = PayRules.won(net) + "원";
     PaydayCountdown pc = PaydayCountdown.nearest(workplaces, day);
     m.dday = pc == null ? "" : pc.badgeLabel();
+
+    // v0.5.2: 바로 전 달의 같은 계산으로 전월 대비 한 줄(MonthCompare)을 만든다 — 넓은 위젯에 보여 준다.
+    LocalDate prevDay = day.minusMonths(1);
+    LocalDate[] prevRange = PayCycle.calendarMonth(prevDay.getYear(), prevDay.getMonthValue());
+    PayCalculator.Result prevResult = PayCalculator.calculate(workplaces, shifts, prevRange[0], prevRange[1], null,
+        adjustments, PayAdjustment.monthKey(prevDay.getYear(), prevDay.getMonthValue()));
+    m.compare = MonthCompare.widgetLine(prevResult, r);
+    m.updated = updatedLabel(day, nowMs, z);
 
     String iso = day.toString();
     List<Shift> dayShifts = new ArrayList<>();
@@ -175,11 +202,50 @@ public final class PayWidget {
     StringBuilder compact = new StringBuilder();
     compact.append(m.monthLabel).append(' ').append(m.amount);
     if (m.hasDday()) compact.append(", 급여일 ").append(m.dday);
+    if (m.updated != null && !m.updated.isEmpty()) compact.append(", ").append(m.updated);
     m.a11yCompact = compact.toString();
     StringBuilder a11y = new StringBuilder(m.a11yCompact);
-    a11y.append(", ").append(m.today).append(", ").append(m.status);
+    a11y.append(", ").append(m.today);
+    if (m.compare != null && !m.compare.isEmpty()) a11y.append(", ").append(m.compare);
+    a11y.append(", ").append(m.status);
     m.a11y = a11y.toString();
     return m;
+  }
+
+  /**
+   * v0.5.2: 위젯 마지막 갱신 시각 짧은 표시 — {@code 12/29 18:45 갱신}.
+   *
+   * <ul>
+   *   <li>날짜는 위젯을 그리는 날({@code today}, 없으면 지금 날짜)이고, 시:분은 {@code nowMs}를
+   *       시간대({@code zone}, 없으면 기기 시간대)로 읽는다.</li>
+   *   <li>{@code nowMs}가 0 이하이거나 2100년 이후(잘못된 시계 값)이면 시:분 없이 {@code 12/29 갱신}처럼 날짜만 보여 준다.</li>
+   * </ul>
+   */
+  public static String updatedLabel(LocalDate today, long nowMs, ZoneId zone) {
+    ZoneId z = zone == null ? ZoneId.systemDefault() : zone;
+    LocalDate day = today == null ? LocalDate.now(z) : today;
+    StringBuilder sb = new StringBuilder(16);
+    sb.append(day.getMonthValue()).append('/').append(day.getDayOfMonth());
+    int[] hm = timeOfDay(nowMs, z);
+    if (hm != null) {
+      sb.append(' ');
+      if (hm[0] < 10) sb.append('0');
+      sb.append(hm[0]).append(':');
+      if (hm[1] < 10) sb.append('0');
+      sb.append(hm[1]);
+    }
+    return sb.append(" 갱신").toString();
+  }
+
+  /** v0.5.2: nowMs를 시간대의 시:분으로 — 0 이하·2100년 이후·변환 실패는 null(시각 모름). */
+  private static int[] timeOfDay(long nowMs, ZoneId zone) {
+    if (nowMs <= 0L || nowMs > 4_102_444_800_000L) return null;
+    try {
+      LocalTime t = Instant.ofEpochMilli(nowMs).atZone(zone).toLocalTime();
+      return new int[] {t.getHour(), t.getMinute()};
+    } catch (RuntimeException e) {
+      return null;
+    }
   }
 
   /**
@@ -235,11 +301,27 @@ public final class PayWidget {
     return statusAtMs > 0L && nowMs >= statusAtMs && nowMs - statusAtMs < STATUS_SHOW_MS;
   }
 
-  /** v0.5.0: 위젯 상태 줄 정리 — 제어·ANSI·FORMAT 문자 제거(cleanText), 줄바꿈 공백, 80자 상한(서로게이트 안전). */
+  /** v0.5.0/v0.5.2: 위젯 상태 줄 정리 — 제어·ANSI·FORMAT 문자 제거(cleanText), 줄바꿈·탭·연속 공백을
+   * 공백 하나로 접고 앞뒤 공백 제거, 80자 상한(서로게이트 안전). v0.5.2 감사: 예전
+   * {@code while (s.contains("  ")) s.replace(…)}는 공백이 많은 긴 값에서 O(n²)이었다 — 한 번 훑는 선형으로 바꾸고
+   * 80자를 넘으면 거기서 멈춘다. */
   public static String sanitizeStatus(String raw) {
     if (raw == null) return "";
-    String s = AppUpdater.cleanText(raw).replace('\n', ' ').replace('\t', ' ').trim();
-    while (s.contains("  ")) s = s.replace("  ", " ");
+    String cleaned = AppUpdater.cleanText(raw);
+    StringBuilder sb = new StringBuilder(Math.min(cleaned.length(), STATUS_MAX_CHARS + 16));
+    boolean lastSpace = false;
+    for (int i = 0; i < cleaned.length(); i++) {
+      char c = cleaned.charAt(i);
+      if (c == '\n' || c == '\r' || c == '\t' || c == ' ') {
+        if (!lastSpace && sb.length() > 0) sb.append(' ');
+        lastSpace = true;
+      } else {
+        sb.append(c);
+        lastSpace = false;
+        if (sb.length() > STATUS_MAX_CHARS) break;
+      }
+    }
+    String s = sb.toString().trim();
     if (s.length() <= STATUS_MAX_CHARS) return s;
     int cut = STATUS_MAX_CHARS - 1;
     if (cut > 0 && Character.isHighSurrogate(s.charAt(cut - 1))) cut--;

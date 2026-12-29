@@ -8,18 +8,18 @@
 
 在日历中记录排班，按工作地点估算韩国的工资、津贴、扣款和实发金额。
 
-当前版本：**v0.5.1**（`versionCode 51`）· 包名 `dev.warage.paycal` · 许可证 GPL-3.0-only
+当前版本：**v0.5.2**（`versionCode 52`）· 包名 `dev.warage.paycal` · 许可证 GPL-3.0-only
 
-**v0.5.1 新功能**：主屏幕小组件随尺寸变化 — 窄小组件（2×2 等）只简洁显示本月预计实领金额与发薪日 D-day，宽小组件（4×2 等）保留今天的 [정상]·[휴무] 一键按钮与提示（`onAppWidgetOptionsChanged`，不新增权限）。更新卡片新增清除 3 行检查记录的 [기록 지우기] 和包含错误原因、耗时（ms）的 [진단 복사]（复制失败会显示失败提示）。GitHub 发布下载路径仅允许 `v<版本>/PayCal-<版本>.apk` 或 `.apk.sha256` 两段（SmoothOS v0.4.5 交叉补丁）。完整主日历·主屏幕小组件·一键记录·撤销(Undo)·清晰水晶玻璃底栏·5 大留白公式·2 个权限·不透明对话框·5 种图标·纯 `#FFFFFF`/`#000000` 画布保持不变。
+**v0.5.2 新功能**：主屏幕小组件显示最后刷新时间（`12/29 18:45 갱신`），宽小组件（4×2 等）新增一行上月对比（`MonthCompare` — 例：`전월 +124,500원 (+6.4%)`）。更新卡片在 [진단 복사] 旁新增 [진단 공유]，通过系统分享面板发送同一份诊断（无法打开分享面板时改用剪贴板，不新增权限），并为确认记录增加成功/失败筛选标签（全部·成功·失败，显示数量）。交叉补丁：`api.github.com` 下载路径仅限本仓库的 `releases` 端点，所有设置读取改为 `getAll()` + `instanceof`（`SafePrefs`），类型不符的值也不会导致应用崩溃（SmoothOS v0.4.6 · PadRemote v0.1.24 · PadCTS v1.3.6 · PadFont v1.3.5）。完整主日历、主屏幕小组件、一键记录、撤销(Undo)、无入账确认、分笔入账、每周预估、退职金、OCR、备份、液态玻璃透明度设置、清晰水晶玻璃标签栏、五项间距规则、2 项权限、不透明对话框、5 种图标和纯色 `#FFFFFF`/`#000000` 画布均保持不变。
 
-**v0.5.1 补充**：审计修复 — 输入对话框打开期间小组件写入的记录会被界面下一次保存覆盖的竞争（保存前合并小组件记录）；原始日期无效或只勾选了源星期的 「월~금」复制撤销后仍显示 [다시 복사] 的边界；窄小组件中被隐藏的今天状态/提示被 TalkBack 读取的问题。现有功能、2 个权限与 v3 专用签名保持不变。
+**v0.5.2 补充**：审计修复 — 小组件尺寸变更回调的选项缺少最小宽度键时，小组件会用宽布局绘制；小组件状态设置被读取两次，导致文字与时间戳可能来自不同写入；`sanitizeStatus` 的连续空格折叠为 O(n²)（已改为单次线性遍历）；更新卡片两处直接 `uiPrefs.getBoolean` 遇到类型不符的值会以 `ClassCastException` 崩溃（改用 `SafePrefs`）；确认记录时间戳为 2100 年以后或极大数值时显示错误时间；清空记录后残留的筛选器会隐藏下一条记录。
 
 ## 下载与安装
 
 <div align="left">
 
-- Releases：<https://github.com/WaraGe/PayCal/releases/latest> — `PayCal-0.5.1.apk` 与 `PayCal-0.5.1.apk.sha256`
-- 发行说明：[docs/releases/v0.5.1.md](docs/releases/v0.5.1.md)
+- Releases：<https://github.com/WaraGe/PayCal/releases/latest> — `PayCal-0.5.2.apk` 与 `PayCal-0.5.2.apk.sha256`
+- 发行说明：[docs/releases/v0.5.2.md](docs/releases/v0.5.2.md)
 - 安装前请校验 SHA-256。签名：仅 APK Signature Scheme v3（minSdk 28）。
 
 </div>
@@ -109,7 +109,7 @@ set -a; . /workspace/paycal-keystore/keystore.env; set +a
 apksigner sign --ks "$PAYCAL_KEYSTORE" --ks-type JKS --ks-key-alias "$PAYCAL_KEY_ALIAS" \
   --ks-pass env:PAYCAL_STORE_PASS --key-pass env:PAYCAL_KEY_PASS \
   --v1-signing-enabled false --v2-signing-enabled false --v3-signing-enabled true \
-  --min-sdk-version 28 --out PayCal-0.5.1.apk paycal-unsigned.apk
+  --min-sdk-version 28 --out PayCal-0.5.2.apk paycal-unsigned.apk
 ```
 
 </div>

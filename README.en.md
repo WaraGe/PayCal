@@ -8,18 +8,18 @@
 
 Record shifts on a calendar to estimate wages, allowances, deductions and take-home pay for each workplace in South Korea.
 
-Current version: **v0.5.1** (`versionCode 51`) · package `dev.warage.paycal` · license GPL-3.0-only
+Current version: **v0.5.2** (`versionCode 52`) · package `dev.warage.paycal` · license GPL-3.0-only
 
-**New in v0.5.1**: The home-screen widget now adapts to its size — a narrow widget (2×2 and similar) shows only this month's estimated take-home pay and the payday D-day, while a wide widget (4×2 and similar) keeps today's [정상]/[휴무] one-tap buttons and status line (`onAppWidgetOptionsChanged`, 0 new permissions). The update card gains [기록 지우기] to clear the three-line check history and [진단 복사], which copies the error reason and duration (ms) — a failed copy shows a failure toast. GitHub release download paths are bound to exactly two segments, `v<version>/PayCal-<version>.apk` or `.apk.sha256` (SmoothOS v0.4.5 cross patch). The full main calendar, home widget, one-tap recording & Undo, crystal glass tab bar, 5-rule spacing, 2 permissions, opaque dialogs, 5 icons and the pure `#FFFFFF`/`#000000` canvas are unchanged.
+**New in v0.5.2**: The home-screen widget now shows when it was last refreshed (`12/29 18:45 갱신`), and the wide widget (4×2 and similar) adds a one-line comparison with last month (`MonthCompare` — e.g. `전월 +124,500원 (+6.4%)`). The update card gains a [진단 공유] button next to [진단 복사] that sends the same diagnostics through the OS share sheet (falling back to the clipboard if no share screen can be opened, no new permissions) and success/failure filter chips for the check history (all / OK / failed, with counts). Cross-patches: `api.github.com` download paths are now limited to this repository's `releases` endpoints, and every settings read goes through `getAll()` + `instanceof` (`SafePrefs`) so a wrong-typed value can never crash the app (SmoothOS v0.4.6 · PadRemote v0.1.24 · PadCTS v1.3.6 · PadFont v1.3.5). The full main calendar, home-screen widget, one-tap records, undo, no-deposit check, split deposits, weekly estimates, severance, OCR, backup, liquid-glass opacity settings, crystal glass tab bar, five spacing rules, two permissions, opaque dialogs, five icons and the solid `#FFFFFF`/`#000000` canvas are unchanged.
 
-**Also in v0.5.1**: Audit fixes — a widget record made while an input dialog was open could be overwritten by the screen's next save (pending widget records are now merged before saving); [다시 복사] appeared after a Mon–Fri copy undo with an invalid date or a mask holding only the source weekday; TalkBack read hidden today/status lines in the compact widget. Existing features, the 2 permissions and the v3-only signature are unchanged.
+**Also in v0.5.2**: Audit fixes — a widget resize callback whose options bundle lacked the min-width key drew a small widget in the wide layout; the widget read its status prefs twice so the message and its timestamp could come from different writes; `sanitizeStatus` collapsed spaces in O(n²) time (now a single pass); two direct `uiPrefs.getBoolean` reads on the update card could crash with `ClassCastException` on a wrong-typed value (`SafePrefs`); a corrupted check-history timestamp (after 2100 or a huge number) showed a nonsense time; clearing the history left a filter active that could hide the next record.
 
 ## Download & install
 
 <div align="left">
 
-- Releases: <https://github.com/WaraGe/PayCal/releases/latest> — `PayCal-0.5.1.apk` and `PayCal-0.5.1.apk.sha256`
-- Release notes: [docs/releases/v0.5.1.md](docs/releases/v0.5.1.md)
+- Releases: <https://github.com/WaraGe/PayCal/releases/latest> — `PayCal-0.5.2.apk` and `PayCal-0.5.2.apk.sha256`
+- Release notes: [docs/releases/v0.5.2.md](docs/releases/v0.5.2.md)
 - Verify SHA-256 before installing. Signature: APK Signature Scheme v3 only (minSdk 28).
 
 </div>
@@ -110,7 +110,7 @@ set -a; . /workspace/paycal-keystore/keystore.env; set +a
 apksigner sign --ks "$PAYCAL_KEYSTORE" --ks-type JKS --ks-key-alias "$PAYCAL_KEY_ALIAS" \
   --ks-pass env:PAYCAL_STORE_PASS --key-pass env:PAYCAL_KEY_PASS \
   --v1-signing-enabled false --v2-signing-enabled false --v3-signing-enabled true \
-  --min-sdk-version 28 --out PayCal-0.5.1.apk paycal-unsigned.apk
+  --min-sdk-version 28 --out PayCal-0.5.2.apk paycal-unsigned.apk
 ```
 
 </div>

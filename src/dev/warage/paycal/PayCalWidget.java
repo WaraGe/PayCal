@@ -1,8 +1,9 @@
 // SPDX-License-Identifier: GPL-3.0-only
-// PayCal v0.5.0 → v0.5.1 — 홈 화면 위젯(AppWidgetProvider): 이번 달 예상 실수령·급여일 D-day 요약과
+// PayCal v0.5.0 → v0.5.2 — 홈 화면 위젯(AppWidgetProvider): 이번 달 예상 실수령·급여일 D-day 요약과
 // 오늘 [정상]·[휴무] 원탭 기록. 새 권한 없이 PendingIntent(앱 내부 비공개 리시버 브로드캐스트 +
 // MainActivity 열기)만 쓴다. v0.5.1: 크기별 레이아웃 — 좁은 위젯(2×2 등)은 예상 실수령액·급여일
-// D-day만, 넓은 위젯(4×2 등)은 오늘 상태·[정상]·[휴무] 버튼·안내까지 보여 준다.
+// D-day만, 넓은 위젯(4×2 등)은 오늘 상태·[정상]·[휴무] 버튼·안내까지 보여 준다. v0.5.2: 마지막
+// 갱신 시각·넓은 위젯 전월 대비 한 줄, 옵션 스냅샷 경합·빈 옵션 폴백 수정.
 package dev.warage.paycal;
 
 import android.app.PendingIntent;
@@ -17,6 +18,7 @@ import android.view.View;
 import android.widget.RemoteViews;
 
 import java.time.LocalDate;
+import java.util.Map;
 
 public final class PayCalWidget extends AppWidgetProvider {
 
@@ -55,13 +57,16 @@ public final class PayCalWidget extends AppWidgetProvider {
     }
   }
 
-  /** v0.5.0/v0.5.1: 지금 저장된 데이터와 위젯 상태로 위젯 한 벌의 표시 모델을 만든다. */
+  /** v0.5.0/v0.5.2: 지금 저장된 데이터와 위젯 상태로 위젯 한 벌의 표시 모델을 만든다.
+   * v0.5.2 감사: 위젯 상태 prefs를 두 번(getAll 두 번) 읽으면 그 사이 리시버가 쓴 문장과 시각이
+   * 서로 다른 시점의 값이 될 수 있었다 — 한 번의 {@code getAll()} 스냅샷에서 둘 다 읽는다. */
   private static PayWidget.Model loadModel(Context app) {
     SharedPreferences appPrefs = app.getSharedPreferences(PayStore.PREFS_APP, Context.MODE_PRIVATE);
     SharedPreferences wPrefs = app.getSharedPreferences(PayWidget.PREFS_WIDGET, Context.MODE_PRIVATE);
     PayData data = PayStore.load(storage(appPrefs));
-    String status = SafePrefs.getString(wPrefs.getAll(), PayWidget.KEY_STATUS_TEXT, "");
-    long statusAt = SafePrefs.getLong(wPrefs.getAll(), PayWidget.KEY_STATUS_AT, 0L);
+    Map<String, ?> wAll = wPrefs.getAll();
+    String status = SafePrefs.getString(wAll, PayWidget.KEY_STATUS_TEXT, "");
+    long statusAt = SafePrefs.getLong(wAll, PayWidget.KEY_STATUS_AT, 0L);
     return PayWidget.model(data, LocalDate.now(), status, statusAt, System.currentTimeMillis());
   }
 
@@ -94,14 +99,19 @@ public final class PayCalWidget extends AppWidgetProvider {
 
   /**
    * v0.5.1: 크기 변경 콜백에서 그 위젯 하나만 새 옵션의 폭으로 좁은/넓은 레이아웃을 골라 다시 그린다.
-   * 새 옵션이 비어 있으면 AppWidgetManager에 저장된 옵션으로 판정한다.
+   * v0.5.2 감사: 새 옵션에 최소 폭 키가 없으면(빈 Bundle·키 누락) 그 값이 0(폭 모름)이 되어 작은 위젯도
+   * 넓은 레이아웃으로 그려졌다 — 폭 키가 있을 때만 새 옵션을 쓰고, 없으면 AppWidgetManager에 저장된
+   * 옵션으로 판정한다.
    */
   static int updateOne(Context context, AppWidgetManager mgr, int appWidgetId, Bundle newOptions) {
     if (context == null || mgr == null || appWidgetId <= 0) return 0;
     Context app = context.getApplicationContext();
     if (app == null) app = context;
     try {
-      Bundle options = newOptions != null ? newOptions : mgr.getAppWidgetOptions(appWidgetId);
+      Bundle options = newOptions;
+      if (options == null || !options.containsKey(AppWidgetManager.OPTION_APPWIDGET_MIN_WIDTH)) {
+        options = mgr.getAppWidgetOptions(appWidgetId);
+      }
       boolean compact = PayWidget.compactForWidth(minWidthDp(options));
       mgr.updateAppWidget(appWidgetId, buildViews(app, loadModel(app), compact));
       return 1;
@@ -126,12 +136,19 @@ public final class PayCalWidget extends AppWidgetProvider {
       rv.setViewVisibility(R.id.widget_dday, View.GONE);
     }
     rv.setTextViewText(R.id.widget_today, model.today);
+    rv.setTextViewText(R.id.widget_compare, model.compare == null ? "" : model.compare);
+    rv.setTextViewText(R.id.widget_updated, model.updated == null ? "" : model.updated);
     rv.setTextViewText(R.id.widget_status, model.status);
     // v0.5.1: 좁은 위젯은 예상 실수령액·D-day만 — 나머지 줄은 GONE이라 TalkBack도 숨은 글자를 읽지 않는다.
+    // v0.5.2: 넓은 위젯에만 전월 대비 한 줄(widget_compare)을 보여 주고, 갱신 시각(widget_updated)은 두 레이아웃 모두 보여 준다.
     int extra = compact ? View.GONE : View.VISIBLE;
     rv.setViewVisibility(R.id.widget_today, extra);
     rv.setViewVisibility(R.id.widget_buttons, extra);
     rv.setViewVisibility(R.id.widget_status, extra);
+    rv.setViewVisibility(R.id.widget_compare,
+        compact || model.compare == null || model.compare.isEmpty() ? View.GONE : View.VISIBLE);
+    rv.setViewVisibility(R.id.widget_updated,
+        model.updated == null || model.updated.isEmpty() ? View.GONE : View.VISIBLE);
     rv.setContentDescription(R.id.widget_summary, compact ? model.a11yCompact : model.a11y);
 
     // 요약을 누르면 PayCal을 연다(새 창이 아니라 기존 작업으로). PendingIntent는 불변(FLAG_IMMUTABLE).

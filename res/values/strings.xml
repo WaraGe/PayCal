@@ -9,6 +9,9 @@
   <string name="widget_title_default">이번 달 예상 실수령</string>
   <string name="widget_amount_default">0원</string>
   <string name="widget_today_default">오늘 · 아직 기록 없음</string>
+  <!-- v0.5.2 위젯 전월 대비 한 줄(넓은 레이아웃)·마지막 갱신 시각 -->
+  <string name="widget_compare_default">지난달 기록 없음</string>
+  <string name="widget_updated_default">갱신</string>
   <string name="widget_status_default">오늘 [정상] 또는 [휴무]를 눌러 바로 기록하세요</string>
   <string name="widget_btn_normal">정상</string>
   <string name="widget_btn_off">휴무</string>

@@ -47,7 +47,7 @@ public final class AppUpdater {
   public static final String RELEASES_DOWNLOAD_BASE =
       "https://github.com/" + REPO + "/releases/download/";
   /** User-Agent sent with every update request. */
-  public static final String USER_AGENT = "PayCal/0.5.1";
+  public static final String USER_AGENT = "PayCal/0.5.2";
   /** v0.4.6: 리다이렉트를 직접 따라갈 때 최대 홉 수 — API 확인·태그 확인·다운로드 모두 같은 상한(5홉). */
   public static final int MAX_REDIRECT_HOPS = 5;
   /**
@@ -3182,7 +3182,12 @@ public final class AppUpdater {
         return releaseDownloadPath(path);
       }
       if (host.equals("api.github.com")) {
-        return path.equals("/repos/" + REPO) || path.startsWith("/repos/" + REPO + "/");
+        // v0.5.2 교차 패치(SmoothOS v0.4.6·PadRemote v0.1.24·PadCTS v1.3.6·PadFont v1.3.5): 이 저장소의 releases
+        // 경로만 다운로드 대상으로 연다 — 예전에는 /repos/WaraGe/PayCal/ 아래이면 issues·contents 같은
+        // 다른 API 경로까지 다운로드 URL로 허용했다. (/repos/WaraGe/PayCal 자체·releases 밖 경로 거절)
+        return (path.equals("/repos/" + REPO) || path.startsWith("/repos/" + REPO + "/"))
+            && (path.equals("/repos/" + REPO + "/releases")
+                || path.startsWith("/repos/" + REPO + "/releases/"));
       }
       // v0.4.9 (PadCTS v1.3.4·PadFont v1.3.2·NextStop v0.1.24 교차 패치): 예전 와일드카드
       // *.githubusercontent.com은 raw/user-images 등 다른 용도의 호스트까지 다운로드 대상으로

@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0-only
-// PayCal v0.3.7 — 전월 대비 증감 한 줄 요약 (순수 Java, Android 의존 없음).
+// PayCal v0.3.7 → v0.5.2 — 전월 대비 증감 한 줄 요약 (순수 Java, Android 의존 없음).
+// v0.5.2: 위젯·홈 월 띠용 짧은 한 줄(shortLine·widgetLine)과 홈 월 띠(HomeCalendar.monthStrip) 공유.
 package dev.warage.paycal;
 
 import java.util.Locale;
@@ -22,6 +23,8 @@ public final class MonthCompare {
   public static final String NO_RECORD = "지난달 기록 없음";
   /** 두 달의 실수령·연장·특근·근무일이 모두 같을 때의 문구. */
   public static final String SAME = "지난달과 같음";
+  /** v0.5.2: 위젯·홈 띠용 짧은 한 줄에서 두 달의 증감이 모두 0일 때의 문구. */
+  public static final String SHORT_SAME = "전월과 같음";
 
   private MonthCompare() {}
 
@@ -111,6 +114,46 @@ public final class MonthCompare {
   /** 한 줄 요약 — {@code of(previous, current).line()}. */
   public static String line(PayCalculator.Result previous, PayCalculator.Result current) {
     return of(previous, current).line();
+  }
+
+  /**
+   * v0.5.2: 위젯·홈 월 띠용 짧은 전월 한 줄 — 위젯 한 줄 폭(220~250dp, 1.15× 글꼴)에 들어가는
+   * 실수령 증감과 증감률만 적는다.
+   *
+   * <ul>
+   *   <li>직전 달 기록이 없으면 빈 문자열(홈 월 띠는 전월 항목을 빼고 이어 쓴다).</li>
+   *   <li>모든 증감이 0이면 {@code 전월과 같음}.</li>
+   *   <li>실수령이 바뀌었으면 {@code 전월 +124,500원 (+6.4%)} (전월 실수령이 0원 이하면 증감률 생략).</li>
+   *   <li>실수령은 같고 연장·특근·근무일만 바뀌었으면 {@code 전월 실수령 같음 · 연장 +2시간}처럼
+   *       첫 번째로 바뀐 항목 하나만 덧붙인다(넓은 위젯 한 줄에서 잘리지 않게).</li>
+   * </ul>
+   */
+  public static String shortLine(Summary s) {
+    if (s == null || !s.hasPrevious) return "";
+    if (!s.hasAnyDelta()) return SHORT_SAME;
+    StringBuilder sb = new StringBuilder();
+    if (s.netDelta != 0L) {
+      sb.append("전월 ").append(signedWon(s.netDelta));
+      if (s.previousNet > 0L) sb.append(' ').append(s.percentLabel());
+      return sb.toString();
+    }
+    sb.append("전월 실수령 같음");
+    if (s.overtimeDelta != 0) sb.append(" · 연장 ").append(signedHours(s.overtimeDelta));
+    else if (s.specialWorkDelta != 0) sb.append(" · 특근 ").append(signedHours(s.specialWorkDelta));
+    else if (s.workedDaysDelta != 0) sb.append(" · 근무 ").append(signedDays(s.workedDaysDelta));
+    return sb.toString();
+  }
+
+  /** v0.5.2: 위젯 전월 대비 한 줄 — 직전 기록이 없으면 {@link #NO_RECORD}(지난달 기록 없음), 그 밖에는 {@link #shortLine}.
+   * 홈 화면 위젯의 넓은 레이아웃(4×2)이 이 문장을 한 줄로 보여 준다. */
+  public static String widgetLine(Summary s) {
+    String shortLine = shortLine(s);
+    return shortLine.isEmpty() ? NO_RECORD : shortLine;
+  }
+
+  /** v0.5.2: 위젯 전월 대비 한 줄 — {@code widgetLine(of(previous, current))}. */
+  public static String widgetLine(PayCalculator.Result previous, PayCalculator.Result current) {
+    return widgetLine(of(previous, current));
   }
 
   /** "+124,500원" / "-50,000원" / "0원". */

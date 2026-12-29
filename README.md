@@ -8,18 +8,18 @@
 
 <img src="docs/icon.png" width="120" alt="PayCal 아이콘">
 
-현재 버전: **v0.5.1** (`versionCode 51`) · 패키지 `dev.warage.paycal` · 라이선스 GPL-3.0-only
+현재 버전: **v0.5.2** (`versionCode 52`) · 패키지 `dev.warage.paycal` · 라이선스 GPL-3.0-only
 
-**v0.5.1 새 기능**: 위젯이 크기에 맞춰 바뀝니다 — 좁은 위젯(2×2 등)은 이번 달 예상 실수령액과 급여일 D-day만 간결하게 보여 주고, 넓은 위젯(4×2 등)은 오늘 [정상]·[휴무] 원탭 버튼과 안내까지 보여 줍니다(`onAppWidgetOptionsChanged`, 새 권한 0개). 업데이트 카드에는 확인 기록 3줄을 지우는 [기록 지우기]와 오류 사유·소요 시간(ms)을 담는 [진단 복사]가 붙었고(복사 실패는 실패 토스트로 구분), GitHub 릴리스 다운로드 경로는 정확히 `v<버전>/PayCal-<버전>.apk` 또는 `.apk.sha256` 두 구간만 허용합니다(SmoothOS v0.4.5 교차 패치). 꽉 찬 메인 캘린더·홈 화면 위젯·원탭 기록·되돌리기(Undo)·입금 없음 확인·분할 입금·주차별 예상 급여·퇴직금·OCR·백업·리퀴드 글래스 투명도 설정·선명한 크리스탈 유리 탭바·여백 5대 공식·권한 2개·불투명 다이얼로그·아이콘 5종·단색 `#FFFFFF`/`#000000` 캔버스는 그대로입니다.
+**v0.5.2 새 기능**: 홈 화면 위젯에 마지막 갱신 시각(`12/29 18:45 갱신`)이 표시되고, 넓은 위젯(4×2 등)에는 전월 대비 1줄 요약(`MonthCompare` — 예: `전월 +124,500원 (+6.4%)`)이 붙었습니다. 업데이트 카드에는 [진단 복사] 옆에 OS 공유 시트로 진단을 보내는 [진단 공유](공유 화면을 열지 못하면 클립보드로 대신, 새 권한 0개)와 확인 기록 성공/실패 필터 칩(전체·성공·실패, 개수 표시)이 추가됐습니다. 교차 패치로 `api.github.com` 다운로드 경로를 이 저장소의 `releases`만 허용하고, 타입이 어긋난 설정 값에서도 앱이 죽지 않게 `getAll()` `instanceof` 검사(`SafePrefs`)를 남김없이 적용했습니다(SmoothOS v0.4.6·PadRemote v0.1.24·PadCTS v1.3.6·PadFont v1.3.5). 꽉 찬 메인 캘린더·홈 화면 위젯·원탭 기록·되돌리기(Undo)·입금 없음 확인·분할 입금·주차별 예상 급여·퇴직금·OCR·백업·리퀴드 글래스 투명도 설정·선명한 크리스탈 유리 탭바·여백 5대 공식·권한 2개·불투명 다이얼로그·아이콘 5종·단색 `#FFFFFF`/`#000000` 캔버스는 그대로입니다.
 
-**v0.5.1 추가**: 감사 수정 — 입력 다이얼로그가 열려 있는 동안 위젯이 기록한 근무를 화면의 다음 저장이 덮어쓰던 경합(저장 전 위젯 기록 합치기), 원본 날짜가 잘못됐거나 같은 요일만 켜진 「월~금」 복사 되돌리기에서 [다시 복사]가 뜨던 경계, 좁은 위젯에서 숨긴 오늘 상태·안내를 TalkBack이 읽던 문제. 기존 기능과 권한 2개·v3 전용 서명은 그대로입니다.
+**v0.5.2 추가**: 감사 수정 — 위젯 크기 변경 옵션에 최소 폭 키가 없으면 작은 위젯이 넓은 레이아웃으로 그려지던 문제, 위젯 상태 prefs를 두 번 읽어 문장과 시각이 엇갈리던 경합, 위젯 상태 정리 `sanitizeStatus`의 O(n²) 공백 접기(선형화), 업데이트 설정의 직접 `uiPrefs.getBoolean`이 타입이 다른 값을 만나면 `ClassCastException`으로 죽던 문제(`SafePrefs`), 확인 기록의 `at`이 2100년 이후·무한대 값이면 엉뚱한 시각으로 표시되던 손상 값, 기록을 지운 뒤 남은 필터가 다음 기록을 숨기던 문제.
 
 ## 다운로드 · 설치
 
 <div align="left">
 
-- 릴리스: <https://github.com/WaraGe/PayCal/releases/latest> — `PayCal-0.5.1.apk` 와 `PayCal-0.5.1.apk.sha256`
-- 릴리스 노트: [docs/releases/v0.5.1.md](docs/releases/v0.5.1.md)
+- 릴리스: <https://github.com/WaraGe/PayCal/releases/latest> — `PayCal-0.5.2.apk` 와 `PayCal-0.5.2.apk.sha256`
+- 릴리스 노트: [docs/releases/v0.5.2.md](docs/releases/v0.5.2.md)
 - SHA-256 확인 후 설치하세요. 서명: APK Signature Scheme v3 전용(minSdk 28).
 - 앱 안 `[근무지 · 설정] → 앱 업데이트`에서 새 버전을 확인할 수 있습니다(GitHub `WaraGe/PayCal`, SHA-256 검증 후 설치 화면).
 
@@ -122,7 +122,7 @@ set -a; . /workspace/paycal-keystore/keystore.env; set +a
 apksigner sign --ks "$PAYCAL_KEYSTORE" --ks-type JKS --ks-key-alias "$PAYCAL_KEY_ALIAS" \
   --ks-pass env:PAYCAL_STORE_PASS --key-pass env:PAYCAL_KEY_PASS \
   --v1-signing-enabled false --v2-signing-enabled false --v3-signing-enabled true \
-  --min-sdk-version 28 --out PayCal-0.5.1.apk paycal-unsigned.apk
+  --min-sdk-version 28 --out PayCal-0.5.2.apk paycal-unsigned.apk
 ```
 
 </div>

@@ -300,6 +300,8 @@ public final class MainActivity extends Activity {
       shiftSearchQuery = state.getString("shiftQuery", "");
       shiftSearchFilter = ShiftSearch.normalizeFilter(state.getString("shiftFilter", ShiftSearch.FILTER_ALL));
       if (shiftSearchFilter.isEmpty()) shiftSearchFilter = ShiftSearch.FILTER_ALL;
+      // v0.5.2: 업데이트 확인 기록 성공/실패 필터 — 화면 재생성에도 유지한다.
+      updateHistoryFilter = UpdateHistory.normalizeFilter(state.getString("updateHistoryFilter", UpdateHistory.FILTER_ALL));
       activeWorkplaceId = state.getString("activeWorkplaceId", "");
       iconNotice = state.getString("iconNotice");
       iconProblem = state.getString("iconProblem");
@@ -479,6 +481,7 @@ public final class MainActivity extends Activity {
     // v0.0.8: 회전·재생성에도 근무 기록 검색어를 그대로 되살린다(거대한 붙여넣기로 Bundle이 커지지 않게 상한).
     out.putString("shiftQuery", shiftSearchQuery == null || shiftSearchQuery.length() > 2000 ? "" : shiftSearchQuery);
     out.putString("shiftFilter", ShiftSearch.normalizeFilter(shiftSearchFilter));
+    out.putString("updateHistoryFilter", UpdateHistory.normalizeFilter(updateHistoryFilter));
     out.putString("activeWorkplaceId", activeWorkplaceId);
     out.putString("iconNotice", iconNotice);
     out.putString("iconProblem", iconProblem);
@@ -10663,6 +10666,8 @@ public final class MainActivity extends Activity {
 
   /** v0.4.6: UPDATE 카드 릴리스 노트 한 줄 요약 길이(글자). */
   private static final int UPDATE_NOTES_MAX_CHARS = AppUpdater.NOTES_SUMMARY_CHARS;
+  /** v0.5.2: 확인 기록 필터 칩 상태 — 전체/성공/실패(UpdateHistory.FILTER_*). */
+  private String updateHistoryFilter = UpdateHistory.FILTER_ALL;
   /** v0.4.8: 업데이트 카드의 긴 릴리스 노트 펼침 상태를 기억하는 ui prefs 키. */
   private static final String KEY_UPDATE_NOTES_OPEN = "update_notes_open";
   /** v0.4.8: 대기 APK SHA-256 전문 펼침 상태를 기억하는 ui prefs 키. */
@@ -10707,20 +10712,46 @@ public final class MainActivity extends Activity {
     }
     // v0.4.9: 최근 확인 결과 이력 3줄 — 성공/실패·시각·소요 시간(ms)·(실패 시) 정제한 사유. 손상된 값은 빈 목록.
     // v0.5.1: 줄 문구는 UpdateHistory.line 한 곳에서 만든다(카드·진단 복사가 같은 규칙).
+    // v0.5.2: 성공/실패 필터 칩 + 필터에 맞는 줄만 보여 주고, 필터 결과가 없으면 안내 한 줄.
     List<UpdateHistory.Record> checkHistory = UpdateCenter.checkHistory(this);
+    final String histFilter = UpdateHistory.normalizeFilter(updateHistoryFilter);
     if (!checkHistory.isEmpty()) {
-      Views.caption(card, "확인 기록 (최근 " + checkHistory.size() + "건)");
-      for (UpdateHistory.Record rec : checkHistory) {
-        Views.caption(card, "• " + UpdateHistory.line(rec, formatCheckTime(rec.atMs)));
+      LinearLayout filterRow = horizontal();
+      for (int i = 0; i < UpdateHistory.filterCount(); i++) {
+        final String key = UpdateHistory.filterKeyAt(i);
+        String label = UpdateHistory.filterLabel(key) + " " + UpdateHistory.countFilter(checkHistory, key);
+        TextView chip = choiceChip(label, key.equals(histFilter), () -> {
+          if (key.equals(updateHistoryFilter)) return;
+          updateHistoryFilter = key;
+          render();
+        });
+        chip.setContentDescription(label + " 필터" + (key.equals(histFilter) ? " 선택됨" : ""));
+        filterRow.addView(chip);
+      }
+      card.addView(filterRow);
+      List<UpdateHistory.Record> shownHistory = UpdateHistory.filter(checkHistory, histFilter);
+      String histHead = UpdateHistory.FILTER_ALL.equals(histFilter)
+          ? "확인 기록 (최근 " + checkHistory.size() + "건)"
+          : "확인 기록 · " + UpdateHistory.filterLabel(histFilter) + " " + shownHistory.size() + "건 / 전체 " + checkHistory.size() + "건";
+      Views.caption(card, histHead);
+      if (shownHistory.isEmpty()) {
+        Views.caption(card, "• " + UpdateHistory.filterLabel(histFilter) + " 기록이 없습니다");
+      } else {
+        for (UpdateHistory.Record rec : shownHistory) {
+          Views.caption(card, "• " + UpdateHistory.line(rec, formatCheckTime(rec.atMs)));
+        }
       }
     }
     // v0.5.1: 확인 기록 3줄 지우기 + 오류 사유·소요 시간(ms) 포함 [진단 복사] — 복사 실패는 실패 토스트로 구분.
+    // v0.5.2: [진단 공유] — OS 공유 시트로 같은 진단 본문을 보내고, 공유 화면을 열지 못하면 클립보드로 대신한다(새 권한 없음).
     LinearLayout histActions = Views.actions(card);
     if (!checkHistory.isEmpty()) {
       Views.button(histActions, "기록 지우기", this::clearUpdateHistory);
     }
     Button diagBtn = Views.button(histActions, "진단 복사", this::copyUpdateDiagnostics);
     diagBtn.setContentDescription("업데이트 확인 기록과 오류 사유·소요 시간을 클립보드에 복사");
+    Button shareBtn = Views.button(histActions, "진단 공유", this::shareUpdateDiagnostics);
+    shareBtn.setContentDescription("업데이트 확인 기록과 오류 사유·소요 시간을 다른 앱으로 공유");
 
     // v0.4.6 (PadCTS v1.3.0·NextStop v0.1.22 교차 패치): 최신 릴리스 노트 한 줄 요약과 APK 자산 크기
     // (십진 KB/MB/GB — MiB 금지) — 새 버전이 있을 때만 보여 준다.
@@ -10738,7 +10769,7 @@ public final class MainActivity extends Activity {
         }
         final boolean collapsible = AppUpdater.notesCollapsible(notesBody);
         if (!collapsible) uiPrefs.edit().remove(KEY_UPDATE_NOTES_OPEN).apply();
-        final boolean expanded = collapsible && uiPrefs.getBoolean(KEY_UPDATE_NOTES_OPEN, false);
+        final boolean expanded = collapsible && SafePrefs.getBoolean(uiPrefs.getAll(), KEY_UPDATE_NOTES_OPEN, false);
         if (expanded) notes = AppUpdater.notesFull(notesBody);
         if (!notes.isEmpty()) Views.body(card, "릴리스 노트: " + notes);
         // v0.4.9: [체인지로그 보기] — 릴리스 노트 전문을 높이 85% 상한 다이얼로그로 연다.
@@ -10786,7 +10817,7 @@ public final class MainActivity extends Activity {
         if (!pending.equals(shaApk)) {
           uiPrefs.edit().remove(KEY_UPDATE_SHA_OPEN).putString(KEY_UPDATE_SHA_APK, pending).apply();
         }
-        final boolean shaOpen = uiPrefs.getBoolean(KEY_UPDATE_SHA_OPEN, false);
+        final boolean shaOpen = SafePrefs.getBoolean(uiPrefs.getAll(), KEY_UPDATE_SHA_OPEN, false);
         Views.caption(card, "SHA-256 검증 통과: " + (shaOpen ? sha : AppUpdater.shortSha(sha)));
         // v0.4.7 (PadCTS v1.2.9 교차 패치): 한 줄 설치 요약 — 짧은 SHA-256 + 서명 일치 비교.
         Views.caption(card, "설치 요약: SHA-256 " + AppUpdater.shortSha(sha) + " · "
@@ -10889,19 +10920,21 @@ public final class MainActivity extends Activity {
     }
   }
 
-  /** v0.5.1: 확인 기록 3줄만 지운다(마지막 확인 결과·최신 버전 정보는 그대로). */
+  /** v0.5.1: 확인 기록 3줄만 지운다(마지막 확인 결과·최신 버전 정보는 그대로).
+   * v0.5.2: 기록이 비면 필터 칩도 사라지므로 필터도 전체로 되돌린다 — 예전 필터(성공/실패)가 남아
+   * 다음 확인 기록을 숨기는 일이 없게. */
   private void clearUpdateHistory() {
     UpdateCenter.clearCheckHistory(this);
+    updateHistoryFilter = UpdateHistory.FILTER_ALL;
     toast("업데이트 확인 기록을 지웠습니다");
     render();
   }
 
   /**
-   * v0.5.1: [진단 복사] — 마지막 확인 결과(성공/실패·소요 시간 ms·사유)·최신 버전·APK 크기·받아 둔 업데이트·
-   * 설치 서명 키·확인 기록 3줄(오류 사유·소요 시간 포함)을 한 덩어리 글로 클립보드에 복사한다.
-   * 복사에 실패하면 성공 문구 대신 실패 토스트를 띄운다(toastCopied).
+   * v0.5.1/v0.5.2: [진단 복사]·[진단 공유]가 함께 쓰는 진단 본문 — 마지막 확인 결과(성공/실패·소요 시간 ms·사유)·
+   * 최신 버전·APK 크기·받아 둔 업데이트·설치 서명 키·확인 기록 3줄(필터와 무관하게 전체, 오류 사유·소요 시간 포함).
    */
-  private void copyUpdateDiagnostics() {
+  private String buildUpdateDiagnostics() {
     String cur = "v" + UpdateCenter.currentVersion(this);
     long last = UpdateCenter.lastCheckedMs(this);
     long lastElapsed = UpdateCenter.lastElapsedMs(this);
@@ -10930,8 +10963,40 @@ public final class MainActivity extends Activity {
     }
     String report = UpdateHistory.diagnostics(cur, lastLine, latestLine, apkSizeLine,
         pendingLine, fp, histLines);
+    return report;
+  }
+
+  /**
+   * v0.5.1: [진단 복사] — buildUpdateDiagnostics 본문을 한 덩어리 글로 클립보드에 복사한다.
+   * 복사에 실패하면 성공 문구 대신 실패 토스트를 띄운다(toastCopied).
+   */
+  private void copyUpdateDiagnostics() {
+    String report = buildUpdateDiagnostics();
     boolean copied = copyToClipboard(report, "PayCal 업데이트 진단");
     toastCopied(copied, "업데이트 진단 정보를 복사했습니다");
+  }
+
+  /**
+   * v0.5.2: [진단 공유] — 같은 진단 본문을 OS 공유 시트(ACTION_SEND text/plain)로 다른 앱에 보낸다.
+   * 새 권한은 없다. 공유 화면을 열지 못하면(핸들러 없음·런타임 오류) 클립보드 복사로 대신하고 그 결과를
+   * 안내 토스트로 알린다(UpdateHistory.shareFallbackMessage).
+   */
+  private void shareUpdateDiagnostics() {
+    String report = buildUpdateDiagnostics();
+    if (report == null || report.isEmpty()) {
+      toast("공유할 진단 정보가 없습니다");
+      return;
+    }
+    Intent send = new Intent(Intent.ACTION_SEND);
+    send.setType("text/plain");
+    send.putExtra(Intent.EXTRA_SUBJECT, "PayCal 업데이트 진단");
+    send.putExtra(Intent.EXTRA_TEXT, report);
+    try {
+      startActivity(Intent.createChooser(send, "업데이트 진단 공유"));
+    } catch (RuntimeException e) {
+      boolean copied = copyToClipboard(report, "PayCal 업데이트 진단");
+      toast(UpdateHistory.shareFallbackMessage(copied));
+    }
   }
 
   private void maybeAutoUpdateCheck() {

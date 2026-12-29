@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0-only
-// PayCal v0.4.9 → v0.5.1 — 업데이트 확인 결과 이력(성공/실패·시각·소요 시간 ms·사유, 최신 3건) 저장·읽기와
-// 업데이트 진단 문구 (순수 Java, Android 의존 없음).
+// PayCal v0.4.9 → v0.5.2 — 업데이트 확인 결과 이력(성공/실패·시각·소요 시간 ms·사유, 최신 3건) 저장·읽기와
+// 업데이트 진단 문구, 성공/실패 필터 (순수 Java, Android 의존 없음).
 package dev.warage.paycal;
 
 import java.util.ArrayList;
@@ -40,6 +40,18 @@ public final class UpdateHistory {
   public static final int MAX_LINE_CHARS = 200;
   /** v0.5.1: 진단 복사 본문 전체의 최대 글자 수. */
   public static final int MAX_REPORT_CHARS = 2000;
+  /** v0.5.2 감사: 확인 기록 시각으로 인정하는 최대 값(ms, 2100-01-01T00:00:00Z). 이보다 먼 미래·무한대는
+   * 손상된 값으로 보고 버린다 — 예전에는 {@code "at":1e300}이 Long.MAX_VALUE로 읽혀 카드에 엉뚱한 시각이 찍혔다. */
+  public static final long MAX_AT_MS = 4_102_444_800_000L;
+
+  /** v0.5.2: 확인 기록 필터 키 — 전체. */
+  public static final String FILTER_ALL = "all";
+  /** v0.5.2: 확인 기록 필터 키 — 성공만. */
+  public static final String FILTER_OK = "ok";
+  /** v0.5.2: 확인 기록 필터 키 — 실패만. */
+  public static final String FILTER_FAIL = "fail";
+  private static final String[] FILTER_KEYS = {FILTER_ALL, FILTER_OK, FILTER_FAIL};
+  private static final String[] FILTER_LABELS = {"전체", "성공", "실패"};
 
   /** 확인 결과 한 건. */
   public static final class Record {
@@ -149,7 +161,8 @@ public final class UpdateHistory {
         Object atVal = m.get("at");
         if (!(okVal instanceof Boolean) || !(atVal instanceof Number)) continue;
         long at = ((Number) atVal).longValue();
-        if (at <= 0L) continue;
+        // v0.5.2 감사: 0 이하·2100년 이후(예: 1e300 → Long.MAX_VALUE)는 손상된 값으로 버린다.
+        if (at <= 0L || at > MAX_AT_MS) continue;
         boolean ok = (Boolean) okVal;
         Object errVal = m.get("error");
         String err = errVal instanceof String ? (String) errVal : "";
@@ -177,7 +190,7 @@ public final class UpdateHistory {
   public static String append(String raw, boolean ok, long atMs, String error, long elapsedMs) {
     List<Record> prev = parse(raw);
     List<Record> all = new ArrayList<>(MAX_RECORDS);
-    if (atMs > 0L) all.add(new Record(ok, atMs, ok ? "" : sanitizeError(error), elapsedMs));
+    if (atMs > 0L && atMs <= MAX_AT_MS) all.add(new Record(ok, atMs, ok ? "" : sanitizeError(error), elapsedMs));
     for (Record r : prev) {
       if (all.size() >= MAX_RECORDS) break;
       if (r != null) all.add(r);
@@ -252,6 +265,61 @@ public final class UpdateHistory {
     String clean = cleanLine(value);
     if (clean.isEmpty()) return;
     sb.append('\n').append(label).append(": ").append(clean);
+  }
+
+  // ---------------------------------------------------------------- v0.5.2 확인 기록 필터
+
+  /** v0.5.2: 필터 칩 수(3 — 전체·성공·실패). */
+  public static int filterCount() {
+    return FILTER_KEYS.length;
+  }
+
+  public static String filterKeyAt(int index) {
+    return index < 0 || index >= FILTER_KEYS.length ? "" : FILTER_KEYS[index];
+  }
+
+  /** v0.5.2: 알려진 필터 키만 인정한다. null·빈 값·모르는 값은 {@link #FILTER_ALL}(전체). */
+  public static String normalizeFilter(String raw) {
+    if (raw == null) return FILTER_ALL;
+    String v = raw.trim();
+    for (String k : FILTER_KEYS) if (k.equals(v)) return k;
+    return FILTER_ALL;
+  }
+
+  /** v0.5.2: 필터 칩 이름 — 전체·성공·실패. 모르는 값은 전체. */
+  public static String filterLabel(String filter) {
+    String f = normalizeFilter(filter);
+    for (int i = 0; i < FILTER_KEYS.length; i++) if (FILTER_KEYS[i].equals(f)) return FILTER_LABELS[i];
+    return FILTER_LABELS[0];
+  }
+
+  /**
+   * v0.5.2: 확인 기록에서 성공만·실패만 고른다. 순서는 그대로(최신순)이고, 모르는 필터는 전체와 같다.
+   * null 목록·null 항목은 안전하게 건너뛴다.
+   */
+  public static List<Record> filter(List<Record> records, String filter) {
+    List<Record> out = new ArrayList<>();
+    if (records == null) return out;
+    String f = normalizeFilter(filter);
+    for (Record r : records) {
+      if (r == null) continue;
+      if (FILTER_OK.equals(f) && !r.ok) continue;
+      if (FILTER_FAIL.equals(f) && r.ok) continue;
+      out.add(r);
+    }
+    return out;
+  }
+
+  /** v0.5.2: 필터에 맞는 기록 수(칩 배지 "성공 2" 등에 쓴다). */
+  public static int countFilter(List<Record> records, String filter) {
+    return filter(records, filter).size();
+  }
+
+  /** v0.5.2: [진단 공유]가 OS 공유 시트를 열지 못해 클립보드로 대신할 때의 안내 문장. */
+  public static String shareFallbackMessage(boolean copied) {
+    return copied
+        ? "공유 화면을 열 수 없어 진단 정보를 복사했습니다"
+        : "공유 화면을 열 수 없고 진단 정보도 복사하지 못했습니다";
   }
 
   /** v0.5.1: 진단 본문 길이 상한 — {@link #MAX_REPORT_CHARS}를 넘으면 서로게이트 안전하게 자르고 …를 붙인다. */
