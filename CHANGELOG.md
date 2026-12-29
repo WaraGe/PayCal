@@ -1,5 +1,48 @@
 # PayCal — Changelog
 
+## v0.6.2 — 2026-12-30
+
+`versionCode 62`. **대기 APK 블록 [파일 지우기] + 평균 속도 기반 남은 시간(`남은 시간 약 N초`) + 교차 패치(SmoothOS v0.5.6·PadCTS v1.3.17·PadGuard v0.3.8 — `API 다이제스트 … · 체크섬 …` 라벨 분리, chunked 십진 `KB`/`MB` 수신 크기, TalkBack 진행 낭독 버킷(10%·1 MB), `DownloadHistory.wholeElapsed` 정수 리터럴 검증·빈 시각 줄 차단) + 심층 감사 수정** — 받아 둔 업데이트 블록에서 바로 **[파일 지우기]**로 대기 APK를 정리하고 SHA-256 접이식·설치 요약 상태(`update_sha_open`·`update_sha_apk`)를 함께 지웁니다. 다운로드 진행 줄에는 단조 시계로 잰 평균 속도 기반 `남은 시간 약 N초`가 붙고(전체 크기를 알 때만·재시도/크기 모름 중 생략·360dp 1줄 예산), Content-Length 없는 chunked 응답은 `0%` 대신 받은 크기를 십진 `KB`/`MB`로 보여 주며 TalkBack은 10%·1 MB 버킷이 바뀔 때만 읽습니다. API 다이제스트와 `.sha256` 체크섬 파일이 서로 다른 실패는 `API 다이제스트 … · 체크섬 …` 라벨·`API 다이제스트 불일치` 제목/다음 행동으로 파일 SHA-256 불일치(`SHA 기대 … · 실제 …`)와 구분합니다. `DownloadHistory.wholeElapsed`는 JSON 정수 리터럴만 인정해 `1e3`·`1.9`를 거부하고 빈 시각 줄을 차단합니다. 카드 한 번 그리기에 10 MB 대기 APK를 3번 해시하던 것을 `verifiedPendingSha` 재사용으로 한 번으로 줄였습니다. 새 권한 0개(권한 2개 유지)·단색 `#FFFFFF`/`#000000` 배경·선명한 크리스탈 유리 하단바·아이콘 5종·서명키(v3 전용)는 그대로입니다.
+
+### 1. 받아 둔 업데이트 블록 [파일 지우기] (PadCTS v1.3.17 패리티)
+
+- **`MainActivity.buildUpdateCard`**: `받아 둔 업데이트: …` caption 아래 `Views.button(Views.actions(card), "파일 지우기", this::deletePendingApkFromCard)`(TalkBack `받아 둔 업데이트 파일 <이름> 지우기`, 확인·다운로드 중 비활성·alpha 0.45).
+- **`MainActivity.deletePendingApkFromCard`**: 다운로드 중 가드 → `UpdateCenter.deletePendingApk(this)` → `clearPendingShaPrefs()` → `updateNotice = null` → 토스트 → `render()`. `deletePendingApkFromDetail`도 같은 정리(`clearPendingShaPrefs`, `updateNotice = null`)를 거칩니다.
+- **`MainActivity.clearPendingShaPrefs`**: `update_sha_open`·`update_sha_apk`를 RuntimeException 가드 안에서 제거해 SHA-256 접이식·설치 요약 상태를 함께 정리합니다.
+- 테스트: `v062Audit`.
+
+### 2. 평균 속도 기반 남은 시간
+
+- **`UpdateProgress.etaSeconds(done, total, elapsedMs)`**: 평균 속도 `done / elapsedMs` 기반 올림 초. 전체 크기 모름·받은 양 0·완료·경과 1,000 ms 미만(`ETA_MIN_ELAPSED_MS`)·3,600초 초과(`ETA_MAX_SECONDS`)는 -1(생략), NaN·무한대·오버플로 거부.
+- **`UpdateProgress.etaText`**: `남은 시간 약 N초`(360dp·1.15× 한 줄 예산 안).
+- **`UpdateProgress.progressLine(…, elapsedMs)`** 6인자 오버로드: 5인자 결과 뒤에 ` · 남은 시간 약 N초`, 취소 중·재시도 중·크기 모름·경과 부족은 생략.
+- **`UpdateCenter.downloadStartedNanos`**: `resetDownloadProgress()`·`noteDownloadProgress(done<=0)`에서 단조 시계 기준 시각 재설정(재시도 대기 제외), `downloadProgressText()`가 `elapsedSince`로 6인자 `progressLine` 호출.
+- 테스트: `v062Audit`.
+
+### 3. 교차 패치 (SmoothOS v0.5.6 · PadCTS v1.3.17 · PadGuard v0.3.8)
+
+- **digest-disagree vs SHA-256 mismatch**: `UpdateCenter`가 `update_digest_failed`/`digest-disagree`와 두 발행 값을 기록하고 그 밖은 `update_sha_failed`/`no usable SHA-256`. `DownloadHistory.isDigestDisagree`·`resultCode`(→`sha`)·`shaApiSummaryLine`(`API 다이제스트 01234567… · 체크섬 fedcba98…`)·`shaLine` 분기·`NEXT_DIGEST`·`detailTitle`/`resultDetail`/`reasonText`/`line` 라벨, `MainActivity.handleUpdateDownloadResult` 안내 분기.
+- **chunked 십진 KB/MB**: `UpdateProgress.size`(0 B·999 B·621 KB·1.0 MB·10.0 MB·1.00 GB)와 `progressLine`의 크기 모름 분기(`업데이트 내려받는 중… 621 KB 수신 · 전체 크기 확인 중`).
+- **TalkBack 버킷**: `UpdateProgress.announceBucket`(10%마다 0..10·1 MB마다 0..64, 오버플로 안전)·`UpdateCenter.downloadAnnounceBucket()`·다운로드 busy 줄 polite 라이브 리전 + 초기 contentDescription + 현재 버킷·`refreshUpdateProgressBar()` 버킷 비교 갱신·`onRetry` `updateAnnounceBucket = -1` 강제 안내·`render()` `-1` 초기화·작은 스피너 `IMPORTANT_FOR_ACCESSIBILITY_NO`.
+- **`DownloadHistory.wholeElapsed(Object)`**: JSON 정수(Long/Integer/Short/Byte)만 0~1시간, `1e3`·`1.9`·문자열·불리언·null 거부, `parse` 적용.
+- **빈 시각 줄 차단**: `DownloadHistory.line` 시각이 빈 문자열·null·공백·줄바꿈이면 `""`, `detailA11y`·`rowA11y`도 `""`.
+- `op_ic_info_outline.xml` 원형 `ⓘ`/×, 아코디언 헤더 48dp 전체 탭, 실제 GitHub 302 `Location`(~947자) 라이브 검증 유지.
+
+### 4. 심층 감사 — 발견·수정한 실제 버그
+
+1. **digest 불일치가 파일 SHA 불일치와 같은 라벨·기술 토큰으로 보이던 문제** (`UpdateCenter.downloadAndVerify`·`DownloadHistory`): `update_sha_failed`·`no usable SHA-256 (missing or sources disagree)`·`SHA 기대 … · 실제 …`로 기록돼 파일 손상으로 오해됐습니다 → `update_digest_failed`/`digest-disagree`·`API 다이제스트 … · 체크섬 …`·`NEXT_DIGEST` 분리. 테스트: `v062Audit`.
+2. **카드 한 번 그리기에 10 MB 대기 APK를 최대 3번 해시하던 문제** (`MainActivity.buildUpdateCard`·`showDownloadDetail`): `pendingSha`가 다시 `pendingApk()` 검증(파일 전체 해시)을 불러 UI 스레드 3중 해시 → `UpdateCenter.verifiedPendingSha`(저장된 64-hex 읽기, 재해시 없음) 재사용으로 1회. 테스트: `v062Audit`.
+3. **chunked 응답에서 작은 수신량이 `0.0 MB`로 보이던 문제** (`UpdateProgress.progressLine`·`size`): 621 KB→`0.6 MB`, 40 KB→`0.0 MB` → 십진 `B`/`KB`/`MB`/`GB`. 테스트: `v062Audit`(로컬 chunked HTTP 서버 실동작).
+4. **TalkBack 진행 안내 누락(버킷 없이 라이브 리전을 두면 조각마다 낭독)**: polite 라이브 리전 + 10%·1 MB 버킷에서만 `contentDescription` 갱신 + 작은 스피너 장식 제외. 테스트: `v062Audit`.
+5. **빈 시각으로 기록 줄을 만들던 문제** (`DownloadHistory.line`): 빈 시각은 빈 문자열(줄 숨김)로 차단. 테스트: `v062Audit`.
+6. **`ms` 정수 리터럴 검증 계약이 흩어져 있던 문제** (`DownloadHistory.parse`): `wholeElapsed(Object)` 공개 메서드로 정수 리터럴만 인정(`1e3`·`1.9`·`1e300` 거부). 테스트: `v062Audit`.
+
+### 5. 저장·검증
+
+- JVM 단위 테스트: 기존 3,378 유지 + `v062Audit` 18개 회귀 추가 — **3,396/3,396 PASS**.
+- 매니페스트 `versionCode 62` / `versionName 0.6.2`, `AppUpdater.USER_AGENT` `PayCal/0.6.2`, `AppFacts.FEATURE_SUMMARY`, `docs/SOURCES.md` 59절, 6개 언어 README v0.6.2, `docs/releases/v0.6.2.md`.
+- 릴리스 자산 `PayCal-0.6.2.apk` / `.sha256` — GitHub Releases `Latest`, 서명키 기존 `/workspace/paycal-keystore/` 재사용(v3 전용, 인증서 SHA-256 `ace365e5…6470`), 권한 2개 유지. 상세 수치·태그·라이브 302 검증은 docs 후속 커밋에 기록.
+
 ## v0.6.1 — 2026-12-29
 
 `versionCode 61`. **다운로드 기록 통계 한 줄(성공률·평균 소요 ms) + 실패 상세 [복사]/롱프레스 복사·SHA 기대/실제 앞부분 요약 + 다운로드 기록 상세의 대기 APK 정보·[파일 지우기] + 설정 탭 [도움말 모두 접기] + 교차 패치(PadCTS v1.3.16·SmoothOS v0.5.5 — CANCEL_LOCK·DOWNLOAD_HISTORY_LOCK·단일 finishedAt·오래된 워커 경합 점검) + 심층 감사 수정** — 최근 다운로드 기록 아래에 `최근 3건 중 성공 1건 (33%) · 평균 447 ms` 통계 한 줄이 붙고 같은 값이 `[진단 복사]`·`[진단 공유]` 본문의 `다운로드 통계:` 줄에도 들어갑니다. 실패·취소 상세 다이얼로그에는 `[복사]`(다운로드 기록 줄을 길게 눌러도 같은 masked 본문을 복사)가 추가되고, SHA-256 불일치 실패에는 저장된 기대/실제 해시의 앞 8자 요약(`SHA 기대 01234567… · 실제 fedcba98…`)이 붙습니다. 받아 둔 대기 APK가 있으면 성공 기록 줄을 탭해 이름·용량·SHA-256 요약을 보고 `[파일 지우기]`로 정리할 수 있습니다. 설정 탭에는 열어 둔 도움말 `help.*` 25개를 한 번에 접고 고아·손상 키도 정리하는 `[도움말 모두 접기]` 버튼이 생겼습니다. 취소·시작·배달 경합을 `CANCEL_LOCK`, 기록 append/지우기 경합을 `DOWNLOAD_HISTORY_LOCK`, 완료 시각을 단일 `finishedAt`으로 묶었습니다. 새 권한 0개(권한 2개 유지)·단색 `#FFFFFF`/`#000000` 배경·선명한 크리스탈 유리 하단바·아이콘 5종·서명키(v3 전용)는 그대로입니다.

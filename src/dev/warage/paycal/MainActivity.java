@@ -222,6 +222,11 @@ public final class MainActivity extends Activity {
   private TextView updateBusyView;
   /** v0.6.0: UPDATE 카드의 단색 가로 진행 막대(다운로드 중에만 표시) — render() 시작에서 비운다. */
   private ProgressBar updateBarView;
+  /**
+   * v0.6.2 (PadCTS v1.3.15 parity): TalkBack에게 마지막으로 알린 진행 낭독 버킷 — 이 값이 바뀔
+   * 때만 진행 줄 contentDescription을 바꿔 64 KB 조각마다 읽지 않게 한다.
+   */
+  private int updateAnnounceBucket = -1;
   /** v0.1.2: 열린 날짜·시간 피커 다이얼로그. v0.2.3부터 앱이 직접 그리는 커스텀 피커다. 닫히거나 종료할 때 참조를 비운다. */
   private Dialog pickerDialog;
   /**
@@ -2443,6 +2448,7 @@ public final class MainActivity extends Activity {
     livePayView = null;
     updateBusyView = null;
     updateBarView = null;
+    updateAnnounceBucket = -1;
 
     LinearLayout shell = new LinearLayout(this);
     shell.setOrientation(LinearLayout.VERTICAL);
@@ -10798,6 +10804,13 @@ public final class MainActivity extends Activity {
     String updateBusyShown = updateBusyText == null || updateBusyText.isEmpty() ? "업데이트 확인 중…" : updateBusyText;
     if (histCanceling) updateBusyShown = UpdateProgress.cancelLine();
     if (updateChecking || updateBusy) addBusyRow(card, updateBusyShown);
+    // v0.6.2 (PadCTS v1.3.15 parity): 다운로드 중 진행 줄은 polite 라이브 리전 — 낭독 버킷이 바뀔 때만
+    // contentDescription을 갱신해 TalkBack이 10%·1 MB 경계에서만 읽는다. 재생성 뒤 첫 화면은 현재 값으로 시작.
+    if (updateDownloading && updateBusyView != null) {
+      updateBusyView.setAccessibilityLiveRegion(View.ACCESSIBILITY_LIVE_REGION_POLITE);
+      updateBusyView.setContentDescription(updateBusyShown);
+      updateAnnounceBucket = UpdateCenter.downloadAnnounceBucket();
+    }
     // v0.6.0: 다운로드 중에만 보이는 단색 가로 진행 막대 — 전체 크기를 알면 0~100% 결정적(0% 그라데이션
     // SliderTrack), 모르면 indeterminate, 취소·완료·실패(updateDownloading=false)면 그리지 않는다.
     final int barState = UpdateCenter.downloadProgressBarState(updateDownloading && !histCanceling);
@@ -10954,7 +10967,7 @@ public final class MainActivity extends Activity {
     // 대기 APK 검증(pendingApk)은 카드 그리기에서 여기서 한 번만 불러 아래 받아 둔 업데이트 블록과 같은 값을 쓴다.
     final String pendingApkNow = UpdateCenter.pendingApk(this);
     final long pendingSizeNow = pendingApkNow.isEmpty() ? 0L : UpdateCenter.pendingSizeBytes(this, pendingApkNow);
-    final String pendingShaNow = pendingApkNow.isEmpty() ? "" : UpdateCenter.pendingSha(this);
+    final String pendingShaNow = pendingApkNow.isEmpty() ? "" : UpdateCenter.verifiedPendingSha(this);
 
     // v0.5.9 (PadCTS v1.3.14 · PadFont v1.3.11 패리티): 최근 다운로드 결과 3건(성공·취소·실패 — 시각·파일·사유).
     // 확인 기록과 별개로 남으며, 같은 줄이 [진단 복사]·[진단 공유] 본문에도 들어간다. [다운로드 기록 지우기]는
@@ -11039,7 +11052,14 @@ public final class MainActivity extends Activity {
     }
     if (!pending.isEmpty()) {
       Views.caption(card, "받아 둔 업데이트: " + pending);
-      String sha = UpdateCenter.pendingSha(this);
+      // v0.6.2 (PadCTS v1.3.17 parity): 대기 APK 블록에서도 바로 정리하는 [파일 지우기] — 지운 뒤
+      // 설치 요약·SHA-256 접이식 상태(prefs)를 함께 정리한다.
+      Button deletePendingBtn = Views.button(Views.actions(card), "파일 지우기", this::deletePendingApkFromCard);
+      deletePendingBtn.setContentDescription("받아 둔 업데이트 파일 " + pending + " 지우기");
+      boolean deleteEnabled = !updateDownloading && !updateChecking;
+      deletePendingBtn.setEnabled(deleteEnabled);
+      deletePendingBtn.setAlpha(deleteEnabled ? 1f : 0.45f);
+      String sha = pendingShaNow;
       int signer = UpdateCenter.signerState(this, pending);
       final SharedPreferences uiPrefs = getSharedPreferences("ui", MODE_PRIVATE);
       if (sha != null && !sha.isEmpty()) {
@@ -11183,7 +11203,7 @@ public final class MainActivity extends Activity {
     final String pending = pendingName == null ? "" : pendingName;
     final String msg = DownloadHistory.detailMessage(rec, formatCheckTime(rec.atMs), pending,
         pending.isEmpty() ? 0L : UpdateCenter.pendingSizeBytes(this, pending),
-        pending.isEmpty() ? "" : UpdateCenter.pendingSha(this));
+        pending.isEmpty() ? "" : UpdateCenter.verifiedPendingSha(this));
     final Runnable copyDetail = () -> copyDownloadDetail(msg);
     if (DownloadHistory.tappable(rec)) {
       // 실패·취소: [복사] · [닫기] · [다시 받기] 3버튼 열
@@ -11219,8 +11239,38 @@ public final class MainActivity extends Activity {
       return;
     }
     boolean deleted = UpdateCenter.deletePendingApk(this);
+    clearPendingShaPrefs();
+    updateNotice = null;
     toast(deleted ? "받아 둔 업데이트 파일을 지웠습니다" : "받아 둔 업데이트 파일을 지우지 못했습니다");
     render();
+  }
+
+  /**
+   * v0.6.2 (PadCTS v1.3.17 parity): 대기 APK 블록의 [파일 지우기] — 받아 둔 파일과 pending 기록을 지우고
+   * SHA-256 접이식·설치 요약 상태를 함께 정리한 뒤 카드를 다시 그린다(다운로드 중에는 지우지 않는다).
+   */
+  private void deletePendingApkFromCard() {
+    if (!alive()) return;
+    if (UpdateCenter.isDownloadInFlight()) {
+      toast("다운로드 중에는 받아 둔 파일을 지울 수 없습니다");
+      return;
+    }
+    boolean deleted = UpdateCenter.deletePendingApk(this);
+    clearPendingShaPrefs();
+    updateNotice = null;
+    toast(deleted ? "받아 둔 업데이트 파일을 지웠습니다" : "받아 둔 업데이트 파일을 지우지 못했습니다");
+    render();
+  }
+
+  /** v0.6.2: 지운 뒤 SHA-256 접이식 상태(ui prefs)를 즉시 정리한다 — RuntimeException 가드. */
+  private void clearPendingShaPrefs() {
+    try {
+      SharedPreferences uiPrefs = getSharedPreferences("ui", MODE_PRIVATE);
+      if (uiPrefs.contains(KEY_UPDATE_SHA_OPEN) || uiPrefs.contains(KEY_UPDATE_SHA_APK)) {
+        uiPrefs.edit().remove(KEY_UPDATE_SHA_OPEN).remove(KEY_UPDATE_SHA_APK).apply();
+      }
+    } catch (RuntimeException ignored) {
+    }
   }
 
   /**
@@ -11552,6 +11602,8 @@ public final class MainActivity extends Activity {
         // v0.5.9: 재시도 번호도 UpdateCenter 진행률 스냅샷에서 읽는다(재생성 뒤에도 이어 표시).
         if (!alive() || updateCancelRequested) return;
         updateBusyText = UpdateCenter.downloadProgressText();
+        // v0.6.2: 재시도 안내는 버킷과 무관하게 한 번 읽어 준다.
+        updateAnnounceBucket = -1;
         if (updateBusyView != null) updateBusyView.setText(updateBusyText);
         refreshUpdateProgressBar();
       }
@@ -11621,9 +11673,11 @@ public final class MainActivity extends Activity {
     if (!ok) {
       updateNotice = "update_sha_failed".equals(reasonKey)
           ? "SHA-256 검증 실패 — 설치하지 않았습니다"
-          : AppUpdater.isSpaceFailure(detail)
-              ? "저장 공간이 부족합니다 — 불필요한 파일을 정리한 뒤 다시 시도하세요"
-              : "다운로드 실패: " + updateErrorText(detail);
+          : "update_digest_failed".equals(reasonKey)
+              ? "업데이트 중단 — API 다이제스트와 체크섬 파일이 서로 달라 설치하지 않았습니다"
+              : AppUpdater.isSpaceFailure(detail)
+                  ? "저장 공간이 부족합니다 — 불필요한 파일을 정리한 뒤 다시 시도하세요"
+                  : "다운로드 실패: " + updateErrorText(detail);
       updateNoticeError = true;
       render();
       return;
@@ -11758,6 +11812,14 @@ public final class MainActivity extends Activity {
     if (!alive() || updateBarView == null) return;
     applyUpdateProgressBarState(updateBarView,
         UpdateCenter.downloadProgressBarState(updateDownloading && !updateCancelRequested));
+    // v0.6.2 (PadCTS v1.3.15 parity): TalkBack 낭독은 버킷(10%·1 MB)이 바뀔 때만 — 64 KB마다 읽지 않는다.
+    if (updateBusyView != null && updateDownloading) {
+      int bucket = UpdateCenter.downloadAnnounceBucket();
+      if (bucket != updateAnnounceBucket) {
+        updateAnnounceBucket = bucket;
+        updateBusyView.setContentDescription(updateBusyText == null ? "" : updateBusyText);
+      }
+    }
   }
 
   private void addBusyRow(LinearLayout parent, String text) {
@@ -11766,6 +11828,8 @@ public final class MainActivity extends Activity {
     busyRow.setPadding(0, dp(6), 0, dp(6));
     ProgressBar pb = new ProgressBar(this, null, android.R.attr.progressBarStyleSmall);
     pb.setIndeterminateTintList(ColorStateList.valueOf(ink(R.color.op_primary)));
+    // v0.6.2: 작은 스피너는 장식 — 진행 상태는 옆 글자(contentDescription)가 말하므로 TalkBack 대상에서 뺀다.
+    pb.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO);
     busyRow.addView(pb, new LinearLayout.LayoutParams(dp(24), dp(24)));
     TextView bt = new TextView(this);
     bt.setText(text);

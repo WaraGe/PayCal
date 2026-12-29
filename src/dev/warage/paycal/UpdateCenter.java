@@ -128,6 +128,11 @@ final class UpdateCenter {
   private static volatile DownloadProgress downloadProgress =
       new DownloadProgress(0L, -1L, 0, 0);
   /**
+   * v0.6.2: 이번 시도의 시작 시각(단조 시계 nanoTime) — 평균 속도 기반 남은 시간(ETA)을 계산한다.
+   * resetDownloadProgress와 각 시도의 첫 진행(받은 양 0)에서 다시 잡는다. 재시도 대기 시간은 넣지 않는다.
+   */
+  private static volatile long downloadStartedNanos;
+  /**
    * v1.1.6/v1.1.7: one release check at a time, with the same callback handover as the download. A
    * screen recreated while a manual check ran used to lose the busy state, the guard and the
    * result (dialog / error) because the result was posted to the destroyed activity's callback.
@@ -223,11 +228,14 @@ final class UpdateCenter {
 
   /** v0.5.9: 새 다운로드 시작 — 진행률 스냅샷을 0바이트·전체 크기 모름·재시도 0으로 되돌린다. */
   static void resetDownloadProgress() {
+    downloadStartedNanos = System.nanoTime();
     downloadProgress = new DownloadProgress(0L, -1L, 0, 0);
   }
 
   /** v0.5.9: 받은 양·전체 크기를 스냅샷에 기록한다(재시도 번호는 그대로 둔다). */
   static void noteDownloadProgress(long done, long total) {
+    // v0.6.2: 새 시도의 첫 진행(받은 양 0)에서 ETA 기준 시각을 다시 잡는다 — 재시도 대기 시간 제외.
+    if (done <= 0L) downloadStartedNanos = System.nanoTime();
     DownloadProgress p = downloadProgress;
     long d = Math.max(0L, done);
     long t = total > 0L ? total : -1L;
@@ -247,7 +255,18 @@ final class UpdateCenter {
    */
   static String downloadProgressText() {
     DownloadProgress p = downloadProgress;
-    return UpdateProgress.progressLine(downloadCanceling, p.retry, p.retryMax, p.done, p.total);
+    long elapsedMs = UpdateHistory.elapsedSince(downloadStartedNanos, System.nanoTime());
+    return UpdateProgress.progressLine(downloadCanceling, p.retry, p.retryMax, p.done, p.total, elapsedMs);
+  }
+
+  /**
+   * v0.6.2 (PadCTS v1.3.15 parity): 지금 진행 스냅샷의 TalkBack 낭독 버킷 — 전체 크기를 알면 10%마다,
+   * 모르면 1 MB마다 바뀐다({@link UpdateProgress#announceBucket}). 화면은 이 값이 바뀔 때만
+   * contentDescription을 바꿔 TalkBack이 64 KB 조각마다 읽지 않게 한다.
+   */
+  static int downloadAnnounceBucket() {
+    DownloadProgress p = downloadProgress;
+    return UpdateProgress.announceBucket(p.done, p.total);
   }
 
   /**
@@ -624,9 +643,16 @@ final class UpdateCenter {
 
   static String pendingSha(Context c) {
     if (pendingApk(c).isEmpty()) return "";
+    return verifiedPendingSha(c);
+  }
+
+  /**
+   * v0.6.2 감사: 이미 {@link #pendingApk(Context)}로 검증된 대기 APK의 SHA-256만 읽는다(파일 재해시 없음).
+   * 10 MB APK를 카드 그리기 한 번에 세 번씩 해시하던 것을 한 번으로 줄인다 — pendingApkNow를 이미 아는
+   * 화면이 같은 값에 쓰고, 저장된 값이 64자 hex가 아니면 빈 문자열.
+   */
+  static String verifiedPendingSha(Context c) {
     String sha = str(c, KEY_PENDING_SHA, "");
-    // v0.4.9 (PadCTS v1.3.4 교차 패치): 64자 hex SHA-256만 검증된 해시로 본다. 누락·옛 형식·손상된
-    // prefs 값이 "SHA-256 검증 통과" 줄에 그대로 찍히지 않게 소문자로 정규화하고 아니면 빈 문자열.
     return AppUpdater.isSha256Hex(sha) ? sha.toLowerCase(Locale.ROOT) : "";
   }
 
@@ -969,15 +995,18 @@ final class UpdateCenter {
                 }
                 String expected = AppUpdater.reconcileSha(apiDigest, shaFileText);
                 if (expected == null) {
-                  reasonKey = "update_sha_failed";
-                  detail = "no usable SHA-256 (missing or sources disagree)";
-                  // v0.6.1 (SmoothOS v0.5.5 parity): API digest와 .sha256 자산이 둘 다 있고 서로 다를 때만
-                  // 두 앞 hex를 실패 상세에 남긴다.
+                  // v0.6.2 (SmoothOS v0.5.6 · PadCTS v1.3.17 parity): API digest와 .sha256 자산이 서로 다른 것은
+                  // 파일 해시 불일치(SHA-256 mismatch)와 별개의 실패(digest-disagree)로 두고 두 발행 값을 남긴다.
                   String fromApi = AppUpdater.sha256Digest(apk.digest);
                   String fromFile = AppUpdater.parseSha256Text(shaFileText);
                   if (fromApi != null && fromFile != null && !fromApi.equals(fromFile)) {
+                    reasonKey = "update_digest_failed";
+                    detail = "digest-disagree";
                     shaExpected = fromApi;
                     shaActual = fromFile;
+                  } else {
+                    reasonKey = "update_sha_failed";
+                    detail = "no usable SHA-256";
                   }
                 } else {
                   final String fileName =

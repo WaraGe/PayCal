@@ -59,6 +59,84 @@ public final class UpdateProgress {
     return total > 0;
   }
 
+  // ---- v0.6.2: compact decimal size for a chunked response (no Content-Length)
+
+  /**
+   * v0.6.2 (PadCTS v1.3.17 · SmoothOS v0.5.6 parity): 받은 크기 표기 — 십진 단위만 쓴다.
+   * {@code 0 B} · {@code 999 B} · {@code 621 KB}(1 KB 반올림) · {@code 1.0 MB} 이상은 십진 MB(소수 첫째 자리),
+   * 1 GB 이상은 {@link AppUpdater#formatBytes(long)}. 음수(모름)는 빈 문자열.
+   * Content-Length가 없는 chunked 다운로드에서 0% 대신 받은 크기를 KB/MB로 보여 줄 때 쓴다.
+   */
+  public static String size(long bytes) {
+    if (bytes < 0L) return "";
+    if (bytes < 1_000L) return bytes + " B";
+    if (bytes < 1_000_000L) {
+      long kb = Math.round(bytes / 1000.0);
+      // 999,500..999,999 B가 "1000 KB"로 보이지 않게 1.0 MB로 넘긴다.
+      if (kb < 1000L) return kb + " KB";
+      return megabytes(bytes) + " MB";
+    }
+    if (bytes < 1_000_000_000L) return megabytes(bytes) + " MB";
+    return AppUpdater.formatBytes(bytes);
+  }
+
+  // ---- v0.6.2: average-speed remaining time (monotonic elapsed ms)
+
+  /** v0.6.2: 남은 시간을 계산할 만큼 충분한 경과 시간(ms) — 이보다 짧으면 생략한다. */
+  public static final long ETA_MIN_ELAPSED_MS = 1_000L;
+  /** v0.6.2: 남은 시간 문구로 보여 줄 최대 초 — 이보다 길면(느린 연결·비현실적 값) 생략한다. */
+  public static final long ETA_MAX_SECONDS = 3_600L;
+
+  /**
+   * v0.6.2: 남은 시간(초) 추정 — 받은 양·전체 크기·단조 시계 경과 시간(ms)으로 평균 속도를 내
+   * {@code (total - done) / (done / elapsed)}를 올림한다. 전체 크기를 모르거나, 받은 양이 0이거나,
+   * 이미 다 받았거나, 경과 시간이 {@link #ETA_MIN_ELAPSED_MS}보다 짧거나, 남은 시간이
+   * {@link #ETA_MAX_SECONDS}를 넘으면 -1(생략). 절대 던지지 않고 NaN·무한대·오버플로를 거부한다.
+   */
+  public static long etaSeconds(long done, long total, long elapsedMs) {
+    if (total <= 0L || done <= 0L || done >= total) return -1L;
+    if (elapsedMs < ETA_MIN_ELAPSED_MS) return -1L;
+    long d = Math.min(done, total);
+    double speed = (double) d / (double) elapsedMs; // bytes per ms
+    if (!(speed > 0.0) || Double.isNaN(speed) || Double.isInfinite(speed)) return -1L;
+    double remainingMs = (double) (total - d) / speed;
+    if (Double.isNaN(remainingMs) || Double.isInfinite(remainingMs) || remainingMs <= 0.0) return -1L;
+    long secs = (long) Math.ceil(remainingMs / 1000.0);
+    if (secs < 1L) secs = 1L;
+    if (secs > ETA_MAX_SECONDS) return -1L;
+    return secs;
+  }
+
+  /**
+   * v0.6.2: 남은 시간 문구 — {@code 남은 시간 약 12초}, 계산할 수 없으면 빈 문자열(생략).
+   * 360dp·1.15× 한 줄 예산 안의 짧은 문구다.
+   */
+  public static String etaText(long done, long total, long elapsedMs) {
+    long secs = etaSeconds(done, total, elapsedMs);
+    return secs > 0L ? "남은 시간 약 " + secs + "초" : "";
+  }
+
+  // ---- v0.6.2: TalkBack announcement bucket (PadCTS v1.3.15 parity)
+
+  /**
+   * v0.6.2 (PadCTS v1.3.15 · SmoothOS v0.5.6 parity): TalkBack 진행 낭독 버킷 — 매 64 KB 조각마다
+   * 읽지 않도록 전체 크기를 알면 10%마다(0..10), 모르면 십진 1 MB마다(0..64) 새 버킷이 된다.
+   * 음수 받은 양은 0으로 보고, 곱셈 오버플로는 실수 비율로 피하며 결과는 항상 범위 안이다.
+   */
+  public static int announceBucket(long done, long total) {
+    long d = Math.max(0L, done);
+    if (isDeterminate(total)) {
+      long p = d >= total
+          ? 100L
+          : (d <= Long.MAX_VALUE / 100L
+              ? (d * 100L) / total
+              : (long) ((double) d * 100.0 / (double) total));
+      return (int) Math.max(0L, Math.min(10L, Math.max(0L, p) / 10L));
+    }
+    long mb = d / 1_000_000L;
+    return (int) Math.max(0L, Math.min(64L, mb));
+  }
+
   /**
    * 받은 양 {@code done} / 전체 {@code total}의 퍼센트(0..100). 전체를 모르면 -1.
    * 전체를 넘긴 값은 100으로, 음수는 0으로 자른다.
@@ -144,10 +222,28 @@ public final class UpdateProgress {
     int r = retry <= 0 ? 0 : Math.min(retry, tries);
     String body;
     if (isDeterminate(total)) body = busyLine(done, total);
-    else if (done > 0L) body = busyLine(done, total);
+    else if (done > 0L) body = "업데이트 내려받는 중… " + size(done) + " 수신 · 전체 크기 확인 중";
     else body = DOWNLOADING_TEXT;
     if (r > 0) return "다시 시도 " + r + "/" + tries + " · " + body;
     return body;
+  }
+
+  /**
+   * v0.6.2: 평균 속도 기반 남은 시간을 함께 붙이는 진행 줄. 5인자 결과 뒤에
+   * {@code · 남은 시간 약 N초}를 붙인다 — 전체 크기를 아는 일반 다운로드에서 경과 시간
+   * {@code elapsedMs}(단조 시계 nanoTime 기준)가 충분할 때만이고, 재시도 중이거나 전체 크기를 모르면
+   * 생략한다(5인자와 같은 문구). 취소 중에는 {@link #cancelLine()} 고정.
+   */
+  public static String progressLine(
+      boolean canceling, int retry, int totalRetries, long done, long total, long elapsedMs) {
+    String base = progressLine(canceling, retry, totalRetries, done, total);
+    if (canceling) return base;
+    int tries = Math.max(1, totalRetries);
+    int r = retry <= 0 ? 0 : Math.min(retry, tries);
+    if (r > 0) return base;
+    String eta = etaText(done, total, elapsedMs);
+    if (eta.isEmpty()) return base;
+    return base + " · " + eta;
   }
 
   /**

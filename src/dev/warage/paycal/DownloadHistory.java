@@ -119,9 +119,21 @@ public final class DownloadHistory {
   public static String resultCode(boolean ok, String reasonKey, String detail) {
     if (ok) return RESULT_OK;
     if (AppUpdater.isInterruptError(detail)) return RESULT_CANCELED;
-    if ("update_sha_failed".equals(reasonKey)) return RESULT_SHA;
+    if ("update_sha_failed".equals(reasonKey) || "update_digest_failed".equals(reasonKey)) return RESULT_SHA;
+    if (isDigestDisagree(detail)) return RESULT_SHA;
     if (AppUpdater.isSpaceFailure(detail)) return RESULT_SPACE;
     return RESULT_FAILED;
+  }
+
+  /**
+   * v0.6.2 (SmoothOS v0.5.6 · PadCTS v1.3.17 parity): 이 기록이 'API 다이제스트와 .sha256 체크섬 파일이
+   * 서로 다름' 실패인지 — 받은 파일의 SHA-256이 기대와 달랐던 것(SHA-256 mismatch)과 라벨을 나눈다.
+   * 정제된 사유를 소문자로 접어 {@code digest-disagree}·{@code api digest mismatch}를 찾는다.
+   */
+  public static boolean isDigestDisagree(String detail) {
+    if (detail == null) return false;
+    String lower = UpdateHistory.sanitizeError(detail).toLowerCase(Locale.ROOT);
+    return lower.contains("digest-disagree") || lower.contains("api digest mismatch");
   }
 
   /** 파일 이름 한 줄 정리 — 토큰 마스킹 포함, 80자 상한(서로게이트 안전). null은 빈 문자열. */
@@ -178,7 +190,21 @@ public final class DownloadHistory {
   /** v0.6.1: 이 기록의 기대/실제 SHA 요약 줄(없으면 빈 문자열). */
   public static String shaLine(Record rec) {
     if (rec == null) return "";
+    // v0.6.2: API 다이제스트와 체크섬 파일의 불일치는 발행된 두 값을 나란히 보여 준다.
+    if (isDigestDisagree(rec.detail)) return shaApiSummaryLine(rec.shaExpected, rec.shaActual);
     return shaSummaryLine(rec.shaExpected, rec.shaActual);
+  }
+
+  /**
+   * v0.6.2 (SmoothOS v0.5.6 · PadCTS v1.3.17 parity): API 다이제스트와 .sha256 체크섬 파일이 서로 다를 때의
+   * 별도 한 줄 — {@code API 다이제스트 a1b2c3d4… · 체크섬 9f8e7d6c…}. 파일 기대/실제 라벨
+   * ({@link #shaSummaryLine})과 구분하며 어느 한쪽이 없으면 빈 문자열.
+   */
+  public static String shaApiSummaryLine(String apiDigest, String checksumAsset) {
+    String e = shaPrefix(apiDigest);
+    String a = shaPrefix(checksumAsset);
+    if (e.isEmpty() || a.isEmpty()) return "";
+    return "API 다이제스트 " + e + " · 체크섬 " + a;
   }
 
   /**
@@ -246,14 +272,18 @@ public final class DownloadHistory {
     if (rec == null) return "";
     String label = resultLabel(rec.result);
     if (label.isEmpty()) return "";
-    StringBuilder sb = new StringBuilder(label);
     String t = UpdateHistory.cleanLine(timeText);
-    if (!t.isEmpty()) sb.append(" \u00b7 ").append(t);
+    // v0.6.2 (PadGuard v0.3.8 · PadCTS v1.3.17 parity): 시각이 비면 "실패 ·  · HTTP 503" 같은 빈 시각 줄을
+    // 만들지 않고 빈 문자열로 보낸다 — 이 줄은 표시하지 않는다.
+    if (t.isEmpty()) return "";
+    StringBuilder sb = new StringBuilder(label);
+    sb.append(" \u00b7 ").append(t);
     if (RESULT_OK.equals(rec.result)) {
       if (!rec.file.isEmpty()) sb.append(" \u00b7 ").append(rec.file);
     } else if (!RESULT_CANCELED.equals(rec.result) && !rec.detail.isEmpty()) {
       // v0.5.9: 취소는 결과 자체가 사유라 기술 상세(interrupted)를 줄에 붙이지 않는다.
-      sb.append(" \u00b7 ").append(rec.detail);
+      // v0.6.2: API 다이제스트 불일치는 기술 문구 대신 읽을 수 있는 이름을 보여 준다.
+      sb.append(" \u00b7 ").append(isDigestDisagree(rec.detail) ? "API 다이제스트 불일치" : rec.detail);
     }
     return sb.toString();
   }
@@ -266,6 +296,8 @@ public final class DownloadHistory {
   public static final String NEXT_SPACE = "저장 공간이 부족해요. 불필요한 파일을 정리한 뒤 [다시 받기]를 눌러 주세요.";
   /** v0.6.0: SHA-256 검증 실패 기록의 다음 행동. */
   public static final String NEXT_SHA = "내려받은 파일이 손상됐거나 전송이 끊겨 검증에 실패했어요. 잠시 뒤 [다시 받기]를 눌러 주세요.";
+  /** v0.6.2: API 다이제스트와 체크섬 파일이 서로 다른 기록의 다음 행동. */
+  public static final String NEXT_DIGEST = "업데이트 파일의 두 해시 값(API 다이제스트·체크섬 파일)이 서로 달라 설치를 멈췄어요. 잠시 뒤 [다시 받기]를 눌러 주세요.";
   /** v0.6.0: 오프라인 실패 기록의 다음 행동. */
   public static final String NEXT_OFFLINE = "인터넷 연결을 확인한 뒤 [다시 받기]를 눌러 주세요.";
   /** v0.6.0: HTTP 403 실패 기록의 다음 행동. */
@@ -300,7 +332,9 @@ public final class DownloadHistory {
     if (RESULT_OK.equals(r)) return "성공";
     if (RESULT_CANCELED.equals(r)) return "취소";
     if (RESULT_SPACE.equals(r)) return "실패 · 저장 공간 부족";
-    if (RESULT_SHA.equals(r)) return "실패 · SHA-256 검증 실패";
+    if (RESULT_SHA.equals(r)) {
+      return isDigestDisagree(rec.detail) ? "실패 · API 다이제스트 불일치" : "실패 · SHA-256 검증 실패";
+    }
     int kind = UpdateHistory.failureKind(rec.detail);
     if (kind == UpdateHistory.KIND_OFFLINE) return "실패 · 오프라인";
     if (kind == UpdateHistory.KIND_HTTP_403) return "실패 · HTTP 403";
@@ -318,7 +352,7 @@ public final class DownloadHistory {
     if (r.isEmpty() || RESULT_OK.equals(r)) return "";
     if (RESULT_CANCELED.equals(r)) return NEXT_CANCELED;
     if (RESULT_SPACE.equals(r)) return NEXT_SPACE;
-    if (RESULT_SHA.equals(r)) return NEXT_SHA;
+    if (RESULT_SHA.equals(r)) return isDigestDisagree(rec.detail) ? NEXT_DIGEST : NEXT_SHA;
     int kind = UpdateHistory.failureKind(rec.detail);
     if (kind == UpdateHistory.KIND_OFFLINE) return NEXT_OFFLINE;
     if (kind == UpdateHistory.KIND_HTTP_403) return NEXT_HTTP_403;
@@ -333,7 +367,11 @@ public final class DownloadHistory {
     if (RESULT_OK.equals(r)) return "다운로드 성공 상세";
     if (RESULT_CANCELED.equals(r)) return "다운로드 취소 상세";
     if (RESULT_SPACE.equals(r)) return "다운로드 실패 상세 · 저장 공간 부족";
-    if (RESULT_SHA.equals(r)) return "다운로드 실패 상세 · SHA-256 검증 실패";
+    if (RESULT_SHA.equals(r)) {
+      return isDigestDisagree(rec.detail)
+          ? "다운로드 실패 상세 · API 다이제스트 불일치"
+          : "다운로드 실패 상세 · SHA-256 검증 실패";
+    }
     String label = UpdateHistory.failureLabel(rec.detail);
     return label.isEmpty() ? "다운로드 실패 상세" : "다운로드 실패 상세 · " + label;
   }
@@ -388,6 +426,8 @@ public final class DownloadHistory {
       }
       return rec.detail;
     }
+    // v0.6.2: 두 발행 해시가 서로 다른 실패는 기술 토큰 대신 사람이 읽는 이름을 보여 준다.
+    if (isDigestDisagree(rec.detail)) return "API 다이제스트 불일치";
     return rec.detail.isEmpty() ? "기록된 사유가 없습니다" : rec.detail;
   }
 
@@ -397,6 +437,7 @@ public final class DownloadHistory {
   public static String detailA11y(Record rec, String timeText) {
     if (rec == null) return "";
     String line = line(rec, timeText);
+    if (line.isEmpty()) return "";
     return tappable(rec) ? line + ". 탭하여 시각·결과·사유와 다음 행동을 자세히 봅니다" : line;
   }
 
@@ -409,11 +450,26 @@ public final class DownloadHistory {
    */
   public static String rowA11y(Record rec, String timeText, boolean hasPendingApk) {
     if (rec == null) return "";
-    if (!detailOpenable(rec, hasPendingApk)) return line(rec, timeText);
+    String plain = line(rec, timeText);
+    if (plain.isEmpty()) return "";
+    if (!detailOpenable(rec, hasPendingApk)) return plain;
     String base = tappable(rec)
         ? detailA11y(rec, timeText)
-        : line(rec, timeText) + ". 탭하여 받아 둔 업데이트 파일을 자세히 봅니다";
+        : plain + ". 탭하여 받아 둔 업데이트 파일을 자세히 봅니다";
     return base + ". " + LONG_PRESS_COPY_HINT;
+  }
+
+  /**
+   * v0.6.2 (PadGuard v0.3.8 · PadCTS v1.3.17 parity): 저장된 {@code ms}는 진짜 JSON 정수 리터럴
+   * (Long/Integer/Short/Byte)만 인정하고 0~{@link UpdateHistory#MAX_ELAPSED_MS}로 정리한다.
+   * 지수 표기({@code 1e3}·{@code 1e300})·소수({@code 1.9})는 파서가 Double로 읽어 Long이 아니므로 0(모름),
+   * 문자열·불리언·NaN/Infinity도 0이다.
+   */
+  public static long wholeElapsed(Object v) {
+    if (v instanceof Long || v instanceof Integer || v instanceof Short || v instanceof Byte) {
+      return UpdateHistory.cleanElapsed(((Number) v).longValue());
+    }
+    return 0L;
   }
 
   /**
@@ -442,8 +498,8 @@ public final class DownloadHistory {
         long at = (Long) atVal;
         if (at <= 0L || at > MAX_TIME_MS) continue;
         // v0.6.1: 소요 시간(ms)은 JSON 정수(Long)만 — 없거나 손상돼도 기록 자체는 살리고 0(모름)으로 둔다.
-        Object msVal = m.get("ms");
-        long elapsed = msVal instanceof Long ? UpdateHistory.cleanElapsed((Long) msVal) : 0L;
+        // v0.6.2: 지수 표기(1e3)·소수(1.9)는 파서가 Double로 읽으므로 wholeElapsed가 거부한다.
+        long elapsed = wholeElapsed(m.get("ms"));
         Object fileVal = m.get("file");
         Object detailVal = m.get("detail");
         Object shaWantVal = m.get("shaWant");

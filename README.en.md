@@ -8,7 +8,11 @@
 
 Record shifts on a calendar to estimate wages, allowances, deductions and take-home pay for each workplace in South Korea.
 
-Current version: **v0.6.1** (`versionCode 61`)
+Current version: **v0.6.2** (`versionCode 62`)
+
+**New in v0.6.2**: The pending update block gains a **[파일 지우기]** (delete file) button to clean up the waiting APK right there and clear the SHA-256 collapsible and install summary state with it. While an update downloads, the progress row adds an average-speed **`남은 시간 약 N초`** (about N seconds left) estimate (monotonic clock, only when the total size is known, omitted while retrying). A chunked response without Content-Length shows the received size in decimal `KB`/`MB` instead of `0%`, and TalkBack reads progress only when the 10% / 1 MB bucket changes. A mismatch between the API digest and the `.sha256` checksum file now uses its own **`API 다이제스트 … · 체크섬 …`** label and `API 다이제스트 불일치` title/next step, separate from the file SHA-256 mismatch (`SHA 기대 … · 실제 …`). No new permissions (still 2) · pure `#FFFFFF`/`#000000` backgrounds · clear crystal-glass tab bar unchanged.
+
+**Also in v0.6.2**: Cross patches — chunked decimal KB/MB progress, TalkBack announcement buckets, the digest-disagree label, `wholeElapsed` strict JSON integer check and the empty-time line guard from SmoothOS v0.5.6 · PadCTS v1.3.17 · PadGuard v0.3.8. Audit fixes — a single card render hashed the 10 MB pending APK up to three times (now one read via `verifiedPendingSha`), an empty time produced a time-less history line, chunked progress showed `0.0 MB` for small transfers, and TalkBack had no download progress announcements.
 
 **New in v0.6.1**: A **success rate · average duration** line (`최근 3건 중 성공 1건 (33%) · 평균 447 ms`) now sits under the recent download history, and the same statistic is included as the `다운로드 통계:` line in the `[진단 복사]` / `[진단 공유]` report. The failure detail dialog and download history rows gain **[복사]** (long-pressing a row copies the same body), and SHA-256 mismatch failures show a masked **`SHA 기대 01234567… · 실제 fedcba98…`** prefix summary. When a pending APK is waiting, tapping a success row shows its **name · size · SHA-256 summary** and offers **[파일 지우기]**. The Settings tab gains **[도움말 모두 접기]** to collapse all 25 open `help.*` help panels at once and clean orphan keys. No new permissions (still 2) · pure `#FFFFFF`/`#000000` backgrounds · clear crystal-glass tab bar unchanged.
 
@@ -38,8 +42,8 @@ Current version: **v0.6.1** (`versionCode 61`)
 
 <div align="left">
 
-- Releases: <https://github.com/WaraGe/PayCal/releases/latest> — `PayCal-0.6.1.apk` and `PayCal-0.6.1.apk.sha256`
-- Release notes: [docs/releases/v0.6.1.md](docs/releases/v0.6.1.md)
+- Releases: <https://github.com/WaraGe/PayCal/releases/latest> — `PayCal-0.6.2.apk` and `PayCal-0.6.2.apk.sha256`
+- Release notes: [docs/releases/v0.6.2.md](docs/releases/v0.6.2.md)
 - Verify SHA-256 before installing. Signature: APK Signature Scheme v3 only (minSdk 28).
 
 </div>
@@ -116,7 +120,7 @@ Requirements: JDK 17, Android SDK platform 35 + build-tools 35.0.0 (`aapt2`, `d8
 
 ```bash
 ./build.sh                 # → paycal-unsigned.apk (uses ANDROID_HOME or /workspace/.cache/toolchain/sdk)
-sh tests/run-tests.sh      # desktop JVM unit tests (3,378 checks)
+sh tests/run-tests.sh      # desktop JVM unit tests (3,396 checks)
 ```
 
 </div>
@@ -130,7 +134,7 @@ set -a; . /workspace/paycal-keystore/keystore.env; set +a
 apksigner sign --ks "$PAYCAL_KEYSTORE" --ks-type JKS --ks-key-alias "$PAYCAL_KEY_ALIAS" \
   --ks-pass env:PAYCAL_STORE_PASS --key-pass env:PAYCAL_KEY_PASS \
   --v1-signing-enabled false --v2-signing-enabled false --v3-signing-enabled true \
-  --min-sdk-version 28 --out PayCal-0.6.1.apk paycal-unsigned.apk
+  --min-sdk-version 28 --out PayCal-0.6.2.apk paycal-unsigned.apk
 ```
 
 </div>
