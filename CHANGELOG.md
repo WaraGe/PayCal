@@ -31,7 +31,7 @@
 ### 5. 검증
 - JVM 단위 테스트 **3,035/3,035 PASS** (기존 2,980 유지 + v0.5.0 회귀 55개, `v050Audit`).
 - 매니페스트 `versionCode 50` / `versionName 0.5.0`, `AppUpdater.USER_AGENT` `PayCal/0.5.0`, `AppFacts.FEATURE_SUMMARY`, `docs/SOURCES.md` 47절, 6개 언어 README v0.5.0, `docs/releases/v0.5.0.md`.
-- 릴리스 자산 `PayCal-0.5.0.apk` (SHA-256 은 GitHub 릴리스·`downloads/PayCal-0.5.0.apk.sha256` 참조) — GitHub Releases `Latest`.
+- 릴리스 자산 `PayCal-0.5.0.apk` (**9,962,732 bytes = 9.96 MB**, SHA-256 `5cd8e0a7f0d6eb6a14e7e656a3cd602977de1fd265ab1e374a63dacf758dd8b4`) — GitHub Releases `Latest`, 실제 GitHub 302 `Location` 941자(`release-assets.githubusercontent.com`) 통과·라이브 `fetchLatest` → `v0.5.0`·9,962,732 B 다운로드 SHA-256 일치.
 - 기존 `/workspace/paycal-keystore/` 서명키 재사용(SHA-256 `ace365e5…6470`)·APK Signature Scheme v3 전용·권한 2개(`INTERNET`, `REQUEST_INSTALL_PACKAGES`) 그대로. 용량 표기는 `KB`/`MB`/`GB`/`TB`만 씁니다.
 
 ## v0.4.9 — 2026-12-29
