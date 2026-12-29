@@ -47,7 +47,7 @@ public final class AppUpdater {
   public static final String RELEASES_DOWNLOAD_BASE =
       "https://github.com/" + REPO + "/releases/download/";
   /** User-Agent sent with every update request. */
-  public static final String USER_AGENT = "PayCal/0.5.3";
+  public static final String USER_AGENT = "PayCal/0.5.4";
   /** v0.4.6: 리다이렉트를 직접 따라갈 때 최대 홉 수 — API 확인·태그 확인·다운로드 모두 같은 상한(5홉). */
   public static final int MAX_REDIRECT_HOPS = 5;
   /**
@@ -1403,6 +1403,16 @@ public final class AppUpdater {
    * 찾는다. 상한에 닿았는데 스트림에 더 있으면 잘린 것으로 보고 끝에서 끊긴 후보는 버린다.
    */
   static String readHtmlTagScoped(InputStream in, int maxBytes) throws IOException {
+    return readHtmlTagWithin(in, maxBytes, Long.MAX_VALUE);
+  }
+
+  /**
+   * v0.5.4 (SmoothOS v0.4.8 교차 패치): {@link #readHtmlTagScoped(InputStream, int)}와 같은 200 HTML 본문 읽기지만,
+   * 읽기 사이마다 {@code deadlineNanos}를 확인해 예산이 떨어지면 {@code IOException("timeout")}으로 끊는다 —
+   * 조금씩 천천히 흘리는(drip) 응답이 read 제한 시간만으로는 예산을 넘겨 길어지는 것을 막는다.
+   * 마감이 {@link Long#MAX_VALUE}면 시간 제한이 없다(기존 동작 그대로).
+   */
+  static String readHtmlTagWithin(InputStream in, int maxBytes, long deadlineNanos) throws IOException {
     if (in == null) return null;
     int cap = maxBytes <= 0 ? MAX_HTML_BYTES : maxBytes;
     ByteArrayOutputStream out = new ByteArrayOutputStream();
@@ -1410,6 +1420,7 @@ public final class AppUpdater {
     boolean eof = false;
     int zeroReads = 0;
     while (out.size() < cap) {
+      if (UpdateCheck.expired(deadlineNanos, System.nanoTime())) throw new IOException("timeout");
       int n = in.read(buf, 0, Math.min(buf.length, cap - out.size()));
       if (n < 0) {
         eof = true;
@@ -1424,6 +1435,7 @@ public final class AppUpdater {
     }
     boolean truncated = false;
     if (!eof && out.size() >= cap) {
+      if (UpdateCheck.expired(deadlineNanos, System.nanoTime())) throw new IOException("timeout");
       int peek = 0;
       for (int tries = 0; tries < 8 && peek == 0; tries++) peek = in.read(buf, 0, 1);
       truncated = peek >= 0;
@@ -2825,6 +2837,7 @@ public final class AppUpdater {
    */
   public static CheckResult fetchLatest() {
     // v0.4.7: 운영 확인은 이 저장소의 GitHub API/웹 경로만 허용한다(isAllowedCheckUrl). loopback 허용은 테스트 이음새에만 둔다.
+    // v0.5.4 (SmoothOS v0.4.8 교차 패치): 3인자 fetchLatestFromUrls가 호출 시점에 16초 예산(UpdateCheck.deadline)을 세운다.
     return fetchLatestFromUrls(API_LATEST, RELEASES_LATEST, AppUpdater::isAllowedCheckUrl);
   }
 
@@ -2851,11 +2864,24 @@ public final class AppUpdater {
   /** Test seam that also injects the API-hop URL policy (production passes isAllowedCheckUrl). */
   static CheckResult fetchLatestFromUrls(
       final String apiUrl, final String webLatestUrl, final java.util.function.Predicate<String> apiAllowed) {
-    CheckResult api = fetchLatestApi(apiUrl, apiAllowed);
+    return fetchLatestFromUrls(apiUrl, webLatestUrl, apiAllowed, UpdateCheck.deadline(System.nanoTime()));
+  }
+
+  /**
+   * v0.5.4 (SmoothOS v0.4.8 교차 패치): 마감 시각({@code deadlineNanos}, System.nanoTime 기준) 하나로 API 시도와
+   * 웹 폴백을 합친 확인 전체 시간을 {@link UpdateCheck#TOTAL_MS}(16초) 안으로 묶는다. API 경로가 예산을 다 썼으면
+   * 웹 폴백의 첫 홉은 연결을 열기 전에 timeout으로 멈춘다 — 예전에는 폴백까지 최악 약 80초까지 걸릴 수 있었다.
+   */
+  static CheckResult fetchLatestFromUrls(
+      final String apiUrl,
+      final String webLatestUrl,
+      final java.util.function.Predicate<String> apiAllowed,
+      final long deadlineNanos) {
+    CheckResult api = fetchLatestApi(apiUrl, apiAllowed, deadlineNanos);
     if (api.ok && api.release != null && !api.release.version.isEmpty() && api.release.isStable()) return api;
     String apiError = api.error == null || api.error.isEmpty() ? "API failed" : api.error;
     try {
-      String tag = fetchLatestTag(webLatestUrl);
+      String tag = fetchLatestTag(webLatestUrl, deadlineNanos);
       ReleaseInfo rel = fallbackRelease(tag);
       if (rel == null) throw new IOException("bad release tag");
       return CheckResult.ok(rel);
@@ -2868,7 +2894,13 @@ public final class AppUpdater {
     }
   }
 
+  /** v0.5.4: 새 마감 시각으로 API 확인을 시작한다(테스트 이음새는 아래의 마감 인자 오버로드를 직접 부른다). */
   static CheckResult fetchLatestApi(String apiUrl, java.util.function.Predicate<String> apiAllowed) {
+    return fetchLatestApi(apiUrl, apiAllowed, UpdateCheck.deadline(System.nanoTime()));
+  }
+
+  static CheckResult fetchLatestApi(
+      String apiUrl, java.util.function.Predicate<String> apiAllowed, long deadlineNanos) {
     HttpURLConnection conn = null;
     try {
       // v0.4.4/v0.4.7: 리다이렉트를 직접 따라가며 첫 URL을 포함한 모든 홉을 isAllowedCheckUrl 정책(이 저장소의
@@ -2881,9 +2913,12 @@ public final class AppUpdater {
         if (apiAllowed == null || !apiAllowed.test(target)) return CheckResult.error("disallowed check url");
         URL u = new URL(target);
         if (!isAllowedUpdateUrl(u)) return CheckResult.error("untrusted host");
+        // v0.5.4: 홉마다 남은 예산만큼만 기다린다 — 예산이 없으면 연결 자체를 열지 않는다(hopTimeout 0은 무한 대기라 금지).
+        int hopTimeout = UpdateCheck.hopTimeoutMs(TIMEOUT_MS, UpdateCheck.remainingMs(deadlineNanos, System.nanoTime()));
+        if (hopTimeout <= 0) return CheckResult.error("timeout");
         conn = (HttpURLConnection) u.openConnection();
-        conn.setConnectTimeout(TIMEOUT_MS);
-        conn.setReadTimeout(TIMEOUT_MS);
+        conn.setConnectTimeout(hopTimeout);
+        conn.setReadTimeout(hopTimeout);
         conn.setRequestMethod("GET");
         conn.setRequestProperty("User-Agent", USER_AGENT);
         conn.setRequestProperty("Accept", "application/vnd.github+json");
@@ -2903,7 +2938,11 @@ public final class AppUpdater {
       if (code != HttpURLConnection.HTTP_OK) {
         return CheckResult.error("HTTP " + code);
       }
-      String body = readText(conn.getInputStream());
+      // v0.5.4: 본문을 읽기 전 남은 예산으로 read 제한 시간을 다시 맞춘다(헤더를 기다리는 동안 예산이 줄었을 수 있다).
+      int bodyTimeout = UpdateCheck.hopTimeoutMs(TIMEOUT_MS, UpdateCheck.remainingMs(deadlineNanos, System.nanoTime()));
+      if (bodyTimeout <= 0) return CheckResult.error("timeout");
+      conn.setReadTimeout(bodyTimeout);
+      String body = readText(conn.getInputStream(), deadlineNanos);
       ReleaseInfo info = parseReleaseJson(body);
       if (info == null || info.version.isEmpty()) return CheckResult.error("invalid release JSON");
       // v0.0.6: draft·prerelease 릴리스는 업데이트 안내에 쓰지 않는다(웹 리다이렉트 대체 경로로 넘어간다).
@@ -2923,14 +2962,22 @@ public final class AppUpdater {
    * it. GitHub answers 302 with {@code Location: https://github.com/WaraGe/PayCal/releases/tag/v1.1.2}.
    */
   static String fetchLatestTag(String webLatestUrl) throws IOException {
+    return fetchLatestTag(webLatestUrl, UpdateCheck.deadline(System.nanoTime()));
+  }
+
+  /** v0.5.4: 마감 시각 안에서만 {@code /releases/latest} 리다이렉트와 200 HTML 본문 읽기를 진행한다. */
+  static String fetchLatestTag(String webLatestUrl, long deadlineNanos) throws IOException {
     String target = webLatestUrl;
     for (int hop = 0; hop < MAX_REDIRECT_HOPS; hop++) {
       URL u = new URL(target);
       if (!isAllowedUpdateUrl(u)) throw new IOException("redirect to untrusted host");
+      // v0.5.4: 홉마다 남은 예산으로 connect/read 제한 시간을 줄인다 — 예산이 없으면 연결을 열지 않는다.
+      int hopTimeout = UpdateCheck.hopTimeoutMs(TIMEOUT_MS, UpdateCheck.remainingMs(deadlineNanos, System.nanoTime()));
+      if (hopTimeout <= 0) throw new IOException("timeout");
       HttpURLConnection c = (HttpURLConnection) u.openConnection();
       try {
-        c.setConnectTimeout(TIMEOUT_MS);
-        c.setReadTimeout(TIMEOUT_MS);
+        c.setConnectTimeout(hopTimeout);
+        c.setReadTimeout(hopTimeout);
         c.setRequestMethod("GET");
         c.setInstanceFollowRedirects(false);
         c.setRequestProperty("User-Agent", USER_AGENT);
@@ -2961,7 +3008,11 @@ public final class AppUpdater {
           // v0.0.4: parse the tag out of HTML markup (quotes, tags) — see tagFromHtml.
           // v0.0.6: readHtmlTag streams the page byte by byte so a tag cut at the read cap or at a
           // read() chunk boundary is never returned half-finished.
-          String t = readHtmlTag(c.getInputStream());
+          // v0.5.4: 남은 예산으로 read 제한 시간을 다시 맞추고, 읽기 사이에 마감을 확인한다(readHtmlTagWithin).
+          int bodyTimeout = UpdateCheck.hopTimeoutMs(TIMEOUT_MS, UpdateCheck.remainingMs(deadlineNanos, System.nanoTime()));
+          if (bodyTimeout <= 0) throw new IOException("timeout");
+          c.setReadTimeout(bodyTimeout);
+          String t = readHtmlTagWithin(c.getInputStream(), MAX_HTML_BYTES, deadlineNanos);
           if (t != null && !hasPrerelease(normalizeVersion(t))) return t;
           throw new IOException(t != null ? "prerelease tag in page" : "latest release tag not found in page");
         }
@@ -3347,12 +3398,22 @@ public final class AppUpdater {
   }
 
   private static String readText(InputStream in) throws IOException {
+    return readText(in, Long.MAX_VALUE);
+  }
+
+  /**
+   * v0.5.4: 응답 본문 읽기 — 읽기 사이마다 마감을 확인해 예산이 떨어지면 {@code IOException("timeout")}으로 끊는다.
+   */
+  private static String readText(InputStream in, long deadlineNanos) throws IOException {
     try {
       ByteArrayOutputStream out = new ByteArrayOutputStream();
       byte[] buf = new byte[8 * 1024];
       int n;
       int zeroReads = 0;
-      while ((n = in.read(buf)) != -1) {
+      while (true) {
+        if (UpdateCheck.expired(deadlineNanos, System.nanoTime())) throw new IOException("timeout");
+        n = in.read(buf);
+        if (n == -1) break;
         if (n == 0) {
           if (++zeroReads > 64) throw new IOException("응답을 읽지 못했습니다");
           continue;

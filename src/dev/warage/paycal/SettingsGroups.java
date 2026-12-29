@@ -120,6 +120,16 @@ public final class SettingsGroups {
     return "v" + cur + " · 최신";
   }
 
+  /**
+   * v0.5.4 감사: 마지막 확인이 <b>실패</b>했을 때 묶음 요약 — 예전 성공이 남긴 latest로 "최신"이라 적지 않고
+   * "v0.5.4 · 확인 실패"로 보여 준다. 버전을 읽지 못하면 "버전 정보 없음".
+   */
+  public static String updateFailedSubtitle(String currentVersion) {
+    String cur = cleanVersion(currentVersion);
+    if (cur.isEmpty()) return "버전 정보 없음";
+    return "v" + cur + " · 확인 실패";
+  }
+
   private static String cleanVersion(String raw) {
     String v = raw == null ? "" : raw.trim();
     if (v.startsWith("v") || v.startsWith("V")) v = v.substring(1).trim();

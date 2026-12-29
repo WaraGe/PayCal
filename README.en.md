@@ -8,18 +8,18 @@
 
 Record shifts on a calendar to estimate wages, allowances, deductions and take-home pay for each workplace in South Korea.
 
-Current version: **v0.5.3** (`versionCode 53`) · package `dev.warage.paycal` · license GPL-3.0-only
+Current version: **v0.5.4** (`versionCode 54`) · package `dev.warage.paycal` · license GPL-3.0-only
 
-**New in v0.5.3**: On the home-screen widget, for five seconds after tapping [정상] or [휴무], tapping the status line (`탭하여 되돌리기 · …`) undoes that record (Undo — no new permissions, and the duplicate-tap cooldown is released so you can record again right away). The wide widget's one-line comparison with last month is now tinted in a single solid color by direction — increases in `op_success`, decreases in `op_danger` (0% gradient; the +/- sign stays in the text so color is never the only cue) — and [진단 복사]·[진단 공유] diagnostics gain an environment line `기기: Android 15 · versionCode 53 · ko-KR`. Cross-patches: GitHub API asset `digest` accepts only `sha256:` or a bare 64-hex value and rejects `sha512:`/`md5:` (PadFont v1.3.6 · PadRemote v0.1.25 · NextStop v0.1.27), while the JSON parser depth limit of 64 and the check-failure prefs-write `RuntimeException` guard are kept and tightened. The full main calendar, home-screen widget, one-tap records, undo, no-deposit check, split deposits, weekly estimates, severance, OCR, backup, liquid-glass opacity settings, crystal glass tab bar, five spacing rules, two permissions, opaque dialogs, five icons and the solid `#FFFFFF`/`#000000` canvas are unchanged.
+**New in v0.5.4**: The **check history** in the [App update] card is cleaner — instead of showing all three lines, it shows only the **latest line**, and **[Show details]** expands the last three records while **[Collapse]** folds them back (the expanded state is remembered in the ui pref `open.update_history` and cleared when the history is erased). **Tapping a failed check line** opens an in-app dialog with the **full error reason** and a **next action** for that failure (offline · HTTP 403 · timeout). One update check is now bounded by a **16-second budget** (`UpdateCheck.TOTAL_MS`), so the API attempt and web fallback no longer hang on an unresponsive network (each hop waits at most the remaining budget and the body read checks the budget between reads). The full calendar, home-screen widget, one-tap record, Undo, deposit-none check, split deposits, weekly estimates, severance, OCR, backup, liquid-glass opacity settings, crystal glass tab bar, five spacing rules, two permissions, opaque dialogs, five icons and the solid `#FFFFFF`/`#000000` canvas are unchanged.
 
-**Also in v0.5.3**: Audit fixes — a widget undo could be resurrected by a screen holding a stale copy when a dialog saved (pending undos are now applied through `HomeCalendar.undo` before merging); a rejected/no-op widget tap still started the 5-second duplicate-tap cooldown and blocked the next valid tap (now only successful taps start it); after undoing, the same button stayed blocked for 5 seconds (undo now resets the cooldown); a corrupted undo snapshot in widget prefs could be applied without validation (`decodeUndo` validates types, ranges and ids); non-SHA-256 digests (`sha512:`/`md5:`) were not explicitly rejected (`sha256Digest`).
+**Also in v0.5.4**: Cross patches — when both the `.sha256` asset and the API `digest` exist and disagree, the download is refused (`reconcileSha`), now pinned by regression tests; orphan or corrupt accordion `open.*`/`help.*` prefs are cleaned once at launch (`AccordionPrefs` — removes only keys outside the allow-list and non-Boolean values, keeping language, theme and update prefs). Audit fixes — the card no longer says "latest version" (or the settings group "v0.5.4 · latest") after a failed check just because an earlier success left a latest version behind (the settings group now shows "v0.5.4 · check failed" and the card shows the sanitized failure reason).
 
 ## Download & install
 
 <div align="left">
 
-- Releases: <https://github.com/WaraGe/PayCal/releases/latest> — `PayCal-0.5.3.apk` and `PayCal-0.5.3.apk.sha256`
-- Release notes: [docs/releases/v0.5.3.md](docs/releases/v0.5.3.md)
+- Releases: <https://github.com/WaraGe/PayCal/releases/latest> — `PayCal-0.5.4.apk` and `PayCal-0.5.4.apk.sha256`
+- Release notes: [docs/releases/v0.5.4.md](docs/releases/v0.5.4.md)
 - Verify SHA-256 before installing. Signature: APK Signature Scheme v3 only (minSdk 28).
 
 </div>
@@ -110,7 +110,7 @@ set -a; . /workspace/paycal-keystore/keystore.env; set +a
 apksigner sign --ks "$PAYCAL_KEYSTORE" --ks-type JKS --ks-key-alias "$PAYCAL_KEY_ALIAS" \
   --ks-pass env:PAYCAL_STORE_PASS --key-pass env:PAYCAL_KEY_PASS \
   --v1-signing-enabled false --v2-signing-enabled false --v3-signing-enabled true \
-  --min-sdk-version 28 --out PayCal-0.5.3.apk paycal-unsigned.apk
+  --min-sdk-version 28 --out PayCal-0.5.4.apk paycal-unsigned.apk
 ```
 
 </div>

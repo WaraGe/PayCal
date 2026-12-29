@@ -8,18 +8,18 @@
 
 <img src="docs/icon.png" width="120" alt="PayCal 아이콘">
 
-현재 버전: **v0.5.3** (`versionCode 53`) · 패키지 `dev.warage.paycal` · 라이선스 GPL-3.0-only
+현재 버전: **v0.5.4** (`versionCode 54`) · 패키지 `dev.warage.paycal` · 라이선스 GPL-3.0-only
 
-**v0.5.3 새 기능**: 홈 화면 위젯에서 [정상]이나 [휴무]를 누른 직후 5초 동안 상태 줄(`탭하여 되돌리기 · …`)을 누르면 방금 기록을 되돌립니다(Undo — 새 권한 0개, 중복 탭 방어 시계도 풀려 바로 다시 기록 가능). 넓은 위젯의 전월 대비 1줄 요약은 증감 부호에 따라 늘면 `op_success`·줄면 `op_danger` 단색으로 강조하고(그라데이션 0%, `+`/`-` 부호가 글자에 남아 색만으로 구분하지 않음), `[진단 복사]`·`[진단 공유]` 본문에 `기기: Android 15 · versionCode 53 · ko-KR` 환경 한 줄이 추가됐습니다. 교차 패치로 GitHub API 자산 `digest`는 `sha256:` 또는 64-hex만 인정하고 `sha512:`·`md5:`를 거부하며(PadFont v1.3.6·PadRemote v0.1.25·NextStop v0.1.27), JSON 파서 중첩 깊이 상한 64와 확인 실패 경로 prefs 쓰기 `RuntimeException` 가드를 유지·보강했습니다. 꽉 찬 메인 캘린더·홈 화면 위젯·원탭 기록·되돌리기(Undo)·입금 없음 확인·분할 입금·주차별 예상 급여·퇴직금·OCR·백업·리퀴드 글래스 투명도 설정·선명한 크리스탈 유리 탭바·여백 5대 공식·권한 2개·불투명 다이얼로그·아이콘 5종·단색 `#FFFFFF`/`#000000` 캔버스는 그대로입니다.
+**v0.5.4 새 기능**: `[앱 업데이트]` 카드의 **확인 기록**이 깔끔해졌습니다 — 3줄을 모두 펼쳐 두지 않고 **최근 1줄만** 보여 주며, **`[자세히 보기]`** 를 누르면 최근 3줄이 펼쳐지고 **`[접기]`** 로 다시 접힙니다(펼침 상태는 ui prefs `open.update_history`로 기억하고 기록을 지우면 함께 정리). **실패한 확인 줄을 탭하면** 앱 안 다이얼로그로 **오류 사유 전문**과 실패별 **다음 행동 안내**(오프라인 · HTTP 403 · 시간 초과)를 보여 줍니다. 업데이트 확인 한 번의 전체 시간을 **16초 예산**(`UpdateCheck.TOTAL_MS`)으로 묶어, 응답 없는 망에서도 API 시도와 웹 폴백이 오래 잠기지 않습니다(홉마다 남은 예산만큼만 connect/read를 기다리고, 응답 본문 읽기도 읽기 사이에 예산을 확인). 꽉 찬 메인 캘린더·홈 화면 위젯·원탭 기록·되돌리기(Undo)·입금 없음 확인·분할 입금·주차별 예상 급여·퇴직금·OCR·백업·리퀴드 글래스 투명도 설정·선명한 크리스탈 유리 탭바·여백 5대 공식·권한 2개·불투명 다이얼로그·아이콘 5종·단색 `#FFFFFF`/`#000000` 캔버스는 그대로입니다.
 
-**v0.5.3 추가**: 감사 수정 — 위젯 되돌리기(Undo)로 저장소에서 지운 기록을 열려 있던 화면의 옛 사본이 다이얼로그 저장 때 다시 살리던 경합(대기 중인 되돌리기를 `HomeCalendar.undo`로 먼저 적용), 기록이 바뀌지 않은 거절·실패 탭에도 5초 중복 탭 시계가 걸려 다음 정상 탭을 막던 문제(성공한 탭에만 시계), 되돌린 뒤에도 5초 동안 같은 버튼을 다시 누를 수 없던 문제(되돌리면 시계 해제), 위젯 prefs의 손상된 되돌리기 스냅샷을 검증 없이 적용하던 경로(`decodeUndo` 타입·범위·id 검증), digest 알고리즘 검증이 없던 경로(`sha256Digest`가 `sha256:`·64-hex만 인정하고 `sha512:`·`md5:` 거부).
+**v0.5.4 추가**: 교차 패치 — 체크섬 `.sha256` 자산과 API `digest`가 **둘 다 있을 때 값이 다르면 거부**(`reconcileSha`)하는 규칙을 회귀 테스트로 고정하고, 아코디언 `open.*`/`help.*` pref의 **고아·손상 키를 시작 시 한 번 정리**합니다(`AccordionPrefs` — 허용 목록 밖 키와 Boolean이 아닌 값만 제거, 언어·테마·업데이트 pref는 보존). 감사 수정 — 마지막 확인이 **실패**했는데 예전 성공이 남긴 최신 버전으로 `최신 버전입니다`/`v0.5.4 · 최신`을 보여 주던 문제(이제 설정 묶음 요약은 `v0.5.4 · 확인 실패`, 카드 상태 줄은 정제한 실패 사유를 보여 줌).
 
 ## 다운로드 · 설치
 
 <div align="left">
 
-- 릴리스: <https://github.com/WaraGe/PayCal/releases/latest> — `PayCal-0.5.3.apk` 와 `PayCal-0.5.3.apk.sha256`
-- 릴리스 노트: [docs/releases/v0.5.3.md](docs/releases/v0.5.3.md)
+- 릴리스: <https://github.com/WaraGe/PayCal/releases/latest> — `PayCal-0.5.4.apk` 와 `PayCal-0.5.4.apk.sha256`
+- 릴리스 노트: [docs/releases/v0.5.4.md](docs/releases/v0.5.4.md)
 - SHA-256 확인 후 설치하세요. 서명: APK Signature Scheme v3 전용(minSdk 28).
 - 앱 안 `[근무지 · 설정] → 앱 업데이트`에서 새 버전을 확인할 수 있습니다(GitHub `WaraGe/PayCal`, SHA-256 검증 후 설치 화면).
 
@@ -122,7 +122,7 @@ set -a; . /workspace/paycal-keystore/keystore.env; set +a
 apksigner sign --ks "$PAYCAL_KEYSTORE" --ks-type JKS --ks-key-alias "$PAYCAL_KEY_ALIAS" \
   --ks-pass env:PAYCAL_STORE_PASS --key-pass env:PAYCAL_KEY_PASS \
   --v1-signing-enabled false --v2-signing-enabled false --v3-signing-enabled true \
-  --min-sdk-version 28 --out PayCal-0.5.3.apk paycal-unsigned.apk
+  --min-sdk-version 28 --out PayCal-0.5.4.apk paycal-unsigned.apk
 ```
 
 </div>

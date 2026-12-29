@@ -1,5 +1,32 @@
 # PayCal — Changelog
 
+## v0.5.4 — 2026-12-29
+
+`versionCode 54`. **확인 기록 접이식(최근 1줄 + [자세히 보기])·실패 줄 탭 오류 사유 전문 다이얼로그·실패별 다음 행동 안내 + 교차 패치(업데이트 확인 16초 시간 예산·아코디언 고아 pref 정리·digest/.sha256 불일치 거부) + 심층 감사 수정** — 업데이트 카드의 확인 기록이 **최근 1줄**만 보이고 `[자세히 보기]`로 최근 3줄을 펼치며, **실패한 줄을 탭하면** 앱 안 다이얼로그로 **오류 사유 전문**과 실패별 **다음 행동 안내**(오프라인 · HTTP 403 · 시간 초과)를 보여 줍니다. 업데이트 확인 한 번의 전체 시간은 **16초 예산**(`UpdateCheck.TOTAL_MS`)으로 묶어 응답 없는 망에서도 API 시도 + 웹 폴백이 오래 잠기지 않습니다(새 권한 0개·권한 2개 유지).
+
+### 1. 확인 기록 접이식 · 실패 줄 상세 다이얼로그
+- **`UpdateHistory.visibleRecords(shown, expanded)` · `collapsible(shown)` · `toggleLabel(expanded)`**: 접힘이면 최근 1줄, 펼침이면 최대 3건. 필터 결과가 2건 이상일 때만 `[자세히 보기]`/`[접기]` 버튼. 펼침 상태는 ui prefs `open.update_history`(기록이 비면 함께 정리).
+- **`UpdateHistory.Record.detail` · `MAX_DETAIL_CHARS = 400` · `sanitizeDetail`**: 상세 다이얼로그용 **오류 사유 전문**을 카드용 120자 요약과 따로 저장(옛 기록은 `error`에서 채움, JSON `detail`).
+- **`UpdateHistory.failureKind` · `failureLabel` · `nextAction` · `detailTitle` · `detailMessage` · `detailA11y`**: 오프라인 → `인터넷 연결을 확인한 뒤 [업데이트 확인]을 다시 눌러 주세요.` · HTTP 403 → `GitHub 요청 한도일 수 있어요. 15분 뒤 다시 확인하거나 [릴리스 페이지 열기]로 직접 받아 주세요.` · 시간 초과 → `네트워크가 느려요. 연결을 확인한 뒤 [업데이트 확인]을 다시 눌러 주세요.` 그 밖의 사유는 안내 없음.
+- **`Views.historyTap(row, a11y, onClick)`**: 실패 줄을 48dp 터치 영역·리플·`›` 표시·TalkBack 설명이 붙은 탭 가능한 행으로 바꾸고 `showCheckDetail` 다이얼로그를 연다.
+
+### 2. 교차 패치 — 16초 시간 예산 · 아코디언 pref 정리 · digest/.sha256 불일치 거부
+- **`UpdateCheck`(SmoothOS v0.4.8)**: `TOTAL_MS = 16000` · `deadline(startNanos)` · `remainingMs` · `expired` · `hopTimeoutMs(configured, remaining)`(남은 예산이 0이면 연결을 열지 않음). `AppUpdater.fetchLatestFromUrls/fetchLatestApi/fetchLatestTag`가 홉마다 `min(TIMEOUT_MS, 남은 예산)`을 connect/read 제한 시간으로 쓰고, `readText`·`readHtmlTagWithin`이 읽기 사이에 마감을 확인한다. 확인 슬롯(`SingleFlight`)은 콜백 한 자리(`MAX_QUEUED_CALLBACKS = 1`)만 들고 마지막 화면이 대신한다.
+- **`AccordionPrefs`(PadFont v1.3.7·PadCTS v1.3.8)**: 허용 목록(`KEYS` — `Views.disclosure` 7곳 + `update_history`) 밖의 `open.*`·모든 `help.*`·Boolean이 아닌 손상 값만 골라 `MainActivity.cleanOrphanAccordionPrefs()`가 시작 시 1회 정리. `Views.disclosure`는 가드된 `getAll()` 스냅샷(`prefSnapshot`) + `AccordionPrefs.bool`로 읽는다.
+- **체크섬 불일치 거부 확인**: `.sha256` 자산과 API `digest`가 둘 다 있을 때 다르면 `AppUpdater.reconcileSha`가 null을 돌려 `downloadAndVerify`가 `update_sha_failed`로 멈춘다 — 회귀 테스트로 고정.
+
+### 3. 발견·수정한 실제 버그
+1. **마지막 확인이 실패해도 예전 성공이 남긴 `latest`로 "최신 버전입니다"를 표시** (`MainActivity.buildUpdateCard`): 확인 실패 뒤 `latest_version`이 남아 있으면 `확인 실패` 줄 대신 `최신 버전입니다 (v0.5.4)`가 보였습니다 → `lastCheckOk`를 먼저 보고 실패면 정제한 사유(`알 수 없는 오류` 대체)를 보여 줍니다. 테스트: `v054Audit` 소스 계약·분기.
+2. **설정 묶음 요약이 확인 실패 뒤에도 "최신"으로 표시** (`MainActivity.settingsGroupSubtitle` · `SettingsGroups.updateFailedSubtitle`): 실패 시 `v0.5.4 · 확인 실패`.
+3. **확인 기록 접이식 펼침 상태 pref가 기록을 지워도 남음** → 기록이 비면 `open.update_history`를 제거.
+4. **응답 없는 망에서 확인 한 번이 최악 약 80초까지 걸릴 수 있던 문제** (`AppUpdater` 홉별 8초 제한 × 최대 10홉): 전체 16초 예산 `UpdateCheck.TOTAL_MS`와 홉별 남은 예산 축소·본문 읽기 예산 확인으로 고정.
+5. **한 홉의 `timeout` 0 전달 위험**: 예산이 떨어졌을 때 `setConnectTimeout(0)`(무한 대기)을 넘기지 않고 연결 전에 `timeout`으로 멈춥니다.
+
+### 4. 저장·검증
+- JVM 단위 테스트: `v054Audit` 회귀 추가(합계는 최종 기록 참조).
+- 매니페스트 `versionCode 54` / `versionName 0.5.4`, `AppUpdater.USER_AGENT` `PayCal/0.5.4`, `AppFacts.FEATURE_SUMMARY`, `docs/SOURCES.md` 51절, 6개 언어 README v0.5.4, `docs/releases/v0.5.4.md`.
+- 릴리스 자산 `PayCal-0.5.4.apk` + `PayCal-0.5.4.apk.sha256` — GitHub Releases `Latest` (`downloads/PayCal-0.5.4.apk` · `.apk.sha256`, `sha256sum -c` 확인). 실제 크기·SHA-256·라이브 결과는 `docs/releases/v0.5.4.md`에 기록(십진 KB/MB/GB/TB만 사용).
+
 ## v0.5.3 — 2026-12-29
 
 `versionCode 53`. **위젯 5초 되돌리기(Undo)·전월 대비 양수/음수 단색 강조·진단 기기 줄 + 교차 패치(digest 알고리즘 엄격 검증·JSON 깊이 64·확인 슬롯 가드) + 심층 감사 수정** — 홈 화면 위젯에서 [정상]/[휴무]를 누른 직후 5초 동안 상태 줄(`탭하여 되돌리기 · …`)을 누르면 방금 기록을 되돌립니다(새 권한 0개). 넓은 위젯의 전월 대비 1줄은 증감 방향에 따라 늘면 `op_success`·줄면 `op_danger` 단색으로 강조하고(그라데이션 0%), 진단 본문에 `기기: Android 15 · versionCode 53 · ko-KR` 한 줄을 더했습니다. GitHub API 자산 `digest`는 `sha256:` 또는 64-hex만 인정하고 `sha512:`·`md5:`를 거부합니다. 기존 기능·데이터·권한 2개·v3 전용 서명·순수 `#FFFFFF`/`#000000` 단색 배경·크리스탈 유리 하단바는 그대로입니다.

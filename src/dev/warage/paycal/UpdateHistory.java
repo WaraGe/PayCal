@@ -1,11 +1,12 @@
 // SPDX-License-Identifier: GPL-3.0-only
-// PayCal v0.4.9 → v0.5.3 — 업데이트 확인 결과 이력(성공/실패·시각·소요 시간 ms·사유, 최신 3건) 저장·읽기와
-// 업데이트 진단 문구, 성공/실패 필터, 진단 본문 기기 줄 (순수 Java, Android 의존 없음).
+// PayCal v0.4.9 → v0.5.4 — 업데이트 확인 결과 이력(성공/실패·시각·소요 시간 ms·사유·사유 전문, 최신 3건) 저장·읽기와
+// 업데이트 진단 문구, 성공/실패 필터, 진단 본문 기기 줄, 접이식 표시, 실패 분류·다음 행동 안내 (순수 Java, Android 의존 없음).
 package dev.warage.paycal;
 
 import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Locale;
 import java.util.Map;
 
 /**
@@ -43,6 +44,25 @@ public final class UpdateHistory {
   /** v0.5.2 감사: 확인 기록 시각으로 인정하는 최대 값(ms, 2100-01-01T00:00:00Z). 이보다 먼 미래·무한대는
    * 손상된 값으로 보고 버린다 — 예전에는 {@code "at":1e300}이 Long.MAX_VALUE로 읽혀 카드에 엉뚱한 시각이 찍혔다. */
   public static final long MAX_AT_MS = 4_102_444_800_000L;
+  /** v0.5.4: 상세 다이얼로그에 보여 줄 오류 사유 <b>전문</b>의 최대 글자 수(서로게이트 안전, 넘치면 …). */
+  public static final int MAX_DETAIL_CHARS = 400;
+  /** v0.5.4: 확인 기록 접이식 펼침 상태 pref 키 — ui prefs의 {@code open.update_history}. */
+  public static final String PREF_KEY = "update_history";
+
+  /** v0.5.4: 실패 분류 — 그 밖(또는 성공). */
+  public static final int KIND_OTHER = 0;
+  /** v0.5.4: 실패 분류 — 오프라인(DNS·연결 실패). */
+  public static final int KIND_OFFLINE = 1;
+  /** v0.5.4: 실패 분류 — HTTP 403(요청 한도·접근 거부). */
+  public static final int KIND_HTTP_403 = 2;
+  /** v0.5.4: 실패 분류 — 시간 초과. */
+  public static final int KIND_TIMEOUT = 3;
+  /** v0.5.4: 오프라인 다음 행동 안내. */
+  public static final String NEXT_OFFLINE = "인터넷 연결을 확인한 뒤 [업데이트 확인]을 다시 눌러 주세요.";
+  /** v0.5.4: HTTP 403 다음 행동 안내. */
+  public static final String NEXT_HTTP_403 = "GitHub 요청 한도일 수 있어요. 15분 뒤 다시 확인하거나 [릴리스 페이지 열기]로 직접 받아 주세요.";
+  /** v0.5.4: 시간 초과 다음 행동 안내. */
+  public static final String NEXT_TIMEOUT = "네트워크가 느려요. 연결을 확인한 뒤 [업데이트 확인]을 다시 눌러 주세요.";
 
   /** v0.5.2: 확인 기록 필터 키 — 전체. */
   public static final String FILTER_ALL = "all";
@@ -60,16 +80,25 @@ public final class UpdateHistory {
     public final String error;
     /** v0.5.1: 확인에 걸린 소요 시간(ms). 모르면 0. */
     public final long elapsedMs;
+    /** v0.5.4: 상세 다이얼로그에 보여 줄 오류 사유 전문(최대 {@link #MAX_DETAIL_CHARS}). 모르면 error와 같다. */
+    public final String detail;
 
     Record(boolean ok, long atMs, String error) {
       this(ok, atMs, error, 0L);
     }
 
     Record(boolean ok, long atMs, String error, long elapsedMs) {
+      this(ok, atMs, error, elapsedMs, null);
+    }
+
+    Record(boolean ok, long atMs, String error, long elapsedMs, String detail) {
       this.ok = ok;
       this.atMs = atMs;
       this.error = error == null ? "" : error;
       this.elapsedMs = cleanElapsed(elapsedMs);
+      String d = detail == null ? "" : detail;
+      // v0.5.4: 옛 기록(detail 없음)·직접 만든 레코드는 카드용 error에서 전문을 채운다.
+      this.detail = d.isEmpty() ? this.error : d;
     }
 
     /** 실패했고 사유가 있을 때만 참. */
@@ -94,36 +123,29 @@ public final class UpdateHistory {
    * 공백으로 접고 연속 공백을 하나로, 서로게이트 정리, {@link #MAX_ERROR_CHARS} 상한(…).
    */
   public static String sanitizeError(String raw) {
-    if (raw == null) return "";
     // v0.5.1 감사: cleanText가 먼저 지우면 줄바꿈이 사라져 단어가 붙는다("HTTP 403rate limit") —
     // 줄바꿈을 먼저 공백으로 접은 뒤 cleanText로 제어·ANSI·FORMAT 문자를 걷어 낸다.
-    String cleaned = AppUpdater.cleanText(foldBreaks(raw));
-    StringBuilder sb = new StringBuilder(Math.min(cleaned.length(), MAX_ERROR_CHARS + 16));
-    boolean lastSpace = false;
-    for (int i = 0; i < cleaned.length(); i++) {
-      char c = cleaned.charAt(i);
-      if (c == '\n' || c == '\r' || c == ' ' || c == '\t') {
-        if (!lastSpace && sb.length() > 0) sb.append(' ');
-        lastSpace = true;
-      } else {
-        sb.append(c);
-        lastSpace = false;
-      }
-    }
-    String s = Json.stripLoneSurrogates(sb.toString().trim());
-    if (s.length() > MAX_ERROR_CHARS) {
-      int end = MAX_ERROR_CHARS - 1;
-      if (end > 0 && Character.isHighSurrogate(s.charAt(end - 1))) end--;
-      s = s.substring(0, end).trim() + "\u2026";
-    }
-    return s;
+    return cleanAndClip(raw, MAX_ERROR_CHARS);
+  }
+
+  /**
+   * v0.5.4: 상세 다이얼로그에 보여 줄 오류 사유 <b>전문</b> — {@link #sanitizeError(String)}와 같은 정리
+   * (줄바꿈 공백·제어/FORMAT 제거·연속 공백 하나·서로게이트 정리)를 하되 상한만 {@link #MAX_DETAIL_CHARS}다.
+   */
+  public static String sanitizeDetail(String raw) {
+    return cleanAndClip(raw, MAX_DETAIL_CHARS);
   }
 
   /** v0.5.1: 진단 문구에 넣는 임의의 한 줄 정리 — 제어·FORMAT 제거, 줄바꿈 공백, 연속 공백 하나, 길이 상한(…). */
   public static String cleanLine(String raw) {
+    return cleanAndClip(raw, MAX_LINE_CHARS);
+  }
+
+  /** v0.5.4: 한 줄 정리 공통부 — 줄바꿈 접기 → cleanText → 공백 접기 → 서로게이트 정리 → 상한(…). */
+  private static String cleanAndClip(String raw, int maxChars) {
     if (raw == null) return "";
     String cleaned = AppUpdater.cleanText(foldBreaks(raw));
-    StringBuilder sb = new StringBuilder(Math.min(cleaned.length(), MAX_LINE_CHARS + 16));
+    StringBuilder sb = new StringBuilder(Math.min(cleaned.length(), maxChars + 16));
     boolean lastSpace = false;
     for (int i = 0; i < cleaned.length(); i++) {
       char c = cleaned.charAt(i);
@@ -136,8 +158,8 @@ public final class UpdateHistory {
       }
     }
     String s = Json.stripLoneSurrogates(sb.toString().trim());
-    if (s.length() > MAX_LINE_CHARS) {
-      int end = MAX_LINE_CHARS - 1;
+    if (s.length() > maxChars) {
+      int end = maxChars - 1;
       if (end > 0 && Character.isHighSurrogate(s.charAt(end - 1))) end--;
       s = s.substring(0, end).trim() + "\u2026";
     }
@@ -170,7 +192,10 @@ public final class UpdateHistory {
         long elapsed = 0L;
         Object msVal = m.get("ms");
         if (msVal instanceof Number) elapsed = ((Number) msVal).longValue();
-        out.add(new Record(ok, at, ok ? "" : sanitizeError(err), elapsed));
+        // v0.5.4: 오류 사유 전문(detail) — 문자열만, 없으면(옛 기록) 카드용 error에서 채운다.
+        Object detailVal = m.get("detail");
+        String detail = detailVal instanceof String ? sanitizeDetail((String) detailVal) : "";
+        out.add(new Record(ok, at, ok ? "" : sanitizeError(err), elapsed, ok ? "" : detail));
       }
     } catch (RuntimeException e) {
       return new ArrayList<>();
@@ -190,7 +215,9 @@ public final class UpdateHistory {
   public static String append(String raw, boolean ok, long atMs, String error, long elapsedMs) {
     List<Record> prev = parse(raw);
     List<Record> all = new ArrayList<>(MAX_RECORDS);
-    if (atMs > 0L && atMs <= MAX_AT_MS) all.add(new Record(ok, atMs, ok ? "" : sanitizeError(error), elapsedMs));
+    if (atMs > 0L && atMs <= MAX_AT_MS) {
+      all.add(new Record(ok, atMs, ok ? "" : sanitizeError(error), elapsedMs, ok ? "" : sanitizeDetail(error)));
+    }
     for (Record r : prev) {
       if (all.size() >= MAX_RECORDS) break;
       if (r != null) all.add(r);
@@ -203,6 +230,7 @@ public final class UpdateHistory {
       m.put("at", r.atMs);
       m.put("error", r.error);
       m.put("ms", r.elapsedMs);
+      m.put("detail", r.detail);
       list.add(m);
     }
     return Json.value(list);
@@ -357,6 +385,193 @@ public final class UpdateHistory {
     return copied
         ? "공유 화면을 열 수 없어 진단 정보를 복사했습니다"
         : "공유 화면을 열 수 없고 진단 정보도 복사하지 못했습니다";
+  }
+
+  // ---------------------------------------------------------------- v0.5.4 접이식 표시
+
+  /**
+   * v0.5.4: 확인 기록 접이식 — 접힘({@code expanded=false})이면 <b>최근 1줄</b>만, 펼침이면 전체(최대
+   * {@link #MAX_RECORDS}건)를 돌려준다. null 목록·null 항목은 안전하게 건너뛴다.
+   */
+  public static List<Record> visibleRecords(List<Record> shown, boolean expanded) {
+    List<Record> out = new ArrayList<>();
+    if (shown == null) return out;
+    for (Record r : shown) {
+      if (r == null) continue;
+      out.add(r);
+      if (!expanded || out.size() >= MAX_RECORDS) break;
+    }
+    return out;
+  }
+
+  /** v0.5.4: 접을 기록이 있는지 — null이 아닌 기록이 2건 이상이면 참. */
+  public static boolean collapsible(List<Record> shown) {
+    if (shown == null) return false;
+    int n = 0;
+    for (Record r : shown) {
+      if (r != null && ++n >= 2) return true;
+    }
+    return false;
+  }
+
+  /** v0.5.4: 접이식 토글 버튼 이름 — 펼쳤으면 "접기", 접혀 있으면 "자세히 보기". */
+  public static String toggleLabel(boolean expanded) {
+    return expanded ? "접기" : "자세히 보기";
+  }
+
+  // ---------------------------------------------------------------- v0.5.4 실패 분류 · 다음 행동 · 상세 다이얼로그
+
+  /**
+   * v0.5.4: 실패 사유 분류 — 사용자가 직접 조치할 수 있는 세 가지(오프라인·HTTP 403·시간 초과)와 그 밖.
+   *
+   * <ol>
+   *   <li><b>HTTP 상태</b> — 정제한 사유의 첫 {@code HTTP <3-digit>}(400~599). 403은 따로
+   *       {@link #KIND_HTTP_403}, 다른 상태는 그 밖. 검사기가 API 오류와 웹 폴백 오류를 " / "로
+   *       이어 붙이므로("HTTP 403 rate limit / timed out") 가장 먼저 본다.</li>
+   *   <li><b>오프라인</b> — DNS 실패("unable to resolve host"·"unknownhost"·"no address associated"·
+   *       "could not resolve host"), "failed to connect"·"network is unreachable"·"no route to host"·
+   *       "enetcunnreach"·"enetunreach"·"errname not resolved", 또는 GitHub 호스트 이름만 있는 메시지.</li>
+   *   <li><b>시간 초과</b> — "timed out"·"timeout"·"time out".</li>
+   *   <li>그 밖(HTTP 503·TLS·응답 형식 등)과 성공 기록은 {@link #KIND_OTHER}.</li>
+   * </ol>
+   *
+   * 절대 던지지 않는다.
+   */
+  public static int failureKind(String rawError) {
+    String error = sanitizeError(rawError);
+    if (error.isEmpty()) return KIND_OTHER;
+    int code = httpStatus(error);
+    if (code == 403) return KIND_HTTP_403;
+    String lower = error.toLowerCase(Locale.ROOT);
+    if (isOffline(lower)) return KIND_OFFLINE;
+    if (containsAny(lower, "timed out", "timeout", "time out")) return KIND_TIMEOUT;
+    return KIND_OTHER;
+  }
+
+  /**
+   * v0.5.4: 정제한 사유에서 첫 {@code HTTP <3-digit>} 상태 코드(400~599) — 검사기의 "redirect HTTP 404"도
+   * 잡는다. 없으면 0.
+   */
+  public static int httpStatus(String rawError) {
+    String lower = sanitizeError(rawError).toLowerCase(Locale.ROOT);
+    int from = 0;
+    while (from < lower.length()) {
+      int i = lower.indexOf("http ", from);
+      if (i < 0) return 0;
+      int p = i + 5;
+      if (p + 3 <= lower.length()) {
+        char a = lower.charAt(p);
+        char b = lower.charAt(p + 1);
+        char c = lower.charAt(p + 2);
+        boolean digits = a >= '0' && a <= '9' && b >= '0' && b <= '9' && c >= '0' && c <= '9';
+        boolean end = p + 3 == lower.length() || lower.charAt(p + 3) < '0' || lower.charAt(p + 3) > '9';
+        if (digits && end) {
+          int code = (a - '0') * 100 + (b - '0') * 10 + (c - '0');
+          if (code >= 400 && code <= 599) return code;
+        }
+      }
+      from = i + 5;
+    }
+    return 0;
+  }
+
+  private static boolean containsAny(String text, String... needles) {
+    for (String n : needles) {
+      if (n != null && !n.isEmpty() && text.contains(n)) return true;
+    }
+    return false;
+  }
+
+  /** v0.5.4: 소문자로 접은 사유가 오프라인(연결 실패·DNS) 신호인지. */
+  private static boolean isOffline(String lower) {
+    return containsAny(lower, "unable to resolve host", "unknownhost", "no address associated",
+            "failed to connect", "network is unreachable", "network unreachable", "no route to host",
+            "enetcunnreach", "enetunreach", "errname not resolved", "could not resolve host")
+        || isHostOnlyOffline(lower);
+  }
+
+  /** v0.5.4: 정제한 사유가 이 프로젝트의 GitHub 호스트 이름만(또는 " / "로 이은 두 개만) 있는지 — DNS 실패 메시지. */
+  private static boolean isHostOnlyOffline(String lower) {
+    boolean anyHost = false;
+    String rest = lower;
+    for (String host : new String[] {"api.github.com", "github.com",
+        "objects.githubusercontent.com", "release-assets.githubusercontent.com"}) {
+      if (rest.contains(host)) {
+        anyHost = true;
+        rest = rest.replace(host, " ");
+      }
+    }
+    if (!anyHost) return false;
+    rest = rest.replace("/", " ").replace(",", " ").replace(" ", "");
+    return rest.isEmpty();
+  }
+
+  /** v0.5.4: 실패 분류의 짧은 이름 — "오프라인"·"HTTP 403"·"시간 초과", 그 밖은 빈 문자열. */
+  public static String failureLabel(String rawError) {
+    int kind = failureKind(rawError);
+    if (kind == KIND_OFFLINE) return "오프라인";
+    if (kind == KIND_HTTP_403) return "HTTP 403";
+    if (kind == KIND_TIMEOUT) return "시간 초과";
+    return "";
+  }
+
+  /**
+   * v0.5.4: 실패 사유에 맞는 한 줄 다음 행동 — 오프라인·HTTP 403·시간 초과 세 가지에만 붙인다.
+   * 그 밖의 사유와 성공 기록은 빈 문자열.
+   */
+  public static String nextAction(String rawError) {
+    int kind = failureKind(rawError);
+    if (kind == KIND_OFFLINE) return NEXT_OFFLINE;
+    if (kind == KIND_HTTP_403) return NEXT_HTTP_403;
+    if (kind == KIND_TIMEOUT) return NEXT_TIMEOUT;
+    return "";
+  }
+
+  /** v0.5.4: 실패 기록에만 다음 행동을 돌려준다(null·성공 기록은 빈 문자열). */
+  public static String nextAction(Record rec) {
+    if (rec == null || rec.ok) return "";
+    return nextAction(rec.error);
+  }
+
+  /** v0.5.4: 상세 다이얼로그 제목 — "확인 실패 상세 · HTTP 403"처럼 분류 이름을 붙인다. */
+  public static String detailTitle(Record rec) {
+    if (rec == null) return "확인 상세";
+    if (rec.ok) return "확인 성공 상세";
+    String label = failureLabel(rec.error);
+    return label.isEmpty() ? "확인 실패 상세" : "확인 실패 상세 · " + label;
+  }
+
+  /**
+   * v0.5.4: 실패 줄을 탭했을 때 보여 줄 다이얼로그 본문 — 시각·소요 시간·결과, <b>오류 사유 전문</b>
+   * ({@link Record#detail}), 그리고 분류에 맞는 <b>다음 행동</b> 안내(오프라인·HTTP 403·시간 초과만).
+   */
+  public static String detailMessage(Record rec, String timeText) {
+    if (rec == null) return "";
+    String t = cleanLine(timeText);
+    StringBuilder sb = new StringBuilder();
+    sb.append("시각 · ").append(t.isEmpty() ? "알 수 없음" : t);
+    if (rec.elapsedMs > 0L) sb.append(" · ").append(rec.elapsedMs).append("ms");
+    sb.append("\n결과 · ").append(rec.ok ? "성공" : "실패");
+    if (!rec.ok) {
+      String reason = sanitizeDetail(rec.detail);
+      if (reason.isEmpty()) reason = sanitizeDetail(rec.error);
+      sb.append("\n\n오류 사유\n").append(reason.isEmpty() ? "기록된 사유가 없습니다" : reason);
+      String next = nextAction(rec);
+      if (!next.isEmpty()) sb.append("\n\n다음 행동\n").append(next);
+    }
+    return sb.toString();
+  }
+
+  /**
+   * v0.5.4: 실패 줄 TalkBack 설명 — 화면에 보이는 줄 그대로에 "탭하여 자세히 보기" 안내를 붙인다
+   * (contentDescription이 붙으면 TalkBack이 글자 대신 이 문장을 읽는다).
+   */
+  public static String detailA11y(Record rec, String timeText) {
+    if (rec == null) return "";
+    String line = line(rec, timeText);
+    return nextAction(rec).isEmpty()
+        ? line + ". 탭하여 오류 사유를 자세히 봅니다"
+        : line + ". 탭하여 오류 사유와 다음 행동을 자세히 봅니다";
   }
 
   /** v0.5.1: 진단 본문 길이 상한 — {@link #MAX_REPORT_CHARS}를 넘으면 서로게이트 안전하게 자르고 …를 붙인다. */

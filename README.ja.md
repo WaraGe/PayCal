@@ -8,18 +8,18 @@
 
 カレンダーに勤務時間を記録し、韓国での給与・手当・控除額・手取りの目安を勤務先ごとに確認できます。
 
-現在のバージョン：**v0.5.3**（`versionCode 53`）· パッケージ `dev.warage.paycal` · ライセンス GPL-3.0-only
+現在のバージョン：**v0.5.4**（`versionCode 54`）· パッケージ `dev.warage.paycal` · ライセンス GPL-3.0-only
 
-**v0.5.3 の新機能**：ホーム画面ウィジェットで [정상] または [휴무] を押した直後 5 秒間、状態行（`탭하여 되돌리기 · …`）を押すとその記録を元に戻せます（Undo — 新しい権限なし、連続タップ防御の時計も解除されるのですぐ再記録可能）。広いウィジェットの先月比 1 行は増減の向きに応じて単色で強調 — 増加は `op_success`、減少は `op_danger`（グラデーション 0%、+/- 記号は文字に残るので色だけに頼りません）。[진단 복사]·[진단 공유] の診断本文に `기기: Android 15 · versionCode 53 · ko-KR` の環境行を追加しました。クロスパッチ：GitHub API アセットの `digest` は `sha256:` または 64 桁 hex のみ受理し `sha512:`/`md5:` を拒否（PadFont v1.3.6 · PadRemote v0.1.25 · NextStop v0.1.27）、JSON パーサーの 64 段の深さ上限と確認失敗経路の prefs 書き込み `RuntimeException` ガードは維持・強化しました。メインカレンダー、ホーム画面ウィジェット、ワンタップ記録、取り消し(Undo)、入金なし確認、分割入金、週別予想給与、退職金、OCR、バックアップ、リキッドグラスの透明度設定、クリスタルガラスのタブバー、余白 5 原則、権限 2 つ、不透明ダイアログ、アイコン 5 種、単色 `#FFFFFF`/`#000000` キャンバスはそのままです。
+**v0.5.4 の新機能**：[アプリ更新] カードの**確認履歴**がすっきりしました — 3 行をすべて広げず**最新 1 行だけ**を表示し、**[詳細を見る]** で直近 3 件が開き、**[折りたたむ]** で再び閉じます（開閉状態は ui prefs `open.update_history` に記憶し、履歴を消すと一緒に片付け）。**失敗した確認行をタップすると**アプリ内ダイアログで**エラー理由の全文**と失敗別の**次の行動**（オフライン · HTTP 403 · タイムアウト）を表示します。更新確認 1 回の合計時間を **16 秒の予算**（`UpdateCheck.TOTAL_MS`）に収め、応答のない網でも API 試行とウェブフォールバックが長く止まりません（ホップごとに残り予算だけ connect/read を待ち、応答本文の読み取りも読み取りの合間に予算を確認）。満杯のメインカレンダー・ホーム画面ウィジェット・ワンタップ記録・Undo・入金なし確認・分割入金・週別予想給与・退職金・OCR・バックアップ・リキッドグラス透明度設定・クリスタルガラスタブバー・余白 5 大公式・権限 2 つ・不透明ダイアログ・アイコン 5 種・単色 `#FFFFFF`/`#000000` キャンバスはそのままです。
 
-**v0.5.3 追加**：監査修正 — ウィジェットの Undo で削除した記録を、古いコピーを持つ画面がダイアログ保存時に復活させていた競合（保留中の Undo を `HomeCalendar.undo` で先に適用）；記録が変わらない拒否・失敗タップでも 5 秒の連続タップ時計が動き次の正常なタップを妨げていた問題（成功タップのみ開始）；Undo 後 5 秒は同じボタンを再押しできなかった問題（Undo で時計を解除）；ウィジェット prefs の破損した Undo スナップショットを検証せず適用していた経路（`decodeUndo` で型・範囲・id を検証）；`sha512:`/`md5:` ダイジェストを明示的に拒否（`sha256Digest`）。
+**v0.5.4 追加**：クロスパッチ — チェックサム `.sha256` アセットと API `digest` が**両方あって食い違うときは拒否**（`reconcileSha`）する規則を回帰テストで固定し、アコーディオンの `open.*`/`help.*` pref の**孤児・破損キーを起動時に一度整理**します（`AccordionPrefs` — 許可リスト外のキーと Boolean でない値だけを削除し、言語・テーマ・更新 pref は保持）。監査修正 — 前回の確認が**失敗**したのに、以前の成功が残した最新バージョンで「最新バージョンです」/「v0.5.4 · 最新」と表示していた問題（設定グループは「v0.5.4 · 確認失敗」、カード状態行は整えた失敗理由を表示）。
 
 ## ダウンロードとインストール
 
 <div align="left">
 
-- リリース：<https://github.com/WaraGe/PayCal/releases/latest> — `PayCal-0.5.3.apk` と `PayCal-0.5.3.apk.sha256`
-- リリースノート：[docs/releases/v0.5.3.md](docs/releases/v0.5.3.md)
+- リリース：<https://github.com/WaraGe/PayCal/releases/latest> — `PayCal-0.5.4.apk` と `PayCal-0.5.4.apk.sha256`
+- リリースノート：[docs/releases/v0.5.4.md](docs/releases/v0.5.4.md)
 - インストール前に SHA-256 を確認してください。署名：APK Signature Scheme v3 のみ（minSdk 28）。
 
 </div>
@@ -109,7 +109,7 @@ set -a; . /workspace/paycal-keystore/keystore.env; set +a
 apksigner sign --ks "$PAYCAL_KEYSTORE" --ks-type JKS --ks-key-alias "$PAYCAL_KEY_ALIAS" \
   --ks-pass env:PAYCAL_STORE_PASS --key-pass env:PAYCAL_KEY_PASS \
   --v1-signing-enabled false --v2-signing-enabled false --v3-signing-enabled true \
-  --min-sdk-version 28 --out PayCal-0.5.3.apk paycal-unsigned.apk
+  --min-sdk-version 28 --out PayCal-0.5.4.apk paycal-unsigned.apk
 ```
 
 </div>

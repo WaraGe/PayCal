@@ -355,6 +355,8 @@ public final class MainActivity extends Activity {
     handleIncomingShare(getIntent());
     // v0.0.8: 지난번에 남은 오래된 업데이트 APK·중단된 쓰기 조각(.part)을 정리한다(대기 중인 검증 APK는 유지, 다운로드 중이면 건너뜀).
     UpdateCenter.cleanupStaleApks(this);
+    // v0.5.4 (PadFont v1.3.7·PadCTS v1.3.8 교차 패치): 허용 목록 밖의 고아·손상 아코디언 pref를 한 번 정리한다.
+    cleanOrphanAccordionPrefs();
 
     if (UpdateCenter.isDownloadInFlight()) {
       updateBusy = true;
@@ -9364,6 +9366,8 @@ public final class MainActivity extends Activity {
     if (SettingsGroups.ABOUT.equals(id)) {
       String cur = UpdateCenter.currentVersion(this);
       if (UpdateCenter.lastCheckedMs(this) <= 0L) return SettingsGroups.updateSubtitle(cur, "");
+      // v0.5.4 감사: 마지막 확인이 실패했으면 예전 latest로 "최신"이라 적지 않고 "확인 실패"로 보여 준다.
+      if (!UpdateCenter.lastCheckOk(this)) return SettingsGroups.updateFailedSubtitle(cur);
       String latest = UpdateCenter.latestVersion(this);
       if (!UpdateCenter.available(this)) latest = cur;
       return SettingsGroups.updateSubtitle(cur, latest);
@@ -10724,17 +10728,29 @@ public final class MainActivity extends Activity {
     }
     if (last <= 0L) {
       Views.body(card, "아직 업데이트를 확인하지 않았습니다.");
+    } else if (!UpdateCenter.lastCheckOk(this)) {
+      // v0.5.4 감사: 마지막 확인이 실패했는데 예전 성공이 남긴 latest로 "최신 버전입니다"를 보여 주지 않는다.
+      String failReason = UpdateHistory.sanitizeError(err);
+      Views.body(card, "확인 실패: " + (failReason.isEmpty() ? "알 수 없는 오류" : failReason));
+      Views.caption(card, "마지막 확인: " + formatCheckTime(last));
     } else {
       if (UpdateCenter.available(this) && !latest.isEmpty()) Views.body(card, "새 버전 v" + latest + " 있음 (현재 " + cur + ")");
       else if (!latest.isEmpty()) Views.body(card, "최신 버전입니다 (" + cur + ")");
-      else if (!err.isEmpty()) Views.body(card, "확인 실패: " + err);
       Views.caption(card, "마지막 확인: " + formatCheckTime(last));
     }
     // v0.4.9: 최근 확인 결과 이력 3줄 — 성공/실패·시각·소요 시간(ms)·(실패 시) 정제한 사유. 손상된 값은 빈 목록.
     // v0.5.1: 줄 문구는 UpdateHistory.line 한 곳에서 만든다(카드·진단 복사가 같은 규칙).
     // v0.5.2: 성공/실패 필터 칩 + 필터에 맞는 줄만 보여 주고, 필터 결과가 없으면 안내 한 줄.
+    // v0.5.4: 확인 기록은 최근 1줄만 보이고 [자세히 보기]로 펼친다(펼침 상태는 ui prefs open.update_history).
+    //        실패 줄을 탭하면 오류 사유 전문과 실패별 다음 행동 안내를 앱 안 다이얼로그로 보여 준다.
     List<UpdateHistory.Record> checkHistory = UpdateCenter.checkHistory(this);
     final String histFilter = UpdateHistory.normalizeFilter(updateHistoryFilter);
+    final SharedPreferences uiPrefsHist = getSharedPreferences("ui", MODE_PRIVATE);
+    final String histOpenKey = AccordionPrefs.openPref(UpdateHistory.PREF_KEY);
+    if (checkHistory.isEmpty() && uiPrefsHist.contains(histOpenKey)) {
+      // v0.5.4 pref 위생: 기록이 비면 펼침 상태도 남기지 않는다.
+      uiPrefsHist.edit().remove(histOpenKey).apply();
+    }
     if (!checkHistory.isEmpty()) {
       LinearLayout filterRow = horizontal();
       for (int i = 0; i < UpdateHistory.filterCount(); i++) {
@@ -10757,8 +10773,20 @@ public final class MainActivity extends Activity {
       if (shownHistory.isEmpty()) {
         Views.caption(card, "• " + UpdateHistory.filterLabel(histFilter) + " 기록이 없습니다");
       } else {
-        for (UpdateHistory.Record rec : shownHistory) {
-          Views.caption(card, "• " + UpdateHistory.line(rec, formatCheckTime(rec.atMs)));
+        final boolean histExpanded = AccordionPrefs.bool(Views.prefSnapshot(uiPrefsHist), histOpenKey, false);
+        for (UpdateHistory.Record rec : UpdateHistory.visibleRecords(shownHistory, histExpanded)) {
+          TextView histRow = Views.caption(card, "• " + UpdateHistory.line(rec, formatCheckTime(rec.atMs)));
+          if (!rec.ok) {
+            final UpdateHistory.Record detailRec = rec;
+            Views.historyTap(histRow, UpdateHistory.detailA11y(rec, formatCheckTime(rec.atMs)), () -> showCheckDetail(detailRec));
+          }
+        }
+        if (UpdateHistory.collapsible(shownHistory)) {
+          final Button histToggle = Views.button(Views.actions(card), UpdateHistory.toggleLabel(histExpanded), () -> {
+            uiPrefsHist.edit().putBoolean(histOpenKey, !histExpanded).apply();
+            render();
+          });
+          histToggle.setContentDescription(histExpanded ? "확인 기록 접기" : "확인 기록 자세히 보기");
         }
       }
     }
@@ -10937,6 +10965,32 @@ public final class MainActivity extends Activity {
       return DateFormat.getDateTimeInstance(DateFormat.SHORT, DateFormat.SHORT).format(new Date(ms));
     } catch (RuntimeException e) {
       return String.valueOf(ms);
+    }
+  }
+
+  /**
+   * v0.5.4: 확인 기록 실패 줄을 탭했을 때 — 오류 사유 전문과 실패별 다음 행동 안내(오프라인·HTTP 403·시간 초과)를
+   * 앱 안 다이얼로그로 보여 준다. 제목·본문·TalkBack 문구는 UpdateHistory 한 곳에서 만든다.
+   */
+  private void showCheckDetail(final UpdateHistory.Record rec) {
+    if (rec == null || !alive()) return;
+    showGlassDialog(UpdateHistory.detailTitle(rec), UpdateHistory.detailMessage(rec, formatCheckTime(rec.atMs)),
+        "확인", null, null, null, false);
+  }
+
+  /**
+   * v0.5.4 (PadFont v1.3.7·PadCTS v1.3.8 교차 패치): ui prefs의 아코디언 open.* · help.* 키 중 허용 목록 밖의
+   * 고아 키와 Boolean이 아닌 손상 키만 지운다. 언어·테마·업데이트 pref는 건드리지 않는다.
+   */
+  private void cleanOrphanAccordionPrefs() {
+    try {
+      SharedPreferences uiPrefs = getSharedPreferences("ui", MODE_PRIVATE);
+      List<String> stale = AccordionPrefs.staleKeys(uiPrefs.getAll());
+      if (stale.isEmpty()) return;
+      SharedPreferences.Editor ed = uiPrefs.edit();
+      for (String key : stale) ed.remove(key);
+      ed.apply();
+    } catch (RuntimeException ignored) {
     }
   }
 

@@ -33,6 +33,8 @@ import android.widget.ScrollView;
 import android.widget.SeekBar;
 import android.widget.Switch;
 import android.widget.TextView;
+import java.util.Collections;
+import java.util.Map;
 
 /**
  * Shared design system (same visual language as Ember): theme-aware colors from
@@ -1117,13 +1119,50 @@ final class Views {
     return box;
   }
 
+  /**
+   * v0.5.4: 확인 기록 캡션 한 줄(실패 기록)을 탭 가능한 행으로 바꿔 준다 — 48dp 최소 터치 영역, 리플,
+   * 오른쪽 「›」 안내, TalkBack 설명(contentDescription). 누르면 오류 사유 전문과 다음 행동 안내 다이얼로그를 연다.
+   */
+  static void historyTap(TextView row, String a11y, Runnable onClick) {
+    if (row == null || onClick == null) return;
+    Context c = row.getContext();
+    row.setText(row.getText() + "  \u203a");
+    row.setTextColor(color(c, R.color.op_text_secondary));
+    row.setMinHeight(dp(c, UiTokens.MIN_TOUCH_DP));
+    row.setGravity(Gravity.CENTER_VERTICAL);
+    row.setPadding(dp(c, UiTokens.SPACE_8_DP), dp(c, 4), dp(c, UiTokens.SPACE_8_DP), dp(c, 4));
+    row.setBackground(
+        new RippleDrawable(
+            ColorStateList.valueOf(color(c, R.color.op_outline)),
+            null,
+            rounded(c, 0xffffffff, 12)));
+    row.setClickable(true);
+    row.setFocusable(true);
+    if (a11y != null && !a11y.isEmpty()) row.setContentDescription(a11y);
+    row.setOnClickListener(v -> onClick.run());
+  }
+
+  /**
+   * v0.5.4 (PadCTS v1.3.8·PadFont v1.3.7 교차 패치): {@code SharedPreferences.getAll()}이 던져도
+   * 화면이 죽지 않도록 빈 맵 스냅샷으로 대신한다.
+   */
+  static Map<String, ?> prefSnapshot(android.content.SharedPreferences prefs) {
+    if (prefs == null) return Collections.emptyMap();
+    try {
+      Map<String, ?> all = prefs.getAll();
+      return all == null ? Collections.emptyMap() : all;
+    } catch (RuntimeException e) {
+      return Collections.emptyMap();
+    }
+  }
+
   /** Collapsible section; its open/closed state is remembered under the given key. */
   static LinearLayout disclosure(
       LinearLayout parent, String title, String key, boolean openByDefault) {
     Context c = parent.getContext();
     android.content.SharedPreferences prefs =
         c.getSharedPreferences("ui", Context.MODE_PRIVATE);
-    String pref = "open." + key;
+    String pref = AccordionPrefs.openPref(key);
     LinearLayout row = new LinearLayout(c);
     row.setGravity(Gravity.CENTER_VERTICAL);
     row.setMinimumHeight(dp(c, UiTokens.MIN_TOUCH_DP));
@@ -1142,7 +1181,8 @@ final class Views {
     row.addView(chevron);
     LinearLayout content = new LinearLayout(c);
     content.setOrientation(LinearLayout.VERTICAL);
-    boolean open = SafePrefs.getBoolean(prefs.getAll(), pref, openByDefault);
+    // v0.5.4: getAll() 한 번의 가드된 스냅샷 + 허용 목록 기반 Boolean 읽기(손상 값은 기본값으로).
+    boolean open = AccordionPrefs.bool(prefSnapshot(prefs), pref, openByDefault);
     content.setVisibility(open ? View.VISIBLE : View.GONE);
     chevron.setRotation(open ? 180 : 0);
     row.setContentDescription(
