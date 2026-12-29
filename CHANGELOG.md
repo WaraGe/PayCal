@@ -1,5 +1,43 @@
 # PayCal — Changelog
 
+## v0.6.0 — 2026-12-29
+
+`versionCode 60`. **도움말(ⓘ) 열림 상태 기억(`help.*` 허용 목록) + 다운로드 기록 실패·취소 줄 탭 상세 다이얼로그(사유 전문·다음 행동·[다시 받기]) + 단색 가로 진행 막대(0~100% 결정적·전체 크기 모름 indeterminate·취소/완료/실패 숨김) + 교차 패치(늦은 취소 시 설치 화면 미오픈·오래된 워커 `finally` 경합 방지) + 심층 감사 수정** — 섹션 `ⓘ` 도움말을 열어 둔 상태를 화면 재생성·탭 이동 뒤에도 이어 보여 주고(허용 목록 `AccordionPrefs.HELP_KEYS` 25개 밖 `help.*`·손상 값은 정리), 최근 다운로드 기록의 실패·취소 줄을 탭(48dp·TalkBack)하면 시각·결과·파일·정제된 사유 전문(최대 200자)과 분류별 다음 행동을 다이얼로그로 보여 주며 `[다시 받기]`로 바로 다시 내려받습니다. 업데이트를 내려받는 동안 진행 줄 아래 단색 가로 진행 막대가 움직이며, 전체 크기를 모르면 indeterminate, 취소·완료·실패에는 숨겨집니다. 늦게 누른 취소가 설치 화면을 자동으로 열지 않도록 결과 배달 순간까지 취소 상태를 유지하고, 오래된 워커의 `finally`가 새 다운로드의 상태를 지우지 않게 했습니다. 새 권한 0개(권한 2개 유지)·단색 `#FFFFFF`/`#000000` 배경·선명한 크리스탈 유리 하단바·아이콘 5종·서명키(v3 전용)는 그대로입니다.
+
+### 1. 도움말(ⓘ) 열림 상태 기억 (`AccordionPrefs` · `MainActivity.section`)
+
+- **`AccordionPrefs`**: `HELP_KEYS` 25개(=`section()` 호출의 오버라인을 `normalizeKey`로 다듬은 키 — `by_workplace`·`weekly_40h_52h`·`export_backup` 등), `helpPref(key)`(`help.<키>`), `isKnownHelpKey`·`isKnownHelpPref`. `staleKeys`는 이제 `help.*` 가운데 허용 목록 밖 키·Boolean 아닌 손상 값만 고아로 돌려줍니다(허용 키의 Boolean 값은 보존).
+- **`MainActivity.section()`**: `AccordionPrefs.bool(Views.prefSnapshot(helpPrefs), helpPref, false)`로 초기 상태를 복원해 `detail` 표시·`ⓘ`/`×` 아이콘·`op_text` 강조·`setSelected`·TalkBack(`도움말 접기`/`도움말 보기`)을 맞추고, 클릭할 때 `helpPrefs.edit().putBoolean(helpPref, show).apply()`로 기억합니다. 48dp 터치·ripple·`help.setText` 없음 유지.
+- 테스트: `v060Audit` — `HELP_KEYS`=오버라인 정규화 대조·`normalizeKey` 경계·`helpPref`·`isKnownHelpPref`·`staleKeys` 보존/고아/손상·`section()` 소스 계약.
+
+### 2. 다운로드 기록 실패·취소 줄 탭 상세 다이얼로그 (`DownloadHistory` · `MainActivity`)
+
+- **`DownloadHistory`**: `tappable(rec)`(실패·취소만), `resultDetail(rec)`(성공 · 취소 · 실패 · 저장 공간 부족 · SHA-256 검증 실패 · 오프라인 · HTTP 403 · 시간 초과 (16초 예산)), `nextAction(rec)`(분류별 다음 행동 — 모두 `[다시 받기]` 안내), `detailTitle(rec)`, `detailMessage(rec, timeText)`(시각·결과·파일·정제된 사유 전문·다음 행동, 취소 사유 `interrupted`는 사람 문장으로), `reasonText(rec)`, `detailA11y(rec, timeText)`.
+- **`MainActivity.buildUpdateCard`**: 다운로드 기록 줄을 `TextView dlRow`로 만들고 `DownloadHistory.tappable(dlRec)`일 때만 `Views.historyTap(dlRow, detailA11y, () -> showDownloadDetail(dlDetailRec))`(48dp·리플·`›`·TalkBack). 성공 줄은 캡션 그대로.
+- **`MainActivity.showDownloadDetail` · `retryUpdateDownload`**: `showGlassDialog(detailTitle, detailMessage, "다시 받기", "닫기", this::retryUpdateDownload, null, false)`. `[다시 받기]`는 진행 중이 아니면 최신 릴리스를 다시 확인해 새 버전이 있으면 `startUpdateDownload(release)`로 바로 내려받습니다.
+- 테스트: `v060Audit` — `tappable`·`resultDetail`·`nextAction`·`detailTitle`·`detailMessage`(마스킹·상한·취소 문장·빈 사유·null)·`detailA11y`·`MainActivity` 소스 계약.
+
+### 3. 단색 가로 진행 막대 (`UpdateProgress` · `UpdateCenter` · `MainActivity`)
+
+- **`UpdateProgress.barState(active, canceling, done, total)`**: 비활성·취소 → `BAR_HIDDEN`(-2, 완료·실패도 `active=false`라 숨김), 전체 크기 모름 → `BAR_INDETERMINATE`(-1), 그 밖에는 0~100 결정적 퍼센트(`percent` 경계·음수·초과·`Long.MAX_VALUE` 안전).
+- **`UpdateCenter.downloadProgressBarState(active)`**: 불변 진행 스냅샷 + `downloadCanceling`으로 `barState`를 계산.
+- **`MainActivity`**: `updateBarView` 필드(render 시작에서 비움), `addUpdateProgressBar` — `progressBarStyleHorizontal`에 `Views.SliderTrack`(단색 트랙·채움, 0% 그라데이션) 8dp, `IMPORTANT_FOR_ACCESSIBILITY_NO`(진행 줄 글자가 같은 상태를 말함). `applyUpdateProgressBarState`로 결정적 %·indeterminate 전환·`GONE`, `refreshUpdateProgressBar()`를 진행·재시도·`onDownloadProgress` 콜백에서 호출. `buildUpdateCard`는 `downloadProgressBarState(updateDownloading && !histCanceling)`이 `BAR_HIDDEN`이 아니면 막대를 그립니다.
+- 테스트: `v060Audit` — `barState` 경계·`downloadProgressBarState`·`MainActivity` 막대 소스 계약.
+
+### 4. 교차 패치·발견·수정한 실제 버그 (`MainActivity` · `UpdateCenter`)
+
+1. **결과 배달 순간의 늦은 취소가 설치 화면을 자동으로 열던 문제** (`MainActivity.cancelUpdateDownload`): `UpdateCenter.cancelDownload()`가 `false`(이미 검증 끝·결과 배달 대기)일 때 `updateCancelRequested`를 되돌리면 곧바로 도착한 성공 결과가 `CANCEL_TOO_LATE`를 거치지 않고 설치 화면을 열었습니다 → 취소 요청을 유지해 결과가 오면 `CANCEL_TOO_LATE`(설치 화면 미오픈·받은 APK는 `[업데이트 설치]`에 남김)로 처리합니다. 테스트: `v060Audit`.
+2. **오래된 워커의 `finally`가 새 다운로드의 상태를 지울 수 있던 경합** (`UpdateCenter.downloadAndVerify` worker `finally`): 예전에는 참조 확인 없이 `downloadCancelRequested`·`downloadCanceling`을 지우고 참조도 조건부였다 → `downloadWorker == Thread.currentThread()`일 때만 참조를 해제하고, 취소 플래그는 결과 배달(`deliver`)의 `DOWNLOAD.take()` 직후에 지웁니다. 전달 직전 화면이 재생성돼도 `isDownloadCancelling()`이 남아 늦은 취소(`CANCEL_TOO_LATE`)를 알 수 있습니다. 테스트: `v060Audit`.
+3. **화면 재생성 중 늦은 취소 상태 상실** (`UpdateCenter.deliver`): 취소 플래그를 워커가 미리 지우지 않고 배달 시점에 지우도록 바꿔 재생성된 화면이 `updateCancelRequested = UpdateCenter.isDownloadCancelling()`로 복원한 뒤에도 `CANCEL_TOO_LATE`를 받게 했습니다. 테스트: `v060Audit`.
+
+### 5. 저장·검증
+
+- JVM 단위 테스트: 기존 3,339 유지 + `v060Audit` 회귀 추가 — **3,357/3,357 PASS**.
+- 매니페스트 `versionCode 60` / `versionName 0.6.0`, `AppUpdater.USER_AGENT` `PayCal/0.6.0`, `AppFacts.FEATURE_SUMMARY`, `docs/SOURCES.md` 57절, 6개 언어 README v0.6.0, `docs/releases/v0.6.0.md`.
+- 릴리스 자산 `PayCal-0.6.0.apk` **9,995,655 bytes = 10.00 MB** · SHA-256 `036d5a483b377000abf7c386bdc0154e1a40f9f54fbde01682e86e21cb35ce0e` · `.apk.sha256` 83 B — GitHub Releases `Latest` (릴리스 id `TBD`).
+- 커밋 `TBD` · annotated tag `v0.6.0` 객체 `TBD`.
+- 라이브 `AppUpdater` 확인(TBD ms): `fetchLatest()` ok·tag `v0.6.0`·`isNewer("0.5.9")=true`·`isNewer("0.6.0")=false`, 실제 GitHub 302 `Location` TBD자(`release-assets.githubusercontent.com`)·서명 쿼리 TBD자·`downloadVerified` TBD B · `.part` 없음 · SHA/구조 일치 · 재시도 0회. 상세 값은 `docs/releases/v0.6.0.md`와 완료 보고에 기록.
+
 ## v0.5.9 — 2026-12-29
 
 `versionCode 59`. **도움말 `?` → 선형 원형 `ⓘ` 아이콘 + 아코디언 헤더 전체 행 탭(화살표·하단 포함) + 다운로드 진행률·재시도 스냅샷(재생성 뒤에도 이어 표시) + 최근 다운로드 결과 3건 구조화 기록(성공·취소·실패 — 시각·파일·사유·진단 포함) + 교차 패치(`Authorization: Bearer ghp_…` 이중 마스킹 `Bearer ******` → `Bearer ***` 정규화) + 심층 감사 수정** — 섹션·아코디언 제목 옆 맨 글자 `?`를 선형 원형 `ⓘ` 정보 아이콘(24dp·48dp 터치·열면 닫기 `×`)으로 바꾸고, 헤더 행의 제목·빈 공간·화살표와 그 아래 어디를 눌러도 펼쳐지고 접히게 했습니다. 다운로드 진행률·재시도 번호는 `UpdateCenter`의 변경 불가 스냅샷에 두어 화면이 재생성돼도 이어 표시하며, 최근 다운로드 결과 3건을 UPDATE 카드와 진단 보고서에 넣습니다. 새 권한 0개(권한 2개 유지).

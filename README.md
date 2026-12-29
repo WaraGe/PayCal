@@ -8,7 +8,11 @@
 
 <img src="docs/icon.png" width="120" alt="PayCal 아이콘">
 
-현재 버전: **v0.5.9** (`versionCode 59`) · 패키지 `dev.warage.paycal` · 라이선스 GPL-3.0-only
+현재 버전: **v0.6.0** (`versionCode 60`)
+
+**v0.6.0 새 기능**: 섹션 도움말 `ⓘ`을 열어 둔 상태를 화면 재생성·탭 이동 뒤에도 기억합니다(`help.*` 허용 목록 정리 포함). 최근 다운로드 기록의 **실패·취소 줄을 탭**하면 시각·결과·파일·정제된 사유 전문(최대 200자)과 분류별 다음 행동을 다이얼로그로 보여 주고 **[다시 받기]**로 바로 다시 내려받습니다. 업데이트를 내려받는 동안 진행 줄 아래 **단색 가로 진행 막대**(0~100% 결정적, 전체 크기를 모르면 indeterminate, 취소·완료·실패 시 숨김)가 움직입니다. 늦게 누른 [다운로드 취소]가 설치 화면을 자동으로 열지 않도록 보강했고, 오래된 워커의 `finally`가 새 다운로드의 취소 상태를 지우지 않게 했습니다. 새 권한 0개(권한 2개 유지)·단색 `#FFFFFF`/`#000000` 배경·선명한 크리스탈 유리 하단바는 그대로입니다.
+
+**v0.6.0 추가**: 교차 패치 — SmoothOS v0.5.4·PadCTS v1.3.14·PadFont v1.3.12의 다운로드 기록 상세 다이얼로그·가로 진행 막대·늦은 취소 처리를 반영했습니다. 감사 수정 — 결과 배달 직전의 늦은 취소가 설치 화면을 열던 문제(`CANCEL_TOO_LATE`), 오래된 워커 `finally`가 취소 플래그를 지우던 경합(`downloadWorker == Thread.currentThread()`), 다운로드 기록 손상 값·취소 사유 표시를 정리했습니다.
 
 **v0.5.9 새 기능**: 섹션·아코디언 제목 옆의 맨 글자 `?` 도움말 토글을 **선형 원형 `ⓘ` 정보 아이콘**(24dp, 48dp 터치, 열면 닫기 `×` + 강조 색)으로 바꿨습니다. 아코디언 헤더는 **제목·빈 공간·화살표와 그 아래까지 헤더 행 어디를 눌러도 펼쳐지고 접히며**, 셰브런 이미지는 클릭·포커스·TalkBack 대상이 아닙니다. 업데이트 다운로드 **진행률·재시도 번호를 변경 불가 `UpdateCenter` 스냅샷**에 두어 화면이 재생성돼도 이어서 표시하고, 최근 **다운로드 결과 3건**(성공·취소·실패 — 시각·파일·사유)을 저장해 UPDATE 카드와 진단에 `다운로드 기록 (최근 3건)`으로 보여 주며 `[다운로드 기록 지우기]`로 지웁니다. `Authorization: Bearer ghp_…` 헤더가 `Bearer ******`로 이중 마스킹되던 버그를 정규형 `Bearer ***`로 고쳤습니다. 새 권한 0개(권한 2개 유지)·단색 `#FFFFFF`/`#000000` 배경·선명한 크리스탈 유리 하단바는 그대로입니다.
 
@@ -30,8 +34,8 @@
 
 <div align="left">
 
-- 릴리스: <https://github.com/WaraGe/PayCal/releases/latest> — `PayCal-0.5.9.apk` 와 `PayCal-0.5.9.apk.sha256`
-- 릴리스 노트: [docs/releases/v0.5.9.md](docs/releases/v0.5.9.md)
+- 릴리스: <https://github.com/WaraGe/PayCal/releases/latest> — `PayCal-0.6.0.apk` 와 `PayCal-0.6.0.apk.sha256`
+- 릴리스 노트: [docs/releases/v0.6.0.md](docs/releases/v0.6.0.md)
 - SHA-256 확인 후 설치하세요. 서명: APK Signature Scheme v3 전용(minSdk 28).
 - 앱 안 `[근무지 · 설정] → 앱 업데이트`에서 새 버전을 확인할 수 있습니다(GitHub `WaraGe/PayCal`, SHA-256 검증 후 설치 화면).
 
@@ -120,7 +124,7 @@ Gemini OCR은 선택 사항입니다. 본인 API 키를 등록하고 전송을 �
 
 ```bash
 ./build.sh                 # → paycal-unsigned.apk (ANDROID_HOME 또는 /workspace/.cache/toolchain/sdk 사용)
-sh tests/run-tests.sh      # 데스크톱 JVM 단위 테스트 (2,763개 검사)
+sh tests/run-tests.sh      # 데스크톱 JVM 단위 테스트 (3,357개 검사)
 ```
 
 </div>
@@ -134,7 +138,7 @@ set -a; . /workspace/paycal-keystore/keystore.env; set +a
 apksigner sign --ks "$PAYCAL_KEYSTORE" --ks-type JKS --ks-key-alias "$PAYCAL_KEY_ALIAS" \
   --ks-pass env:PAYCAL_STORE_PASS --key-pass env:PAYCAL_KEY_PASS \
   --v1-signing-enabled false --v2-signing-enabled false --v3-signing-enabled true \
-  --min-sdk-version 28 --out PayCal-0.5.9.apk paycal-unsigned.apk
+  --min-sdk-version 28 --out PayCal-0.6.0.apk paycal-unsigned.apk
 ```
 
 </div>
@@ -198,7 +202,7 @@ src/dev/warage/paycal/
 res/                       values(-night) colors/styles, vector icons, 5종 mipmap 아이콘
 assets/tessdata/           번들 OCR 언어 데이터 kor·eng (tessdata_fast, Apache-2.0)
 libs/tesseract4android/   Tesseract4Android 4.9.0 classes.jar + arm64-v8a·armeabi-v7a JNI .so
-tests/                     PayCalTest.java + run-tests.sh (2,763개 검사)
+tests/                     PayCalTest.java + run-tests.sh (3,357개 검사)
 tools/make_icons.py        5종 아이콘 생성 스크립트(PIL)
 docs/SOURCES.md            공식 출처·공휴일 표·벤치마크 기록
 docs/OCR_DECISION.md       OCR 결정: v0.1.1 온디바이스 Tesseract 도입 근거·파일 해시·선택형 Gemini API 키 모드

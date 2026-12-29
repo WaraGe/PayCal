@@ -8,7 +8,11 @@
 
 Record shifts on a calendar to estimate wages, allowances, deductions and take-home pay for each workplace in South Korea.
 
-Current version: **v0.5.9** (`versionCode 59`) · package `dev.warage.paycal` · license GPL-3.0-only
+Current version: **v0.6.0** (`versionCode 60`)
+
+**New in v0.6.0**: The open state of a section's `ⓘ` help is remembered across screen recreation and tab changes (with a `help.*` allow-list cleanup). Tapping a **failed or canceled row in the recent download history** opens a dialog with the time, result, file, the full cleaned reason (up to 200 characters) and a per-class next step, plus a **[Download again]** shortcut. While an update downloads, a **solid horizontal progress bar** appears under the progress row (determinate 0–100%, indeterminate while the total is unknown, hidden on cancel, completion or failure). A late [Cancel download] no longer opens the install screen by itself, and a stale worker's `finally` can no longer clear a newer download's cancel state. Still zero new permissions (2 total), pure `#FFFFFF`/`#000000` backgrounds and the clear crystal-glass bottom bar.
+
+**Also in v0.6.0**: Cross patches — download-history detail dialog, horizontal progress bar and late-cancel handling from SmoothOS v0.5.4 · PadCTS v1.3.14 · PadFont v1.3.12. Audit fixes — a late cancel during result delivery no longer opens the install screen (`CANCEL_TOO_LATE`), a stale worker `finally` can no longer clear the cancel flags (`downloadWorker == Thread.currentThread()`), and damaged download history and cancel reasons are handled cleanly.
 
 **New in v0.5.9**: The bare `?` help toggle beside section titles is now a **clean outlined circular `ⓘ` info icon** (24dp, 48dp touch, turning into a close `×` with an emphasis colour while open). An accordion header row toggles when you tap **anywhere — the title, empty space, or the chevron and the area below it**; the chevron image is never clickable, focusable or read by TalkBack. Update download **progress and retry number now live in an immutable `UpdateCenter` snapshot**, so they carry over a screen recreation, and the last **three download outcomes** (success · cancel · failure — time, file, reason) are stored as `다운로드 기록 (최근 3건)` on the UPDATE card and in diagnostics, with `[다운로드 기록 지우기]`. A masked `Authorization: Bearer ghp_…` header no longer double-masks to `Bearer ******` — it normalises to `Bearer ***`. Zero new permissions (two kept), solid `#FFFFFF`/`#000000` canvas and the crystal glass tab bar stay the same.
 
@@ -30,8 +34,8 @@ Current version: **v0.5.9** (`versionCode 59`) · package `dev.warage.paycal` ·
 
 <div align="left">
 
-- Releases: <https://github.com/WaraGe/PayCal/releases/latest> — `PayCal-0.5.9.apk` and `PayCal-0.5.9.apk.sha256`
-- Release notes: [docs/releases/v0.5.9.md](docs/releases/v0.5.9.md)
+- Releases: <https://github.com/WaraGe/PayCal/releases/latest> — `PayCal-0.6.0.apk` and `PayCal-0.6.0.apk.sha256`
+- Release notes: [docs/releases/v0.6.0.md](docs/releases/v0.6.0.md)
 - Verify SHA-256 before installing. Signature: APK Signature Scheme v3 only (minSdk 28).
 
 </div>
@@ -108,7 +112,7 @@ Requirements: JDK 17, Android SDK platform 35 + build-tools 35.0.0 (`aapt2`, `d8
 
 ```bash
 ./build.sh                 # → paycal-unsigned.apk (uses ANDROID_HOME or /workspace/.cache/toolchain/sdk)
-sh tests/run-tests.sh      # desktop JVM unit tests (2,763 checks)
+sh tests/run-tests.sh      # desktop JVM unit tests (3,357 checks)
 ```
 
 </div>
@@ -122,7 +126,7 @@ set -a; . /workspace/paycal-keystore/keystore.env; set +a
 apksigner sign --ks "$PAYCAL_KEYSTORE" --ks-type JKS --ks-key-alias "$PAYCAL_KEY_ALIAS" \
   --ks-pass env:PAYCAL_STORE_PASS --key-pass env:PAYCAL_KEY_PASS \
   --v1-signing-enabled false --v2-signing-enabled false --v3-signing-enabled true \
-  --min-sdk-version 28 --out PayCal-0.5.9.apk paycal-unsigned.apk
+  --min-sdk-version 28 --out PayCal-0.6.0.apk paycal-unsigned.apk
 ```
 
 </div>

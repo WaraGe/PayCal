@@ -8,7 +8,11 @@
 
 在月曆記錄班次，依工作地點估算韓國的薪資、津貼、扣款和實領金額。
 
-目前版本：**v0.5.9**（`versionCode 59`）· 套件名稱 `dev.warage.paycal` · 授權 GPL-3.0-only
+目前版本：**v0.6.0**（`versionCode 60`）
+
+**v0.6.0 新功能**：記住每個分區 `ⓘ` 說明的展開狀態（重新建立畫面、切換分頁後仍保持，並清理 `help.*` 允許清單）。點按最近下載紀錄中**失敗或已取消的列**會開啟詳情對話框，顯示時間、結果、檔案、清理後的完整原因（最多 200 字）與依分類的下一步，並提供**[重新下載]**捷徑。下載更新時在進度列下方顯示**單色橫向進度條**（已知總量時 0~100% 確定進度，未知時不確定，取消、完成或失敗時隱藏）。延遲的[取消下載]不再自動開啟安裝畫面，舊工作執行緒的 `finally` 也不會清除新下載的取消狀態。仍無新增權限（共 2 個），純色 `#FFFFFF`/`#000000` 背景與透明水晶玻璃底列維持不變。
+
+**v0.6.0 補充**：交叉補丁 — 來自 SmoothOS v0.5.4 · PadCTS v1.3.14 · PadFont v1.3.12 的下載紀錄詳情對話框、橫向進度條與延遲取消處理。稽核修正 — 結果送達瞬間的延遲取消不再開啟安裝畫面（`CANCEL_TOO_LATE`），舊工作執行緒的 `finally` 不再清除取消旗標（`downloadWorker == Thread.currentThread()`）。
 
 **v0.5.9 新功能**：分區標題旁的純字元 `?` 說明切換改為**線性圓形 `ⓘ` 資訊圖示**（24dp，48dp 觸控，展開時變成關閉 `×` 並強調顏色）。摺疊面板標題列**點按標題、空白、箭頭及其下方任意位置皆可展開／收合**，箭頭圖像不接受點按、焦點或 TalkBack。更新下載的**進度與重試編號放入不可變 `UpdateCenter` 快照**，畫面重建後仍繼續顯示；最近 **3 筆下載結果**（成功·取消·失敗 — 時間·檔案·原因）會儲存並在 UPDATE 卡片與診斷中以 `다운로드 기록 (최근 3건)` 顯示，可用 `[다운로드 기록 지우기]` 清除。修正 `Authorization: Bearer ghp_…` 被二次遮罩成 `Bearer ******` 的錯誤，統一為 `Bearer ***`。無新增權限（仍為 2 個）、純色 `#FFFFFF`/`#000000` 畫布與水晶玻璃標籤列維持不變。
 
@@ -30,8 +34,8 @@
 
 <div align="left">
 
-- Releases：<https://github.com/WaraGe/PayCal/releases/latest> — `PayCal-0.5.9.apk` 與 `PayCal-0.5.9.apk.sha256`
-- 版本說明：[docs/releases/v0.5.9.md](docs/releases/v0.5.9.md)
+- Releases：<https://github.com/WaraGe/PayCal/releases/latest> — `PayCal-0.6.0.apk` 與 `PayCal-0.6.0.apk.sha256`
+- 版本說明：[docs/releases/v0.6.0.md](docs/releases/v0.6.0.md)
 - 安裝前請驗證 SHA-256。簽章：僅 APK Signature Scheme v3（minSdk 28）。
 
 </div>
@@ -107,7 +111,7 @@
 
 ```bash
 ./build.sh                 # → paycal-unsigned.apk（使用 ANDROID_HOME 或 /workspace/.cache/toolchain/sdk）
-sh tests/run-tests.sh      # 桌面 JVM 單元測試（2,763 項檢查）
+sh tests/run-tests.sh      # 桌面 JVM 單元測試（3,357 項檢查）
 ```
 
 </div>
@@ -121,7 +125,7 @@ set -a; . /workspace/paycal-keystore/keystore.env; set +a
 apksigner sign --ks "$PAYCAL_KEYSTORE" --ks-type JKS --ks-key-alias "$PAYCAL_KEY_ALIAS" \
   --ks-pass env:PAYCAL_STORE_PASS --key-pass env:PAYCAL_KEY_PASS \
   --v1-signing-enabled false --v2-signing-enabled false --v3-signing-enabled true \
-  --min-sdk-version 28 --out PayCal-0.5.9.apk paycal-unsigned.apk
+  --min-sdk-version 28 --out PayCal-0.6.0.apk paycal-unsigned.apk
 ```
 
 </div>

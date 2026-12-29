@@ -28,6 +28,25 @@ public final class UpdateProgress {
 
   /** v0.5.8: [다운로드 취소] 뒤 결과가 도착할 때까지 카드가 보여 주는 고정 상태 문구. */
   public static final String CANCEL_TEXT = "취소하는 중…";
+  // ---- v0.6.0: horizontal progress bar state (PadCTS v1.3.14 parity)
+
+  /** v0.6.0: 전체 크기를 아직 모를 때의 막대 상태 — 퍼센트 없이 흐르는 indeterminate. */
+  public static final int BAR_INDETERMINATE = -1;
+  /** v0.6.0: 진행 중인 다운로드가 없거나 취소 요청 뒤일 때의 막대 상태 — 막대를 숨긴다. */
+  public static final int BAR_HIDDEN = -2;
+
+  /**
+   * v0.6.0 (PadCTS v1.3.14 패리티): UPDATE 카드 진행 줄 아래 가로 진행 막대의 상태.
+   * 다운로드 중이고 전체 크기(Content-Length)를 알면 0~100({@link #percent(long, long)}),
+   * 전체 크기를 모르면 {@link #BAR_INDETERMINATE}(-1), 진행 중이 아니거나 취소({@code canceling})
+   * ·완료·실패면 {@link #BAR_HIDDEN}(-2) — 취소·완료·실패 시 막대를 숨긴다. 절대 던지지 않는다.
+   */
+  public static int barState(boolean active, boolean canceling, long done, long total) {
+    if (!active || canceling) return BAR_HIDDEN;
+    if (!isDeterminate(total)) return BAR_INDETERMINATE;
+    return percent(done, total);
+  }
+
   /** v0.5.8: 취소 요청이 없었음. */
   public static final int CANCEL_NONE = 0;
   /** v0.5.8: 취소 요청이 워커에 전달되어 다운로드가 취소로 끝났음. */

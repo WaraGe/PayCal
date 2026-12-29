@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-only
 // PayCal v0.5.9 — last three update-download outcomes (result · time · file · reason), pure Java,
 // no Android imports (PadCTS v1.3.14 · PadFont v1.3.11 parity).
+// v0.6.0 — tap a failed/canceled record for the detail dialog: full sanitized reason + next action.
 package dev.warage.paycal;
 
 import java.util.ArrayList;
@@ -144,6 +145,121 @@ public final class DownloadHistory {
       sb.append(" \u00b7 ").append(rec.detail);
     }
     return sb.toString();
+  }
+
+  // ---- v0.6.0: failed/canceled record detail dialog (SmoothOS v0.5.4 parity)
+
+  /** v0.6.0: 취소 기록의 다음 행동. */
+  public static final String NEXT_CANCELED = "취소한 다운로드예요. 다시 받으려면 [다시 받기]를 눌러 주세요.";
+  /** v0.6.0: 저장 공간 부족 기록의 다음 행동. */
+  public static final String NEXT_SPACE = "저장 공간이 부족해요. 불필요한 파일을 정리한 뒤 [다시 받기]를 눌러 주세요.";
+  /** v0.6.0: SHA-256 검증 실패 기록의 다음 행동. */
+  public static final String NEXT_SHA = "내려받은 파일이 손상됐거나 전송이 끊겨 검증에 실패했어요. 잠시 뒤 [다시 받기]를 눌러 주세요.";
+  /** v0.6.0: 오프라인 실패 기록의 다음 행동. */
+  public static final String NEXT_OFFLINE = "인터넷 연결을 확인한 뒤 [다시 받기]를 눌러 주세요.";
+  /** v0.6.0: HTTP 403 실패 기록의 다음 행동. */
+  public static final String NEXT_HTTP_403 = "GitHub 요청 한도에 걸렸어요. 15분쯤 뒤 다시 시도하거나 [다시 받기]를 눌러 주세요.";
+  /** v0.6.0: 시간 초과 실패 기록의 다음 행동. */
+  public static final String NEXT_TIMEOUT = "네트워크가 느려 시간이 초과됐어요. 연결을 확인한 뒤 [다시 받기]를 눌러 주세요.";
+  /** v0.6.0: 그 밖의 실패 기록의 다음 행동. */
+  public static final String NEXT_OTHER = "일시적인 오류일 수 있어요. 잠시 뒤 [다시 받기]를 눌러 주세요.";
+
+  /** v0.6.0: 이 기록 줄을 탭해 상세를 볼 수 있는지 — 실패·취소 기록만 탭한다(성공·null·모르는 코드는 false). */
+  public static boolean tappable(Record rec) {
+    if (rec == null) return false;
+    String r = normalizeResult(rec.result);
+    return !r.isEmpty() && !RESULT_OK.equals(r);
+  }
+
+  /** v0.6.0: 결과의 사람이 읽는 이름 — 성공 · 취소 · 실패(분류: 저장 공간 부족 / SHA-256 검증 실패 / 오프라인 / HTTP 403 / 시간 초과). */
+  public static String resultDetail(Record rec) {
+    if (rec == null) return "";
+    String r = normalizeResult(rec.result);
+    if (r.isEmpty()) return "";
+    if (RESULT_OK.equals(r)) return "성공";
+    if (RESULT_CANCELED.equals(r)) return "취소";
+    if (RESULT_SPACE.equals(r)) return "실패 · 저장 공간 부족";
+    if (RESULT_SHA.equals(r)) return "실패 · SHA-256 검증 실패";
+    int kind = UpdateHistory.failureKind(rec.detail);
+    if (kind == UpdateHistory.KIND_OFFLINE) return "실패 · 오프라인";
+    if (kind == UpdateHistory.KIND_HTTP_403) return "실패 · HTTP 403";
+    if (kind == UpdateHistory.KIND_TIMEOUT) return "실패 · " + UpdateHistory.timeoutBudgetLabel();
+    return "실패";
+  }
+
+  /**
+   * v0.6.0: 실패 분류별 다음 행동 — 취소·저장 공간 부족·SHA-256은 결과 코드로, 실패는 사유의 분류
+   * (오프라인·HTTP 403·시간 초과·그 밖)로 고른다. 성공·null·모르는 코드는 빈 문자열.
+   */
+  public static String nextAction(Record rec) {
+    if (rec == null) return "";
+    String r = normalizeResult(rec.result);
+    if (r.isEmpty() || RESULT_OK.equals(r)) return "";
+    if (RESULT_CANCELED.equals(r)) return NEXT_CANCELED;
+    if (RESULT_SPACE.equals(r)) return NEXT_SPACE;
+    if (RESULT_SHA.equals(r)) return NEXT_SHA;
+    int kind = UpdateHistory.failureKind(rec.detail);
+    if (kind == UpdateHistory.KIND_OFFLINE) return NEXT_OFFLINE;
+    if (kind == UpdateHistory.KIND_HTTP_403) return NEXT_HTTP_403;
+    if (kind == UpdateHistory.KIND_TIMEOUT) return NEXT_TIMEOUT;
+    return NEXT_OTHER;
+  }
+
+  /** v0.6.0: 상세 다이얼로그 제목 — "다운로드 실패 상세 · 저장 공간 부족", "다운로드 취소 상세", "다운로드 성공 상세". */
+  public static String detailTitle(Record rec) {
+    if (rec == null) return "다운로드 기록 상세";
+    String r = normalizeResult(rec.result);
+    if (RESULT_OK.equals(r)) return "다운로드 성공 상세";
+    if (RESULT_CANCELED.equals(r)) return "다운로드 취소 상세";
+    if (RESULT_SPACE.equals(r)) return "다운로드 실패 상세 · 저장 공간 부족";
+    if (RESULT_SHA.equals(r)) return "다운로드 실패 상세 · SHA-256 검증 실패";
+    String label = UpdateHistory.failureLabel(rec.detail);
+    return label.isEmpty() ? "다운로드 실패 상세" : "다운로드 실패 상세 · " + label;
+  }
+
+  /**
+   * v0.6.0: 실패·취소 기록 줄을 탭했을 때 보여 줄 다이얼로그 본문 — 시각·결과·파일(있으면),
+   * 정제된 사유 전문(저장 상한 200자, 토큰 마스킹 포함), 그리고 분류별 다음 행동.
+   * 취소 사유가 기술 문자열(interrupted)뿐이면 사람이 읽는 문장으로 바꾼다.
+   */
+  public static String detailMessage(Record rec, String timeText) {
+    if (rec == null) return "";
+    String t = UpdateHistory.cleanLine(timeText);
+    StringBuilder sb = new StringBuilder();
+    sb.append("시각 · ").append(t.isEmpty() ? "알 수 없음" : t);
+    String detailName = resultDetail(rec);
+    if (!detailName.isEmpty()) sb.append("\n결과 · ").append(detailName);
+    if (!rec.file.isEmpty()) sb.append("\n파일 · ").append(rec.file);
+    if (RESULT_OK.equals(normalizeResult(rec.result))) {
+      sb.append("\n\nSHA-256 검증까지 끝난 업데이트 파일이에요.");
+      return sb.toString();
+    }
+    sb.append("\n\n사유\n").append(reasonText(rec));
+    String next = nextAction(rec);
+    if (!next.isEmpty()) sb.append("\n\n다음 행동\n").append(next);
+    return sb.toString();
+  }
+
+  /** v0.6.0: 상세 다이얼로그의 사유 문장 — 취소는 기술 문자열 대신 사람이 읽는 문장, 빈 사유는 안내 문장. */
+  public static String reasonText(Record rec) {
+    if (rec == null) return "";
+    String r = normalizeResult(rec.result);
+    if (RESULT_CANCELED.equals(r)) {
+      if (rec.detail.isEmpty() || AppUpdater.isInterruptError(rec.detail)) {
+        return "사용자가 [다운로드 취소]로 중단했습니다";
+      }
+      return rec.detail;
+    }
+    return rec.detail.isEmpty() ? "기록된 사유가 없습니다" : rec.detail;
+  }
+
+  /**
+   * v0.6.0: 다운로드 기록 줄 TalkBack 설명 — 화면의 줄 그대로에 "탭하여 자세히 보기" 안내를 붙인다.
+   */
+  public static String detailA11y(Record rec, String timeText) {
+    if (rec == null) return "";
+    String line = line(rec, timeText);
+    return tappable(rec) ? line + ". 탭하여 시각·결과·사유와 다음 행동을 자세히 봅니다" : line;
   }
 
   /**

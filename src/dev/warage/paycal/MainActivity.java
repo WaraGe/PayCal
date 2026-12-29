@@ -220,6 +220,8 @@ public final class MainActivity extends Activity {
   private float lastDensity = 1f;
   /** v0.3.0: UPDATE 카드의 진행 줄 TextView — 내려받기 중에는 화면을 다시 그리지 않고 이 줄 글자만 바꿔 퍼센트를 보여 준다. */
   private TextView updateBusyView;
+  /** v0.6.0: UPDATE 카드의 단색 가로 진행 막대(다운로드 중에만 표시) — render() 시작에서 비운다. */
+  private ProgressBar updateBarView;
   /** v0.1.2: 열린 날짜·시간 피커 다이얼로그. v0.2.3부터 앱이 직접 그리는 커스텀 피커다. 닫히거나 종료할 때 참조를 비운다. */
   private Dialog pickerDialog;
   /**
@@ -1014,7 +1016,20 @@ public final class MainActivity extends Activity {
       Views.pageText(detail, Views.CAPTION);
       detail.setTextColor(ink(R.color.op_text_secondary));
       detail.setLineSpacing(0, 1.15f);
-      detail.setVisibility(View.GONE);
+      // v0.6.0: 도움말(ⓘ) 열림 상태를 ui prefs help.<오버라인 키>에 기억해 화면 재생성·탭 이동 뒤에도 연다.
+      // 허용 목록 AccordionPrefs.HELP_KEYS에 없는 키(고아)와 Boolean 아닌 손상 값은 onCreate에서 지운다.
+      final SharedPreferences helpPrefs = getSharedPreferences("ui", MODE_PRIVATE);
+      final String helpPref = AccordionPrefs.helpPref(overline);
+      final boolean helpOpen = helpPref.isEmpty() ? false
+          : AccordionPrefs.bool(Views.prefSnapshot(helpPrefs), helpPref, false);
+      detail.setVisibility(helpOpen ? View.VISIBLE : View.GONE);
+      help.setContentDescription(helpOpen ? title + " 도움말 접기" : title + " 도움말 보기");
+      help.setTooltipText(helpOpen ? title + " 도움말 접기" : title + " 도움말 보기");
+      help.setSelected(helpOpen);
+      if (helpOpen) {
+        help.setImageResource(R.drawable.op_ic_close);
+        help.setImageTintList(ColorStateList.valueOf(ink(R.color.op_text)));
+      }
       final String titleTxt = title;
       help.setOnClickListener(v -> {
         boolean show = detail.getVisibility() != View.VISIBLE;
@@ -1024,6 +1039,7 @@ public final class MainActivity extends Activity {
         help.setSelected(show);
         help.setImageResource(show ? R.drawable.op_ic_close : R.drawable.op_ic_info_outline);
         help.setImageTintList(ColorStateList.valueOf(ink(show ? R.color.op_text : R.color.op_text_secondary)));
+        if (!helpPref.isEmpty()) helpPrefs.edit().putBoolean(helpPref, show).apply();
       });
       row.addView(help, new LinearLayout.LayoutParams(dp(UiTokens.MIN_TOUCH_DP), dp(UiTokens.MIN_TOUCH_DP)));
       box.addView(row);
@@ -2426,6 +2442,7 @@ public final class MainActivity extends Activity {
     timerStatusView = null;
     livePayView = null;
     updateBusyView = null;
+    updateBarView = null;
 
     LinearLayout shell = new LinearLayout(this);
     shell.setOrientation(LinearLayout.VERTICAL);
@@ -10749,6 +10766,10 @@ public final class MainActivity extends Activity {
     String updateBusyShown = updateBusyText == null || updateBusyText.isEmpty() ? "업데이트 확인 중…" : updateBusyText;
     if (histCanceling) updateBusyShown = UpdateProgress.cancelLine();
     if (updateChecking || updateBusy) addBusyRow(card, updateBusyShown);
+    // v0.6.0: 다운로드 중에만 보이는 단색 가로 진행 막대 — 전체 크기를 알면 0~100% 결정적(0% 그라데이션
+    // SliderTrack), 모르면 indeterminate, 취소·완료·실패(updateDownloading=false)면 그리지 않는다.
+    final int barState = UpdateCenter.downloadProgressBarState(updateDownloading && !histCanceling);
+    if (barState != UpdateProgress.BAR_HIDDEN) addUpdateProgressBar(card, barState);
     // v0.5.7: 다운로드 중(재시도 대기 포함)에는 [다운로드 취소] — 워커를 interrupt해 대기를 즉시 끊는다.
     // v0.5.8: 취소 중에는 버튼도 "취소하는 중…" 비활성 + TalkBack 설명도 현재 상태를 말한다.
     if (updateDownloading) {
@@ -10904,7 +10925,14 @@ public final class MainActivity extends Activity {
     if (!dlHistory.isEmpty()) {
       Views.caption(card, "다운로드 기록 (최근 " + dlHistory.size() + "건)");
       for (DownloadHistory.Record dlRec : dlHistory) {
-        Views.caption(card, "• " + DownloadHistory.line(dlRec, formatCheckTime(dlRec.atMs)));
+        TextView dlRow = Views.caption(card, "• " + DownloadHistory.line(dlRec, formatCheckTime(dlRec.atMs)));
+        // v0.6.0 (SmoothOS v0.5.4 패리티): 실패·취소 줄만 탭(48dp·TalkBack)해 시각·결과·파일·정제된 사유
+        // 전문·분류별 다음 행동을 다이얼로그로 보고 [다시 받기]로 바로 재시도한다. 성공 줄은 캡션 그대로.
+        if (DownloadHistory.tappable(dlRec)) {
+          final DownloadHistory.Record dlDetailRec = dlRec;
+          Views.historyTap(dlRow, DownloadHistory.detailA11y(dlRec, formatCheckTime(dlRec.atMs)),
+              () -> showDownloadDetail(dlDetailRec));
+        }
       }
       Button clearDlBtn = Views.button(Views.actions(card), "다운로드 기록 지우기", this::clearDownloadHistory);
       clearDlBtn.setContentDescription("다운로드 기록 " + dlHistory.size() + "건 지우기");
@@ -11094,6 +11122,47 @@ public final class MainActivity extends Activity {
     if (rec == null || !alive()) return;
     showGlassDialog(UpdateHistory.detailTitle(rec), UpdateHistory.detailMessage(rec, formatCheckTime(rec.atMs)),
         "확인", null, null, null, false);
+  }
+
+  /**
+   * v0.6.0 (SmoothOS v0.5.4 패리티): 실패·취소 다운로드 기록 줄을 탭했을 때 — 시각·결과·파일·정제된 사유
+   * 전문(최대 200자)·분류별 다음 행동을 보여 주고 [다시 받기] 바로가기로 최신 릴리스를 다시 확인·다운로드한다.
+   * 제목·본문은 DownloadHistory 한 곳에서 만든다.
+   */
+  private void showDownloadDetail(final DownloadHistory.Record rec) {
+    if (rec == null || !alive()) return;
+    showGlassDialog(DownloadHistory.detailTitle(rec), DownloadHistory.detailMessage(rec, formatCheckTime(rec.atMs)),
+        "다시 받기", "닫기", this::retryUpdateDownload, null, false);
+  }
+
+  /**
+   * v0.6.0: 다운로드 기록 상세의 [다시 받기] — 최신 릴리스를 다시 확인해 새 버전이 있으면 바로 내려받는다
+   * (진행 중이거나 확인 중이면 아무것도 하지 않는다). 설치 화면은 검증이 끝난 뒤에만 연다.
+   */
+  private void retryUpdateDownload() {
+    if (updateBusy || updateChecking) return;
+    updateChecking = true;
+    updateBusy = true;
+    updateBusyText = "업데이트 확인 중…";
+    updateNotice = null;
+    render();
+    UpdateCenter.check(this, (ok, release, newer, error) -> {
+      if (!alive()) return;
+      updateChecking = false;
+      updateBusy = false;
+      updateBusyText = "";
+      if (!ok || release == null) {
+        updateNotice = "업데이트 확인 실패: " + updateErrorText(error);
+        updateNoticeError = true;
+        render();
+      } else if (newer) {
+        startUpdateDownload(release);
+      } else {
+        updateNotice = "최신 버전입니다 (v" + UpdateCenter.currentVersion(this) + ")";
+        updateNoticeError = false;
+        render();
+      }
+    });
   }
 
   /**
@@ -11355,6 +11424,7 @@ public final class MainActivity extends Activity {
             if (updateCancelRequested) return;
             updateBusyText = UpdateCenter.downloadProgressText();
             if (updateBusyView != null) updateBusyView.setText(updateBusyText);
+            refreshUpdateProgressBar();
           });
         });
   }
@@ -11371,6 +11441,7 @@ public final class MainActivity extends Activity {
         if (!alive() || updateCancelRequested) return;
         updateBusyText = UpdateCenter.downloadProgressText();
         if (updateBusyView != null) updateBusyView.setText(updateBusyText);
+        refreshUpdateProgressBar();
       }
 
       @Override
@@ -11380,6 +11451,8 @@ public final class MainActivity extends Activity {
         if (!alive() || updateCancelRequested) return;
         updateBusyText = UpdateCenter.downloadProgressText();
         if (updateBusyView != null) updateBusyView.setText(updateBusyText);
+        // v0.6.0: 가로 진행 막대도 같은 스냅샷에서 결정적 %·indeterminate를 따라 움직인다.
+        refreshUpdateProgressBar();
       }
 
       @Override
@@ -11399,8 +11472,10 @@ public final class MainActivity extends Activity {
     updateCancelRequested = true;
     boolean requested = UpdateCenter.cancelDownload();
     if (!requested) {
-      // v0.5.8: 결과 전달 직전(취소 불가)이면 취소 표시를 되돌린다 — 버튼이 잠긴 채 남지 않는다.
-      updateCancelRequested = false;
+      // v0.6.0 감사: 워커가 이미 검증을 끝내고 결과 배달만 남은 순간의 늦은 취소다. 취소 요청을 되돌리면
+      // 곧바로 도착한 성공 결과가 설치 화면을 자동으로 열어 버리므로, 요청을 유지해 결과가 오면
+      // CANCEL_TOO_LATE(설치 화면 미오픈·받은 APK는 남김)로 처리한다. 배달은 바로 오므로 오래 잠기지 않는다.
+      updateBusyText = UpdateProgress.cancelLine();
       render();
       return;
     }
@@ -11529,6 +11604,48 @@ public final class MainActivity extends Activity {
       updateNoticeError = true;
       render();
     }
+  }
+
+  /**
+   * v0.6.0 (PadCTS v1.3.14 패리티): UPDATE 카드 진행 줄 아래 가로 진행 막대. 전체 크기를 알면 결정적
+   * 0~100%(단색 채움 — Views.SliderTrack, 0% 그라데이션), 모르면 indeterminate. 진행 줄 옆 글자가 같은
+   * 상태를 말하므로 TalkBack 대상에서 빼고, 취소·완료·실패하면 부르지 않는다(숨김).
+   */
+  private void addUpdateProgressBar(LinearLayout parent, int state) {
+    ProgressBar bar = new ProgressBar(this, null, android.R.attr.progressBarStyleHorizontal);
+    bar.setMax(100);
+    bar.setProgressDrawable(new Views.SliderTrack(this));
+    bar.setIndeterminateTintList(ColorStateList.valueOf(ink(R.color.op_primary)));
+    bar.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO);
+    applyUpdateProgressBarState(bar, state);
+    LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(-1, dp(Views.GLASS_TRACK_DP));
+    lp.setMargins(0, dp(UiTokens.SPACE_8_DP), 0, 0);
+    parent.addView(bar, lp);
+    updateBarView = bar;
+  }
+
+  /** v0.6.0: 막대 상태(0~100 결정적·-1 indeterminate·-2 숨김)를 View에 반영한다. */
+  private void applyUpdateProgressBarState(ProgressBar bar, int state) {
+    if (bar == null) return;
+    if (state == UpdateProgress.BAR_HIDDEN) {
+      bar.setVisibility(View.GONE);
+      return;
+    }
+    bar.setVisibility(View.VISIBLE);
+    if (state == UpdateProgress.BAR_INDETERMINATE) {
+      if (!bar.isIndeterminate()) bar.setIndeterminate(true);
+      return;
+    }
+    if (bar.isIndeterminate()) bar.setIndeterminate(false);
+    int pct = Math.max(0, Math.min(100, state));
+    if (bar.getProgress() != pct) bar.setProgress(pct);
+  }
+
+  /** v0.6.0: 화면을 다시 그리지 않고 진행 막대만 최신 스냅샷에 맞춘다(진행 콜백·재시도 콜백). */
+  private void refreshUpdateProgressBar() {
+    if (!alive() || updateBarView == null) return;
+    applyUpdateProgressBarState(updateBarView,
+        UpdateCenter.downloadProgressBarState(updateDownloading && !updateCancelRequested));
   }
 
   private void addBusyRow(LinearLayout parent, String text) {

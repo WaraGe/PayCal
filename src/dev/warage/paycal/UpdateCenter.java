@@ -87,9 +87,11 @@ final class UpdateCenter {
   private static final SingleFlight<DownloadCallback> DOWNLOAD = new SingleFlight<>();
   /**
    * v0.5.7: [다운로드 취소]가 interrupt할 현재 다운로드 워커 스레드. 재시도 대기(Thread.sleep)는
-   * interrupt로 즉시 깨고, 본문 읽기 루프는 다음 조각에서 멈춘다. 워커 finally가 플래그를 지운다.
+   * interrupt로 즉시 깨고, 본문 읽기 루프는 다음 조각에서 멈춘다.
+   * v0.6.0: 오래된 워커의 finally가 새 다운로드의 워커 참조·취소 상태를 지우지 않도록
+   * {@code downloadWorker == Thread.currentThread()}일 때만 정리한다.
    */
-  private static volatile Thread downloadThread;
+  private static volatile Thread downloadWorker;
   /** v0.5.7: 취소 요청 표시 — 워커가 스레드를 알리기 전에 취소를 눌러도 다음 기회에 멈춘다. */
   private static volatile boolean downloadCancelRequested;
   /**
@@ -178,7 +180,7 @@ final class UpdateCenter {
     if (!downloadCancelRequested) cancelRequestedNanos = System.nanoTime();
     downloadCancelRequested = true;
     downloadCanceling = true;
-    Thread t = downloadThread;
+    Thread t = downloadWorker;
     if (t != null) t.interrupt();
     return true;
   }
@@ -228,6 +230,16 @@ final class UpdateCenter {
   static String downloadProgressText() {
     DownloadProgress p = downloadProgress;
     return UpdateProgress.progressLine(downloadCanceling, p.retry, p.retryMax, p.done, p.total);
+  }
+
+  /**
+   * v0.6.0: UPDATE 카드 가로 진행 막대 상태 — {@link UpdateProgress#barState}에 지금 스냅샷과
+   * {@code downloadCanceling}을 넘긴다. {@code active}는 화면이 아는 다운로드 진행 여부다. 0~100이면
+   * 결정적 막대, -1이면 전체 크기 모름(indeterminate), -2면 숨김(취소·완료·실패).
+   */
+  static int downloadProgressBarState(boolean active) {
+    DownloadProgress p = downloadProgress;
+    return UpdateProgress.barState(active, downloadCanceling, p.done, p.total);
   }
 
   /** v0.5.9: 최근 다운로드 결과(성공·취소·실패 — 시각·파일·사유) 최대 3건, 최신 순. 손상 값은 빈 목록. */
@@ -834,7 +846,7 @@ final class UpdateCenter {
             // v0.5.7: [다운로드 취소] interrupts this thread; the finally below always clears the
             // interrupt flag so the pooled single-thread executor stays reusable.
             final Thread self = Thread.currentThread();
-            downloadThread = self;
+            downloadWorker = self;
             boolean ok = false;
             String outFile = null;
             String sha = null;
@@ -938,9 +950,10 @@ final class UpdateCenter {
               }
               // v0.5.7: clear the interrupt flag [다운로드 취소] set so the pooled worker stays reusable.
               Thread.interrupted();
-              if (downloadThread == self) downloadThread = null;
-              downloadCancelRequested = false;
-              downloadCanceling = false;
+              // v0.6.0 감사: 오래된 워커의 finally가 새 다운로드의 워커 참조·취소 상태를 지우지 않게
+              // 자기 워커일 때만 참조를 해제한다. 취소 플래그는 결과가 화면에 배달(deliver)될 때 지운다 —
+              // 전달 직전 화면이 재생성돼도 "늦은 취소(CANCEL_TOO_LATE)"를 알 수 있게.
+              if (downloadWorker == self) downloadWorker = null;
             }
             // v0.5.9: 다운로드 결과(성공·취소·실패 — 시각·파일·사유)를 최근 3건 구조화 이력으로 남긴다.
             // 결과 전달 직전에 워커에서 한 번만 기록해 화면 재생성과 무관하게 이력이 남는다.
@@ -953,7 +966,7 @@ final class UpdateCenter {
       DOWNLOAD.reset();
       downloadCancelRequested = false;
       downloadCanceling = false;
-      downloadThread = null;
+      downloadWorker = null;
       final String msg = e.getMessage() == null ? e.getClass().getSimpleName() : e.getMessage();
       recordDownloadOutcome(app, false, null, "update_download_failed", msg);
       deliver(cb, false, null, null, "update_download_failed", msg);
@@ -977,6 +990,11 @@ final class UpdateCenter {
             @Override
             public void run() {
               DownloadCallback target = DOWNLOAD.take();
+              // v0.6.0: 결과가 배달되는 순간 이 다운로드의 취소 요청 상태를 끝낸다. 그 전까지
+              // downloadCanceling이 남아 있어야 재생성된 화면이 늦은 취소를 CANCEL_TOO_LATE로
+              // 받아 설치 화면을 자동으로 열지 않는다(한 번에 한 다운로드만 진행).
+              downloadCancelRequested = false;
+              downloadCanceling = false;
               if (target == null) target = cb;
               if (target != null) target.onDownloaded(ok, fileName, sha, reasonKey, detail);
             }
