@@ -25,6 +25,7 @@
 - **`HomeCalendar.undo` 감사 수정**: 겹친 Undo의 경합 보호 검사를 모두 변경 전에 수행해 일부만 되돌아가던 버그를 고쳤습니다.
 
 ### 5. 저장·검증
+- 릴리스 자산 `PayCal-0.4.9.apk`(**9,954,073 bytes = 9.95 MB**, SHA-256 `939ba189d2a5d292a1dea52438d8f5aba7f48aa0a52bd82fa6411bd59067273e`, 실제 302 `Location` 943자 통과) — GitHub Releases `Latest`.
 - JVM 단위 테스트 **2,980/2,980 PASS** (기존 2,952 유지 + v0.4.9 회귀 28개, `v049Audit`), 매니페스트 `versionCode 49` / `versionName 0.4.9`, `AppUpdater.USER_AGENT` `PayCal/0.4.9`, `docs/releases/v0.4.9.md`, `docs/SOURCES.md` 46절, 6개 언어 README v0.4.9·`PayCal-0.4.9.apk`. 기존 서명키 재사용(SHA-256 `ace365e5…6470`)·v3 전용·권한 2개(`INTERNET`, `REQUEST_INSTALL_PACKAGES`). 용량 표기는 `KB`/`MB`/`GB`/`TB`만 사용합니다.
 - **실기기 미검증**: OPD2515에서의 확인 기록 3줄·체인지로그 다이얼로그·2줄 버튼·가로 스크롤 요일 칩·[다시 복사] 막대는 이 빌드 환경(KVM·에뮬레이터 없음)에서 실행 검증하지 못했습니다.
 
