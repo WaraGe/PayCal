@@ -292,8 +292,11 @@ public final class LiquidGlassTabBar extends LinearLayout {
         int target;
         if (dragging) {
           target = TabBarMath.nearestIndex(pillPos, count);
-        } else {
+        } else if (TabBarMath.isTapWithin(downX, downY, ev.getX(), ev.getY(), getWidth(), getHeight(), touchSlop)) {
+          // v0.4.4 경계 안전: 바 안에서 터치 슬롭 안에 머문 탭만 선택한다(바 밖으로 끌다 떼면 취소).
           target = TabBarMath.indexAtX(ev.getX(), getWidth(), count, padPx);
+        } else {
+          target = selectedIndex;
         }
         dragging = false;
         if (getParent() != null) getParent().requestDisallowInterceptTouchEvent(false);
@@ -309,6 +312,15 @@ public final class LiquidGlassTabBar extends LinearLayout {
         return true;
       }
       case MotionEvent.ACTION_CANCEL: {
+        grabbed = false;
+        dragging = false;
+        animatePillScale(TabBarMath.grabScale(false));
+        if (getParent() != null) getParent().requestDisallowInterceptTouchEvent(false);
+        animateSnapTo(selectedIndex);
+        return true;
+      }
+      case MotionEvent.ACTION_POINTER_UP: {
+        // v0.4.4 경계 안전: 두 번째 손가락이 떨어질 때 남은 손가락 좌표로 탭이 바뀌지 않게 제스처를 취소한다.
         grabbed = false;
         dragging = false;
         animatePillScale(TabBarMath.grabScale(false));

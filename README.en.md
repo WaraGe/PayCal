@@ -8,16 +8,18 @@
 
 Record shifts on a calendar to estimate wages, allowances, deductions and take-home pay for each workplace in South Korea.
 
-Current version: **v0.4.3** (`versionCode 43`) · package `dev.warage.paycal` · license GPL-3.0-only
+Current version: **v0.4.4** (`versionCode 44`) · package `dev.warage.paycal` · license GPL-3.0-only
 
-**New in v0.4.3**: the home (calendar) tab is rebuilt as a **full, living main calendar**. A compact header (one-line workplace + add/theme) sits above a **monthly estimated net-pay band** (`2,619,527원 · 18 days · 50h overtime`; tap to open Pay & Stats), and the full-width clean calendar in the center gives every date a subtle status dot, a short tag (`16-22`, `annual`, `off`, `leave`, `OT+2`, `special`) and the day's expected pay in tabular-nums, with a ring for today and an inverted circle + highlight for the selected day. Directly under the calendar, a **selected-day summary + one-tap record bar** (`[Normal]` `[Overtime +]` `[Day off]` `[Details]`, 48dp tall, 8dp gaps) lets you record and edit without leaving the tab. The **crystal glass** floating tab bar (0% blur, specular rim, top lens, 1.07× grab, springs, haptics), the 5-rule spacing system, 2 permissions, opaque dialogs, 5 icons and all existing features (severance, OCR, split deposits, weekly/annual, backup, languages) stay unchanged.
+**New in v0.4.4**: the home (calendar) tab is rebuilt as a **full, living main calendar**. A compact header (one-line workplace + add/theme) sits above a **monthly estimated net-pay band** (`2,619,527원 · 18 days · 50h overtime`; tap to open Pay & Stats), and the full-width clean calendar in the center gives every date a subtle status dot, a short tag (`16-22`, `annual`, `off`, `leave`, `OT+2`, `special`) and the day's expected pay in tabular-nums, with a ring for today and an inverted circle + highlight for the selected day. Directly under the calendar, a **selected-day summary + one-tap record bar** (`[Normal]` `[Overtime +]` `[Day off]` `[Details]`, 48dp tall, 8dp gaps) lets you record and edit without leaving the tab. The **crystal glass** floating tab bar (0% blur, specular rim, top lens, 1.07× grab, springs, haptics), the 5-rule spacing system, 2 permissions, opaque dialogs, 5 icons and all existing features (severance, OCR, split deposits, weekly/annual, backup, languages) stay unchanged.
+
+**Also in v0.4.4**: right after a one-tap record, an **[Undo]** bar above the tab bar reverts the just-added shift, +2h overtime or day off for 5 seconds (it closes when you do anything else). Swiping or stepping to another month keeps the day of the month you were viewing (clamped to that month's last day), and the TalkBack long-press copy hint is added only on days that have a shift. A deep audit against reference-skills fixed masking of quoted secret keys with unquoted values (`"password": hunter2`), limited update and download redirects to GitHub HTTPS hosts (rejecting http downgrades), hardened tab-bar tap bounds, multi-touch cancel and the magnified pill clipping, and fixed a zero-length recent shift turning the one-tap default template into 24 hours.
 
 ## Download & install
 
 <div align="left">
 
-- Releases: <https://github.com/WaraGe/PayCal/releases/latest> — `PayCal-0.4.3.apk` and `PayCal-0.4.3.apk.sha256`
-- Release notes: [docs/releases/v0.4.3.md](docs/releases/v0.4.3.md)
+- Releases: <https://github.com/WaraGe/PayCal/releases/latest> — `PayCal-0.4.4.apk` and `PayCal-0.4.4.apk.sha256`
+- Release notes: [docs/releases/v0.4.4.md](docs/releases/v0.4.4.md)
 - Verify SHA-256 before installing. Signature: APK Signature Scheme v3 only (minSdk 28).
 
 </div>
@@ -108,7 +110,7 @@ set -a; . /workspace/paycal-keystore/keystore.env; set +a
 apksigner sign --ks "$PAYCAL_KEYSTORE" --ks-type JKS --ks-key-alias "$PAYCAL_KEY_ALIAS" \
   --ks-pass env:PAYCAL_STORE_PASS --key-pass env:PAYCAL_KEY_PASS \
   --v1-signing-enabled false --v2-signing-enabled false --v3-signing-enabled true \
-  --min-sdk-version 28 --out PayCal-0.4.3.apk paycal-unsigned.apk
+  --min-sdk-version 28 --out PayCal-0.4.4.apk paycal-unsigned.apk
 ```
 
 </div>

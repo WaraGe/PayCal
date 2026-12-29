@@ -3,6 +3,7 @@
 package dev.warage.paycal;
 
 import java.time.LocalDate;
+import java.time.YearMonth;
 import java.util.ArrayList;
 import java.util.List;
 
@@ -250,18 +251,112 @@ public final class HomeCalendar {
 
   // ---------------------------------------------------------------- one-tap quick record
 
-  /** 원탭 기록 결과 — 성공 여부와 토스트 문구. */
+  /**
+   * v0.4.4: 원탭 기록 되돌리기 정보 — 방금 바꾼 것만 정확히 이전 상태로 되돌린다.
+   * 추가한 근무·휴무는 지우고, 종료 시각을 늘린 근무는 이전 종료·휴게·특근 표시로 되살린다.
+   * (Shifty·CareShiftER·ShiftPay 등 근무 달력 앱의 「두 번 누르기 + 바로 되돌리기」 벤치마크)
+   */
+  public static final class Undo {
+    /** 되돌릴 기록 종류 — "정상 근무 추가" / "연장 +2시간" / "휴무 기록". */
+    public String label = "";
+    /** 새로 추가한 근무 id — 되돌리면 지운다. */
+    public String addedShiftId = "";
+    /** 새로 추가한 휴무 id — 되돌리면 지운다. */
+    public String addedLeaveId = "";
+    /** 종료 시각·휴게·특근 표시를 바꾼 기존 근무 id — 되돌리면 아래 이전 값을 되살린다. */
+    public String changedShiftId = "";
+    public int prevEndMin;
+    public int prevBreakMinutes;
+    public boolean prevSpecialWork;
+    /** addOff가 특근 표시로 바꾼 기존 근무 id — 되돌리면 specialWork만 되돌린다. */
+    public final List<String> markedShiftIds = new ArrayList<>();
+
+    public boolean canUndo() {
+      return !addedShiftId.isEmpty() || !addedLeaveId.isEmpty() || !changedShiftId.isEmpty();
+    }
+  }
+
+  /** 원탭 기록 결과 — 성공 여부와 토스트 문구, 되돌리기 정보. */
   public static final class QuickResult {
     public final boolean ok;
     public final String message;
     public final Shift shift;
     public final LeaveEntry leave;
+    /** v0.4.4: 성공한 원탭 기록만 되돌리기 정보를 가진다(실패는 null). */
+    public final Undo undo;
 
     QuickResult(boolean ok, String message, Shift shift, LeaveEntry leave) {
+      this(ok, message, shift, leave, null);
+    }
+
+    QuickResult(boolean ok, String message, Shift shift, LeaveEntry leave, Undo undo) {
       this.ok = ok;
       this.message = message == null ? "" : message;
       this.shift = shift;
       this.leave = leave;
+      this.undo = ok ? undo : null;
+    }
+  }
+
+  /**
+   * v0.4.4: 방금 원탭 기록한 내용을 되돌린다. 추가한 근무·휴무는 지우고, 바꾼 근무는 이전 종료·휴게·
+   * 특근 표시로 되살린다. 되돌릴 기록이 이미 없으면 건드리지 않고 false를 돌려준다.
+   */
+  public static boolean undo(PayData data, Undo undo) {
+    if (data == null || undo == null || !undo.canUndo()) return false;
+    boolean changed = false;
+    if (!undo.addedShiftId.isEmpty()) {
+      for (int i = data.shifts.size() - 1; i >= 0; i--) {
+        Shift s = data.shifts.get(i);
+        if (s != null && undo.addedShiftId.equals(s.id)) {
+          data.shifts.remove(i);
+          changed = true;
+        }
+      }
+    }
+    if (!undo.addedLeaveId.isEmpty()) {
+      for (int i = data.leaves.size() - 1; i >= 0; i--) {
+        LeaveEntry e = data.leaves.get(i);
+        if (e != null && undo.addedLeaveId.equals(e.id)) {
+          data.leaves.remove(i);
+          changed = true;
+        }
+      }
+    }
+    if (!undo.changedShiftId.isEmpty()) {
+      Shift s = data.shift(undo.changedShiftId);
+      if (s != null) {
+        s.endMin = undo.prevEndMin;
+        s.breakMinutes = undo.prevBreakMinutes;
+        s.specialWork = undo.prevSpecialWork;
+        changed = true;
+      }
+    } else {
+      for (String id : undo.markedShiftIds) {
+        Shift s = data.shift(id);
+        if (s != null && s.specialWork) {
+          s.specialWork = false;
+          changed = true;
+        }
+      }
+    }
+    return changed;
+  }
+
+  /**
+   * v0.4.4: 달을 좌우로 밀거나 이전·다음 달로 옮긴 뒤 선택할 날짜(ISO) — 보던 날의 「일」을 새 달에도
+   * 유지하고, 새 달에 그 날이 없으면 말일로 맞춘다(예: 1/31 → 2/28). 잘못된 선택일이면 빈 문자열.
+   */
+  public static String monthDayAfterSwipe(String selectedDate, int newYear, int newMonth) {
+    if (selectedDate == null || newMonth < 1 || newMonth > 12) return "";
+    LocalDate d;
+    try {
+      d = LocalDate.parse(selectedDate.trim());
+      YearMonth ym = YearMonth.of(newYear, newMonth);
+      int day = Math.min(d.getDayOfMonth(), ym.lengthOfMonth());
+      return LocalDate.of(newYear, newMonth, day).toString();
+    } catch (RuntimeException e) {
+      return "";
     }
   }
 
@@ -306,6 +401,9 @@ public final class HomeCalendar {
           if (s == null || s.absent || s.isLeave()) continue;
           if (w.id == null || !w.id.equals(s.workplaceId)) continue;
           if (!Shift.isIsoDate(s.date)) continue;
+          // v0.4.4: 시작=종료인 0분 근무(손상된 옛 기록)를 기본 시간 틀로 쓰면 09:00~익일 09:00(24시간)이
+          // 되어 버린다 — 건너뛴다.
+          if (s.endMin == s.startMin) continue;
           if (dateIso != null && s.date.compareTo(dateIso) > 0) continue;
           if (recent == null || s.date.compareTo(recent.date) > 0
               || (s.date.equals(recent.date) && s.startMin > recent.startMin)) recent = s;
@@ -315,6 +413,8 @@ public final class HomeCalendar {
         start = recent.startMin;
         end = recent.endMin;
         if (end <= start) end += 1440;
+        // v0.4.4: 손상된 기록이 24시간을 넘겨도 한 근무 상한(24시간) 안으로 맞춘다.
+        if (end - start > Shift.MAX_SPAN_MINUTES) end = start + Shift.MAX_SPAN_MINUTES;
         br = Math.max(0, recent.breakMinutes);
       }
     }
@@ -358,7 +458,10 @@ public final class HomeCalendar {
     s.specialWork = off;
     data.shifts.add(s);
     String msg = (off ? "휴무일 출근이라 특근으로 추가했습니다 · " : "정상 근무를 추가했습니다 · ") + s.timeLabel();
-    return new QuickResult(true, msg, s, null);
+    Undo undo = new Undo();
+    undo.label = off ? "특근 추가" : "정상 근무 추가";
+    undo.addedShiftId = s.id;
+    return new QuickResult(true, msg, s, null, undo);
   }
 
   /** v0.4.3 「연장 +」 원탭 — 그 날 근무의 종료 시각을 2시간 늘린다(근무가 없으면 정상 근무 + 2시간). */
@@ -402,12 +505,22 @@ public final class HomeCalendar {
       Shift s = new Shift(PayData.newId("s", data.shiftIds()), w.id, dateIso, start, newEnd, newBreak);
       s.specialWork = LeaveBalance.hasOffEntry(data.leaves, dateIso);
       data.shifts.add(s);
-      return new QuickResult(true, "정상 근무 + 연장 2시간을 추가했습니다 · " + s.timeLabel(), s, null);
+      Undo created = new Undo();
+      created.label = "연장 +2시간";
+      created.addedShiftId = s.id;
+      return new QuickResult(true, "정상 근무 + 연장 2시간을 추가했습니다 · " + s.timeLabel(), s, null, created);
     }
+    // v0.4.4: 되돌리기용 이전 종료·휴게·특근 표시를 바꾸기 전에 남긴다.
+    Undo undo = new Undo();
+    undo.label = "연장 +2시간";
+    undo.changedShiftId = work.id;
+    undo.prevEndMin = work.endMin;
+    undo.prevBreakMinutes = work.breakMinutes;
+    undo.prevSpecialWork = work.specialWork;
     work.endMin = newEnd;
     work.breakMinutes = newBreak;
     if (LeaveBalance.hasOffEntry(data.leaves, dateIso)) work.specialWork = true;
-    return new QuickResult(true, "연장 +2시간을 더했습니다 · " + work.timeLabel(), work, null);
+    return new QuickResult(true, "연장 +2시간을 더했습니다 · " + work.timeLabel(), work, null, undo);
   }
 
   /** v0.4.3 「휴무」 원탭 — 그 날을 정기 휴무로 기록한다(근무가 있으면 특근으로 표시). */
@@ -429,13 +542,17 @@ public final class HomeCalendar {
     LeaveEntry e = new LeaveEntry(PayData.newId("lv", data.leaveIds()), w.id, dateIso, LeaveEntry.KIND_REGULAR);
     data.leaves.add(e);
     boolean marked = false;
+    Undo undo = new Undo();
+    undo.label = "휴무 기록";
+    undo.addedLeaveId = e.id;
     for (Shift s : data.shifts) {
       if (s != null && dateIso.equals(s.date) && !s.absent && !s.isLeave()) {
+        if (!s.specialWork) undo.markedShiftIds.add(s.id);
         s.specialWork = true;
         marked = true;
       }
     }
     String msg = marked ? "휴무로 기록 · 근무는 특근(특)으로 표시했습니다" : "휴무로 기록했습니다";
-    return new QuickResult(true, msg, null, e);
+    return new QuickResult(true, msg, null, e, undo);
   }
 }

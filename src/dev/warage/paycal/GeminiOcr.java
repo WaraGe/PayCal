@@ -117,6 +117,11 @@ public final class GeminiOcr {
    * v0.4.0: 따옴표로 감싼 값({@code password="my secret"}, {@code token='abc def'},
    * {@code Authorization: Bearer "a b"})은 공백·한글·구두점이 들어 있어도 닫는 따옴표(없으면 줄 끝)까지 통째로 가린다.
    * 예전에는 첫 공백에서 값이 끊겨 {@code password="•••• secret"}처럼 뒷부분이 그대로 노출됐다.
+   * v0.4.4: 따옴표로 감싼 키 뒤에 따옴표 없는 값이 오는 형태({@code "password": hunter2},
+   * {@code 'token': abcdef},
+   * {@code "x-api-key": sk-…}, {@code "Authorization": Bearer …})도 가린다 — 키 뒤의 닫는 따옴표를 선택으로 둔다.
+   * 예전에는 키 바로 뒤에 {@code =}/{@code :}가 와야 해서 이 형태의 값이 그대로 노출됐다.
+   * 따옴표 없는 값의 끝에 닫는 중괄호·여는 중괄호({@code {…}})는 넣지 않아 JSON 구두점을 삼키지 않는다.
    */
   private static final Pattern PREFIX_SECRET_VALUE =
       Pattern.compile(
@@ -125,10 +130,10 @@ public final class GeminiOcr {
               + "|password|passwd|pwd|passcode|secret|token|session_id|sessionid|session-id"
               + "|x-session-id|x-session-token|session-token|csrf_token|csrf-token|x-csrf-token"
               + "|x-auth-token|x-access-token|x-secret-key|cookie|set-cookie|authorization"
-              + "|x-goog-api-key|x-api-key|api_key|apikey|api-key)"
+              + "|x-goog-api-key|x-api-key|api_key|apikey|api-key)[\"']?"
               + "[ \\t]*[=:][ \\t]*(?:(?:Bearer|Basic)[ \\t]+)?)"
               + "(?:([\"'])((?:\\\\.|(?!\\2)[^\\r\\n])+)(\\2|(?=\\r|\\n|$))"
-              + "|((?:[^\\s&;,)\\]\"'<>])+))");
+              + "|((?:[^\\s&;,)\\]\"'<>{}])+))");
 
   /**
    * v0.4.0: 작은따옴표 JSON·JS 객체 리터럴·로그의 비밀 키-값 — {@code 'password': 'my secret'},

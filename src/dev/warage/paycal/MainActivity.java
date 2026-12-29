@@ -216,6 +216,14 @@ public final class MainActivity extends Activity {
   private TextView updateBusyView;
   /** v0.1.2: 열린 날짜·시간 피커 다이얼로그. v0.2.3부터 앱이 직접 그리는 커스텀 피커다. 닫히거나 종료할 때 참조를 비운다. */
   private Dialog pickerDialog;
+  /**
+   * v0.4.4: 원탭 기록 직후 잠깐 보이는 [되돌리기] 막대 — 방금 추가한 정상 근무·연장·휴무를 정확히 되돌린다.
+   * 화면을 다시 그리거나(다른 조작·날짜 탭) 5초가 지나면 사라지고, 그 뒤에는 되돌릴 수 없다.
+   */
+  private HomeCalendar.Undo pendingUndo;
+  private View undoBar;
+  /** v0.4.4: 되돌리기 막대가 보이는 시간(ms). */
+  private static final long UNDO_SHOW_MS = 5000L;
 
   /** 근무 편집 입력칸을 인스턴스 상태용 Bundle로 뽑는다. */
   private interface ShiftDraftCapture {
@@ -1592,6 +1600,8 @@ public final class MainActivity extends Activity {
     int oldY = scrollToTopNext ? 0 : currentScrollY();
     scrollToTopNext = false;
     pendingScrollY = oldY;
+    // v0.4.4: 다른 조작으로 화면을 다시 그리면 지난 원탭 기록의 되돌리기 기회는 끝난다.
+    clearUndoBar();
     styleSystemBars();
     frame.setBackgroundColor(ink(R.color.op_background));
     frame.removeAllViews();
@@ -2010,8 +2020,11 @@ public final class MainActivity extends Activity {
 
   private void shiftMonth(int delta) {
     LocalDate d = LocalDate.of(year, month, 1).plusMonths(delta);
+    // v0.4.4: 이전·다음 달로 밀어도 보던 날의 「일」을 유지한다(그 달에 없는 31일은 말일로 — 예: 1/31 → 2/28).
+    String keep = HomeCalendar.monthDayAfterSwipe(selectedDate, d.getYear(), d.getMonthValue());
     year = d.getYear();
     month = d.getMonthValue();
+    if (!keep.isEmpty()) selectedDate = keep;
     scrollToTopNext = true;
     render();
   }
@@ -2245,13 +2258,111 @@ public final class MainActivity extends Activity {
     if (action == 0) qr = HomeCalendar.addNormal(data, date.toString(), wid);
     else if (action == 1) qr = HomeCalendar.addOvertime(data, date.toString(), wid);
     else qr = HomeCalendar.addOff(data, date.toString(), wid);
-    toast(qr.message);
-    if (qr.ok) {
-      activeWorkplaceId = wid;
+    if (!qr.ok) {
+      toast(qr.message);
+      return;
+    }
+    activeWorkplaceId = wid;
+    saveData();
+    render();
+    // v0.4.4: 성공한 원탭 기록은 토스트 대신 바로 위 [되돌리기] 막대로 알리고, 한 번에 되돌릴 수 있게 한다.
+    pendingUndo = qr.undo;
+    if (pendingUndo != null && pendingUndo.canUndo()) showUndoBar(qr.message);
+    else toast(qr.message);
+  }
+
+  /** v0.4.4: 원탭 기록 직후 [되돌리기] 막대를 탭 바 바로 위에 띄운다. 5초 뒤 또는 화면을 다시 그리면 사라진다. */
+  private void showUndoBar(String message) {
+    if (!alive() || pendingUndo == null || !pendingUndo.canUndo()) return;
+    removeUndoBarView();
+    LinearLayout bar = new LinearLayout(this);
+    bar.setOrientation(LinearLayout.HORIZONTAL);
+    bar.setGravity(Gravity.CENTER_VERTICAL);
+    bar.setMinimumHeight(dp(UiTokens.MIN_TOUCH_DP));
+    bar.setPadding(dp(UiTokens.SPACE_16_DP), 0, dp(UiTokens.SPACE_8_DP), 0);
+    GradientDrawable bg = Views.rounded(this, ink(R.color.op_primary), UiTokens.BUTTON_RADIUS_DP);
+    bar.setBackground(bg);
+    bar.setContentDescription(message + ", 되돌리기 버튼");
+
+    TextView words = new TextView(this);
+    words.setText(message == null ? "" : message);
+    Views.controlText(words, 13);
+    words.setTypeface(Views.medium());
+    words.setTextColor(ink(R.color.op_on_primary));
+    words.setSingleLine(true);
+    words.setEllipsize(TextUtils.TruncateAt.END);
+    words.setIncludeFontPadding(false);
+    words.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO);
+    bar.addView(words, new LinearLayout.LayoutParams(0, -2, 1f));
+
+    Button undo = new Button(this);
+    undo.setText("되돌리기");
+    undo.setAllCaps(false);
+    Views.controlText(undo, 13);
+    undo.setTypeface(Typeface.create("sans-serif", Typeface.BOLD));
+    undo.setTextColor(ink(R.color.op_on_primary));
+    undo.setStateListAnimator(null);
+    undo.setBackground(new RippleDrawable(ColorStateList.valueOf(0x33FFFFFF), null, null));
+    undo.setMinHeight(dp(UiTokens.MIN_TOUCH_DP));
+    undo.setMinimumHeight(dp(UiTokens.MIN_TOUCH_DP));
+    undo.setMinWidth(dp(UiTokens.MIN_TOUCH_DP));
+    undo.setPadding(dp(UiTokens.SPACE_8_DP), 0, dp(UiTokens.SPACE_8_DP), 0);
+    undo.setSingleLine(true);
+    undo.setIncludeFontPadding(false);
+    undo.setContentDescription(message + ". 방금 기록을 되돌리기");
+    undo.setOnClickListener(v -> applyUndo());
+    bar.addView(undo, new LinearLayout.LayoutParams(-2, dp(UiTokens.MIN_TOUCH_DP)));
+
+    FrameLayout.LayoutParams lp = new FrameLayout.LayoutParams(-1, -2);
+    lp.gravity = Gravity.BOTTOM | Gravity.CENTER_HORIZONTAL;
+    lp.setMargins(dp(UiTokens.PAGE_SIDE_DP), 0, dp(UiTokens.PAGE_SIDE_DP),
+        dp(Views.NAV_BAR_HEIGHT_DP + Views.NAV_BAR_MARGIN_DP + UiTokens.SPACE_8_DP));
+    frame.setClipChildren(false);
+    frame.setClipToPadding(false);
+    frame.addView(bar, lp);
+    undoBar = bar;
+    main.removeCallbacks(undoExpire);
+    main.postDelayed(undoExpire, UNDO_SHOW_MS);
+  }
+
+  /** v0.4.4: [되돌리기]를 누르면 방금 바꾼 근무·휴무·특근 표시만 이전 상태로 되돌린다. */
+  private void applyUndo() {
+    HomeCalendar.Undo u = pendingUndo;
+    clearUndoBar();
+    if (u == null) return;
+    boolean reverted = HomeCalendar.undo(data, u);
+    if (reverted) {
       saveData();
       render();
+      toast((u.label == null || u.label.isEmpty() ? "방금 기록" : u.label) + "을(를) 되돌렸습니다");
+    } else {
+      toast("이미 바뀐 기록이라 되돌릴 수 없습니다");
     }
   }
+
+  /** v0.4.4: 되돌리기 기회를 끝낸다(막대 제거 · 예약된 자동 숨김 취소 · 되돌리기 정보 비움). */
+  private void clearUndoBar() {
+    main.removeCallbacks(undoExpire);
+    removeUndoBarView();
+    pendingUndo = null;
+  }
+
+  private void removeUndoBarView() {
+    if (undoBar != null) {
+      android.view.ViewParent parent = undoBar.getParent();
+      if (parent instanceof android.view.ViewGroup) ((android.view.ViewGroup) parent).removeView(undoBar);
+      undoBar = null;
+    }
+  }
+
+  private final Runnable undoExpire = new Runnable() {
+    @Override
+    public void run() {
+      if (!alive()) return;
+      pendingUndo = null;
+      removeUndoBarView();
+    }
+  };
 
   /**
    * v0.3.4: 달력 탭 위 한 줄 컴팩트 카드 — 고정 휴무·연차 잔여 요약 + 다가오는 공휴일 미리보기(HolidayPreview).
@@ -2646,12 +2757,13 @@ public final class MainActivity extends Activity {
           : cell.absentCount > 0 ? "결근"
           : firstLeave != null ? firstLeave.kindLabel()
           : cell.holidayName != null ? cell.holidayName : "";
+      String copyHint = cell.shifts.isEmpty() ? "" : ", 길게 누르면 그날 근무를 다른 날로 복사";
       cellBox.setContentDescription(cell.date.getMonthValue() + "월 " + cell.date.getDayOfMonth() + "일"
           + (a11yTag.isEmpty() ? "" : ", " + a11yTag)
           + (cell.minutes > 0 ? ", " + PayRules.hoursLabel(cell.minutes) : "")
           + (cell.pay > 0 ? ", 약 " + PayRules.won(cell.pay) + "원" : "")
           + (selected ? ", 선택됨" : "")
-          + ", 길게 누르면 그날 근무를 다른 날로 복사");
+          + copyHint);
     }
 
     // 날짜 숫자 — v0.2.9: 칸 세로 예산이 고른 단계(fit.dayCircleDp·fit.dayTextSp)를 그대로 쓴다

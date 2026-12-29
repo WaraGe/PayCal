@@ -88,6 +88,8 @@ public final class LiquidGlassDrawable extends Drawable {
   private final RectF indicator = new RectF();
   private final Path glassPath = new Path();
   private final Path pillPath = new Path();
+  /** v0.4.4 boundary safety: 재사용 스크래치(1.07배 알약을 캡슐 안으로 자를 때 · onDraw에서 할당 없음). */
+  private final float[] pillScratch = new float[4];
 
   // Flat palette (cards/dialogs use only fillRgb + borderColor; capsule adds specular rim/lens).
   private final int fillRgb;
@@ -533,6 +535,13 @@ public final class LiquidGlassDrawable extends Drawable {
             float hw = indicator.width() * indicatorScale / 2f;
             float hh = indicator.height() * indicatorScale / 2f;
             indicator.set(cx - hw, cy - hh, cx + hw, cy + hh);
+            // v0.4.4 boundary safety: the magnified pill never leaves the capsule glass.
+            pillScratch[0] = indicator.left;
+            pillScratch[1] = indicator.top;
+            pillScratch[2] = indicator.right;
+            pillScratch[3] = indicator.bottom;
+            TabBarMath.scaleRectInside(pillScratch, 1f, glass.left, glass.top, glass.right, glass.bottom);
+            indicator.set(pillScratch[0], pillScratch[1], pillScratch[2], pillScratch[3]);
           }
           float ir =
               Math.min(indicator.height() / 2f, dp(INNER_PILL_RADIUS_DP * indicatorScale));

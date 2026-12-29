@@ -47,7 +47,7 @@ public final class AppUpdater {
   public static final String RELEASES_DOWNLOAD_BASE =
       "https://github.com/" + REPO + "/releases/download/";
   /** User-Agent sent with every update request. */
-  public static final String USER_AGENT = "PayCal/0.4.3";
+  public static final String USER_AGENT = "PayCal/0.4.4";
   /** Connect/read timeout for the release check. */
   public static final int TIMEOUT_MS = 8000;
   /** Download timeout for the APK (bytes can be slower than the JSON check). */
@@ -2428,16 +2428,33 @@ public final class AppUpdater {
   private static CheckResult fetchLatestApi(String apiUrl) {
     HttpURLConnection conn = null;
     try {
-      URL url = new URL(apiUrl);
-      conn = (HttpURLConnection) url.openConnection();
-      conn.setConnectTimeout(TIMEOUT_MS);
-      conn.setReadTimeout(TIMEOUT_MS);
-      conn.setRequestMethod("GET");
-      conn.setRequestProperty("User-Agent", USER_AGENT);
-      conn.setRequestProperty("Accept", "application/vnd.github+json");
-      conn.setRequestProperty("X-GitHub-Api-Version", "2022-11-28");
-      conn.setInstanceFollowRedirects(true);
-      int code = conn.getResponseCode();
+      // v0.4.4: 리다이렉트를 직접 따라가며 GitHub 호스트(또는 로컬 테스트 서버)만 허용한다.
+      // 예전에는 HttpURLConnection의 자동 리다이렉트(setInstanceFollowRedirects(true))가 임의의 호스트로
+      // 넘어가도 그대로 따라갔다.
+      String target = apiUrl;
+      int code = -1;
+      for (int hop = 0; hop < 5; hop++) {
+        URL u = new URL(target);
+        if (!isAllowedUpdateUrl(u)) return CheckResult.error("untrusted host");
+        conn = (HttpURLConnection) u.openConnection();
+        conn.setConnectTimeout(TIMEOUT_MS);
+        conn.setReadTimeout(TIMEOUT_MS);
+        conn.setRequestMethod("GET");
+        conn.setRequestProperty("User-Agent", USER_AGENT);
+        conn.setRequestProperty("Accept", "application/vnd.github+json");
+        conn.setRequestProperty("X-GitHub-Api-Version", "2022-11-28");
+        conn.setInstanceFollowRedirects(false);
+        code = conn.getResponseCode();
+        if (code == 301 || code == 302 || code == 303 || code == 307 || code == 308) {
+          String next = safeRedirectUrl(target, conn.getHeaderField("Location"));
+          conn.disconnect();
+          conn = null;
+          if (next == null) return CheckResult.error("HTTP " + code + " redirect rejected");
+          target = next;
+          continue;
+        }
+        break;
+      }
       if (code != HttpURLConnection.HTTP_OK) {
         return CheckResult.error("HTTP " + code);
       }
@@ -2472,6 +2489,11 @@ public final class AppUpdater {
       int code = c.getResponseCode();
       String location = c.getHeaderField("Location");
       if (location == null) location = c.getHeaderField("location");
+      // v0.4.4: 리다이렉트 목적지가 GitHub(또는 로컬 테스트 서버)가 아니면 태그로 삼키지 않는다.
+      if (location != null && !location.trim().isEmpty()
+          && !isAllowedUpdateUrl(new URL(new URL(webLatestUrl), location.trim()))) {
+        throw new IOException("redirect to untrusted host");
+      }
       String tag = tagFromReleaseLocation(location);
       if (tag != null && (code == 301 || code == 302 || code == 303 || code == 307 || code == 308)) {
         return tag;
@@ -2494,6 +2516,9 @@ public final class AppUpdater {
   /**
    * v0.2.9: 리다이렉트 Location을 현재 URL 기준으로 풀어 http/https 주소만 돌려준다.
    * file:·content:·javascript: 같은 다른 스킴, 빈 주소, 호스트 없는 주소, 해석할 수 없는 값은 null.
+   * v0.4.4: 호스트 검증 — 업데이트 확인·다운로드는 https의 GitHub 호스트(github.com · api.github.com ·
+   * *.githubusercontent.com)와 로컬 테스트 서버(loopback)만 허용한다. 공개 http(다운그레이드)·임의 호스트는 null.
+   * 예전에는 임의의 http/https 호스트로의 리다이렉트를 그대로 따라가 앱 업데이트 APK를 다른 곳에서 받아올 수 있었다.
    */
   static String safeRedirectUrl(String baseUrl, String location) {
     if (baseUrl == null || location == null) return null;
@@ -2502,15 +2527,52 @@ public final class AppUpdater {
     try {
       URL base = new URL(baseUrl);
       URL next = new URL(base, loc);
-      String protocol = next.getProtocol();
-      if (protocol == null) return null;
-      String p = protocol.toLowerCase(Locale.ROOT);
-      if (!"http".equals(p) && !"https".equals(p)) return null;
-      if (next.getHost() == null || next.getHost().isEmpty()) return null;
+      if (!isAllowedUpdateUrl(next)) return null;
       return next.toString();
     } catch (Exception e) {
       return null;
     }
+  }
+
+  /** v0.4.4: 업데이트 확인·다운로드 URL 허용 호스트 — GitHub가 소유한 호스트(https만). */
+  public static boolean isTrustedUpdateHost(String host) {
+    if (host == null) return false;
+    String h = host.trim().toLowerCase(Locale.ROOT);
+    if (h.endsWith(".")) h = h.substring(0, h.length() - 1);
+    if (h.isEmpty()) return false;
+    if ("github.com".equals(h) || "api.github.com".equals(h) || "codeload.github.com".equals(h)) return true;
+    String suffix = ".githubusercontent.com";
+    return h.endsWith(suffix) && h.length() > suffix.length() && h.charAt(h.length() - suffix.length() - 1) != '.';
+  }
+
+  /** v0.4.4: 로컬 테스트 서버 주소인지(localhost · 127.0.0.0/8 · ::1). 닮은 꼴 도메인(127.0.0.1.evil.example)은 false. */
+  public static boolean isLoopbackHost(String host) {
+    if (host == null) return false;
+    String h = host.trim().toLowerCase(Locale.ROOT);
+    if (h.startsWith("[") && h.endsWith("]")) h = h.substring(1, h.length() - 1);
+    if ("localhost".equals(h) || "::1".equals(h)) return true;
+    if (!h.startsWith("127.")) return false;
+    String[] parts = h.split("\\.", -1);
+    if (parts.length != 4) return false;
+    for (String part : parts) {
+      if (part.isEmpty() || part.length() > 3) return false;
+      for (int i = 0; i < part.length(); i++) {
+        char c = part.charAt(i);
+        if (c < '0' || c > '9') return false;
+      }
+      if (Integer.parseInt(part) > 255) return false;
+    }
+    return true;
+  }
+
+  /** v0.4.4: 업데이트 확인·다운로드에 허용되는 URL인지 — https GitHub 호스트 또는 로컬 테스트 서버(http/https). */
+  public static boolean isAllowedUpdateUrl(URL u) {
+    if (u == null) return false;
+    String p = u.getProtocol() == null ? "" : u.getProtocol().toLowerCase(Locale.ROOT);
+    String host = u.getHost();
+    if (host == null || host.isEmpty()) return false;
+    if (isLoopbackHost(host)) return "http".equals(p) || "https".equals(p);
+    return "https".equals(p) && isTrustedUpdateHost(host);
   }
 
   /** v0.3.0: 내려받기 진행 콜백 — 받은 바이트와 전체 바이트(Content-Length를 모르면 0 이하). */
@@ -2534,6 +2596,8 @@ public final class AppUpdater {
       String target = url;
       for (int hop = 0; hop < 5; hop++) {
         URL u = new URL(target);
+        // v0.4.4: 첫 주소와 모든 리다이렉트 홉은 https GitHub 호스트(또는 로컬 테스트 서버)만 허용한다.
+        if (!isAllowedUpdateUrl(u)) return null;
         conn = (HttpURLConnection) u.openConnection();
         conn.setConnectTimeout(TIMEOUT_MS);
         conn.setReadTimeout(DOWNLOAD_TIMEOUT_MS);

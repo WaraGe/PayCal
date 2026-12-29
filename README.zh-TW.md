@@ -8,16 +8,18 @@
 
 在月曆記錄班次，依工作地點估算韓國的薪資、津貼、扣款和實領金額。
 
-目前版本：**v0.4.3**（`versionCode 43`）· 套件名稱 `dev.warage.paycal` · 授權 GPL-3.0-only
+目前版本：**v0.4.4**（`versionCode 44`）· 套件名稱 `dev.warage.paycal` · 授權 GPL-3.0-only
 
-**v0.4.3 新功能**：首頁（行事曆）分頁重做成**飽滿鮮活的主行事曆**。緊湊頁首（一行工作地點 + 新增·主題）下方是**本月預計實領金額條**（`2,619,527원 · 工作 18 天 · 加班 50h`，點擊前往薪資·統計），中央全寬簡潔行事曆為每一天加上淡淡的狀態點、簡短標籤（`16-22`·`年假`·`休息`·`請假`·`연+2`·`特勤`）與預計金額（tabular-nums），今天顯示圓環、選中日顯示反色圓與高亮。行事曆正下方是**所選日期摘要 + 一鍵記錄列**（`[正常]` `[加班 +]` `[休息]` `[詳情]`，48dp 高·8dp 間距），不必切換分頁即可記錄和編輯。**清晰水晶玻璃**懸浮分頁列（0% 模糊·高光邊框·頂部鏡片·1.07 倍·彈性·觸覺回饋）、5 大留白公式、2 個權限、不透明對話框、5 種圖示與既有功能（退休金·OCR·分批入帳·週薪/年度·備份·多語言）全部保留。
+**v0.4.4 新功能**：首頁（行事曆）分頁重做成**飽滿鮮活的主行事曆**。緊湊頁首（一行工作地點 + 新增·主題）下方是**本月預計實領金額條**（`2,619,527원 · 工作 18 天 · 加班 50h`，點擊前往薪資·統計），中央全寬簡潔行事曆為每一天加上淡淡的狀態點、簡短標籤（`16-22`·`年假`·`休息`·`請假`·`연+2`·`特勤`）與預計金額（tabular-nums），今天顯示圓環、選中日顯示反色圓與高亮。行事曆正下方是**所選日期摘要 + 一鍵記錄列**（`[正常]` `[加班 +]` `[休息]` `[詳情]`，48dp 高·8dp 間距），不必切換分頁即可記錄和編輯。**清晰水晶玻璃**懸浮分頁列（0% 模糊·高光邊框·頂部鏡片·1.07 倍·彈性·觸覺回饋）、5 大留白公式、2 個權限、不透明對話框、5 種圖示與既有功能（退休金·OCR·分批入帳·週薪/年度·備份·多語言）全部保留。
+
+**v0.4.4 補充**：一鍵記錄後，分頁列上方會出現 5 秒的**[復原]**列，一鍵還原剛新增的班次、加班 2 小時或休息日（進行其他操作後關閉）。左右滑動或切換到上/下個月時保留原本查看的「日」（當月沒有該日則取月底），TalkBack 只在當天有班次時提示長按複製。reference-skills 深度稽核修正了帶引號的鍵＋不帶引號的值（`"password": hunter2`）未遮罩、更新·下載重新導向只限 GitHub HTTPS 主機（拒絕 http 降級）、底部分頁列點擊邊界·多指取消·放大膠囊裁切，以及 0 分鐘班次讓一鍵記錄預設樣板變成 24 小時的問題。
 
 ## 下載與安裝
 
 <div align="left">
 
-- Releases：<https://github.com/WaraGe/PayCal/releases/latest> — `PayCal-0.4.3.apk` 與 `PayCal-0.4.3.apk.sha256`
-- 版本說明：[docs/releases/v0.4.3.md](docs/releases/v0.4.3.md)
+- Releases：<https://github.com/WaraGe/PayCal/releases/latest> — `PayCal-0.4.4.apk` 與 `PayCal-0.4.4.apk.sha256`
+- 版本說明：[docs/releases/v0.4.4.md](docs/releases/v0.4.4.md)
 - 安裝前請驗證 SHA-256。簽章：僅 APK Signature Scheme v3（minSdk 28）。
 
 </div>
@@ -107,7 +109,7 @@ set -a; . /workspace/paycal-keystore/keystore.env; set +a
 apksigner sign --ks "$PAYCAL_KEYSTORE" --ks-type JKS --ks-key-alias "$PAYCAL_KEY_ALIAS" \
   --ks-pass env:PAYCAL_STORE_PASS --key-pass env:PAYCAL_KEY_PASS \
   --v1-signing-enabled false --v2-signing-enabled false --v3-signing-enabled true \
-  --min-sdk-version 28 --out PayCal-0.4.3.apk paycal-unsigned.apk
+  --min-sdk-version 28 --out PayCal-0.4.4.apk paycal-unsigned.apk
 ```
 
 </div>

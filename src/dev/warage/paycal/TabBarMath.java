@@ -99,6 +99,7 @@ public final class TabBarMath {
    * with a smoothstep falloff.
    */
   public static float elasticScale(float pillPos, int tabIndex, float boost) {
+    if (Float.isNaN(pillPos)) return 1f; // v0.4.4: 경계 안전 — NaN 위치는 탄성 없음(1.0)
     float d = Math.abs(pillPos - tabIndex);
     if (d >= ELASTIC_RANGE_SLOTS) return 1f;
     float t = 1f - d / ELASTIC_RANGE_SLOTS;
@@ -158,6 +159,44 @@ public final class TabBarMath {
   /** 360dp 폰에서 4탭 라벨("급여·통계" 포함)이 한 줄에 넉넉히 들어가는지(슬롯 ≥ 72dp). */
   public static boolean labelsFitAt360() {
     return slotWidthDp(360, 4) >= 72f;
+  }
+
+  /**
+   * v0.4.4: 경계 안전 — 단순 탭(드래그 아님)이 탭 바 안에서 터치 슬롭 안에 머물렀는지.
+   * 손가락이 바 밖으로 벗어났거나(위·아래로 넘침) 슬롭을 넘겨 움직였으면 탭 전환을 취소한다.
+   * 예전에는 ACTION_UP의 x 좌표만 보고 탭을 골라, 바 위를 눌러 아래로 끌다 떼면 다른 탭이 눌렸다.
+   */
+  public static boolean isTapWithin(
+      float downX, float downY, float upX, float upY, int widthPx, int heightPx, float touchSlopPx) {
+    if (widthPx <= 0 || heightPx <= 0) return false;
+    if (Float.isNaN(downX) || Float.isNaN(downY) || Float.isNaN(upX) || Float.isNaN(upY)) return false;
+    if (upX < 0f || upX > widthPx || upY < 0f || upY > heightPx) return false;
+    float slop = Math.max(0f, touchSlopPx);
+    return Math.abs(upX - downX) <= slop && Math.abs(upY - downY) <= slop;
+  }
+
+  /**
+   * v0.4.4: 경계 안전 — [left, top, right, bottom] 사각형(rect[0..3])을 중심 기준으로 scale배 키운 뒤
+   * 경계 상자 [minLeft, minTop, maxRight, maxBottom] 안으로 자른다. 할당 없이 배열을 제자리에서 바꾼다.
+   * (잡아서 1.07배 커진 선택 알약이 넓은 화면에서 캡슐 유리 밖으로 나가지 않게)
+   */
+  public static void scaleRectInside(
+      float[] rect, float scale, float minLeft, float minTop, float maxRight, float maxBottom) {
+    if (rect == null || rect.length < 4) return;
+    float s = (Float.isNaN(scale) || scale < 1f) ? 1f : scale;
+    float cx = (rect[0] + rect[2]) / 2f;
+    float cy = (rect[1] + rect[3]) / 2f;
+    float hw = Math.max(0f, rect[2] - rect[0]) * s / 2f;
+    float hh = Math.max(0f, rect[3] - rect[1]) * s / 2f;
+    float l = cx - hw, r = cx + hw, t = cy - hh, b = cy + hh;
+    if (l < minLeft) l = minLeft;
+    if (r > maxRight) r = maxRight;
+    if (t < minTop) t = minTop;
+    if (b > maxBottom) b = maxBottom;
+    rect[0] = l;
+    rect[1] = t;
+    rect[2] = Math.max(l, r);
+    rect[3] = Math.max(t, b);
   }
 
   /** Bar height in px including the 4dp shadow room reserved by elevation. */

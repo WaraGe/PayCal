@@ -1,5 +1,43 @@
 # PayCal — Changelog
 
+## v0.4.4 — 2026-12-29
+
+`versionCode 44`. **원탭 기록 되돌리기(Undo) + 월 이동 뒤 선택일 유지 + reference-skills 심층 감사 수정** — v0.4.3 홈(달력)의 원탭 기록 바를 더 쓸 수 있게 다듬고, 금액·날짜·분할 입금·OCR 마스킹·업데이트 리다이렉트 호스트·크리스탈 유리 탭바 경계를 다시 감사해 실제 결함을 고쳤습니다. 기능·데이터·권한 2개·불투명 다이얼로그·아이콘 5종·서명키(v3 전용)·순수 `#FFFFFF`/`#000000` 캔버스·서리 블러 0%의 선명한 크리스탈 유리 하단바는 그대로입니다.
+
+### 1. 원탭 기록 되돌리기(Undo) — `HomeCalendar.Undo`
+
+- v0.4.3의 선택한 날 원탭 기록 바(`[정상]` `[연장 +]` `[휴무]` `[상세]`)로 기록한 직후, 하단 탭바 바로 위에 **`[되돌리기]` 막대**가 5초 동안 나타납니다(`UNDO_SHOW_MS = 5000`). 막대의 **[되돌리기]** 버튼(48dp)을 누르면 방금 바꾼 것만 정확히 이전 상태로 돌립니다 — 추가한 정상 근무·특근은 지우고, `[연장 +]`로 종료 시각을 늘린 근무는 **이전 종료 시각·휴게·특근 표시**로 되살리고, `[휴무]`는 추가한 휴무를 지우고 그때 특근으로 바꿔 표시한 근무만 되돌립니다(원래 특근이던 근무는 그대로).
+- 다른 조작으로 화면을 다시 그리거나(date 탭·탭 이동·편집 등) 5초가 지나면 막대가 사라지고 되돌리기 기회가 끝납니다. 실패한 원탭 기록은 되돌리기 정보가 없습니다.
+- `HomeCalendar.Undo`(순수 Java): `addedShiftId`·`addedLeaveId`·`changedShiftId`·`prevEndMin`·`prevBreakMinutes`·`prevSpecialWork`·`markedShiftIds`와 `HomeCalendar.undo(PayData, Undo)`. 새 파일·새 의존성·새 권한 없음.
+- 벤치마크: Shifty(«Change a day in two taps … with Undo right there», «one Undo puts them all back»), CareShiftER(«Undo appears after supported schedule changes … before another change replaces the action», «Undo is not retained after closing and reopening the app»), ShiftPay(«Tap a day again to clear it, and undo up to 20 steps»), Turnly(«undo your last stroke»), 123Shift(«undo or redo») — `docs/SOURCES.md` 41절.
+
+### 2. 달력·접근성 다듬기
+
+- **월 이동 뒤 선택일 「일」 유지** (`HomeCalendar.monthDayAfterSwipe`): 달력을 좌우로 밀거나 `<` `>`로 달을 옮겨도 보던 날의 「일」을 유지합니다. 새 달에 그 날이 없으면 말일로 맞춥니다(예: 1/31 → 2/28, 윤년 2028-02-29). 예전에는 달을 옮길 때마다 1일(이번 달이 아니면)로 선택이 풀렸습니다.
+- **달력 칸 TalkBack 정리**: 근무가 있는 날에만 `, 길게 누르면 그날 근무를 다른 날로 복사` 안내를 붙입니다(근무가 없는 날은 길게 눌러도 복사할 것이 없는데 안내가 붙어 있었습니다).
+- 하단 크리스탈 유리 탭바(서리 블러 0%·스펙큘러 림·상단 렌즈·1.07배·스프링·햅틱)와 여백 5대 공식은 그대로입니다.
+
+### 3. reference-skills 5종 심층 감사 — 찾은 실제 결함과 수정
+
+- **GeminiOcr 마스킹 누락 (`PREFIX_SECRET_VALUE`)** — `{"password": hunter2}`, `{'token': abcdef}`, `"x-api-key": sk-…`, `"Authorization": Bearer …`, `"session_id": 123456789`처럼 **따옴표로 감싼 키 뒤에 따옴표 없는 값**이 오면 키 바로 뒤에 `=`/`:`가 와야 하는 예전 패턴이 맞지 않아 값이 그대로 노출됐습니다. 키 뒤의 닫는 따옴표를 선택으로 두어 가립니다. 따옴표 없는 값의 문자 집합에서 중괄호 `{` `}`도 빼 JSON 구두점을 삼키지 않게 했고, `password_reset`·`mytoken=`·`token-ish` 같은 거짓 양성은 그대로 두지 않습니다.
+- **AppUpdater 리다이렉트 호스트 검증** — `safeRedirectUrl`이 http/https이기만 하면 **임의의 호스트**로의 리다이렉트를 그대로 따라갔고, API 확인은 `setInstanceFollowRedirects(true)`로 자동 리다이렉트를 허용했습니다. 이제 업데이트 확인·다운로드는 **`https`의 GitHub 호스트(`github.com`·`api.github.com`·`codeload.github.com`·`*.githubusercontent.com`)와 로컬 테스트 서버(loopback)**만 허용합니다(`isAllowedUpdateUrl`·`isTrustedUpdateHost`·`isLoopbackHost`). 공개 http 다운그레이드·닮은 꼴 도메인(`github.com.evil.example`, `evilgithubusercontent.com`)은 거절하고, API 확인은 호스트를 검증한 최대 5홉 수동 리다이렉트로 바꿨으며, `fetchLatestTag`도 Location 호스트를 검증합니다. `downloadBytes`는 첫 주소부터 검사합니다.
+- **LiquidGlassTabBar 경계 안전성** — ① 단순 탭(비드래그)이 `ACTION_UP`의 x 좌표만 보고 탭을 골라, 바 위를 누른 뒤 아래로 끌어 바 밖에서 떼면 다른 탭이 눌렸습니다 → `TabBarMath.isTapWithin`(바 안·터치 슬롭 안)일 때만 `indexAtX`로 탭을 고르고 아니면 취소합니다. ② 두 번째 손가락이 떨어질 때(`ACTION_POINTER_UP`) 남은 손가락 좌표로 탭이 바뀌지 않게 제스처를 취소합니다. ③ 넓은 화면(탭 바 520dp)에서 무게 1.07배로 커진 선택 알약이 캡슐 유리 밖으로 약 0.48dp 넘어가 잘리던 것을 `TabBarMath.scaleRectInside`로 캡슐 경계 안에 자릅니다(onDraw 할당 없음). ④ `elasticScale`은 NaN 위치에서 1.0을 돌려줍니다.
+- **HomeCalendar.defaultShift 0분 근무 버그** — 시작=종료인 손상된 최근 근무(0분)를 기본 시간 틀로 삼으면 `end <= start → +1440`이 적용되어 `[정상]`·`[연장 +]`가 09:00~익일 09:00(24시간)을 만들었습니다. 0분 근무는 건너뛰고, 24시간을 넘긴 손상된 종료 시각은 24시간 상한으로 맞춥니다.
+- **확인 결과 이상 없음(회귀 테스트로 고정)**: `DepositLedger` 분할 입금 선택·합계·차액(`safeDiff`)·손상 입금일 라벨, `Severance` 재직일수·3개월 평균임금·3/12 가산·퇴직소득세 구간·시점 비교, `PayRules.won`/`manwon`/`hoursShort` 경계, `DateTimeInput` 날짜·시각 경계, `Payslip.cleanDate`.
+
+### 4. 저장·검증
+
+- JVM 단위 테스트 **2,800/2,800 PASS**(기존 2,763개 유지 + v0.4.4 회귀 37개). 검사: `v044Audit` — Undo(추가·연장 수정·휴무 특근 표시·이미 특근이던 근무 유지·null/실패), `monthDayAfterSwipe`(월 이동·말일·윤년), 달력 칸 TalkBack 문구, GeminiOcr 6종 가림 + 거짓 양성 3종, AppUpdater 호스트 규칙·`safeRedirectUrl`·`downloadBytes`·`fetchLatestApi` 수동 리다이렉트·`fetchLatestTag` 거부(로컬 HTTP 서버), `isTapWithin`·`scaleRectInside`·NaN 방어·탭 바 소스 계약, `defaultShift` 0분·24시간 초과 방어.
+- 매니페스트 `versionCode 44` / `versionName 0.4.4`, `AppUpdater.USER_AGENT` `PayCal/0.4.4`, `AppFacts.FEATURE_SUMMARY`, `docs/releases/v0.4.4.md`, `docs/SOURCES.md` 41절, 6개 언어 README v0.4.4·`PayCal-0.4.4.apk`.
+- 릴리스 자산 `PayCal-0.4.4.apk` · `PayCal-0.4.4.apk.sha256` (GitHub Releases `Latest`), 기존 `/workspace/paycal-keystore/` 서명키 재사용(SHA-256 `ace365e5…6470`)·APK Signature Scheme v3 전용·권한 2개(`INTERNET`, `REQUEST_INSTALL_PACKAGES`) 그대로. 용량 표기는 `KB`/`MB`/`GB`만 사용합니다.
+- **실기기 미검증**: 이 빌드 환경(KVM·에뮬레이터 없음)에는 Android 기기가 없어 OPD2515에서의 [되돌리기] 막대 위치·5초 자동 숨김·터치 감각, 월 스와이프 뒤 선택일 유지 화면, 탭 바 탭 경계/다중 손가락/1.07배 알약 자름, 달력 칸 TalkBack 낭독은 직접 실행 검증하지 못했습니다. 순수 Java 테스트·소스 계약·로컬 HTTP 서버 검증만 확인했습니다.
+
+### v0.4.5 개선 후보
+
+1. **실기기 감각·문구 미세 조정**: OPD2515에서 [되돌리기] 막대 높이·글자 줄임, 원탭 기록 바 `[연장 +]`의 한 번에 더하는 시간(2시간 고정 vs 1시간/30분 선택 — 길게 누르기 메뉴), `[정상]` 기본 시간을 근무지별 템플릿과 연결.
+2. **월 급여 목표·전월 대비 1줄 요약을 홈 띠에**: 월 예상 실수령액 띠에 목표 달성률과 지난달 대비 증감(`MonthCompare` 재사용)을 짧게 붙이고, 길게 누르면 급여일 D-day를 보여 주기.
+3. **위젯·연속 기록**: 홈 화면 위젯에 이번 달 예상 실수령액과 오늘 원탭 기록 버튼, 같은 요일 연속 반복 근무를 한 번에 채우는 「지난주 복사」 칩.
+
 ## v0.4.3 — 2026-12-28
 
 `versionCode 43`. **홈(달력) 탭 = 꽉 찬 메인 캘린더 + 선택한 날 원탭 기록 바** — 실기기 피드백("음 조금 더 다듬어야 할 것 같은데 뭔가 빠진 느낌이야. 달력 느낌은 좋은데 … 이건 달력인 캘린더(홈)이 메인이니까 여기를 좀 더 강조해서 변경해야 할 것 같고 더 변경해야 할 점을 찾아야 할 것 같아")를 반영해 홈을 다시 짰습니다. 기능·데이터·권한 2개·불투명 다이얼로그·아이콘 5종·서명키(v3 전용)는 그대로입니다.
