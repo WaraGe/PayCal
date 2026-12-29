@@ -31,7 +31,7 @@
 ### 5. 검증
 - JVM 단위 테스트 **3,111/3,111 PASS (기존 3,068 유지 + v0.5.2 회귀 43개, `v052Audit`)**.
 - 매니페스트 `versionCode 52` / `versionName 0.5.2`, `AppUpdater.USER_AGENT` `PayCal/0.5.2`, `AppFacts.FEATURE_SUMMARY`, `docs/SOURCES.md` 49절, 6개 언어 README v0.5.2, `docs/releases/v0.5.2.md`.
-- 릴리스 자산 `PayCal-0.5.2.apk` **9,966,828 bytes = 9.97 MB** (십진 1 MB = 1,000,000 B), SHA-256 `a3bbd9f181b2f11c6f2a861b9a536d0d264a7fd7a7a422e220beb193dbb60931` — GitHub Releases `Latest`, 라이브 확인 `v0.5.2`·`isNewer("0.5.1","0.5.2")=true`·실제 GitHub 302 `Location` **LOCATION_LEN_PLACEHOLDER자**(`release-assets.githubusercontent.com`·`isAllowedDownloadUrl=true`)·SHA-256 일치(`sha256sum -c` OK).
+- 릴리스 자산 `PayCal-0.5.2.apk` **9,966,828 bytes = 9.97 MB** (십진 1 MB = 1,000,000 B), SHA-256 `a3bbd9f181b2f11c6f2a861b9a536d0d264a7fd7a7a422e220beb193dbb60931` — GitHub Releases `Latest`, 라이브 확인 `v0.5.2`·`isNewer("0.5.1","0.5.2")=true`·실제 GitHub 302 `Location` **943자**(`release-assets.githubusercontent.com`·`isAllowedDownloadUrl=true`)·SHA-256 일치(`sha256sum -c` OK).
 - 기존 `/workspace/paycal-keystore/` 서명키 재사용(SHA-256 `ace365e5e…6470` 전체 `ace365e5d0d614da5116e4d5369a2ee56321d5f61a275a6a19f7b79d67a06470`, `apksigner verify` v3 전용)·`zipalign -c 4` OK·권한 2개 그대로.
 
 ## v0.5.1 — 2026-12-29
