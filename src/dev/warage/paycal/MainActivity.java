@@ -366,8 +366,9 @@ public final class MainActivity extends Activity {
       updateBusy = true;
       updateDownloading = true;
       // v0.5.8: 취소를 누른 뒤 화면이 재생성됐으면 진행률이 아니라 "취소하는 중…" 상태를 되살린다.
+      // v0.5.9: 진행률·재시도 번호는 UpdateCenter의 변경 불가 스냅샷에서 이어 읽는다(재생성 뒤에도 유지).
       updateCancelRequested = UpdateCenter.isDownloadCancelling();
-      updateBusyText = updateCancelRequested ? UpdateProgress.cancelLine() : "업데이트 내려받는 중…";
+      updateBusyText = updateCancelRequested ? UpdateProgress.cancelLine() : UpdateCenter.downloadProgressText();
       // v0.5.5 감사: isDownloadInFlight 확인과 adopt 사이에 다운로드가 끝났으면 busy를 되돌린다.
       // v0.5.7: 재생성된 화면도 재시도 안내(onRetry)를 받을 수 있는 콜백을 넘긴다.
       if (!UpdateCenter.adoptDownload(downloadCallback())) {
@@ -979,7 +980,8 @@ public final class MainActivity extends Activity {
 
   /**
    * v0.4.2 섹션 머리글 — 개발자식 영문 오버라인·장황한 설명문을 걷어 내고 굵은 한글 제목만 크게.
-   * 설명(summary)은 오른쪽 「?」 도움말을 누르면 펼쳐지는 접이식 안내로 옮긴다.
+   * 설명(summary)은 오른쪽 「ⓘ」 도움말을 누르면 펼쳐지는 접이식 안내로 옮긴다.
+   * v0.5.9: 맨 글자 「?」 대신 선형 원형 ⓘ 아이콘(24dp, 48dp 터치) — 열려 있으면 닫기 × 아이콘 + main 색 강조.
    */
   private void section(LinearLayout page, String overline, String title, String summary) {
     LinearLayout box = new LinearLayout(this);
@@ -995,15 +997,18 @@ public final class MainActivity extends Activity {
     row.addView(tt, new LinearLayout.LayoutParams(0, -2, 1f));
     final TextView detail;
     if (summary != null && !summary.isEmpty()) {
-      final TextView help = new TextView(this);
-      help.setText("?");
-      help.setTextColor(ink(R.color.op_text_secondary));
-      Views.controlText(help, Views.CAPTION);
-      help.setTypeface(Views.medium());
-      help.setGravity(Gravity.CENTER);
-      help.setMinWidth(dp(UiTokens.MIN_TOUCH_DP));
-      help.setMinHeight(dp(UiTokens.MIN_TOUCH_DP));
+      // v0.5.9 (SmoothOS v0.5.3 · PadCTS v1.3.14 패리티): 맨 글자 "?" → 선형 원형 ⓘ 정보 아이콘.
+      // 48dp 터치 상자(24dp 아이콘 + 12dp 여백), 단색 벡터(op_text_secondary), 열면 닫기 × + op_text 강조.
+      final ImageView help = new ImageView(this);
+      help.setImageResource(R.drawable.op_ic_info_outline);
+      help.setImageTintList(ColorStateList.valueOf(ink(R.color.op_text_secondary)));
+      help.setScaleType(ImageView.ScaleType.FIT_CENTER);
+      help.setPadding(dp(12), dp(12), dp(12), dp(12));
+      help.setBackground(new RippleDrawable(ColorStateList.valueOf(ink(R.color.op_outline)), null, null));
+      help.setClickable(true);
+      help.setFocusable(true);
       help.setContentDescription(title + " 도움말 보기");
+      help.setTooltipText(title + " 도움말 보기");
       detail = new TextView(this);
       detail.setText(summary);
       Views.pageText(detail, Views.CAPTION);
@@ -1015,7 +1020,10 @@ public final class MainActivity extends Activity {
         boolean show = detail.getVisibility() != View.VISIBLE;
         detail.setVisibility(show ? View.VISIBLE : View.GONE);
         help.setContentDescription(show ? titleTxt + " 도움말 접기" : titleTxt + " 도움말 보기");
-        help.setText(show ? "×" : "?");
+        help.setTooltipText(show ? titleTxt + " 도움말 접기" : titleTxt + " 도움말 보기");
+        help.setSelected(show);
+        help.setImageResource(show ? R.drawable.op_ic_close : R.drawable.op_ic_info_outline);
+        help.setImageTintList(ColorStateList.valueOf(ink(show ? R.color.op_text : R.color.op_text_secondary)));
       });
       row.addView(help, new LinearLayout.LayoutParams(dp(UiTokens.MIN_TOUCH_DP), dp(UiTokens.MIN_TOUCH_DP)));
       box.addView(row);
@@ -2607,6 +2615,8 @@ public final class MainActivity extends Activity {
     ImageView chevron = new ImageView(this);
     chevron.setImageResource(R.drawable.op_ic_expand_more);
     chevron.setImageTintList(ColorStateList.valueOf(ink(R.color.op_text_secondary)));
+    chevron.setClickable(false);
+    chevron.setFocusable(false);
     chevron.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO);
     LinearLayout.LayoutParams clp = new LinearLayout.LayoutParams(dp(18), dp(18));
     clp.setMargins(dp(2), 0, 0, 0);
@@ -3019,6 +3029,8 @@ public final class MainActivity extends Activity {
     }
 
     ImageView chevron = Views.icon(this, R.drawable.op_ic_chevron_right, ink(R.color.op_text_muted), 18);
+    chevron.setClickable(false);
+    chevron.setFocusable(false);
     chevron.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO);
     bandRow.addView(chevron);
 
@@ -9359,6 +9371,10 @@ public final class MainActivity extends Activity {
     chev.setImageResource(R.drawable.op_ic_expand_more);
     chev.setImageTintList(ColorStateList.valueOf(ink(R.color.op_text_secondary)));
     chev.setRotation(expanded ? 180 : 0);
+    // v0.5.9: 셰브런은 클릭·포커스·TalkBack 대상이 아니다 — 헤더 행(>= 48dp) 전체가 탭 대상.
+    chev.setClickable(false);
+    chev.setFocusable(false);
+    chev.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO);
     LinearLayout.LayoutParams clp = new LinearLayout.LayoutParams(dp(20), dp(20));
     clp.setMargins(dp(4), 0, 0, 0);
     row.addView(chev, clp);
@@ -10881,6 +10897,19 @@ public final class MainActivity extends Activity {
     Button shareBtn = Views.button(histActions, "진단 공유", this::shareUpdateDiagnostics);
     shareBtn.setContentDescription("업데이트 확인 기록과 오류 사유·소요 시간을 다른 앱으로 공유");
 
+    // v0.5.9 (PadCTS v1.3.14 · PadFont v1.3.11 패리티): 최근 다운로드 결과 3건(성공·취소·실패 — 시각·파일·사유).
+    // 확인 기록과 별개로 남으며, 같은 줄이 [진단 복사]·[진단 공유] 본문에도 들어간다. [다운로드 기록 지우기]는
+    // 확인 기록·받아 둔 업데이트를 건드리지 않는다.
+    List<DownloadHistory.Record> dlHistory = UpdateCenter.downloadHistory(this);
+    if (!dlHistory.isEmpty()) {
+      Views.caption(card, "다운로드 기록 (최근 " + dlHistory.size() + "건)");
+      for (DownloadHistory.Record dlRec : dlHistory) {
+        Views.caption(card, "• " + DownloadHistory.line(dlRec, formatCheckTime(dlRec.atMs)));
+      }
+      Button clearDlBtn = Views.button(Views.actions(card), "다운로드 기록 지우기", this::clearDownloadHistory);
+      clearDlBtn.setContentDescription("다운로드 기록 " + dlHistory.size() + "건 지우기");
+    }
+
     // v0.4.6 (PadCTS v1.3.0·NextStop v0.1.22 교차 패치): 최신 릴리스 노트 한 줄 요약과 APK 자산 크기
     // (십진 KB/MB/GB — MiB 금지) — 새 버전이 있을 때만 보여 준다.
     if (UpdateCenter.available(this) && !latest.isEmpty()) {
@@ -11093,6 +11122,13 @@ public final class MainActivity extends Activity {
     render();
   }
 
+  /** v0.5.9: 최근 다운로드 기록 3건만 지운다(받아 둔 업데이트·확인 기록·취소 ms는 그대로). */
+  private void clearDownloadHistory() {
+    UpdateCenter.clearDownloadHistory(this);
+    toast("다운로드 기록을 지웠습니다");
+    render();
+  }
+
   /**
    * v0.5.1/v0.5.2: [진단 복사]·[진단 공유]가 함께 쓰는 진단 본문 — 마지막 확인 결과(성공/실패·소요 시간 ms·사유)·
    * 최신 버전·APK 크기·받아 둔 업데이트·설치 서명 키·확인 기록 3줄(필터와 무관하게 전체, 오류 사유·소요 시간 포함).
@@ -11126,13 +11162,20 @@ public final class MainActivity extends Activity {
     for (UpdateHistory.Record rec : histRecords) {
       histLines.add(UpdateHistory.line(rec, formatCheckTime(rec.atMs)));
     }
+    // v0.5.9: 최근 다운로드 결과 3건(성공·취소·실패 — 시각·파일·사유)도 같은 보고서에 넣는다.
+    List<String> dlLines = new ArrayList<>();
+    for (DownloadHistory.Record dlRec : UpdateCenter.downloadHistory(this)) {
+      if (dlLines.size() >= DownloadHistory.MAX_RECORDS) break;
+      dlLines.add(DownloadHistory.line(dlRec, formatCheckTime(dlRec.atMs)));
+    }
     // v0.5.6: 건수 배지(전체·성공·실패)와 최근 성공률 요약을 [진단 복사]·[진단 공유] 본문에 함께 넣는다.
     String report = UpdateHistory.diagnostics(cur,
         UpdateHistory.environmentLine(Build.VERSION.RELEASE, UpdateCenter.currentVersionCode(this),
             Locale.getDefault().toLanguageTag()),
         lastLine, latestLine, apkSizeLine, pendingLine, fp, histLines,
         UpdateHistory.historySummary(histRecords),
-        UpdateHistory.cancelElapsedText(UpdateCenter.lastCancelMs(this)));
+        UpdateHistory.cancelElapsedText(UpdateCenter.lastCancelMs(this)),
+        dlLines);
     return report;
   }
 
@@ -11307,10 +11350,10 @@ public final class MainActivity extends Activity {
         (done, total) -> {
           main.post(() -> {
             // v0.5.8: [다운로드 취소]를 누른 뒤에는 결과가 올 때까지 진행률 콜백을 무시한다(진행률 동결).
+            // v0.5.9: 진행률 스냅샷은 UpdateCenter가 화면과 무관하게 갱신한다 — 화면은 같은 스냅샷을 읽는다.
             if (!alive()) return;
-            final String line = UpdateProgress.busyLineFor(updateCancelRequested, done, total);
             if (updateCancelRequested) return;
-            updateBusyText = line;
+            updateBusyText = UpdateCenter.downloadProgressText();
             if (updateBusyView != null) updateBusyView.setText(updateBusyText);
           });
         });
@@ -11324,8 +11367,18 @@ public final class MainActivity extends Activity {
       @Override
       public void onRetry(int retry, int totalRetries) {
         // v0.5.8: 취소 중에는 재시도 안내도 진행률 갱신도 "취소하는 중…"을 덮지 않는다.
+        // v0.5.9: 재시도 번호도 UpdateCenter 진행률 스냅샷에서 읽는다(재생성 뒤에도 이어 표시).
         if (!alive() || updateCancelRequested) return;
-        updateBusyText = UpdateProgress.retryLine(retry, totalRetries);
+        updateBusyText = UpdateCenter.downloadProgressText();
+        if (updateBusyView != null) updateBusyView.setText(updateBusyText);
+      }
+
+      @Override
+      public void onDownloadProgress(long bytesRead, long totalBytes) {
+        // v0.5.9: 진행률 스냅샷(UpdateCenter)을 읽어 진행 줄만 제자리에서 바꾼다 — 화면이 재생성돼
+        // adopt된 새 화면도 이 콜백으로 계속 진행률·재시도 번호를 이어 받는다.
+        if (!alive() || updateCancelRequested) return;
+        updateBusyText = UpdateCenter.downloadProgressText();
         if (updateBusyView != null) updateBusyView.setText(updateBusyText);
       }
 

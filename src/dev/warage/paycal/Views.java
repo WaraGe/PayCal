@@ -1156,7 +1156,16 @@ final class Views {
     }
   }
 
-  /** Collapsible section; its open/closed state is remembered under the given key. */
+  /**
+   * Collapsible section; its open/closed state is remembered under the given key.
+   *
+   * <p>v0.5.9 (UI bug fix — SmoothOS v0.5.3 · PadCTS v1.3.14 parity): the WHOLE header row — the
+   * title, the empty space and the chevron down to its bottom edge — is one clickable, focusable
+   * row at least 48 dp tall. The chevron ImageView sits centred inside its own 48 dp box and is
+   * never clickable, focusable or read by TalkBack, so it cannot swallow a tap: tapping just
+   * below the arrow used to feel dead and users had to hit the text. A tap anywhere on the row
+   * toggles the section; only a separate help button (its own sibling) keeps its own click.
+   */
   static LinearLayout disclosure(
       LinearLayout parent, String title, String key, boolean openByDefault) {
     Context c = parent.getContext();
@@ -1166,6 +1175,8 @@ final class Views {
     LinearLayout row = new LinearLayout(c);
     row.setGravity(Gravity.CENTER_VERTICAL);
     row.setMinimumHeight(dp(c, UiTokens.MIN_TOUCH_DP));
+    row.setClickable(true);
+    row.setFocusable(true);
     row.setBackground(
         new RippleDrawable(
             ColorStateList.valueOf(color(c, R.color.op_outline)),
@@ -1178,7 +1189,17 @@ final class Views {
     label.setTextColor(color(c, R.color.op_primary));
     row.addView(label, new LinearLayout.LayoutParams(0, -2, 1));
     ImageView chevron = icon(c, R.drawable.op_ic_expand_more, color(c, R.color.op_primary), 24);
-    row.addView(chevron);
+    chevron.setClickable(false);
+    chevron.setFocusable(false);
+    chevron.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO);
+    // 48 dp touch box around the 24 dp arrow: the row's height is at least 48 dp everywhere, so a
+    // tap on the lower half of the arrow box still lands on the row's own click listener.
+    FrameLayout arrowBox = new FrameLayout(c);
+    arrowBox.setClickable(false);
+    arrowBox.setFocusable(false);
+    arrowBox.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO);
+    arrowBox.addView(chevron, new FrameLayout.LayoutParams(dp(c, 24), dp(c, 24), Gravity.CENTER));
+    row.addView(arrowBox, new LinearLayout.LayoutParams(dp(c, UiTokens.MIN_TOUCH_DP), dp(c, UiTokens.MIN_TOUCH_DP)));
     LinearLayout content = new LinearLayout(c);
     content.setOrientation(LinearLayout.VERTICAL);
     // v0.5.4: getAll() 한 번의 가드된 스냅샷 + 허용 목록 기반 Boolean 읽기(손상 값은 기본값으로).

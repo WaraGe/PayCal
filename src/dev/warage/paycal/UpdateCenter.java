@@ -51,6 +51,8 @@ final class UpdateCenter {
   static final String KEY_LAST_ELAPSED = "last_elapsed_ms";
   /** v0.5.8: 마지막 [다운로드 취소] 소요 시간(ms) — 진단 본문의 '다운로드 취소' 줄에 쓴다. */
   static final String KEY_LAST_CANCEL_MS = "last_cancel_ms";
+  /** v0.5.9: 최근 다운로드 결과 3건(성공·취소·실패 — 시각·파일·사유) — DownloadHistory가 만든 JSON 배열. */
+  static final String KEY_DOWNLOAD_HISTORY = "download_history";
   /** [나중에] snoozes the automatic prompt for the same version for SNOOZE_MS (not forever). */
   static final String KEY_SNOOZE_VERSION = "snooze_version";
   static final String KEY_SNOOZE_UNTIL = "snooze_until_ms";
@@ -102,6 +104,28 @@ final class UpdateCenter {
   /** v0.5.8: 이번 프로세스에서 취소를 한 번이라도 기록했는지 — 0ms도 저장값보다 우선한다. */
   private static volatile boolean lastCancelRecorded;
   /**
+   * v0.5.9 (PadCTS v1.3.13 · PadFont v1.3.11 패리티): 화면과 무관한 변경 불가 진행률 스냅샷.
+   * 워커(또는 메인)가 통째로 새 인스턴스로 바꾸고 UI는 읽기만 하므로, 화면이 재생성돼도 adopt된 새
+   * 화면이 마지막 진행률(%)·재시도 번호를 이어 보여 줄 수 있다. volatile 참조 하나라 retry·done·total이
+   * 서로 섞인 상태가 보이지 않는다.
+   */
+  private static final class DownloadProgress {
+    final long done;
+    final long total;
+    final int retry;
+    final int retryMax;
+
+    DownloadProgress(long done, long total, int retry, int retryMax) {
+      this.done = done;
+      this.total = total;
+      this.retry = retry;
+      this.retryMax = retryMax;
+    }
+  }
+
+  private static volatile DownloadProgress downloadProgress =
+      new DownloadProgress(0L, -1L, 0, 0);
+  /**
    * v1.1.6/v1.1.7: one release check at a time, with the same callback handover as the download. A
    * screen recreated while a manual check ran used to lose the busy state, the guard and the
    * result (dialog / error) because the result was posted to the destroyed activity's callback.
@@ -128,6 +152,14 @@ final class UpdateCenter {
      * A default so existing one-method callbacks keep working.
      */
     default void onRetry(int retry, int totalRetries) {}
+
+    /**
+     * v0.5.9: called on the main thread with throttled download progress — bytes written so far
+     * and the Content-Length total (≤0 when the response declared none). Delivered to whichever
+     * screen currently owns the download callback (a recreated screen adopted it), so the progress
+     * line keeps moving after recreation instead of freezing at the recreated snapshot.
+     */
+    default void onDownloadProgress(long bytesRead, long totalBytes) {}
   }
 
   /** v0.5.8: true from [다운로드 취소] until the worker finishes — progress stays frozen as "취소하는 중…". */
@@ -167,6 +199,87 @@ final class UpdateCenter {
   static long lastCancelMs(Context c) {
     if (lastCancelRecorded) return UpdateHistory.cleanElapsed(lastCancelElapsedMs);
     return UpdateHistory.cleanElapsed(num(c, KEY_LAST_CANCEL_MS, 0L));
+  }
+
+  /** v0.5.9: 새 다운로드 시작 — 진행률 스냅샷을 0바이트·전체 크기 모름·재시도 0으로 되돌린다. */
+  static void resetDownloadProgress() {
+    downloadProgress = new DownloadProgress(0L, -1L, 0, 0);
+  }
+
+  /** v0.5.9: 받은 양·전체 크기를 스냅샷에 기록한다(재시도 번호는 그대로 둔다). */
+  static void noteDownloadProgress(long done, long total) {
+    DownloadProgress p = downloadProgress;
+    long d = Math.max(0L, done);
+    long t = total > 0L ? total : -1L;
+    downloadProgress = new DownloadProgress(d, t, p.retry, p.retryMax);
+  }
+
+  /** v0.5.9: 재시도 시작 전 — 받은 양을 0으로 되돌리고 재시도 번호(retry/total)를 기억한다. */
+  static void noteDownloadRetry(int retry, int totalRetries) {
+    int tries = Math.max(1, totalRetries);
+    int r = Math.max(1, Math.min(retry, tries));
+    downloadProgress = new DownloadProgress(0L, -1L, r, tries);
+  }
+
+  /**
+   * v0.5.9: UPDATE 카드 진행 줄 — 취소 중이면 "취소하는 중…", 아니면 스냅샷의 진행률·재시도 번호를
+   * {@link UpdateProgress#progressLine}으로 만든다. 화면이 재생성돼도 이 값을 그대로 읽어 이어 보여 준다.
+   */
+  static String downloadProgressText() {
+    DownloadProgress p = downloadProgress;
+    return UpdateProgress.progressLine(downloadCanceling, p.retry, p.retryMax, p.done, p.total);
+  }
+
+  /** v0.5.9: 최근 다운로드 결과(성공·취소·실패 — 시각·파일·사유) 최대 3건, 최신 순. 손상 값은 빈 목록. */
+  static List<DownloadHistory.Record> downloadHistory(Context c) {
+    return DownloadHistory.parse(str(c, KEY_DOWNLOAD_HISTORY, ""));
+  }
+
+  /** v0.5.9: 최근 다운로드 기록만 지운다(받아 둔 업데이트·확인 기록·취소 ms는 그대로). 손상 prefs 가드. */
+  static void clearDownloadHistory(Context c) {
+    try {
+      prefs(c).edit().remove(KEY_DOWNLOAD_HISTORY).apply();
+    } catch (RuntimeException ignored) {
+    }
+  }
+
+  /**
+   * v0.5.9: 진행률 갱신을 지금 다운로드 콜백을 소유한 화면(재생성된 새 화면이면 adopt된 화면)으로
+   * 메인 스레드에서 보낸다. 원래 화면의 진행 리스너는 재생성 뒤 alive()가 false라 더 이상 UI를 못
+   * 그리므로, 스냅샷과 함께 이 경로로 새 화면에 계속 전달한다. 메인 루퍼 게시 실패는 무시.
+   */
+  private static void deliverProgress(final long bytesRead, final long totalBytes) {
+    try {
+      MAIN.post(
+          new Runnable() {
+            @Override
+            public void run() {
+              DownloadCallback target = DOWNLOAD.peek();
+              if (target != null) target.onDownloadProgress(bytesRead, totalBytes);
+            }
+          });
+    } catch (RuntimeException ignored) {
+    }
+  }
+
+  /**
+   * v0.5.9: 다운로드 결과를 최근 3건 구조화 이력에 한 번만 저장한다(성공·취소·실패 — 시각·파일·사유).
+   * 워커 스레드에서 결과 전달 직전에 불리므로 화면이 재생성돼 adopt된 새 화면으로 결과가 가도 이력은
+   * 남는다. 손상된 prefs·쓰기 실패는 다운로드 결과를 뒤집지 않는다.
+   */
+  private static void recordDownloadOutcome(
+      Context app, boolean ok, String file, String reasonKey, String detail) {
+    if (app == null) return;
+    try {
+      SharedPreferences sp = prefs(app);
+      String result = DownloadHistory.resultCode(ok, reasonKey, detail);
+      if (result.isEmpty()) return;
+      String raw = SafePrefs.getString(sp.getAll(), KEY_DOWNLOAD_HISTORY, "");
+      String next = DownloadHistory.append(raw, result, System.currentTimeMillis(),
+          file == null ? "" : file, detail == null ? "" : detail);
+      sp.edit().putString(KEY_DOWNLOAD_HISTORY, next).apply();
+    } catch (RuntimeException ignored) {
+    }
   }
 
   /** True while a download+verify is running in this process (v1.1.5). */
@@ -696,7 +809,20 @@ final class UpdateCenter {
       DOWNLOAD.adopt(cb);
       return;
     }
+    // v0.5.9: 진행률 스냅샷은 화면과 무관하게 UpdateCenter가 먼저 갱신한다 — 화면이 재생성돼도
+    // adopt된 새 화면이 마지막 진행률(%)을 이어 보여 줄 수 있다. 원래 리스너(null 가능)에게도 그대로 전달.
+    final AppUpdater.ProgressListener progressSnapshot =
+        new AppUpdater.ProgressListener() {
+          @Override
+          public void onProgress(long done, long total) {
+            noteDownloadProgress(done, total);
+            deliverProgress(done, total);
+            if (progress != null) progress.onProgress(done, total);
+          }
+        };
     // v0.5.7: a new download starts uncancelled. The worker thread reference is set inside run().
+    // v0.5.9: 새 다운로드는 0바이트·재시도 0에서 시작한다(지난 다운로드의 100%가 남지 않게).
+    resetDownloadProgress();
     downloadCancelRequested = false;
     downloadCanceling = false;
     cancelRequestedNanos = 0L;
@@ -757,7 +883,9 @@ final class UpdateCenter {
                     // v0.5.6: .part에 받아 크기·SHA-256·APK 구조를 확인한 뒤에만 이름을 바꾼다(실패·성공 뒤 .part 없음).
                     // v0.5.7: 재시도 대기 전에 "다시 시도 1/2"를 지금 화면의 콜백에 알려 준다(어느 화면이든 adopt된 콜백).
                     AppUpdater.downloadVerified(apk.url, UpdateProvider.updatesDir(app), fileName,
-                        expected, expectedSize, progress, (retry, totalRetries) -> {
+                        expected, expectedSize, progressSnapshot, (retry, totalRetries) -> {
+                          // v0.5.9: 재시도 번호도 스냅샷에 남겨 progressLine이 "다시 시도 1/2 · …"로 이어 보여 준다.
+                          noteDownloadRetry(retry, totalRetries);
                           final DownloadCallback running = DOWNLOAD.peek();
                           if (running == null) return;
                           try {
@@ -814,6 +942,9 @@ final class UpdateCenter {
               downloadCancelRequested = false;
               downloadCanceling = false;
             }
+            // v0.5.9: 다운로드 결과(성공·취소·실패 — 시각·파일·사유)를 최근 3건 구조화 이력으로 남긴다.
+            // 결과 전달 직전에 워커에서 한 번만 기록해 화면 재생성과 무관하게 이력이 남는다.
+            recordDownloadOutcome(app, ok, outFile, reasonKey, detail);
             deliver(cb, ok, outFile, sha, reasonKey, detail);
           }
         });
@@ -824,6 +955,7 @@ final class UpdateCenter {
       downloadCanceling = false;
       downloadThread = null;
       final String msg = e.getMessage() == null ? e.getClass().getSimpleName() : e.getMessage();
+      recordDownloadOutcome(app, false, null, "update_download_failed", msg);
       deliver(cb, false, null, null, "update_download_failed", msg);
     }
   }

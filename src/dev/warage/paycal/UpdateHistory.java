@@ -364,6 +364,44 @@ public final class UpdateHistory {
       List<String> historyLines,
       String historySummary,
       String cancelElapsed) {
+    return buildDiagnostics(appVersion, envLine, lastLine, latestLine, apkSizeLine, pendingLine,
+        installedFp, historyLines, historySummary, cancelElapsed, null);
+  }
+
+  /**
+   * v0.5.9: 최근 구조화 다운로드 기록({@link DownloadHistory}, 최대 3줄)을 {@code 다운로드 기록 (최근 N건):}
+   * 제목으로 넣는 진단 본문 — {@code 다운로드 취소} 줄 뒤·{@code 설치 서명 키} 앞에 둔다. 각 줄은 정제·토큰
+   * 마스킹·200자 상한이고 전체 보고서는 {@link #MAX_REPORT_CHARS} 상한. null·빈 목록은 아무것도 넣지 않는다
+   * (10인자 결과와 같다).
+   */
+  public static String diagnostics(
+      String appVersion,
+      String envLine,
+      String lastLine,
+      String latestLine,
+      String apkSizeLine,
+      String pendingLine,
+      String installedFp,
+      List<String> historyLines,
+      String historySummary,
+      String cancelElapsed,
+      List<String> downloadLines) {
+    return buildDiagnostics(appVersion, envLine, lastLine, latestLine, apkSizeLine, pendingLine,
+        installedFp, historyLines, historySummary, cancelElapsed, downloadLines);
+  }
+
+  private static String buildDiagnostics(
+      String appVersion,
+      String envLine,
+      String lastLine,
+      String latestLine,
+      String apkSizeLine,
+      String pendingLine,
+      String installedFp,
+      List<String> historyLines,
+      String historySummary,
+      String cancelElapsed,
+      List<String> downloadLines) {
     StringBuilder sb = new StringBuilder();
     sb.append("[PayCal 업데이트 진단]");
     appendReportLine(sb, "앱", appVersion);
@@ -373,6 +411,7 @@ public final class UpdateHistory {
     appendReportLine(sb, "APK 크기", apkSizeLine);
     appendReportLine(sb, "받아 둔 업데이트", pendingLine);
     appendReportLine(sb, "다운로드 취소", cancelElapsed);
+    appendDownloadLines(sb, downloadLines);
     appendReportLine(sb, "설치 서명 키", installedFp);
     appendReportLine(sb, "확인 요약", historySummary);
     if (historyLines != null && !historyLines.isEmpty()) {
@@ -393,6 +432,24 @@ public final class UpdateHistory {
     return clipReport(sb.toString());
   }
 
+  /** v0.5.9: 최근 다운로드 기록 줄을 제목 아래 최대 3줄(정제·토큰 마스킹)로 붙인다. */
+  private static void appendDownloadLines(StringBuilder sb, List<String> downloadLines) {
+    if (downloadLines == null || downloadLines.isEmpty()) return;
+    int shown = 0;
+    StringBuilder dl = new StringBuilder();
+    for (String h : downloadLines) {
+      if (shown >= DownloadHistory.MAX_RECORDS) break;
+      String clean = cleanLine(h);
+      if (clean.isEmpty()) continue;
+      if (dl.length() > 0) dl.append('\n');
+      dl.append("\u2022 ").append(clean);
+      shown++;
+    }
+    if (shown > 0) {
+      sb.append('\n').append("다운로드 기록 (최근 ").append(shown).append("건):\n").append(dl);
+    }
+  }
+
   private static void appendReportLine(StringBuilder sb, String label, String value) {
     String clean = cleanLine(value);
     if (clean.isEmpty()) return;
@@ -409,14 +466,25 @@ public final class UpdateHistory {
    * v0.5.8 교차 패치(PadFont v1.3.10): 값의 최소 길이는 1자({1,}) — 예전에는 4자 미만 값을 건너뛰어
    * {@code X-Api-Key: ab}·{@code X-Auth-Token: z}가 그대로 노출됐다. 이미 가린 {@code ***}도 같은 모양으로
    * 다시 가려 멱등성을 지킨다.
+   * v0.5.9 교차 패치(PadCTS v1.3.14 · PadFont v1.3.11): GitHub 토큰 규칙이 먼저 {@code ghp_***}로 가린
+   * 헤더 값({@code Authorization: Bearer ghp_…})을, 이 규칙이 {@code ghp_}까지만 값으로 보고 이어서
+   * 별표를 또 가려 {@code Bearer ******}로 이중 마스킹했다. 이제 접두어+별표({@code ghp_***})나 여러 개의
+   * 별표({@code ******})를 값 하나로 삼켜 정규형 {@code Bearer ***} 하나로 모은다.
    */
   private static final Pattern AUTH_HEADER =
       Pattern.compile(
           "(?i)\\b((?:proxy-)?authorization\\s*[:=]\\s*|(?:x-api-key|x-auth-token)\\s*[:=]\\s*)"
-              + "(?:(bearer|token|basic)\\s+)?(?:[A-Za-z0-9._~+/=-]{1,}|\\*{3})");
-  /** 홀로 나온 "Bearer <토큰>" (이미 가린 "Bearer ***"는 그대로). */
+              + "(?:(bearer|token|basic)\\s+)?"
+              + "(?:[A-Za-z0-9._~+/=-]+\\*{3,}|[A-Za-z0-9._~+/=-]{1,}|\\*{3,})");
+  /**
+   * 홀로 나온 "Bearer <토큰>" (이미 가린 "Bearer ***"는 그대로).
+   * v0.5.9: 접두어+별표({@code ghp_***})와 이전 버전이 남긴 여러 별표({@code ******})도 {@code Bearer ***}로 모은다.
+   */
   private static final Pattern BEARER =
-      Pattern.compile("(?i)\\b(bearer)\\s+(?:[A-Za-z0-9._~+/=-]{8,}|\\*{3})");
+      Pattern.compile(
+          "(?i)\\b(bearer)\\s+"
+              + "(?:[A-Za-z0-9._~+/=-]{8,}\\*{3,}|[A-Za-z0-9._~+/=-]{8,}"
+              + "|[A-Za-z0-9._~+/=-]+\\*{3,}|\\*{3,})");
   /** URL 자격 증명: https://user:pass@host → https://***@host. */
   private static final Pattern URL_USERINFO =
       Pattern.compile("(?i)\\b(https?://)[^/\\s:@]+:[^/\\s@]+@");

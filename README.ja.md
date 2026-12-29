@@ -8,7 +8,11 @@
 
 カレンダーに勤務時間を記録し、韓国での給与・手当・控除額・手取りの目安を勤務先ごとに確認できます。
 
-現在のバージョン：**v0.5.8**（`versionCode 58`）· パッケージ `dev.warage.paycal` · ライセンス GPL-3.0-only
+現在のバージョン：**v0.5.9**（`versionCode 59`）· パッケージ `dev.warage.paycal` · ライセンス GPL-3.0-only
+
+**v0.5.9 の新機能**：セクション見出し横の素の `?` ヘルプ切替を**線画の円形 `ⓘ` 情報アイコン**（24dp・48dp タッチ、開くと閉じる `×`＋強調色）に変更しました。アコーディオンのヘッダーは**タイトル・余白・シェブロンとその下まで、ヘッダー行のどこをタップしても開閉**し、シェブロン画像はクリック・フォーカス・TalkBack の対象外です。更新ダウンロードの**進行率と再試行番号を不変の `UpdateCenter` スナップショット**に置き、画面が再生成されても引き続き表示します。直近の**ダウンロード結果 3 件**（成功・キャンセル・失敗 — 時刻・ファイル・理由）を保存し、UPDATE カードと診断に `다운로드 기록 (최근 3건)` として表示、`[다운로드 기록 지우기]` で消去できます。`Authorization: Bearer ghp_…` が `Bearer ******` に二重マスクされていた不具合を正規形 `Bearer ***` に修正しました。新しい権限 0 個（権限 2 個維持）・単色 `#FFFFFF`/`#000000` キャンバス・クリスタルガラスタブバーはそのままです。
+
+**v0.5.9 追加**：クロスパッチ — SmoothOS v0.5.3 · PadCTS v1.3.14 · PadFont v1.3.11 の `ⓘ` アイコン・アコーディオン全体行タップ・進行率スナップショット・ダウンロード履歴・`Bearer ***` 正規化を反映。監査修正 — 進行率コールバックが adopt された新画面（`onDownloadProgress`）へ届き続け、`DownloadHistory` は破損・型不一致の記録を安全に拒否し、理由とファイル名のトークンをマスクします。
 
 **v0.5.8 の新機能**：確認履歴に**失敗が 2 件以上**あるとき、各失敗行の下に分類ごとの**次の行動**キャプション（`次の行動: …` — オフライン・HTTP 403・タイムアウトは既存の案内、その他の失敗は `일시적인 오류일 수 있어요. 잠시 뒤 [업데이트 확인]을 다시 눌러 주세요.`）を表示し、失敗詳細ダイアログもすべての失敗に次の行動を示します。**[ダウンロードをキャンセル]** を押したあとは結果が届くまで進行率を止め、**취소하는 중…** 状態を維持し、キャンセル所要時間（ms）を結果案内と診断（`다운로드 취소: 124ms`）に残します。キャンセル押下時点ですでにダウンロード・検証が終わっていた場合はインストール画面を自動で開かず、受信済み APK を残します。トークンマスキングは `AUTH_HEADER` の値を 1 文字から隠し（`X-Api-Key: ab` → `***`）、履歴が空でも記憶したフィルターを消しません。進行率のスロットルは単調クロックに変更。新しい権限 0 個（権限 2 個維持）・単色 `#FFFFFF`/`#000000` キャンバス・クリスタルガラスタブバーはそのままです。
 
@@ -26,8 +30,8 @@
 
 <div align="left">
 
-- リリース：<https://github.com/WaraGe/PayCal/releases/latest> — `PayCal-0.5.8.apk` と `PayCal-0.5.8.apk.sha256`
-- リリースノート：[docs/releases/v0.5.8.md](docs/releases/v0.5.8.md)
+- リリース：<https://github.com/WaraGe/PayCal/releases/latest> — `PayCal-0.5.9.apk` と `PayCal-0.5.9.apk.sha256`
+- リリースノート：[docs/releases/v0.5.9.md](docs/releases/v0.5.9.md)
 - インストール前に SHA-256 を確認してください。署名：APK Signature Scheme v3 のみ（minSdk 28）。
 
 </div>
@@ -117,7 +121,7 @@ set -a; . /workspace/paycal-keystore/keystore.env; set +a
 apksigner sign --ks "$PAYCAL_KEYSTORE" --ks-type JKS --ks-key-alias "$PAYCAL_KEY_ALIAS" \
   --ks-pass env:PAYCAL_STORE_PASS --key-pass env:PAYCAL_KEY_PASS \
   --v1-signing-enabled false --v2-signing-enabled false --v3-signing-enabled true \
-  --min-sdk-version 28 --out PayCal-0.5.8.apk paycal-unsigned.apk
+  --min-sdk-version 28 --out PayCal-0.5.9.apk paycal-unsigned.apk
 ```
 
 </div>

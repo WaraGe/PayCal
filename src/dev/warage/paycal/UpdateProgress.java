@@ -102,6 +102,35 @@ public final class UpdateProgress {
     return canceling ? cancelLine() : busyLine(done, total);
   }
 
+  /** v0.5.9: 다운로드가 막 시작돼 받은 양·전체 크기를 아직 모를 때의 진행 줄. */
+  public static final String DOWNLOADING_TEXT = "업데이트 내려받는 중…";
+
+  /**
+   * v0.5.9 (PadCTS v1.3.13 · PadFont v1.3.11 패리티): 화면과 무관한 다운로드 진행 스냅샷 값
+   * ({@code retry}/{@code totalRetries}·{@code done}/{@code total})에서 진행 줄을 만든다.
+   *
+   * <ul>
+   *   <li>취소 중({@code canceling})이면 진행률 대신 {@link #cancelLine()} 고정.</li>
+   *   <li>아직 아무것도 받지 않았고 전체 크기도 모르면 {@link #DOWNLOADING_TEXT}(재시도 안내만 붙는다).</li>
+   *   <li>재시도 중({@code retry > 0})이면 {@code 다시 시도 r/total · } 접두어를 진행 줄 앞에 붙여
+   *       화면이 재생성돼도 재시도 번호가 진행률과 함께 이어진다.</li>
+   * </ul>
+   *
+   * 재시도 번호는 1..total(최대) 범위로 보정하고(0·음수·범위 밖), 전체 크기를 모르면 받은 용량만
+   * 보여 준다. 절대 던지지 않는다.
+   */
+  public static String progressLine(boolean canceling, int retry, int totalRetries, long done, long total) {
+    if (canceling) return cancelLine();
+    int tries = Math.max(1, totalRetries);
+    int r = retry <= 0 ? 0 : Math.min(retry, tries);
+    String body;
+    if (isDeterminate(total)) body = busyLine(done, total);
+    else if (done > 0L) body = busyLine(done, total);
+    else body = DOWNLOADING_TEXT;
+    if (r > 0) return "다시 시도 " + r + "/" + tries + " · " + body;
+    return body;
+  }
+
   /**
    * v0.5.7: 재시도 대기("다시 시도 1/2") 안내 — PadFont v1.3.9 패리티. {@code retry}는 1부터
    * {@code totalRetries}(최대 시도 - 1)까지이고, 범위 밖 값은 1 / 1로 보정해 빈 문구를 만들지 않는다.

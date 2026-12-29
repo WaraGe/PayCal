@@ -8,7 +8,11 @@
 
 <img src="docs/icon.png" width="120" alt="PayCal 아이콘">
 
-현재 버전: **v0.5.8** (`versionCode 58`) · 패키지 `dev.warage.paycal` · 라이선스 GPL-3.0-only
+현재 버전: **v0.5.9** (`versionCode 59`) · 패키지 `dev.warage.paycal` · 라이선스 GPL-3.0-only
+
+**v0.5.9 새 기능**: 섹션·아코디언 제목 옆의 맨 글자 `?` 도움말 토글을 **선형 원형 `ⓘ` 정보 아이콘**(24dp, 48dp 터치, 열면 닫기 `×` + 강조 색)으로 바꿨습니다. 아코디언 헤더는 **제목·빈 공간·화살표와 그 아래까지 헤더 행 어디를 눌러도 펼쳐지고 접히며**, 셰브런 이미지는 클릭·포커스·TalkBack 대상이 아닙니다. 업데이트 다운로드 **진행률·재시도 번호를 변경 불가 `UpdateCenter` 스냅샷**에 두어 화면이 재생성돼도 이어서 표시하고, 최근 **다운로드 결과 3건**(성공·취소·실패 — 시각·파일·사유)을 저장해 UPDATE 카드와 진단에 `다운로드 기록 (최근 3건)`으로 보여 주며 `[다운로드 기록 지우기]`로 지웁니다. `Authorization: Bearer ghp_…` 헤더가 `Bearer ******`로 이중 마스킹되던 버그를 정규형 `Bearer ***`로 고쳤습니다. 새 권한 0개(권한 2개 유지)·단색 `#FFFFFF`/`#000000` 배경·선명한 크리스탈 유리 하단바는 그대로입니다.
+
+**v0.5.9 추가**: 교차 패치 — SmoothOS v0.5.3·PadCTS v1.3.14·PadFont v1.3.11의 `ⓘ` 아이콘·아코디언 전체 행 탭·진행률 스냅샷·다운로드 기록·`Bearer ***` 정규화를 반영했습니다. 감사 수정 — 진행률 콜백이 adopt된 새 화면(`onDownloadProgress`)으로 계속 전달되고, `DownloadHistory`는 손상·타입 불일치 기록을 안전하게 거부하며 사유·파일의 토큰을 마스킹합니다.
 
 **v0.5.8 새 기능**: 확인 기록에 실패가 **2건 이상**이면 각 실패 줄 아래에 해당 분류의 **다음 행동** caption(`다음 행동: …` — 오프라인·HTTP 403·시간 초과는 기존 안내 문장, 그 밖의 실패는 `일시적인 오류일 수 있어요. 잠시 뒤 [업데이트 확인]을 다시 눌러 주세요.`)을 보여 주고, 실패 상세 다이얼로그도 모든 실패에 다음 행동을 안내합니다. **[다운로드 취소]**를 누른 뒤에는 결과가 올 때까지 진행률을 멈추고 **취소하는 중…** 상태를 유지하며, 취소 소요 시간(`ms`)을 결과 안내와 진단(`다운로드 취소: 124ms`)에 남깁니다. 취소를 눌렀지만 이미 다운로드·검증이 끝난 경우에는 설치 화면을 자동으로 열지 않고 받아 둔 APK를 남깁니다. 토큰 마스킹은 `AUTH_HEADER` 값을 1자부터 가리고(`X-Api-Key: ab` → `***`), 기록이 비어 있을 때도 기억한 필터를 지우지 않습니다. 진행률 스로틀은 단조 시계로 바꿨고, 새 권한 0개(권한 2개 유지)·단색 `#FFFFFF`/`#000000` 배경·선명한 크리스탈 유리 하단바는 그대로입니다.
 
@@ -26,8 +30,8 @@
 
 <div align="left">
 
-- 릴리스: <https://github.com/WaraGe/PayCal/releases/latest> — `PayCal-0.5.8.apk` 와 `PayCal-0.5.8.apk.sha256`
-- 릴리스 노트: [docs/releases/v0.5.8.md](docs/releases/v0.5.8.md)
+- 릴리스: <https://github.com/WaraGe/PayCal/releases/latest> — `PayCal-0.5.9.apk` 와 `PayCal-0.5.9.apk.sha256`
+- 릴리스 노트: [docs/releases/v0.5.9.md](docs/releases/v0.5.9.md)
 - SHA-256 확인 후 설치하세요. 서명: APK Signature Scheme v3 전용(minSdk 28).
 - 앱 안 `[근무지 · 설정] → 앱 업데이트`에서 새 버전을 확인할 수 있습니다(GitHub `WaraGe/PayCal`, SHA-256 검증 후 설치 화면).
 
@@ -130,7 +134,7 @@ set -a; . /workspace/paycal-keystore/keystore.env; set +a
 apksigner sign --ks "$PAYCAL_KEYSTORE" --ks-type JKS --ks-key-alias "$PAYCAL_KEY_ALIAS" \
   --ks-pass env:PAYCAL_STORE_PASS --key-pass env:PAYCAL_KEY_PASS \
   --v1-signing-enabled false --v2-signing-enabled false --v3-signing-enabled true \
-  --min-sdk-version 28 --out PayCal-0.5.8.apk paycal-unsigned.apk
+  --min-sdk-version 28 --out PayCal-0.5.9.apk paycal-unsigned.apk
 ```
 
 </div>

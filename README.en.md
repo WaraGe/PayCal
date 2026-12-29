@@ -8,7 +8,11 @@
 
 Record shifts on a calendar to estimate wages, allowances, deductions and take-home pay for each workplace in South Korea.
 
-Current version: **v0.5.8** (`versionCode 58`) · package `dev.warage.paycal` · license GPL-3.0-only
+Current version: **v0.5.9** (`versionCode 59`) · package `dev.warage.paycal` · license GPL-3.0-only
+
+**New in v0.5.9**: The bare `?` help toggle beside section titles is now a **clean outlined circular `ⓘ` info icon** (24dp, 48dp touch, turning into a close `×` with an emphasis colour while open). An accordion header row toggles when you tap **anywhere — the title, empty space, or the chevron and the area below it**; the chevron image is never clickable, focusable or read by TalkBack. Update download **progress and retry number now live in an immutable `UpdateCenter` snapshot**, so they carry over a screen recreation, and the last **three download outcomes** (success · cancel · failure — time, file, reason) are stored as `다운로드 기록 (최근 3건)` on the UPDATE card and in diagnostics, with `[다운로드 기록 지우기]`. A masked `Authorization: Bearer ghp_…` header no longer double-masks to `Bearer ******` — it normalises to `Bearer ***`. Zero new permissions (two kept), solid `#FFFFFF`/`#000000` canvas and the crystal glass tab bar stay the same.
+
+**Also in v0.5.9**: Cross patches — `ⓘ` icon, whole accordion header tap, progress snapshot, download history and `Bearer ***` normalisation from SmoothOS v0.5.3 · PadCTS v1.3.14 · PadFont v1.3.11. Audit fixes — progress callbacks keep reaching the adopted screen (`onDownloadProgress`), and `DownloadHistory` safely rejects damaged or wrong-typed records and token-masks reasons and file names.
 
 **New in v0.5.8**: When the check history has **two or more failures**, each failure row shows a per-class **Next step** caption (`Next step: …` — offline, HTTP 403 and timeout keep their existing guidance; other failures say `일시적인 오류일 수 있어요. 잠시 뒤 [업데이트 확인]을 다시 눌러 주세요.`), and the failure detail dialog gives a next step for every failure. After **[Cancel download]**, progress pauses and the card keeps **취소하는 중…** until the result arrives; the cancel elapsed time (ms) appears in the result notice and diagnostics (`다운로드 취소: 124ms`). If cancel arrives after the download and verification already finished, the install screen is not opened automatically and the verified APK stays. Token masking now covers `AUTH_HEADER` values from 1 character (`X-Api-Key: ab` → `***`), and an empty-history render keeps the remembered filter. Progress throttling now uses a monotonic clock; zero new permissions (two kept), solid `#FFFFFF`/`#000000` canvas and the crystal glass tab bar stay the same.
 
@@ -26,8 +30,8 @@ Current version: **v0.5.8** (`versionCode 58`) · package `dev.warage.paycal` ·
 
 <div align="left">
 
-- Releases: <https://github.com/WaraGe/PayCal/releases/latest> — `PayCal-0.5.8.apk` and `PayCal-0.5.8.apk.sha256`
-- Release notes: [docs/releases/v0.5.8.md](docs/releases/v0.5.8.md)
+- Releases: <https://github.com/WaraGe/PayCal/releases/latest> — `PayCal-0.5.9.apk` and `PayCal-0.5.9.apk.sha256`
+- Release notes: [docs/releases/v0.5.9.md](docs/releases/v0.5.9.md)
 - Verify SHA-256 before installing. Signature: APK Signature Scheme v3 only (minSdk 28).
 
 </div>
@@ -118,7 +122,7 @@ set -a; . /workspace/paycal-keystore/keystore.env; set +a
 apksigner sign --ks "$PAYCAL_KEYSTORE" --ks-type JKS --ks-key-alias "$PAYCAL_KEY_ALIAS" \
   --ks-pass env:PAYCAL_STORE_PASS --key-pass env:PAYCAL_KEY_PASS \
   --v1-signing-enabled false --v2-signing-enabled false --v3-signing-enabled true \
-  --min-sdk-version 28 --out PayCal-0.5.8.apk paycal-unsigned.apk
+  --min-sdk-version 28 --out PayCal-0.5.9.apk paycal-unsigned.apk
 ```
 
 </div>

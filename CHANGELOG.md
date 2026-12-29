@@ -1,5 +1,51 @@
 # PayCal — Changelog
 
+## v0.5.9 — 2026-12-29
+
+`versionCode 59`. **도움말 `?` → 선형 원형 `ⓘ` 아이콘 + 아코디언 헤더 전체 행 탭(화살표·하단 포함) + 다운로드 진행률·재시도 스냅샷(재생성 뒤에도 이어 표시) + 최근 다운로드 결과 3건 구조화 기록(성공·취소·실패 — 시각·파일·사유·진단 포함) + 교차 패치(`Authorization: Bearer ghp_…` 이중 마스킹 `Bearer ******` → `Bearer ***` 정규화) + 심층 감사 수정** — 섹션·아코디언 제목 옆 맨 글자 `?`를 선형 원형 `ⓘ` 정보 아이콘(24dp·48dp 터치·열면 닫기 `×`)으로 바꾸고, 헤더 행의 제목·빈 공간·화살표와 그 아래 어디를 눌러도 펼쳐지고 접히게 했습니다. 다운로드 진행률·재시도 번호는 `UpdateCenter`의 변경 불가 스냅샷에 두어 화면이 재생성돼도 이어 표시하며, 최근 다운로드 결과 3건을 UPDATE 카드와 진단 보고서에 넣습니다. 새 권한 0개(권한 2개 유지).
+
+### 1. 사용자 UI 지시 ① — `?` → 둥근 `ⓘ` 정보 아이콘 (`MainActivity`·`res/drawable`)
+- **`res/drawable/op_ic_info_outline.xml` · `op_ic_close.xml`**: 24dp 뷰포트 선형 벡터 — 1.6dp 원형 링 + 둥근 세로줄 + 점, 투명 채움(outline만), 열면 `×` 닫기 아이콘. 그라데이션·블러 0%.
+- **`MainActivity.section()`**: `TextView help` + `help.setText("?")`를 `ImageView help` + `op_ic_info_outline`으로 교체. 48dp 터치 상자(24dp 아이콘 + 12dp 여백), `op_text_secondary` 단색 틴트, 열면 `op_ic_close` + `op_text` 강조 + `setSelected(true)`, ripples, `contentDescription`/`tooltipText` `제목 + " 도움말 보기"` ↔ `" 도움말 접기"` 유지.
+- 테스트: `v059Audit` — 아이콘 리소스·48dp·`help.setText("?")` 부재·drawable 내용(선형·투명 채움·그라데이션 없음) 계약.
+
+### 2. 사용자 UI 지시 ② — 헤더 전체(화살표·하단 포함) 탭해 펼치기 (`Views.disclosure`·`MainActivity`)
+- **`Views.disclosure`**: 헤더 `row`에 `setClickable(true)`·`setFocusable(true)`·`minimumHeight 48dp`. 셰브런 `ImageView`는 `setClickable(false)`·`setFocusable(false)`·`IMPORTANT_FOR_ACCESSIBILITY_NO`로 탭을 가로채지 못하게 하고, 48dp `FrameLayout` 상자(`arrowBox`) 안 가운데에 24dp 아이콘을 둬 화살표 아래쪽 절반을 눌러도 행의 클릭 리스너가 받도록 했습니다. 제목·빈 공간·화살표·하단 어디를 눌러도 동일하게 토글되고, `ⓘ` 도움말 버튼만 별도 클릭을 유지합니다.
+- **`settingsGroupRow`·`calendarMonthTitleButton`·`buildMonthBand`**: 셰브런에 `setClickable(false)`·`setFocusable(false)`·`IMPORTANT_FOR_ACCESSIBILITY_NO` 추가(헤더 행/알약/띠 전체가 탭 대상).
+- 테스트: `v059Audit` — 소스 계약(행 클릭·셰브런 비클릭·48dp 상자·단일 클릭 리스너) + 360dp 1.15× 폭 예산.
+
+### 3. 다운로드 진행률·재시도 스냅샷 (`UpdateCenter`·`UpdateProgress`·`MainActivity`)
+- **`UpdateCenter.DownloadProgress`**: `done`·`total`·`retry`·`retryMax`가 모두 `final`인 변경 불가 스냅샷을 `volatile` 참조로 두고, `resetDownloadProgress()`·`noteDownloadProgress(done,total)`·`noteDownloadRetry(retry,total)`·`downloadProgressText()`를 추가했습니다(재시도 번호 1..total 보정, 진행률 0·음수·total≤0 정리).
+- **`UpdateProgress.progressLine(canceling, retry, totalRetries, done, total)`**: 취소 중 → `취소하는 중…`, 재시도 중 → `다시 시도 r/total · 업데이트 내려받는 중… 50% · 1.0 / 2.0 MB`(숫자 없으면 `다시 시도 1/2 · 업데이트 내려받는 중…`), 전체 크기 모름 → 받은 용량만. `DOWNLOADING_TEXT` = `업데이트 내려받는 중…`.
+- **`UpdateCenter.DownloadCallback.onDownloadProgress(bytesRead,totalBytes)`** 기본 메서드 + `deliverProgress()`: 진행률을 지금 콜백을 소유한 화면(재생성 뒤 adopt된 새 화면)으로 메인 스레드에서 보내 재생성 뒤에도 진행률이 계속 움직입니다.
+- **`MainActivity`**: `onCreate` adopt 복원·`startUpdateDownload` 진행 콜백·`onRetry`·`onDownloadProgress` 모두 `UpdateCenter.downloadProgressText()` 스냅샷을 읽어 표시합니다(취소 중 동결 유지).
+- 테스트: `v059Audit` — `progressLine` 경계(기본·재시도·취소·알 수 없는 크기·보정), 스냅샷 불변 소스 계약, 폭 예산.
+
+### 4. 최근 다운로드 결과 3건 구조화 기록 (`DownloadHistory`·`UpdateCenter`·`UpdateHistory`·`MainActivity`)
+- **`DownloadHistory.java`** (순수 Java): `Record(result, atMs, file, detail)` · 결과 코드 `ok`·`canceled`·`space`·`sha`·`failed` · `resultCode(ok, reasonKey, detail)` · `parse`/`append`(최신 3건 JSON, 4096자 상한, 손상·타입 불일치·범위 밖 시각 거부) · `line(rec,time)` (`성공 · 12-29 21:40 · PayCal-0.5.9.apk` · `취소 · 12-29 21:40` · `실패 · 12-29 21:40 · HTTP 503`) · 파일 80자·사유 200자 상한, 토큰 마스킹.
+- **`UpdateCenter`**: `KEY_DOWNLOAD_HISTORY`·`downloadHistory(c)`·`clearDownloadHistory(c)`(RuntimeException 가드)·`recordDownloadOutcome(...)` — 워커가 결과 전달 직전에 한 번만 기록해 화면 재생성과 무관하게 남습니다.
+- **`UpdateHistory.diagnostics(…, String cancelElapsed, List<String> downloadLines)`** 11인자 오버로드: `다운로드 기록 (최근 N건):` 제목과 `• …` 줄을 `다운로드 취소` 뒤·`설치 서명 키` 앞에 넣습니다(10인자 결과와 호환, MAX_REPORT_CHARS 유지).
+- **`MainActivity.buildUpdateCard`**: `다운로드 기록 (최근 N건)` caption + 3줄 + `[다운로드 기록 지우기]`(확인 기록·대기 APK는 유지). `buildUpdateDiagnostics`가 `dlLines`를 11번째 인자로 전달.
+- 테스트: `v059Audit` — append 4→3건·왕복·line·resultCode 진리표·손상/타입/NaN 거부·토큰 마스킹·상한·비우기·진단 줄 위치/상한.
+
+### 5. 교차 패치 — `Authorization: Bearer ghp_…` 이중 마스킹 수정 (`UpdateHistory`)
+- `AUTH_HEADER`·`BEARER` 정규식을 PadCTS v1.3.14·PadFont v1.3.11과 같이 고쳐, GitHub 토큰 규칙이 먼저 `ghp_***`로 가린 값이나 이전 버전이 남긴 `******`를 값 하나로 삼켜 정규형 `Bearer ***`로 모읍니다(`Authorization: Bearer ghp_…` → `Authorization: Bearer ***`).
+- 테스트: `v059Audit` — `Authorization: Bearer ghp_…`/`github_pat_…` → `Bearer ***`, `Bearer ******` 정규화, `Bearer ghp_***` → `Bearer ***`, 멱등성, 비밀 아닌 문장 불변, 기존 마스킹 계약 유지.
+
+### 6. 심층 감사 수정
+1. **`Authorization: Bearer ghp_…` 이중 마스킹(`Bearer ******`)** (`UpdateHistory.maskTokens`): `ghp_`만 값으로 보고 이어지는 `***`를 또 가렸습니다 → 접두어+별표·여러 별표를 한 값으로 소비해 `Bearer ***`로 정규화. 테스트: `v059Audit`.
+2. **화살표 셰브런이 헤더 아래 절반 탭을 가로챌 수 있던 문제** (`Views.disclosure`·`MainActivity`): 셰브런을 48dp 상자 안 비클릭 이미지로 바꾸고 행 전체가 클릭을 받도록 수정. 테스트: `v059Audit`.
+3. **화면 재생성 뒤 진행률 콜백이 끊겨 진행 줄이 멈추는 문제** (`UpdateCenter.deliverProgress`·`DownloadCallback.onDownloadProgress`): 진행률을 스냅샷에 먼저 기록하고 현재 adopt된 콜백으로 계속 배달. 테스트: `v059Audit`.
+4. **진단 본문에 다운로드 기록 누락** (`UpdateHistory.diagnostics`·`MainActivity`): 11인자 오버로드로 최근 3건 줄을 추가. 테스트: `v059Audit`.
+5. **`DownloadHistory` 손상/타입 불일치·거대 사유 방어**: 4096자·2,048자 원문 상한, JSON 정수(Long)만 `at` 인정, 모르는 결과 코드·범위 밖 시각 거부, 토큰 마스킹. 테스트: `v059Audit`.
+
+### 7. 저장·검증
+- JVM 단위 테스트: 기존 3,320 유지 + `v059Audit` 회귀 추가 — **TBD/… PASS**(빌드 후 기록).
+- 매니페스트 `versionCode 59` / `versionName 0.5.9`, `AppUpdater.USER_AGENT` `PayCal/0.5.9`, `AppFacts.FEATURE_SUMMARY`, `docs/SOURCES.md` 56절, 6개 언어 README v0.5.9, `docs/releases/v0.5.9.md`.
+- 릴리스 자산 `PayCal-0.5.9.apk` TBD bytes · SHA-256 TBD — GitHub Releases `Latest`(TBD).
+- 커밋 TBD · annotated tag `v0.5.9` TBD.
+- 라이브 `AppUpdater` 확인·실제 GitHub 302 `Location`·`downloadVerified` 실측은 릴리스 뒤 후속 문서 커밋에 기록합니다.
+
 ## v0.5.8 — 2026-12-29
 
 `versionCode 58`. **확인 기록 실패 2건 이상 인라인 다음 행동 caption + 취소 중 상태 형식화(취소하는 중…·진행률 동결·취소 소요 ms 진단·늦은 취소 시 설치 화면 미오픈) + 교차 패치(AUTH_HEADER 최소 1자 토큰 마스킹·빈 기록 렌더 필터 보존·storeVerifiedApk/.part 정리 재확인) + 심층 감사 수정** — 확인 기록에 실패가 2건 이상이면 각 실패 줄 아래에 분류별 다음 행동(`다음 행동: …`)을 caption으로 보여 주고(그 밖의 실패에는 `NEXT_OTHER`, 상세 다이얼로그에도 모든 실패의 다음 행동), `[다운로드 취소]`를 누른 뒤에는 결과가 올 때까지 진행률 콜백을 무시하고 `취소하는 중…` 상태를 유지하며 취소 소요 시간(ms)을 안내·진단에 남깁니다. 새 권한 0개(권한 2개 유지).
