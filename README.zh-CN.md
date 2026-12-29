@@ -8,18 +8,18 @@
 
 在日历中记录排班，按工作地点估算韩国的工资、津贴、扣款和实发金额。
 
-当前版本：**v0.5.4**（`versionCode 54`）· 包名 `dev.warage.paycal` · 许可证 GPL-3.0-only
+当前版本：**v0.5.5**（`versionCode 55`）· 包名 `dev.warage.paycal` · 许可证 GPL-3.0-only
 
-**v0.5.4 新功能**：[应用更新] 卡片中的**检查记录**更简洁 — 不再展开三行，只显示**最近一行**，点击 **[查看详情]** 展开最近三条记录，点击 **[收起]** 再次折叠（展开状态保存在 ui prefs `open.update_history`，清除记录时一并清理）。**点击失败记录行**会在应用内对话框显示**完整错误原因**和该失败对应的**下一步提示**（离线 · HTTP 403 · 超时）。一次更新检查现在被**16 秒总预算**（`UpdateCheck.TOTAL_MS`）限制，API 请求与网页回退在网络无响应时不会长时间卡住（每一跳最多等待剩余预算，读取响应正文时也在读取之间检查预算）。完整日历、主屏幕小组件、一键记录、撤销、未入账确认、分笔入账、每周预计工资、退职金、OCR、备份、玻璃透明度设置、水晶玻璃标签栏、五条间距规则、2 个权限、不透明对话框、5 种图标与纯色 `#FFFFFF`/`#000000` 画布保持不变。
+**v0.5.5 新功能**：[应用更新] 卡片中的**检查记录**更清晰 — 筛选标签显示**数量徽标**（`全部 3 · 成功 2 · 失败 1`），TalkBack 朗读选中状态，并以一行**最近成功率**（`最近 3 次中成功 2 次 (67%)`）总结最近三次检查。筛选结果中**出现失败时**，卡片直接显示该失败的**下一步提示**（离线 · HTTP 403 · 超时），并提供一键 **[重试]** 按钮（检查或下载进行中时禁用）。失败详情对话框、最近一行可折叠记录、16 秒检查预算、完整日历、主屏幕小组件、一键记录、撤销、未入账确认、分笔入账、每周预计工资、退职金、OCR、备份、玻璃透明度设置、水晶玻璃标签栏、五条间距规则、2 个权限、不透明对话框、5 种图标与纯色 `#FFFFFF`/`#000000` 画布保持不变。
 
-**v0.5.4 补充**：交叉补丁 — 当 `.sha256` 资产与 API `digest` 同时存在且不一致时拒绝下载（`reconcileSha`），并已用回归测试固定；启动时清理一次手风琴 `open.*`/`help.*` pref 中的孤立或损坏键（`AccordionPrefs` — 仅删除允许列表之外的键和非 Boolean 值，保留语言、主题、更新 pref）。审计修复 — 上次检查**失败**时不再因早先成功留下的最新版本而显示“已是最新版本”/“v0.5.4 · 最新”（设置分组现在显示“v0.5.4 · 检查失败”，卡片状态行显示清理后的失败原因）。
+**v0.5.5 补充**：交叉补丁 — 失败分类只读取**词边界上的 HTTP 状态**（拒绝 `myhttp 500`），并**先判断 HTTP 再判断离线/超时**（`HTTP 500 / timed out` → 其他）；仅含主机名的 DNS 失败要求存在真正的 GitHub 主机；`UpdateCheck.hopTimeout` 用商与余数向上取整避免溢出。审计修复 — 静默自动检查劫持正在运行的手动检查回调、工作队列拒绝或主线程投递失败导致检查/下载槽位永久占用、prefs 写入加保护、失败提示清理、记录为空时重置残留筛选、重建后 adopt 被拒时回滚 busy 标志。
 
 ## 下载与安装
 
 <div align="left">
 
-- Releases：<https://github.com/WaraGe/PayCal/releases/latest> — `PayCal-0.5.4.apk` 与 `PayCal-0.5.4.apk.sha256`
-- 发行说明：[docs/releases/v0.5.4.md](docs/releases/v0.5.4.md)
+- Releases：<https://github.com/WaraGe/PayCal/releases/latest> — `PayCal-0.5.5.apk` 与 `PayCal-0.5.5.apk.sha256`
+- 发行说明：[docs/releases/v0.5.5.md](docs/releases/v0.5.5.md)
 - 安装前请校验 SHA-256。签名：仅 APK Signature Scheme v3（minSdk 28）。
 
 </div>
@@ -109,7 +109,7 @@ set -a; . /workspace/paycal-keystore/keystore.env; set +a
 apksigner sign --ks "$PAYCAL_KEYSTORE" --ks-type JKS --ks-key-alias "$PAYCAL_KEY_ALIAS" \
   --ks-pass env:PAYCAL_STORE_PASS --key-pass env:PAYCAL_KEY_PASS \
   --v1-signing-enabled false --v2-signing-enabled false --v3-signing-enabled true \
-  --min-sdk-version 28 --out PayCal-0.5.4.apk paycal-unsigned.apk
+  --min-sdk-version 28 --out PayCal-0.5.5.apk paycal-unsigned.apk
 ```
 
 </div>

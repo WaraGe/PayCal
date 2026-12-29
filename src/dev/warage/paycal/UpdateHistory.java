@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0-only
-// PayCal v0.4.9 → v0.5.4 — 업데이트 확인 결과 이력(성공/실패·시각·소요 시간 ms·사유·사유 전문, 최신 3건) 저장·읽기와
-// 업데이트 진단 문구, 성공/실패 필터, 진단 본문 기기 줄, 접이식 표시, 실패 분류·다음 행동 안내 (순수 Java, Android 의존 없음).
+// PayCal v0.4.9 → v0.5.5 — 업데이트 확인 결과 이력(성공/실패·시각·소요 시간 ms·사유·사유 전문, 최신 3건) 저장·읽기와
+// 업데이트 진단 문구, 성공/실패 필터·건수 배지·최근 성공률, 진단 본문 기기 줄, 접이식 표시, 실패 분류·다음 행동 안내 (순수 Java, Android 의존 없음).
 package dev.warage.paycal;
 
 import java.util.ArrayList;
@@ -24,6 +24,14 @@ import java.util.Map;
  *   <li>{@link #line(Record, String)} — 카드 한 줄(성공/실패 · 시각 · ms [— 사유]).</li>
  *   <li>{@link #diagnostics} — [진단 복사]가 클립보드에 넣는 여러 줄 요약(앱 버전·마지막 확인·최신 버전·APK
  *       크기·받아 둔 업데이트·설치 서명 키·확인 기록 3줄). 모든 값은 한 줄로 정제하고 총 길이를 제한한다.</li>
+ *   <li>v0.5.5: {@link #count} · {@link #chipLabel} · {@link #chipDesc} — 필터 칩에 건수를 붙인다
+ *       ({@code 전체 3} · {@code 성공 2} · {@code 실패 1}) + TalkBack 선택 상태. {@link #summaryLine} — 최근 3건의
+ *       성공률을 한 줄로 요약한다({@code 최근 3건 중 성공 2건 (67%)}). {@link #newestFailure} — 보이는 필터 결과에서
+ *       가장 최근 실패 기록을 찾아 [다시 확인]·[다음 행동] 안내에 쓴다.</li>
+ *   <li>v0.5.5 교차 패치(SmoothOS v0.4.9 · PadCTS v1.3.10 · NextStop v0.1.29): {@link #httpStatus(String)}은 단어
+ *       경계의 {@code HTTP 400~599}만 읽고({@code myhttp 500} 거부), 실패 분류는 HTTP를 오프라인·시간 초과보다
+ *       먼저 본다({@code HTTP 500 / timed out} → 그 밖). 호스트 이름만 남은 DNS 실패({@code api.github.com})는
+ *       GitHub 호스트가 실제로 있을 때만 오프라인으로 본다(구분자만 있는 문자열은 오프라인이 아니다).</li>
  * </ul>
  */
 public final class UpdateHistory {
@@ -380,6 +388,58 @@ public final class UpdateHistory {
     return filter(records, filter).size();
   }
 
+  // ---------------------------------------------------------------- v0.5.5 건수 배지 · 최근 성공률 · 보이는 실패
+
+  /** v0.5.5: 필터(전체·성공·실패)에 맞는 기록 수 — null 목록·null 기록은 세지 않는다. 알 수 없는 필터는 전체. */
+  public static int count(List<Record> records, String filter) {
+    return countFilter(records, filter);
+  }
+
+  /** v0.5.5: 필터 칩 글자에 건수를 붙인다 — {@code 전체 3} · {@code 성공 2} · {@code 실패 1}. */
+  public static String chipLabel(String filter, List<Record> records) {
+    String f = normalizeFilter(filter);
+    return filterLabel(f) + " " + count(records, f);
+  }
+
+  /**
+   * v0.5.5: 필터 칩 TalkBack 설명 — 건수 배지 글자에 "필터"를 붙이고 선택 상태를 알린다.
+   * 예: {@code 전체 3 필터, 선택됨} · {@code 성공 2 필터}. 칩은 {@code setSelected(selected)}도 함께 세운다.
+   */
+  public static String chipDesc(String filter, List<Record> records, boolean selected) {
+    return chipLabel(filter, records) + " 필터" + (selected ? ", 선택됨" : "");
+  }
+
+  /**
+   * v0.5.5: 최근 기록(최신 순, 최대 {@link #MAX_RECORDS}건)의 성공률 한 줄 —
+   * {@code 최근 3건 중 성공 2건 (67%)}. 기록이 없으면 빈 문자열(null 기록은 건너뜀).
+   * 퍼센트는 반올림한 정수({@code 1/3 → 33%}, {@code 2/3 → 67%}).
+   */
+  public static String summaryLine(List<Record> history) {
+    if (history == null) return "";
+    int total = 0;
+    int ok = 0;
+    for (Record r : history) {
+      if (r == null) continue;
+      if (total >= MAX_RECORDS) break;
+      total++;
+      if (r.ok) ok++;
+    }
+    if (total == 0) return "";
+    int pct = (int) Math.round(ok * 100.0 / total);
+    if (pct < 0) pct = 0;
+    if (pct > 100) pct = 100;
+    return "최근 " + total + "건 중 성공 " + ok + "건 (" + pct + "%)";
+  }
+
+  /** v0.5.5: 목록에서 가장 최근(앞쪽)의 실패 기록 — 없으면 null. null 목록·null 항목은 건너뛴다. */
+  public static Record newestFailure(List<Record> records) {
+    if (records == null) return null;
+    for (Record r : records) {
+      if (r != null && !r.ok) return r;
+    }
+    return null;
+  }
+
   /** v0.5.2: [진단 공유]가 OS 공유 시트를 열지 못해 클립보드로 대신할 때의 안내 문장. */
   public static String shareFallbackMessage(boolean copied) {
     return copied
@@ -442,6 +502,10 @@ public final class UpdateHistory {
     if (error.isEmpty()) return KIND_OTHER;
     int code = httpStatus(error);
     if (code == 403) return KIND_HTTP_403;
+    // v0.5.5 교차 패치(PadCTS v1.3.10·NextStop v0.1.29·SmoothOS v0.4.9): HTTP 상태를 가장 먼저 본다.
+    // 검사기는 API 오류와 웹 폴백 오류를 " / "로 이어 붙이므로 "HTTP 500 / timed out"의 첫 원인은 HTTP 500이다
+    // — 예전에는 403이 아닌 HTTP 상태가 아래 시간 초과·오프라인 검사로 흘러 NEXT_TIMEOUT 안내를 잘못 붙였다.
+    if (code > 0) return KIND_OTHER;
     String lower = error.toLowerCase(Locale.ROOT);
     if (isOffline(lower)) return KIND_OFFLINE;
     if (containsAny(lower, "timed out", "timeout", "time out")) return KIND_TIMEOUT;
@@ -458,6 +522,13 @@ public final class UpdateHistory {
     while (from < lower.length()) {
       int i = lower.indexOf("http ", from);
       if (i < 0) return 0;
+      // v0.5.5 교차 패치(PadCTS v1.3.10·NextStop v0.1.29): "http "가 더 긴 단어 안에 있으면
+      // ("myhttp 500") 상태 코드가 아니다 — 단어 경계의 HTTP만 읽는다.
+      boolean wordStart = i == 0 || !isWordChar(lower.charAt(i - 1));
+      if (!wordStart) {
+        from = i + 5;
+        continue;
+      }
       int p = i + 5;
       if (p + 3 <= lower.length()) {
         char a = lower.charAt(p);
@@ -475,6 +546,10 @@ public final class UpdateHistory {
     return 0;
   }
 
+  private static boolean isWordChar(char c) {
+    return (c >= 'a' && c <= 'z') || (c >= '0' && c <= '9') || c == '_';
+  }
+
   private static boolean containsAny(String text, String... needles) {
     for (String n : needles) {
       if (n != null && !n.isEmpty() && text.contains(n)) return true;
@@ -490,7 +565,9 @@ public final class UpdateHistory {
         || isHostOnlyOffline(lower);
   }
 
-  /** v0.5.4: 정제한 사유가 이 프로젝트의 GitHub 호스트 이름만(또는 " / "로 이은 두 개만) 있는지 — DNS 실패 메시지. */
+  /** v0.5.4: 정제한 사유가 이 프로젝트의 GitHub 호스트 이름만(또는 " / "로 이은 두 개만) 있는지 — DNS 실패 메시지.
+   * v0.5.5 교차 패치(PadCTS v1.3.10·NextStop v0.1.29): 실제 GitHub 호스트가 하나도 없는 구분자-only 문자열
+   * ("/" · "," · "/ , /")은 오프라인이 아니다 — anyHost가 없으면 바로 false. */
   private static boolean isHostOnlyOffline(String lower) {
     boolean anyHost = false;
     String rest = lower;
@@ -502,7 +579,7 @@ public final class UpdateHistory {
       }
     }
     if (!anyHost) return false;
-    rest = rest.replace("/", " ").replace(",", " ").replace(" ", "");
+    rest = rest.replace("/", " ").replace(",", " ").replace(";", " ").replace("|", " ").replace(" ", "");
     return rest.isEmpty();
   }
 

@@ -1,5 +1,34 @@
 # PayCal — Changelog
 
+## v0.5.5 — 2026-12-29
+
+`versionCode 55`. **확인 기록 필터 칩 건수 배지·최근 성공률 한 줄·실패 시 원탭 [다시 확인]과 다음 행동 안내 + 교차 패치(httpStatus 단어 경계·HTTP 우선 분류·isHostOnlyOffline 구분자-only·hopTimeout 올림 오버플로) + 심층 감사 수정** — 필터 칩에 `전체 3 · 성공 2 · 실패 1` 건수 배지와 TalkBack 선택 상태를 넣고, 최근 3건의 성공률을 `최근 3건 중 성공 2건 (67%)` 한 줄로 요약합니다. 필터 결과에 실패가 보이면 그 실패의 다음 행동 안내(오프라인 · HTTP 403 · 시간 초과)를 카드에 바로 보여 주고 원탭 `[다시 확인]` 버튼을 둡니다(진행 중 비활성). 새 권한 0개(권한 2개 유지).
+
+### 1. 확인 기록 강화
+- **`UpdateHistory.count` · `chipLabel` · `chipDesc`**: 필터 칩 글자 `전체 N`·`성공 N`·`실패 N`과 TalkBack 설명(`전체 3 필터, 선택됨`). `MainActivity` 필터 칩은 `setSelected(active)` + `chipDesc`를 쓰고, 360dp/1.15× 폭 예산(칩 3개 합 ≤ 카드 안쪽 296dp)을 테스트로 고정했습니다.
+- **`UpdateHistory.summaryLine(List<Record>)`**: 최근 3건의 성공률 한 줄 `최근 N건 중 성공 M건 (K%)`(반올림 1/3→33%, 2/3→67%, null·빈 기록은 빈 문자열, 최대 3건).
+- **`UpdateHistory.newestFailure(List<Record>)`**: 보이는 필터 결과에서 가장 최근 실패 기록을 찾습니다. `MainActivity.buildUpdateCard`는 그 실패의 `nextAction`을 `Views.callout`으로 보여 주고, 별도 줄에 `[다시 확인]` 버튼(확인·다운로드 진행 중이면 비활성·alpha 0.45)을 둡니다. 마지막 확인은 실패인데 기록 쓰기가 실패해 묵은 성공이 앞에 있거나 필터에 가려져도 마지막 오류로 다음 행동을 한 번 더 계산합니다.
+
+### 2. 교차 패치
+- **`UpdateHistory.httpStatus`(SmoothOS v0.4.9 · PadCTS v1.3.10 · NextStop v0.1.29)**: 단어 경계의 `HTTP 400~599`만 읽습니다 — `myhttp 500`·`myhttp 403` 거부(`isWordChar`).
+- **HTTP 우선 분류**: `failureKind`가 403이 아닌 HTTP 상태(`HTTP 500 / timed out`·`redirect HTTP 404 / timeout`)도 오프라인·시간 초과보다 먼저 `KIND_OTHER`로 분류합니다 — 예전에는 시간 초과로 흘러 잘못된 `NEXT_TIMEOUT` 안내가 붙었습니다.
+- **`isHostOnlyOffline`**: 실제 GitHub 호스트가 하나도 없는 구분자-only 문자열(`/` · `,` · `/ , /` · `; |`)을 오프라인으로 보지 않습니다.
+- **`UpdateCheck.hopTimeout(int wait, long deadlineNanos, long nowNanos)`**: 마감·지금 나노초에서 남은 예산을 몫과 나머지 올림으로 계산해 `leftNanos + 999999` 오버플로를 막고 1ms 미만 남으면 1ms로 올림합니다(`NO_DEADLINE` 지원, 기존 `hopTimeoutMs`·`remainingMs` 유지).
+
+### 3. 발견·수정한 실제 버그
+1. **조용한 자동 확인이 진행 중인 수동 확인 콜백을 가로챔** (`UpdateCenter.startCheck`): `!CHECK.begin(cb)`에서 `adoptable=false`인 조용한 확인도 `CHECK.adopt(cb)`로 수동 확인의 콜백을 바꿔 화면이 "확인 중…"에 갇힐 수 있었습니다 → `adoptable=true`일 때만 콜백을 넘겨받고 조용한 확인은 건너뜁니다. 테스트: `v055Audit` 소스 계약.
+2. **확인·다운로드 작업 큐 거절·메인 루퍼 게시 실패 시 슬롯이 영구 잠금** (`UpdateCenter.startCheck` · `downloadAndVerify` · `deliver`): `CHECK_NET.execute`/`NET.execute`가 RuntimeException을 던지거나 `MAIN.post`가 실패하면 슬롯이 RUNNING/DELIVERING에 남아 버튼이 계속 잠겼습니다 → try/catch로 슬롯을 되돌리고 실패를 전달합니다. 테스트: `v055Audit` 소스 계약.
+3. **손상된 prefs 파일에서 UPDATE 카드가 죽을 수 있던 쓰기** (`UpdateCenter.available` 정리 쓰기·`setWaitingInstallPermission`·`snoozeVersion`·`setPopupEnabled`·`pendingApk` 정리 쓰기 2곳): 카드 렌더 경로에서 RuntimeException 가드가 없었습니다 → 전부 try/catch RuntimeException으로 가드하고, 성공 확인의 기록 쓰기가 실패해도 성공 결과를 실패로 뒤집지 않습니다. 테스트: `v055Audit` 소스 계약.
+4. **기록이 비었을 때 남은 필터가 다음 기록(특히 실패)을 숨김** (`MainActivity.buildUpdateCard`): 상태 복원·비정상 경로로 필터가 성공/실패에 남아 있는데 기록이 비면 칩이 사라져 되돌릴 수 없었습니다 → `checkHistory.isEmpty()`이면 `updateHistoryFilter`를 전체로 되돌립니다. 테스트: `v055Audit` 소스 계약.
+5. **확인 실패 안내 문구에 제어 문자·줄바꿈 원문 노출** (`MainActivity.onUpdateCheckClick`·`onUpdateInstallClick`·`handleAdoptedCheckResult`·`handleUpdateDownloadResult`): 예외 메시지를 정제 없이 `updateNotice`에 넣었습니다 → `updateErrorText`(`UpdateHistory.sanitizeError`, 빈 값 "알 수 없는 오류")로 정제합니다. 테스트: `v055Audit` 소스 계약.
+6. **재생성 직후 `adoptCheck`/`adoptDownload`가 거절되면 busy 플래그가 영구 유지** (`MainActivity.onCreate`): `isCheckInFlight()` 확인과 adopt 사이에 작업이 끝나면 반환값을 무시해 "확인 중…"에 머물렀습니다 → 반환값이 false면 busy 플래그를 되돌립니다. 테스트: `v055Audit` 소스 계약.
+7. **`httpStatus`가 `myhttp 500`을 HTTP 500으로 오인** · **HTTP 500 + timeout이 시간 초과로 분류**: 위 교차 패치 참고. 테스트: `v055Audit`.
+
+### 4. 저장·검증
+- JVM 단위 테스트 **3,224/3,224 PASS** (기존 3,200 유지 + `v055Audit` 회귀 24개).
+- 매니페스트 `versionCode 55` / `versionName 0.5.5`, `AppUpdater.USER_AGENT` `PayCal/0.5.5`, `AppFacts.FEATURE_SUMMARY`, `docs/SOURCES.md` 52절, 6개 언어 README v0.5.5, `docs/releases/v0.5.5.md`.
+- 릴리스 자산 `PayCal-0.5.5.apk` · `.sha256` (GitHub Releases `Latest`), 기존 키스토어 v3-only 서명(SHA-256 `ace365e5…6470`), `zipalign -c 4`, `aapt dump badging` 권한 2개 — 상세 수치는 `docs/releases/v0.5.5.md`(십진 KB/MB/GB/TB만 사용).
+
 ## v0.5.4 — 2026-12-29
 
 `versionCode 54`. **확인 기록 접이식(최근 1줄 + [자세히 보기])·실패 줄 탭 오류 사유 전문 다이얼로그·실패별 다음 행동 안내 + 교차 패치(업데이트 확인 16초 시간 예산·아코디언 고아 pref 정리·digest/.sha256 불일치 거부) + 심층 감사 수정** — 업데이트 카드의 확인 기록이 **최근 1줄**만 보이고 `[자세히 보기]`로 최근 3줄을 펼치며, **실패한 줄을 탭하면** 앱 안 다이얼로그로 **오류 사유 전문**과 실패별 **다음 행동 안내**(오프라인 · HTTP 403 · 시간 초과)를 보여 줍니다. 업데이트 확인 한 번의 전체 시간은 **16초 예산**(`UpdateCheck.TOTAL_MS`)으로 묶어 응답 없는 망에서도 API 시도 + 웹 폴백이 오래 잠기지 않습니다(새 권한 0개·권한 2개 유지).

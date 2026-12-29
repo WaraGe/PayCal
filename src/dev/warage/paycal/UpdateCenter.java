@@ -240,7 +240,12 @@ final class UpdateCenter {
     String latest = latestVersion(c);
     if (latest.isEmpty()) return false;
     if (!AppUpdater.isNewer(currentVersion(c), latest)) {
-      prefs(c).edit().putBoolean(KEY_AVAILABLE, false).apply();
+      // v0.5.5 감사(PadCTS v1.3.10·NextStop v0.1.29 교차 패치): 카드 렌더마다 부르는 곳이라
+      // 손상된 prefs 파일이 edit()에서 던져도 UPDATE 카드가 죽지 않게 가드한다.
+      try {
+        prefs(c).edit().putBoolean(KEY_AVAILABLE, false).apply();
+      } catch (RuntimeException ignored) {
+      }
       return false;
     }
     return true;
@@ -253,7 +258,10 @@ final class UpdateCenter {
 
   /** Persisted so returning from Settings still continues the install after the activity was recreated. */
   static void setWaitingInstallPermission(Context c, boolean waiting) {
-    prefs(c).edit().putBoolean(KEY_WAIT_INSTALL, waiting).apply();
+    try {
+      prefs(c).edit().putBoolean(KEY_WAIT_INSTALL, waiting).apply();
+    } catch (RuntimeException ignored) {
+    }
   }
 
   static String lastError(Context c) {
@@ -266,11 +274,14 @@ final class UpdateCenter {
 
   /** [나중에]: holds back the automatic prompt for this version for 24 hours. */
   static void snoozeVersion(Context c, String version) {
-    prefs(c)
-        .edit()
-        .putString(KEY_SNOOZE_VERSION, version == null ? "" : version)
-        .putLong(KEY_SNOOZE_UNTIL, System.currentTimeMillis() + AppUpdater.SNOOZE_MS)
-        .apply();
+    try {
+      prefs(c)
+          .edit()
+          .putString(KEY_SNOOZE_VERSION, version == null ? "" : version)
+          .putLong(KEY_SNOOZE_UNTIL, System.currentTimeMillis() + AppUpdater.SNOOZE_MS)
+          .apply();
+    } catch (RuntimeException ignored) {
+    }
   }
 
   static boolean isSnoozed(Context c, String version) {
@@ -301,7 +312,10 @@ final class UpdateCenter {
   }
 
   static void setPopupEnabled(Context c, boolean enabled) {
-    prefs(c).edit().putString(UpdatePopup.KEY_ENABLED, UpdatePopup.store(enabled)).apply();
+    try {
+      prefs(c).edit().putString(UpdatePopup.KEY_ENABLED, UpdatePopup.store(enabled)).apply();
+    } catch (RuntimeException ignored) {
+    }
   }
 
   /** Installed app versionName, e.g. "1.0.0" (never null; "" when unreadable). */
@@ -346,7 +360,11 @@ final class UpdateCenter {
     // safe name is forgotten together with its SHA key — not only the stale installed version.
     int state = AppUpdater.pendingState(name, safe, exists, currentVersion(c));
     if (state == AppUpdater.PENDING_CLEAR) {
-      prefs(c).edit().remove(KEY_PENDING_APK).remove(KEY_PENDING_SHA).apply();
+      // v0.5.5 감사: 카드 렌더 경로 — 손상된 prefs가 던져도 카드를 죽이지 않는다.
+      try {
+        prefs(c).edit().remove(KEY_PENDING_APK).remove(KEY_PENDING_SHA).apply();
+      } catch (RuntimeException ignored) {
+      }
       // v0.0.8: 설치한 버전의 APK·안전하지 않은 이름·사라진 파일 → 남은 오래된 APK·.part도 정리한다.
       cleanupStaleApks(c);
       return "";
@@ -361,7 +379,10 @@ final class UpdateCenter {
       if (!AppUpdater.isSha256Hex(sha) || !AppUpdater.fileMatchesSha256(pending, sha)) {
         //noinspection ResultOfMethodCallIgnored
         pending.delete();
-        prefs(c).edit().remove(KEY_PENDING_APK).remove(KEY_PENDING_SHA).apply();
+        try {
+          prefs(c).edit().remove(KEY_PENDING_APK).remove(KEY_PENDING_SHA).apply();
+        } catch (RuntimeException ignored) {
+        }
         cleanupStaleApks(c);
         return "";
       }
@@ -434,79 +455,88 @@ final class UpdateCenter {
     final Context app = c.getApplicationContext();
     synchronized (CHECK_LOCK) {
       if (!CHECK.begin(cb)) {
-        // A check is already running: the newest caller takes the result over.
-        CHECK.adopt(cb);
-        checkAdoptable = adoptable;
+        // v0.5.5 감사: 수동 확인이 도는 중에 도착한 조용한 자동 확인(adoptable=false)이
+        // CHECK.adopt(cb)로 수동 확인의 콜백을 가로채면 화면은 영원히 "확인 중…"에 갇힌다.
+        // 수동 확인·재생성 화면(adoptable=true)만 콜백을 넘겨받고, 조용한 확인은 그냥 건너뛴다.
+        if (adoptable) {
+          CHECK.adopt(cb);
+          checkAdoptable = true;
+        }
         return;
       }
       checkAdoptable = adoptable;
     }
-    CHECK_NET.execute(
-        new Runnable() {
-          @Override
-          public void run() {
-            boolean ok = false;
-            AppUpdater.ReleaseInfo release = null;
-            boolean newer = false;
-            String error = null;
-            // v0.5.1: 확인에 걸린 소요 시간(ms)을 이력·진단에 남긴다. 시계가 뒤로 가면 0.
-            final long startedAt = System.currentTimeMillis();
-            try {
-              final AppUpdater.CheckResult r = AppUpdater.fetchLatest();
-              final long now = System.currentTimeMillis();
-              final long elapsed = now >= startedAt ? now - startedAt : 0L;
-              if (!r.ok) {
-                error = r.error;
-                try {
-                  prefs(app)
-                      .edit()
-                      .putLong(KEY_LAST_CHECK, now)
-                      .putBoolean(KEY_LAST_OK, false)
-                      .putString(KEY_LAST_ERROR, r.error)
-                      .putLong(KEY_LAST_ELAPSED, UpdateHistory.cleanElapsed(elapsed))
-                      .putString(KEY_CHECK_HISTORY, UpdateHistory.append(str(app, KEY_CHECK_HISTORY, ""), false, now, r.error, elapsed))
-                      .apply();
-                } catch (RuntimeException ignored) {
-                  // v0.5.3 (PadRemote v0.1.25·NextStop v0.1.27 교차 패치): 실패 기록 쓰기가 던져도 실제 사유(r.error)를
-                  // 잃거나 바깥 catch로 튀지 않게 여기서 삼킨다 — 확인 슬롯은 아래 CHECK.complete()로 항상 풀린다.
-                }
-              } else {
-                final String current = currentVersion(app);
-                newer = AppUpdater.isNewer(current, r.release.version);
-                ok = true;
-                release = r.release;
-                AppUpdater.Asset apkAsset = AppUpdater.pickApkAsset(r.release, r.release.version);
-                long apkSize = apkAsset == null ? 0L : AppUpdater.cleanAssetSize(apkAsset.size);
-                prefs(app)
-                    .edit()
-                    .putLong(KEY_LAST_CHECK, now)
-                    .putString(KEY_LATEST_VERSION, r.release.version)
-                    .putString(KEY_LATEST_NAME, r.release.name)
-                    .putString(KEY_LATEST_BODY, r.release.body)
-                    .putString(KEY_LATEST_URL, r.release.htmlUrl)
-                    .putLong(KEY_LATEST_SIZE, apkSize)
-                    .putBoolean(KEY_AVAILABLE, newer)
-                    .putBoolean(KEY_LAST_OK, true)
-                    .putString(KEY_LAST_ERROR, "")
-                    .putLong(KEY_LAST_ELAPSED, UpdateHistory.cleanElapsed(elapsed))
-                    .putString(KEY_CHECK_HISTORY, UpdateHistory.append(str(app, KEY_CHECK_HISTORY, ""), true, now, "", elapsed))
-                    .apply();
-              }
-            } catch (Throwable t) {
-              error = t.getMessage() == null ? t.getClass().getSimpleName() : t.getMessage();
-              // v0.2.8: CheckResult로 돌아오지 않는 예기치 않은 오류도 실패로 기록해야 다음 실행이
-              // 15분 뒤 재시도한다(예전에는 이 기록이 빠져 마지막 성공 시각이 그대로 남았다).
-              ok = false;
-              release = null;
-              newer = false;
-              final long failedAt = System.currentTimeMillis();
-              final long failedElapsed = failedAt >= startedAt ? failedAt - startedAt : 0L;
+    try {
+      CHECK_NET.execute(
+          new Runnable() {
+            @Override
+            public void run() {
+              boolean ok = false;
+              AppUpdater.ReleaseInfo release = null;
+              boolean newer = false;
+              String error = null;
+              // v0.5.1: 확인에 걸린 소요 시간(ms)을 이력·진단에 남긴다. 시계가 뒤로 가면 0.
+              final long startedAt = System.currentTimeMillis();
               try {
-                // v0.4.9: 예기치 않은 런타임 예외도 실패 시각·last_ok=false·사유를 남기고,
-                // 확인 기록 3줄 이력에도 같은 결과를 더한다(성공 이력만 남아 오해를 사지 않게).
-                // v0.5.3 (PadRemote v0.1.25·NextStop v0.1.27 교차 패치): 이 실패 기록 쓰기의 RuntimeException도
-                // 여기서 삼킨다 — 밖으로 튀면 CHECK.complete()를 건너뛰어 확인 슬롯이 영구히 잠긴다.
-                prefs(app)
+                final AppUpdater.CheckResult r = AppUpdater.fetchLatest();
+                final long now = System.currentTimeMillis();
+                final long elapsed = now >= startedAt ? now - startedAt : 0L;
+                if (!r.ok) {
+                  error = r.error;
+                  try {
+                    prefs(app)
+                        .edit()
+                        .putLong(KEY_LAST_CHECK, now)
+                        .putBoolean(KEY_LAST_OK, false)
+                        .putString(KEY_LAST_ERROR, r.error)
+                        .putLong(KEY_LAST_ELAPSED, UpdateHistory.cleanElapsed(elapsed))
+                        .putString(KEY_CHECK_HISTORY, UpdateHistory.append(str(app, KEY_CHECK_HISTORY, ""), false, now, r.error, elapsed))
+                        .apply();
+                  } catch (RuntimeException ignored) {
+                    // v0.5.3 (PadRemote v0.1.25·NextStop v0.1.27 교차 패치): 실패 기록 쓰기가 던져도 실제 사유(r.error)를
+                    // 잃거나 바깥 catch로 튀지 않게 여기서 삼킨다 — 확인 슬롯은 아래 CHECK.complete()로 항상 풀린다.
+                  }
+                } else {
+                  final String current = currentVersion(app);
+                  newer = AppUpdater.isNewer(current, r.release.version);
+                  ok = true;
+                  release = r.release;
+                  AppUpdater.Asset apkAsset = AppUpdater.pickApkAsset(r.release, r.release.version);
+                  long apkSize = apkAsset == null ? 0L : AppUpdater.cleanAssetSize(apkAsset.size);
+                  try {
+                    prefs(app)
+                        .edit()
+                        .putLong(KEY_LAST_CHECK, now)
+                        .putString(KEY_LATEST_VERSION, r.release.version)
+                        .putString(KEY_LATEST_NAME, r.release.name)
+                        .putString(KEY_LATEST_BODY, r.release.body)
+                        .putString(KEY_LATEST_URL, r.release.htmlUrl)
+                        .putLong(KEY_LATEST_SIZE, apkSize)
+                        .putBoolean(KEY_AVAILABLE, newer)
+                        .putBoolean(KEY_LAST_OK, true)
+                        .putString(KEY_LAST_ERROR, "")
+                        .putLong(KEY_LAST_ELAPSED, UpdateHistory.cleanElapsed(elapsed))
+                        .putString(KEY_CHECK_HISTORY, UpdateHistory.append(str(app, KEY_CHECK_HISTORY, ""), true, now, "", elapsed))
+                        .apply();
+                  } catch (RuntimeException ignored) {
+                    // v0.5.5 감사: 성공 확인의 기록 쓰기가 던져도 성공 결과를 실패로 뒤집지 않는다.
+                  }
+                }
+              } catch (Throwable t) {
+                error = t.getMessage() == null ? t.getClass().getSimpleName() : t.getMessage();
+                // v0.2.8: CheckResult로 돌아오지 않는 예기치 않은 오류도 실패로 기록해야 다음 실행이
+                // 15분 뒤 재시도한다(예전에는 이 기록이 빠져 마지막 성공 시각이 그대로 남았다).
+                ok = false;
+                release = null;
+                newer = false;
+                final long failedAt = System.currentTimeMillis();
+                final long failedElapsed = failedAt >= startedAt ? failedAt - startedAt : 0L;
+                try {
+                  // v0.4.9: 예기치 않은 런타임 예외도 실패 시각·last_ok=false·사유를 남기고,
+                  // 확인 기록 3줄 이력에도 같은 결과를 더한다(성공 이력만 남아 오해를 사지 않게).
+                  // v0.5.3 (PadRemote v0.1.25·NextStop v0.1.27 교차 패치): 이 실패 기록 쓰기의 RuntimeException도
+                  // 여기서 삼킨다 — 밖으로 튀면 CHECK.complete()를 건너뛰어 확인 슬롯이 영구히 잠긴다.
+                  prefs(app)
                     .edit()
                     .putLong(KEY_LAST_CHECK, failedAt)
                     .putBoolean(KEY_LAST_OK, false)
@@ -514,30 +544,51 @@ final class UpdateCenter {
                     .putLong(KEY_LAST_ELAPSED, UpdateHistory.cleanElapsed(failedElapsed))
                     .putString(KEY_CHECK_HISTORY, UpdateHistory.append(str(app, KEY_CHECK_HISTORY, ""), false, failedAt, error, failedElapsed))
                     .apply();
-              } catch (RuntimeException ignored) {
+                } catch (RuntimeException ignored) {
+                }
+              }
+              // v1.1.7: the flight stays adoptable (DELIVERING) until the main-thread take, so a
+              // screen recreated between the end of the fetch and this delivery still gets it.
+              CHECK.complete();
+              final boolean fOk = ok;
+              final AppUpdater.ReleaseInfo fRelease = release;
+              final boolean fNewer = newer;
+              final String fError = error;
+              try {
+                MAIN.post(
+                    new Runnable() {
+                      @Override
+                      public void run() {
+                        final CheckCallback target;
+                        synchronized (CHECK_LOCK) {
+                          target = CHECK.take();
+                          checkAdoptable = false;
+                        }
+                        if (target != null) target.onChecked(fOk, fRelease, fNewer, fError);
+                      }
+                    });
+              } catch (RuntimeException e) {
+                // v0.5.5 감사: 메인 루퍼가 죽어 게시가 던지면 슬롯을 즉시 되돌린다(영구 잠금 방지).
+                synchronized (CHECK_LOCK) {
+                  CHECK.reset();
+                  checkAdoptable = false;
+                }
               }
             }
-            // v1.1.7: the flight stays adoptable (DELIVERING) until the main-thread take, so a
-            // screen recreated between the end of the fetch and this delivery still gets it.
-            CHECK.complete();
-            final boolean fOk = ok;
-            final AppUpdater.ReleaseInfo fRelease = release;
-            final boolean fNewer = newer;
-            final String fError = error;
-            MAIN.post(
-                new Runnable() {
-                  @Override
-                  public void run() {
-                    final CheckCallback target;
-                    synchronized (CHECK_LOCK) {
-                      target = CHECK.take();
-                      checkAdoptable = false;
-                    }
-                    if (target != null) target.onChecked(fOk, fRelease, fNewer, fError);
-                  }
-                });
-          }
-        });
+          });
+    } catch (RuntimeException e) {
+      // v0.5.5 감사: 작업 큐가 거절(셧다운·메모리 부족)해도 확인 슬롯을 끊고 실패를 전한다 —
+      // 예전에는 슬롯이 RUNNING에 갇혀 버튼이 모든 화면에서 "확인 중…"으로 잠겼다.
+      synchronized (CHECK_LOCK) {
+        CHECK.reset();
+        checkAdoptable = false;
+      }
+      final String err = e.getMessage() == null ? e.getClass().getSimpleName() : e.getMessage();
+      try {
+        cb.onChecked(false, null, false, err);
+      } catch (RuntimeException ignored) {
+      }
+    }
   }
 
   // ---------------------------------------------------------------- download + verify
@@ -571,7 +622,8 @@ final class UpdateCenter {
       DOWNLOAD.adopt(cb);
       return;
     }
-    NET.execute(
+    try {
+      NET.execute(
         new Runnable() {
           @Override
           public void run() {
@@ -645,6 +697,12 @@ final class UpdateCenter {
             deliver(cb, ok, outFile, sha, reasonKey, detail);
           }
         });
+    } catch (RuntimeException e) {
+      // v0.5.5 감사: 다운로드 작업 큐가 거절해도 DOWNLOAD 슬롯을 끊고 실패를 전한다.
+      DOWNLOAD.reset();
+      final String msg = e.getMessage() == null ? e.getClass().getSimpleName() : e.getMessage();
+      deliver(cb, false, null, null, "update_download_failed", msg);
+    }
   }
 
   private static void deliver(
@@ -658,15 +716,20 @@ final class UpdateCenter {
     // main-thread delivery runs, so a screen recreated in that window can still adopt it and
     // the result reaches the current screen instead of the destroyed activity's callback.
     DOWNLOAD.complete();
-    MAIN.post(
-        new Runnable() {
-          @Override
-          public void run() {
-            DownloadCallback target = DOWNLOAD.take();
-            if (target == null) target = cb;
-            if (target != null) target.onDownloaded(ok, fileName, sha, reasonKey, detail);
-          }
-        });
+    try {
+      MAIN.post(
+          new Runnable() {
+            @Override
+            public void run() {
+              DownloadCallback target = DOWNLOAD.take();
+              if (target == null) target = cb;
+              if (target != null) target.onDownloaded(ok, fileName, sha, reasonKey, detail);
+            }
+          });
+    } catch (RuntimeException e) {
+      // v0.5.5 감사: 메인 루퍼가 죽어 게시가 던지면 DOWNLOAD 슬롯을 비운다.
+      DOWNLOAD.reset();
+    }
   }
 
   // ---------------------------------------------------------------- signer compatibility

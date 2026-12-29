@@ -361,12 +361,21 @@ public final class MainActivity extends Activity {
     if (UpdateCenter.isDownloadInFlight()) {
       updateBusy = true;
       updateBusyText = "업데이트 내려받는 중…";
-      UpdateCenter.adoptDownload(this::handleUpdateDownloadResult);
+      // v0.5.5 감사: isDownloadInFlight 확인과 adopt 사이에 다운로드가 끝났으면 busy를 되돌린다.
+      if (!UpdateCenter.adoptDownload(this::handleUpdateDownloadResult)) {
+        updateBusy = false;
+        updateBusyText = "";
+      }
     } else if (UpdateCenter.isCheckInFlight()) {
       updateChecking = true;
       updateBusy = true;
       updateBusyText = "업데이트 확인 중…";
-      UpdateCenter.adoptCheck(this::handleAdoptedCheckResult);
+      // v0.5.5 감사: 확인이 그 사이 끝나 adopt가 거절되면 "확인 중…"에 영구히 잠기지 않게 되돌린다.
+      if (!UpdateCenter.adoptCheck(this::handleAdoptedCheckResult)) {
+        updateChecking = false;
+        updateBusy = false;
+        updateBusyText = "";
+      }
     }
     // v0.1.4: 테마 전환·프로세스 재생성으로 액티비티가 새로 만들어지면 첨부해 둔 스캔 사진을 캐시에서 되살린다.
     // (회전은 configChanges로 재생성되지 않으므로 그대로 scanBitmap이 남는다.)
@@ -10744,6 +10753,11 @@ public final class MainActivity extends Activity {
     // v0.5.4: 확인 기록은 최근 1줄만 보이고 [자세히 보기]로 펼친다(펼침 상태는 ui prefs open.update_history).
     //        실패 줄을 탭하면 오류 사유 전문과 실패별 다음 행동 안내를 앱 안 다이얼로그로 보여 준다.
     List<UpdateHistory.Record> checkHistory = UpdateCenter.checkHistory(this);
+    // v0.5.5 감사(PadGuard v0.3.2 패리티): 기록이 비면 필터 칩도 사라지므로 예전 필터(성공/실패)가
+    // 남아 다음 새 기록(특히 실패)을 숨기지 않게 전체로 되돌린다.
+    if (checkHistory.isEmpty() && !UpdateHistory.FILTER_ALL.equals(updateHistoryFilter)) {
+      updateHistoryFilter = UpdateHistory.FILTER_ALL;
+    }
     final String histFilter = UpdateHistory.normalizeFilter(updateHistoryFilter);
     final SharedPreferences uiPrefsHist = getSharedPreferences("ui", MODE_PRIVATE);
     final String histOpenKey = AccordionPrefs.openPref(UpdateHistory.PREF_KEY);
@@ -10751,17 +10765,22 @@ public final class MainActivity extends Activity {
       // v0.5.4 pref 위생: 기록이 비면 펼침 상태도 남기지 않는다.
       uiPrefsHist.edit().remove(histOpenKey).apply();
     }
+    String historyNextAction = "";
+    boolean historyCalloutShown = false;
     if (!checkHistory.isEmpty()) {
       LinearLayout filterRow = horizontal();
       for (int i = 0; i < UpdateHistory.filterCount(); i++) {
         final String key = UpdateHistory.filterKeyAt(i);
+        final boolean active = key.equals(histFilter);
         String label = UpdateHistory.filterLabel(key) + " " + UpdateHistory.countFilter(checkHistory, key);
-        TextView chip = choiceChip(label, key.equals(histFilter), () -> {
+        TextView chip = choiceChip(label, active, () -> {
           if (key.equals(updateHistoryFilter)) return;
           updateHistoryFilter = key;
           render();
         });
-        chip.setContentDescription(label + " 필터" + (key.equals(histFilter) ? " 선택됨" : ""));
+        // v0.5.5 (NextStop v0.1.29·PadCTS v1.3.10 패리티): 건수 배지 칩 TalkBack 선택 상태.
+        chip.setSelected(active);
+        chip.setContentDescription(UpdateHistory.chipDesc(key, checkHistory, active));
         filterRow.addView(chip);
       }
       card.addView(filterRow);
@@ -10770,6 +10789,9 @@ public final class MainActivity extends Activity {
           ? "확인 기록 (최근 " + checkHistory.size() + "건)"
           : "확인 기록 · " + UpdateHistory.filterLabel(histFilter) + " " + shownHistory.size() + "건 / 전체 " + checkHistory.size() + "건";
       Views.caption(card, histHead);
+      // v0.5.5: 최근 3건 성공률 한 줄 — 기록이 0건이면 summaryLine이 빈 문자열이라 그리지 않는다.
+      String histSummary = UpdateHistory.summaryLine(checkHistory);
+      if (!histSummary.isEmpty()) Views.caption(card, histSummary);
       if (shownHistory.isEmpty()) {
         Views.caption(card, "• " + UpdateHistory.filterLabel(histFilter) + " 기록이 없습니다");
       } else {
@@ -10788,6 +10810,32 @@ public final class MainActivity extends Activity {
           });
           histToggle.setContentDescription(histExpanded ? "확인 기록 접기" : "확인 기록 자세히 보기");
         }
+        // v0.5.5 (PadGuard v0.3.2·PadCTS v1.3.8 패리티): 필터 결과에 실패가 보이면 그 실패의 다음 행동 안내와
+        // 원탭 [다시 확인]을 둔다 — 확인·다운로드가 진행 중이면 비활성.
+        final UpdateHistory.Record newestFailure = UpdateHistory.newestFailure(shownHistory);
+        if (newestFailure != null) {
+          historyNextAction = UpdateHistory.nextAction(newestFailure);
+          if (historyNextAction.isEmpty() && last > 0L && !UpdateCenter.lastCheckOk(this)) {
+            historyNextAction = UpdateHistory.nextAction(err);
+          }
+          if (!historyNextAction.isEmpty()) {
+            Views.callout(card, Views.Tone.WARNING, "다음 행동", historyNextAction);
+            historyCalloutShown = true;
+          }
+          Button retryHistoryBtn = Views.button(Views.actions(card), "다시 확인", this::onUpdateCheckClick);
+          retryHistoryBtn.setContentDescription("업데이트 확인을 다시 시도");
+          boolean retryEnabled = !updateBusy && !updateChecking;
+          retryHistoryBtn.setEnabled(retryEnabled);
+          retryHistoryBtn.setAlpha(retryEnabled ? 1f : 0.45f);
+        }
+      }
+    }
+    // v0.5.5 감사: 마지막 확인은 실패인데 그 기록 쓰기가 실패해 묵은 성공이 맨 앞이거나 필터에 가려져도
+    // 다음 행동 안내를 잃지 않게 마지막 오류로 한 번 더 계산한다(오프라인·HTTP 403·시간 초과만).
+    if (!historyCalloutShown && last > 0L && !UpdateCenter.lastCheckOk(this)) {
+      String fallbackNext = UpdateHistory.nextAction(err);
+      if (!fallbackNext.isEmpty()) {
+        Views.callout(card, Views.Tone.WARNING, "다음 행동", fallbackNext);
       }
     }
     // v0.5.1: 확인 기록 3줄 지우기 + 오류 사유·소요 시간(ms) 포함 [진단 복사] — 복사 실패는 실패 토스트로 구분.
@@ -10960,6 +11008,15 @@ public final class MainActivity extends Activity {
     }
   }
 
+  /**
+   * v0.5.5 감사: 업데이트 확인·다운로드 실패 안내 문구에 넣을 정제된 사유 — 제어·줄바꿈 문자를 걷어 내고
+   * 120자 상한으로 자른다({@link UpdateHistory#sanitizeError(String)}). 비면 "알 수 없는 오류".
+   */
+  private static String updateErrorText(String raw) {
+    String clean = UpdateHistory.sanitizeError(raw);
+    return clean.isEmpty() ? "알 수 없는 오류" : clean;
+  }
+
   private String formatCheckTime(long ms) {
     try {
       return DateFormat.getDateTimeInstance(DateFormat.SHORT, DateFormat.SHORT).format(new Date(ms));
@@ -11103,7 +11160,7 @@ public final class MainActivity extends Activity {
       updateBusy = false;
       updateBusyText = "";
       if (!ok) {
-        updateNotice = "업데이트 확인 실패: " + (error == null ? "" : error);
+        updateNotice = "업데이트 확인 실패: " + updateErrorText(error);
         updateNoticeError = true;
         render();
       } else if (newer && release != null) {
@@ -11135,7 +11192,7 @@ public final class MainActivity extends Activity {
       updateBusy = false;
       updateBusyText = "";
       if (!ok || release == null) {
-        updateNotice = "업데이트 확인 실패: " + (error == null ? "" : error);
+        updateNotice = "업데이트 확인 실패: " + updateErrorText(error);
         updateNoticeError = true;
         render();
       } else if (newer) {
@@ -11175,7 +11232,7 @@ public final class MainActivity extends Activity {
     updateBusy = false;
     updateBusyText = "";
     if (!ok) {
-      updateNotice = "업데이트 확인 실패: " + (error == null ? "" : error);
+      updateNotice = "업데이트 확인 실패: " + updateErrorText(error);
       updateNoticeError = true;
       render();
     } else if (newer && release != null) {
@@ -11213,7 +11270,7 @@ public final class MainActivity extends Activity {
     if (!ok) {
       updateNotice = "update_sha_failed".equals(reasonKey)
           ? "SHA-256 검증 실패 — 설치하지 않았습니다"
-          : "다운로드 실패: " + (detail == null ? "" : detail);
+          : "다운로드 실패: " + updateErrorText(detail);
       updateNoticeError = true;
       render();
       return;

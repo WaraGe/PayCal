@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: GPL-3.0-only
-// PayCal v0.5.4 — 업데이트 확인 한 번의 전체 시간 예산(16초)·홉별 남은 예산 축소 규칙 (순수 Java, Android 의존 없음).
+// PayCal v0.5.4 → v0.5.5 — 업데이트 확인 한 번의 전체 시간 예산(16초)·홉별 남은 예산 축소 규칙 (순수 Java, Android 의존 없음).
 package dev.warage.paycal;
 
 /**
@@ -30,6 +30,9 @@ public final class UpdateCheck {
    * 새 콜백으로 <b>바꿔</b> 두므로 상한은 1이다(콜백 체인·큐 없음).
    */
   public static final int MAX_QUEUED_CALLBACKS = 1;
+
+  /** v0.5.5 교차 패치(PadCTS v1.3.10·NextStop v0.1.29): 마감 없음(테스트·단발 호출에서 설정된 홉 타임아웃을 그대로 쓸 때). */
+  public static final long NO_DEADLINE = Long.MAX_VALUE;
 
   /**
    * v0.5.4: {@code startNanos}(System.nanoTime 기준)에서 {@link #TOTAL_MS} 뒤의 마감 시각(나노초).
@@ -68,5 +71,26 @@ public final class UpdateCheck {
     final long cap = configuredMs <= 0 ? remainingMs : Math.min((long) configuredMs, remainingMs);
     if (cap <= 0L) return 0;
     return cap > Integer.MAX_VALUE ? Integer.MAX_VALUE : (int) cap;
+  }
+
+  /**
+   * v0.5.5 교차 패치(PadCTS v1.3.10·NextStop v0.1.29): 마감 나노초와 지금 나노초에서 바로 한 홉의
+   * 타임아웃을 구한다 — {@code wait}를 남은 예산으로 축소하고, 남은 시간이 1ms 미만이어도 1ms로
+   * <b>올림</b>한다(예산 0을 무한 대기로 넘기지 않도록 호출자는 0이면 연결을 열지 않는다).
+   *
+   * <p>v0.5.5 감사: 올림 나눗셈을 몫과 나머지로 계산해 {@code leftNanos + 999999} 덧셈 오버플로를 막는다
+   * — 마감이 {@link Long#MAX_VALUE}에 가까우면 예전 식은 음수로 넘쳐 1ms로 잘못 축소됐다.
+   */
+  public static int hopTimeout(int wait, long deadlineNanos, long nowNanos) {
+    if (wait <= 0) return 0;
+    if (deadlineNanos == NO_DEADLINE) return wait;
+    final long leftNanos = deadlineNanos - nowNanos;
+    if (leftNanos <= 0L) {
+      // 마감이 지났거나, 뺄셈이 넘쳤는데 deadline > now이면 예산이 남은 것으로 본다.
+      return deadlineNanos > nowNanos ? wait : 0;
+    }
+    final long leftMs = leftNanos / 1_000_000L + (leftNanos % 1_000_000L == 0L ? 0L : 1L);
+    if (leftMs <= 0L) return 1;
+    return (int) Math.max(1L, Math.min(wait, Math.min(leftMs, Integer.MAX_VALUE)));
   }
 }

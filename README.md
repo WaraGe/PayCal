@@ -8,18 +8,18 @@
 
 <img src="docs/icon.png" width="120" alt="PayCal 아이콘">
 
-현재 버전: **v0.5.4** (`versionCode 54`) · 패키지 `dev.warage.paycal` · 라이선스 GPL-3.0-only
+현재 버전: **v0.5.5** (`versionCode 55`) · 패키지 `dev.warage.paycal` · 라이선스 GPL-3.0-only
 
-**v0.5.4 새 기능**: `[앱 업데이트]` 카드의 **확인 기록**이 깔끔해졌습니다 — 3줄을 모두 펼쳐 두지 않고 **최근 1줄만** 보여 주며, **`[자세히 보기]`** 를 누르면 최근 3줄이 펼쳐지고 **`[접기]`** 로 다시 접힙니다(펼침 상태는 ui prefs `open.update_history`로 기억하고 기록을 지우면 함께 정리). **실패한 확인 줄을 탭하면** 앱 안 다이얼로그로 **오류 사유 전문**과 실패별 **다음 행동 안내**(오프라인 · HTTP 403 · 시간 초과)를 보여 줍니다. 업데이트 확인 한 번의 전체 시간을 **16초 예산**(`UpdateCheck.TOTAL_MS`)으로 묶어, 응답 없는 망에서도 API 시도와 웹 폴백이 오래 잠기지 않습니다(홉마다 남은 예산만큼만 connect/read를 기다리고, 응답 본문 읽기도 읽기 사이에 예산을 확인). 꽉 찬 메인 캘린더·홈 화면 위젯·원탭 기록·되돌리기(Undo)·입금 없음 확인·분할 입금·주차별 예상 급여·퇴직금·OCR·백업·리퀴드 글래스 투명도 설정·선명한 크리스탈 유리 탭바·여백 5대 공식·권한 2개·불투명 다이얼로그·아이콘 5종·단색 `#FFFFFF`/`#000000` 캔버스는 그대로입니다.
+**v0.5.5 새 기능**: `[앱 업데이트]` 카드의 **확인 기록**이 더 명확해졌습니다 — 필터 칩에 **건수 배지**(`전체 3 · 성공 2 · 실패 1`)를 붙이고 TalkBack이 선택 상태를 읽어 주며, 최근 3건의 **최근 성공률**을 한 줄(`최근 3건 중 성공 2건 (67%)`)로 요약합니다. 필터 결과에 **실패가 보이면** 그 실패의 **다음 행동 안내**(오프라인 · HTTP 403 · 시간 초과)를 카드에 바로 보여 주고 **원탭 `[다시 확인]`** 버튼을 둡니다(확인·다운로드가 진행 중이면 비활성). 실패 줄 탭 상세 다이얼로그·최근 1줄 접이식 기록·16초 확인 시간 예산·꽉 찬 메인 캘린더·홈 화면 위젯·원탭 기록·되돌리기(Undo)·입금 없음 확인·분할 입금·주차별 예상 급여·퇴직금·OCR·백업·리퀴드 글래스 투명도 설정·선명한 크리스탈 유리 탭바·여백 5대 공식·권한 2개·불투명 다이얼로그·아이콘 5종·단색 `#FFFFFF`/`#000000` 캔버스는 그대로입니다.
 
-**v0.5.4 추가**: 교차 패치 — 체크섬 `.sha256` 자산과 API `digest`가 **둘 다 있을 때 값이 다르면 거부**(`reconcileSha`)하는 규칙을 회귀 테스트로 고정하고, 아코디언 `open.*`/`help.*` pref의 **고아·손상 키를 시작 시 한 번 정리**합니다(`AccordionPrefs` — 허용 목록 밖 키와 Boolean이 아닌 값만 제거, 언어·테마·업데이트 pref는 보존). 감사 수정 — 마지막 확인이 **실패**했는데 예전 성공이 남긴 최신 버전으로 `최신 버전입니다`/`v0.5.4 · 최신`을 보여 주던 문제(이제 설정 묶음 요약은 `v0.5.4 · 확인 실패`, 카드 상태 줄은 정제한 실패 사유를 보여 줌).
+**v0.5.5 추가**: 교차 패치 — 실패 사유 분류가 **단어 경계의 HTTP 상태**(`myhttp 500` 거부)만 읽고 **HTTP를 오프라인·시간 초과보다 먼저** 봅니다(`HTTP 500 / timed out` → 그 밖). 호스트 이름만 남은 DNS 실패는 실제 GitHub 호스트가 있을 때만 오프라인으로 보고, `UpdateCheck.hopTimeout`의 올림 나눗셈을 몫·나머지로 계산해 오버플로를 막습니다. 감사 수정 — 조용한 자동 확인이 진행 중인 수동 확인의 콜백을 가로채던 경합, 확인·다운로드 작업 큐가 거절·게시 실패할 때 슬롯이 영구히 잠기던 문제, 손상된 prefs에서 카드가 죽지 않게 쓰기 가드, 실패 안내 문구 정제, 기록이 비었을 때 남은 필터 초기화, 재생성 직후 adopt가 거절되면 busy 플래그 되돌리기.
 
 ## 다운로드 · 설치
 
 <div align="left">
 
-- 릴리스: <https://github.com/WaraGe/PayCal/releases/latest> — `PayCal-0.5.4.apk` 와 `PayCal-0.5.4.apk.sha256`
-- 릴리스 노트: [docs/releases/v0.5.4.md](docs/releases/v0.5.4.md)
+- 릴리스: <https://github.com/WaraGe/PayCal/releases/latest> — `PayCal-0.5.5.apk` 와 `PayCal-0.5.5.apk.sha256`
+- 릴리스 노트: [docs/releases/v0.5.5.md](docs/releases/v0.5.5.md)
 - SHA-256 확인 후 설치하세요. 서명: APK Signature Scheme v3 전용(minSdk 28).
 - 앱 안 `[근무지 · 설정] → 앱 업데이트`에서 새 버전을 확인할 수 있습니다(GitHub `WaraGe/PayCal`, SHA-256 검증 후 설치 화면).
 
@@ -122,7 +122,7 @@ set -a; . /workspace/paycal-keystore/keystore.env; set +a
 apksigner sign --ks "$PAYCAL_KEYSTORE" --ks-type JKS --ks-key-alias "$PAYCAL_KEY_ALIAS" \
   --ks-pass env:PAYCAL_STORE_PASS --key-pass env:PAYCAL_KEY_PASS \
   --v1-signing-enabled false --v2-signing-enabled false --v3-signing-enabled true \
-  --min-sdk-version 28 --out PayCal-0.5.4.apk paycal-unsigned.apk
+  --min-sdk-version 28 --out PayCal-0.5.5.apk paycal-unsigned.apk
 ```
 
 </div>
