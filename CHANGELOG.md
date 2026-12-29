@@ -26,9 +26,9 @@
 5. **digest 알고리즘 검증 부재**: `sha512:`·`md5:` 등 비-SHA-256 digest를 명시적으로 거부하는 `sha256Digest`를 한 곳에서 쓰도록 통일했습니다. 테스트: 허용/거절 경계 + `parseReleaseJson`·`expectedSha` 회귀.
 
 ### 4. 저장·검증
-- JVM 단위 테스트: `v053Audit` 회귀 추가(합계는 완료 보고에 기록).
+- JVM 단위 테스트 **3,152/3,152 PASS** (기존 3,111 유지 + `v053Audit` 회귀 41개).
 - 매니페스트 `versionCode 53` / `versionName 0.5.3`, `AppUpdater.USER_AGENT` `PayCal/0.5.3`, `AppFacts.FEATURE_SUMMARY`, `docs/SOURCES.md` 50절, 6개 언어 README v0.5.3, `docs/releases/v0.5.3.md`.
-- 릴리스 자산 `PayCal-0.5.3.apk` + `.sha256` (GitHub Releases `Latest`), 용량은 십진 `KB`/`MB`/`GB`/`TB`만 사용.
+- 릴리스 자산 `PayCal-0.5.3.apk` **9,970,924 bytes = 9.97 MB** (십진, 9,970.92 KB) · SHA-256 `a3c5c48a699c1a47d4138b0a19f72579c303eb1e76c1a686d0899c6d1c96632e` + `.sha256` 83 B (GitHub Releases `Latest`). 라이브 확인: `fetchLatest()` → `v0.5.3`, 실제 GitHub 302 `Location` **943자**(`release-assets.githubusercontent.com`) 통과·다운로드 9,970,924 B·API digest·`.sha256` 일치. 용량은 십진 `KB`/`MB`/`GB`/`TB`만 사용.
 
 ## v0.5.2 — 2026-12-29
 
