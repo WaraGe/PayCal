@@ -8,18 +8,18 @@
 
 Record shifts on a calendar to estimate wages, allowances, deductions and take-home pay for each workplace in South Korea.
 
-Current version: **v0.5.0** (`versionCode 50`) · package `dev.warage.paycal` · license GPL-3.0-only
+Current version: **v0.5.1** (`versionCode 51`) · package `dev.warage.paycal` · license GPL-3.0-only
 
-**New in v0.5.0**: A home-screen widget is added — it summarises this month's estimated take-home pay and the payday D-day, and records today's [정상] or [휴무] in one tap right from the widget (0 new permissions: PendingIntent to an app-private non-exported receiver broadcast, 5-second duplicate-tap guard, and a status line showing today's recorded state). The Home selected-day panel gains a [월~금] Mon–Fri copy chip that fills the week's weekdays, skips days that already have a record instead of overwriting, reports the copied days/shifts and skipped days, and shows a 5-second Undo. Cross patches (PadCTS v1.3.5, SmoothOS v0.4.4, PadRemote v0.1.23) — `AppUpdater.isValidAssetSize`/`cleanAssetSize` asset size bounds (0, negative and huge values rejected), `copyToClipboard` null/empty pre-rejection with return-value success/failure toasts, and update note/SHA-256 open-state pref hygiene. The full main calendar, one-tap recording & Undo, the clear crystal glass tab bar, 5-rule spacing, 2 permissions, opaque dialogs, 5 icons and the pure `#FFFFFF`/`#000000` canvas are unchanged.
+**New in v0.5.1**: The home-screen widget now adapts to its size — a narrow widget (2×2 and similar) shows only this month's estimated take-home pay and the payday D-day, while a wide widget (4×2 and similar) keeps today's [정상]/[휴무] one-tap buttons and status line (`onAppWidgetOptionsChanged`, 0 new permissions). The update card gains [기록 지우기] to clear the three-line check history and [진단 복사], which copies the error reason and duration (ms) — a failed copy shows a failure toast. GitHub release download paths are bound to exactly two segments, `v<version>/PayCal-<version>.apk` or `.apk.sha256` (SmoothOS v0.4.5 cross patch). The full main calendar, home widget, one-tap recording & Undo, crystal glass tab bar, 5-rule spacing, 2 permissions, opaque dialogs, 5 icons and the pure `#FFFFFF`/`#000000` canvas are unchanged.
 
-**Also in v0.5.0**: Audit fixes — [다시 복사] after an invalid-weekday copy undo wrongly ran the last-week copy; widget records racing with an already-open screen (dirty flag + internal broadcast reload); a failed JSON backup copy still showing a success toast and backup stamp. Existing features, the 2 permissions and the v3-only signature are unchanged.
+**Also in v0.5.1**: Audit fixes — a widget record made while an input dialog was open could be overwritten by the screen's next save (pending widget records are now merged before saving); [다시 복사] appeared after a Mon–Fri copy undo with an invalid date or a mask holding only the source weekday; TalkBack read hidden today/status lines in the compact widget. Existing features, the 2 permissions and the v3-only signature are unchanged.
 
 ## Download & install
 
 <div align="left">
 
-- Releases: <https://github.com/WaraGe/PayCal/releases/latest> — `PayCal-0.5.0.apk` and `PayCal-0.5.0.apk.sha256`
-- Release notes: [docs/releases/v0.5.0.md](docs/releases/v0.5.0.md)
+- Releases: <https://github.com/WaraGe/PayCal/releases/latest> — `PayCal-0.5.1.apk` and `PayCal-0.5.1.apk.sha256`
+- Release notes: [docs/releases/v0.5.1.md](docs/releases/v0.5.1.md)
 - Verify SHA-256 before installing. Signature: APK Signature Scheme v3 only (minSdk 28).
 
 </div>
@@ -110,7 +110,7 @@ set -a; . /workspace/paycal-keystore/keystore.env; set +a
 apksigner sign --ks "$PAYCAL_KEYSTORE" --ks-type JKS --ks-key-alias "$PAYCAL_KEY_ALIAS" \
   --ks-pass env:PAYCAL_STORE_PASS --key-pass env:PAYCAL_KEY_PASS \
   --v1-signing-enabled false --v2-signing-enabled false --v3-signing-enabled true \
-  --min-sdk-version 28 --out PayCal-0.5.0.apk paycal-unsigned.apk
+  --min-sdk-version 28 --out PayCal-0.5.1.apk paycal-unsigned.apk
 ```
 
 </div>

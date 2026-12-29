@@ -724,10 +724,23 @@ public final class MainActivity extends Activity {
   }
 
   private void saveData() {
+    // v0.5.1 감사: 입력 다이얼로그가 열려 있는 동안 위젯이 저장소에 남긴 기록(dirty)을 먼저 합친다 —
+    // 화면이 들고 있던 옛 스냅샷으로 저장해 위젯 기록을 덮어쓰지 않게 한다.
+    mergePendingWidgetChanges();
     PayStore.save(storage(), data);
     // v0.5.0: 위젯 원탭 기록이 같은 기본 근무지를 쓰도록 기억하고, 홈 화면 위젯을 지금 데이터로 새로 그린다.
     appPrefs().edit().putString(PayWidget.KEY_ACTIVE_WORKPLACE, activeWorkplaceId == null ? "" : activeWorkplaceId).apply();
     PayCalWidget.updateAll(this);
+  }
+
+  /**
+   * v0.5.1 감사: 위젯 기록 변경 표시(widget_data_dirty)가 켜져 있으면 저장소의 최신 기록에서 위젯이 더한
+   * 근무·휴무(그리고 [휴무]가 켠 특근 표시)를 화면의 data에 합친다. dirty 표시는 지우지 않는다 —
+   * 다이얼로그가 닫힌 뒤 reloadIfWidgetChanged가 저장소를 다시 읽어 화면을 맞춘다.
+   */
+  private void mergePendingWidgetChanges() {
+    if (!SafePrefs.getBoolean(appPrefs().getAll(), PayWidget.KEY_WIDGET_DIRTY, false)) return;
+    PayWidget.mergeExternal(data, PayStore.load(storage()));
   }
 
   private long clockInAt() {
@@ -3173,9 +3186,10 @@ public final class MainActivity extends Activity {
       toast("날짜를 읽을 수 없어 다시 복사하지 못했습니다");
       return;
     }
-    if (weekday >= 0 && weekday <= 6) copySelectedToWeekday(d, weekday);
+    if (weekday == HomeCalendar.RETRY_LAST_WEEK) copyLastWeekToSelected(d);
     else if (weekday == HomeCalendar.RETRY_WEEKDAYS) copySelectedToWeekdays(d, mask);
-    else copyLastWeekToSelected(d);
+    else if (weekday >= 0 && weekday <= 6) copySelectedToWeekday(d, weekday);
+    else toast("복사 종류를 알 수 없어 다시 복사하지 못했습니다");
   }
 
   /** v0.4.3 원탭 기록 바 버튼 하나 — 48dp 높이, 13sp medium, 주 버튼(정상)만 단색 채움. */
@@ -10691,16 +10705,22 @@ public final class MainActivity extends Activity {
       else if (!err.isEmpty()) Views.body(card, "확인 실패: " + err);
       Views.caption(card, "마지막 확인: " + formatCheckTime(last));
     }
-    // v0.4.9: 최근 확인 결과 이력 3줄 — 성공/실패·시각·(실패 시) 정제한 사유. 손상된 값은 빈 목록.
+    // v0.4.9: 최근 확인 결과 이력 3줄 — 성공/실패·시각·소요 시간(ms)·(실패 시) 정제한 사유. 손상된 값은 빈 목록.
+    // v0.5.1: 줄 문구는 UpdateHistory.line 한 곳에서 만든다(카드·진단 복사가 같은 규칙).
     List<UpdateHistory.Record> checkHistory = UpdateCenter.checkHistory(this);
     if (!checkHistory.isEmpty()) {
       Views.caption(card, "확인 기록 (최근 " + checkHistory.size() + "건)");
       for (UpdateHistory.Record rec : checkHistory) {
-        String histLine = (rec.ok ? "성공" : "실패") + " · " + formatCheckTime(rec.atMs);
-        if (rec.hasError()) histLine = histLine + " — " + rec.error;
-        Views.caption(card, "• " + histLine);
+        Views.caption(card, "• " + UpdateHistory.line(rec, formatCheckTime(rec.atMs)));
       }
     }
+    // v0.5.1: 확인 기록 3줄 지우기 + 오류 사유·소요 시간(ms) 포함 [진단 복사] — 복사 실패는 실패 토스트로 구분.
+    LinearLayout histActions = Views.actions(card);
+    if (!checkHistory.isEmpty()) {
+      Views.button(histActions, "기록 지우기", this::clearUpdateHistory);
+    }
+    Button diagBtn = Views.button(histActions, "진단 복사", this::copyUpdateDiagnostics);
+    diagBtn.setContentDescription("업데이트 확인 기록과 오류 사유·소요 시간을 클립보드에 복사");
 
     // v0.4.6 (PadCTS v1.3.0·NextStop v0.1.22 교차 패치): 최신 릴리스 노트 한 줄 요약과 APK 자산 크기
     // (십진 KB/MB/GB — MiB 금지) — 새 버전이 있을 때만 보여 준다.
@@ -10867,6 +10887,51 @@ public final class MainActivity extends Activity {
     } catch (RuntimeException e) {
       return String.valueOf(ms);
     }
+  }
+
+  /** v0.5.1: 확인 기록 3줄만 지운다(마지막 확인 결과·최신 버전 정보는 그대로). */
+  private void clearUpdateHistory() {
+    UpdateCenter.clearCheckHistory(this);
+    toast("업데이트 확인 기록을 지웠습니다");
+    render();
+  }
+
+  /**
+   * v0.5.1: [진단 복사] — 마지막 확인 결과(성공/실패·소요 시간 ms·사유)·최신 버전·APK 크기·받아 둔 업데이트·
+   * 설치 서명 키·확인 기록 3줄(오류 사유·소요 시간 포함)을 한 덩어리 글로 클립보드에 복사한다.
+   * 복사에 실패하면 성공 문구 대신 실패 토스트를 띄운다(toastCopied).
+   */
+  private void copyUpdateDiagnostics() {
+    String cur = "v" + UpdateCenter.currentVersion(this);
+    long last = UpdateCenter.lastCheckedMs(this);
+    long lastElapsed = UpdateCenter.lastElapsedMs(this);
+    boolean lastOk = UpdateCenter.lastCheckOk(this);
+    String err = UpdateCenter.lastError(this);
+    String lastLine;
+    if (last <= 0L) {
+      lastLine = "아직 확인하지 않음";
+    } else {
+      StringBuilder sb = new StringBuilder(formatCheckTime(last));
+      sb.append(lastOk ? " · 성공" : " · 실패");
+      if (lastElapsed > 0L) sb.append(" · ").append(lastElapsed).append("ms");
+      if (!lastOk && err != null && !err.isEmpty()) sb.append(" — ").append(err);
+      lastLine = sb.toString();
+    }
+    String latest = UpdateCenter.latestVersion(this);
+    String latestLine = latest.isEmpty() ? "" : "v" + latest
+        + (UpdateCenter.available(this) ? " · 새 버전 있음" : " · 최신");
+    long apkSize = UpdateCenter.latestApkSize(this);
+    String apkSizeLine = apkSize > 0L ? AppUpdater.formatBytes(apkSize) : "";
+    String pendingLine = UpdateCenter.pendingApk(this);
+    String fp = UpdateCenter.installedSignerFingerprint(this);
+    List<String> histLines = new ArrayList<>();
+    for (UpdateHistory.Record rec : UpdateCenter.checkHistory(this)) {
+      histLines.add(UpdateHistory.line(rec, formatCheckTime(rec.atMs)));
+    }
+    String report = UpdateHistory.diagnostics(cur, lastLine, latestLine, apkSizeLine,
+        pendingLine, fp, histLines);
+    boolean copied = copyToClipboard(report, "PayCal 업데이트 진단");
+    toastCopied(copied, "업데이트 진단 정보를 복사했습니다");
   }
 
   private void maybeAutoUpdateCheck() {

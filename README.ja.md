@@ -8,18 +8,18 @@
 
 カレンダーに勤務時間を記録し、韓国での給与・手当・控除額・手取りの目安を勤務先ごとに確認できます。
 
-現在のバージョン：**v0.5.0**（`versionCode 50`）· パッケージ `dev.warage.paycal` · ライセンス GPL-3.0-only
+現在のバージョン：**v0.5.1**（`versionCode 51`）· パッケージ `dev.warage.paycal` · ライセンス GPL-3.0-only
 
-**v0.5.0 の新機能**：ホーム画面ウィジェットを追加 — 今月の予想手取り額と給料日 D-day をまとめ、今日の [정상]・[휴무] をウィジェットからワンタップで記録します（権限追加 0：PendingIntent からアプリ内の非公開レシーバーへのブロードキャスト、5 秒の連打防止、今日の記録済み状態を表示）。ホームの選択日パネルには [월~금] 月〜金の一括コピーチップが付き、同じ週の平日へ勤務を埋めます。記録済みの日は上書きせずスキップし、コピーした日数・件数とスキップした日数を案内して 5 秒 [되돌리기] を出します。クロスパッチ（PadCTS v1.3.5・SmoothOS v0.4.4・PadRemote v0.1.23）— `AppUpdater.isValidAssetSize`/`cleanAssetSize` の資産サイズ上限検証（0・負数・巨大値を拒否）、`copyToClipboard` の null/空文字の事前拒否と戻り値による成功/失敗トーストの区別、更新ノート・SHA-256 展開状態の pref 整理。満杯のメインカレンダー・ワンタップ記録・取り消し(Undo)・鮮明なクリスタルガラスのタブバー・余白 5 大公式・権限 2 つ・不透明ダイアログ・アイコン 5 種・単色 `#FFFFFF`/`#000000` キャンバスはそのままです。
+**v0.5.1 の新機能**：ホーム画面ウィジェットがサイズに合わせて切り替わります — 狭いウィジェット（2×2 など）は今月の予想手取り額と給料日 D-day だけを簡潔に表示し、広いウィジェット（4×2 など）は今日の [정상]・[휴무] ワンタップボタンと案内まで表示します（`onAppWidgetOptionsChanged`、権限追加 0）。更新カードには確認履歴 3 行を消す [기록 지우기] と、エラー理由・所要時間(ms)を含む [진단 복사] が付きました（コピー失敗は失敗トーストで区別）。GitHub リリースのダウンロード経路は `v<バージョン>/PayCal-<バージョン>.apk` または `.apk.sha256` の 2 区間だけを許可します（SmoothOS v0.4.5 クロスパッチ）。満杯のメインカレンダー・ホーム画面ウィジェット・ワンタップ記録・取り消し(Undo)・鮮明なクリスタルガラスのタブバー・余白 5 大公式・権限 2 つ・不透明ダイアログ・アイコン 5 種・単色 `#FFFFFF`/`#000000` キャンバスはそのままです。
 
-**v0.5.0 追加**：監査修正 — 不正な曜日のコピー取り消し後に [다시 복사] が誤って先週コピーを実行していた問題、ウィジェット記録と開いていた画面のデータ競合（変更フラグ + 内部ブロードキャストで再読込）、JSON バックアップのコピーが失敗しても成功トーストとバックアップ時刻が残っていた問題。既存機能・権限 2 つ・v3 専用署名はそのままです。
+**v0.5.1 追加**：監査修正 — 入力ダイアログを開いている間にウィジェットが記録した勤務を画面の次の保存が上書きしていた競合（保存前にウィジェット記録を統合）、元の日付が不正または同じ曜日だけが選ばれた 「월~금」コピー取り消しで [다시 복사] が出ていた境界、狭いウィジェットで隠した今日の状態・案内を TalkBack が読んでいた問題。既存機能・権限 2 つ・v3 専用署名はそのままです。
 
 ## ダウンロードとインストール
 
 <div align="left">
 
-- リリース：<https://github.com/WaraGe/PayCal/releases/latest> — `PayCal-0.5.0.apk` と `PayCal-0.5.0.apk.sha256`
-- リリースノート：[docs/releases/v0.5.0.md](docs/releases/v0.5.0.md)
+- リリース：<https://github.com/WaraGe/PayCal/releases/latest> — `PayCal-0.5.1.apk` と `PayCal-0.5.1.apk.sha256`
+- リリースノート：[docs/releases/v0.5.1.md](docs/releases/v0.5.1.md)
 - インストール前に SHA-256 を確認してください。署名：APK Signature Scheme v3 のみ（minSdk 28）。
 
 </div>
@@ -109,7 +109,7 @@ set -a; . /workspace/paycal-keystore/keystore.env; set +a
 apksigner sign --ks "$PAYCAL_KEYSTORE" --ks-type JKS --ks-key-alias "$PAYCAL_KEY_ALIAS" \
   --ks-pass env:PAYCAL_STORE_PASS --key-pass env:PAYCAL_KEY_PASS \
   --v1-signing-enabled false --v2-signing-enabled false --v3-signing-enabled true \
-  --min-sdk-version 28 --out PayCal-0.5.0.apk paycal-unsigned.apk
+  --min-sdk-version 28 --out PayCal-0.5.1.apk paycal-unsigned.apk
 ```
 
 </div>

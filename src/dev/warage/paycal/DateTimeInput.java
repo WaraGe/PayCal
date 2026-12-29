@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: GPL-3.0-only
-// PayCal v0.1.2 → v0.4.8 → v0.4.9 → v0.5.0 — 버튼형 날짜·시간 피커의 값 규칙(순수 Java, Android 의존 없음).
+// PayCal v0.1.2 → v0.4.8 → v0.4.9 → v0.5.0 → v0.5.1 — 버튼형 날짜·시간 피커의 값 규칙(순수 Java, Android 의존 없음).
 package dev.warage.paycal;
 
 import java.time.LocalDate;

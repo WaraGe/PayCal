@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-only
-// PayCal v0.5.0 — 홈 화면 위젯(이번 달 예상 실수령·급여일 D-day·오늘 [정상]/[휴무] 원탭 기록)의
-// 표시 모델과 기록 규칙 (순수 Java, Android 의존 없음).
+// PayCal v0.5.0 → v0.5.1 — 홈 화면 위젯(이번 달 예상 실수령·급여일 D-day·오늘 [정상]/[휴무] 원탭 기록)의
+// 표시 모델과 기록 규칙 (순수 Java, Android 의존 없음). v0.5.1: 크기별(좁은/넓은) 레이아웃 판정과
+// 위젯·앱 데이터 경합 합치기.
 package dev.warage.paycal;
 
 import java.time.LocalDate;
@@ -37,6 +38,11 @@ public final class PayWidget {
   public static final long STATUS_SHOW_MS = 300_000L;
   /** v0.5.0: 위젯 상태 줄 글자 상한. */
   public static final int STATUS_MAX_CHARS = 80;
+  /**
+   * v0.5.1: 좁은 위젯 판정 기준(최소 폭 dp). 4×2 넓은 위젯(250dp)은 이 값 이상이라 [정상]·[휴무]까지
+   * 보여 주고, 2×2 등 좁은 위젯(180~219dp)은 예상 실수령액·급여일 D-day만 간결하게 보여 준다.
+   */
+  public static final int COMPACT_WIDTH_DP = 220;
 
   /** 기존 앱 데이터 prefs 이름({@link PayStore#PREFS_APP})과 위젯 자체 상태 prefs 이름. */
   public static final String PREFS_WIDGET = "paycal_widget";
@@ -69,6 +75,8 @@ public final class PayWidget {
     public String today = "";
     public String status = "";
     public String a11y = "";
+    /** v0.5.1: 좁은 위젯용 TalkBack 문장 — 화면에 보이는 예상 실수령액·급여일 D-day만 읽는다. */
+    public String a11yCompact = "";
     public int todayState = STATE_NONE;
 
     public boolean hasDday() {
@@ -164,12 +172,62 @@ public final class PayWidget {
     if (!status.isEmpty() && statusFresh(lastStatusAt, nowMs)) m.status = status;
     else m.status = guide;
 
-    StringBuilder a11y = new StringBuilder();
-    a11y.append(m.monthLabel).append(' ').append(m.amount);
-    if (m.hasDday()) a11y.append(", 급여일 ").append(m.dday);
+    StringBuilder compact = new StringBuilder();
+    compact.append(m.monthLabel).append(' ').append(m.amount);
+    if (m.hasDday()) compact.append(", 급여일 ").append(m.dday);
+    m.a11yCompact = compact.toString();
+    StringBuilder a11y = new StringBuilder(m.a11yCompact);
     a11y.append(", ").append(m.today).append(", ").append(m.status);
     m.a11y = a11y.toString();
     return m;
+  }
+
+  /**
+   * v0.5.1: 위젯 최소 폭(dp)이 좁은 위젯인지 — 2×2 등은 예상 실수령액·급여일 D-day만 간결하게
+   * 보여 주고, 4×2 등 넓은 위젯은 오늘 상태·[정상]·[휴무]·안내까지 보여 준다.
+   * 폭을 모르면(0 이하·잘못된 값) 넓은 레이아웃을 쓴다.
+   */
+  public static boolean compactForWidth(int minWidthDp) {
+    return minWidthDp > 0 && minWidthDp < COMPACT_WIDTH_DP;
+  }
+
+  /**
+   * v0.5.1 감사: 입력 다이얼로그가 열려 있는 동안 위젯이 저장소에 남긴 기록을 화면이 들고 있던
+   * 오래된 {@code data}에 합친다 — 화면이 옛 스냅샷으로 저장해 위젯 기록을 덮어쓰지 않게 한다.
+   *
+   * <ul>
+   *   <li>위젯이 추가한 근무({@code id}가 data에 없음)와 휴무를 더한다.</li>
+   *   <li>같은 근무가 그대로인데 위젯 [휴무]가 특근 표시만 켠 경우 그 표시를 옮긴다.
+   *       (시각·휴게·결근이 다르면 화면에서 편집한 내용을 우선해 건드리지 않는다.)</li>
+   * </ul>
+   *
+   * @return 합친 항목 수
+   */
+  public static int mergeExternal(PayData data, PayData fresh) {
+    if (data == null || fresh == null) return 0;
+    int merged = 0;
+    for (Shift s : fresh.shifts) {
+      if (s == null || s.id == null || s.id.isEmpty()) continue;
+      Shift mine = data.shift(s.id);
+      if (mine == null) {
+        data.shifts.add(s.copy());
+        merged++;
+      } else if (!mine.specialWork && s.specialWork
+          && mine.startMin == s.startMin && mine.endMin == s.endMin
+          && mine.breakMinutes == s.breakMinutes && mine.absent == s.absent
+          && (mine.date == null ? s.date == null : mine.date.equals(s.date))) {
+        mine.specialWork = true;
+        merged++;
+      }
+    }
+    for (LeaveEntry e : fresh.leaves) {
+      if (e == null || e.id == null || e.id.isEmpty()) continue;
+      if (data.leave(e.id) == null) {
+        data.leaves.add(e.copy());
+        merged++;
+      }
+    }
+    return merged;
   }
 
   /** v0.5.0: 마지막 탭 안내 시각이 지금부터 {@link #STATUS_SHOW_MS} 안인지(시계 역행·0 이하는 버림). */

@@ -47,7 +47,7 @@ public final class AppUpdater {
   public static final String RELEASES_DOWNLOAD_BASE =
       "https://github.com/" + REPO + "/releases/download/";
   /** User-Agent sent with every update request. */
-  public static final String USER_AGENT = "PayCal/0.5.0";
+  public static final String USER_AGENT = "PayCal/0.5.1";
   /** v0.4.6: 리다이렉트를 직접 따라갈 때 최대 홉 수 — API 확인·태그 확인·다운로드 모두 같은 상한(5홉). */
   public static final int MAX_REDIRECT_HOPS = 5;
   /**
@@ -3116,6 +3116,30 @@ public final class AppUpdater {
   }
 
   /**
+   * v0.5.1 (SmoothOS v0.4.5 교차 패치): github.com 릴리스 다운로드 경로의 자산 바인딩 —
+   * {@code /WaraGe/PayCal/releases/download/<tag>/<asset>}는 정확히 두 구간이고, 태그는 {@code v<버전>},
+   * 자산은 그 버전의 {@code PayCal-<버전>.apk} 또는 {@code PayCal-<버전>.apk.sha256}만 허용한다.
+   *
+   * <p>예전에는 {@code /WaraGe/PayCal/releases/download/} 접두사만 보았기 때문에 이 저장소 릴리스에
+   * 붙은 어떤 파일·다른 태그·하위 경로까지 다운로드 대상으로 열려 있었다. 다른 태그, 다른 자산 이름,
+   * 버전 불일치, 추가 경로 구간, 대문자 {@code V}, dot segment({@code ..})은 모두 거절한다.
+   */
+  public static boolean releaseDownloadPath(String path) {
+    final String prefix = "/" + REPO + "/releases/download/";
+    if (path == null || !path.startsWith(prefix)) return false;
+    final String rest = path.substring(prefix.length());
+    final int slash = rest.indexOf('/');
+    if (slash <= 0 || slash == rest.length() - 1 || rest.indexOf('/', slash + 1) >= 0) return false;
+    final String tag = rest.substring(0, slash);
+    final String asset = rest.substring(slash + 1);
+    if (!tag.startsWith("v") || tag.length() < 2) return false;
+    final String ver = tag.substring(1);
+    if (!isValidVersion(ver)) return false;
+    final String apk = apkFileName(ver);
+    return asset.equals(apk) || asset.equals(apk + ".sha256");
+  }
+
+  /**
    * v0.4.8 (PadCTS v1.3.2 교차 패치): URL 글자가 안전한지 — 백슬래시·공백·제어 문자·FORMAT 문자가
    * 없어야 참. null은 거절한다.
    */
@@ -3154,7 +3178,8 @@ public final class AppUpdater {
       if (port != -1 && port != 443) return false;
       if (!"https".equals(proto)) return false;
       if (host.equals("github.com")) {
-        return path.startsWith("/" + REPO + "/releases/download/");
+        // v0.5.1 (SmoothOS v0.4.5 교차 패치): 접두사만 보던 것을 tag/asset 2구간 바인딩으로 좁힌다.
+        return releaseDownloadPath(path);
       }
       if (host.equals("api.github.com")) {
         return path.equals("/repos/" + REPO) || path.startsWith("/repos/" + REPO + "/");

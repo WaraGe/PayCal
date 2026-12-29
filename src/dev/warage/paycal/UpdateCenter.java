@@ -46,6 +46,8 @@ final class UpdateCenter {
   static final String KEY_LAST_OK = "last_ok";
   /** v0.4.9: 마지막 확인 결과 이력(최신 3건) — UpdateHistory가 만든 JSON 배열 문자열. */
   static final String KEY_CHECK_HISTORY = "check_history";
+  /** v0.5.1: 마지막 확인에 걸린 소요 시간(ms) — 진단 복사 [진단 복사]에 쓴다. 모르면 0. */
+  static final String KEY_LAST_ELAPSED = "last_elapsed_ms";
   /** [나중에] snoozes the automatic prompt for the same version for SNOOZE_MS (not forever). */
   static final String KEY_SNOOZE_VERSION = "snooze_version";
   static final String KEY_SNOOZE_UNTIL = "snooze_until_ms";
@@ -378,6 +380,18 @@ final class UpdateCenter {
     return UpdateHistory.parse(str(c, KEY_CHECK_HISTORY, ""));
   }
 
+  /** v0.5.1: 마지막 확인에 걸린 소요 시간(ms). 저장된 값이 범위 밖이거나 손상됐으면 0. */
+  static long lastElapsedMs(Context c) {
+    return UpdateHistory.cleanElapsed(num(c, KEY_LAST_ELAPSED, 0L));
+  }
+
+  /**
+   * v0.5.1: 확인 기록 3줄만 지운다 — 마지막 확인 시각·결과·최신 버전 정보는 그대로 둔다.
+   */
+  static void clearCheckHistory(Context c) {
+    prefs(c).edit().remove(KEY_CHECK_HISTORY).apply();
+  }
+
   // ---------------------------------------------------------------- check
 
   /**
@@ -420,9 +434,12 @@ final class UpdateCenter {
             AppUpdater.ReleaseInfo release = null;
             boolean newer = false;
             String error = null;
+            // v0.5.1: 확인에 걸린 소요 시간(ms)을 이력·진단에 남긴다. 시계가 뒤로 가면 0.
+            final long startedAt = System.currentTimeMillis();
             try {
               final AppUpdater.CheckResult r = AppUpdater.fetchLatest();
               final long now = System.currentTimeMillis();
+              final long elapsed = now >= startedAt ? now - startedAt : 0L;
               if (!r.ok) {
                 error = r.error;
                 prefs(app)
@@ -430,7 +447,8 @@ final class UpdateCenter {
                     .putLong(KEY_LAST_CHECK, now)
                     .putBoolean(KEY_LAST_OK, false)
                     .putString(KEY_LAST_ERROR, r.error)
-                    .putString(KEY_CHECK_HISTORY, UpdateHistory.append(str(app, KEY_CHECK_HISTORY, ""), false, now, r.error))
+                    .putLong(KEY_LAST_ELAPSED, UpdateHistory.cleanElapsed(elapsed))
+                    .putString(KEY_CHECK_HISTORY, UpdateHistory.append(str(app, KEY_CHECK_HISTORY, ""), false, now, r.error, elapsed))
                     .apply();
               } else {
                 final String current = currentVersion(app);
@@ -450,7 +468,8 @@ final class UpdateCenter {
                     .putBoolean(KEY_AVAILABLE, newer)
                     .putBoolean(KEY_LAST_OK, true)
                     .putString(KEY_LAST_ERROR, "")
-                    .putString(KEY_CHECK_HISTORY, UpdateHistory.append(str(app, KEY_CHECK_HISTORY, ""), true, now, ""))
+                    .putLong(KEY_LAST_ELAPSED, UpdateHistory.cleanElapsed(elapsed))
+                    .putString(KEY_CHECK_HISTORY, UpdateHistory.append(str(app, KEY_CHECK_HISTORY, ""), true, now, "", elapsed))
                     .apply();
               }
             } catch (Throwable t) {
@@ -461,6 +480,7 @@ final class UpdateCenter {
               release = null;
               newer = false;
               final long failedAt = System.currentTimeMillis();
+              final long failedElapsed = failedAt >= startedAt ? failedAt - startedAt : 0L;
               try {
                 // v0.4.9: 예기치 않은 런타임 예외도 실패 시각·last_ok=false·사유를 남기고,
                 // 확인 기록 3줄 이력에도 같은 결과를 더한다(성공 이력만 남아 오해를 사지 않게).
@@ -469,7 +489,8 @@ final class UpdateCenter {
                     .putLong(KEY_LAST_CHECK, failedAt)
                     .putBoolean(KEY_LAST_OK, false)
                     .putString(KEY_LAST_ERROR, error)
-                    .putString(KEY_CHECK_HISTORY, UpdateHistory.append(str(app, KEY_CHECK_HISTORY, ""), false, failedAt, error))
+                    .putLong(KEY_LAST_ELAPSED, UpdateHistory.cleanElapsed(failedElapsed))
+                    .putString(KEY_CHECK_HISTORY, UpdateHistory.append(str(app, KEY_CHECK_HISTORY, ""), false, failedAt, error, failedElapsed))
                     .apply();
               } catch (RuntimeException ignored) {
               }

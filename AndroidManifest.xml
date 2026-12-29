@@ -2,8 +2,8 @@
 <!-- SPDX-License-Identifier: GPL-3.0-only -->
 <manifest xmlns:android="http://schemas.android.com/apk/res/android"
     package="dev.warage.paycal"
-    android:versionCode="50"
-    android:versionName="0.5.0">
+    android:versionCode="51"
+    android:versionName="0.5.1">
   <uses-sdk android:minSdkVersion="28" android:targetSdkVersion="35"/>
 
   <!-- Minimal permissions only:
@@ -157,6 +157,8 @@
     </receiver>
 
     <!-- v0.5.0: Widget [정상]/[휴무] button actions only — app-private, not exported. -->
+    <!-- v0.5.1: 위젯 크기별 레이아웃(onAppWidgetOptionsChanged로 좁은 위젯은 예상 실수령·D-day만,
+         넓은 위젯은 [정상]/[휴무]까지)도 같은 두 리시버만 쓴다 — 새 권한 0개. -->
     <receiver
         android:name=".WidgetActionReceiver"
         android:exported="false"/>

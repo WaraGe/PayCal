@@ -1,7 +1,8 @@
 // SPDX-License-Identifier: GPL-3.0-only
-// PayCal v0.5.0 — 홈 화면 위젯(AppWidgetProvider): 이번 달 예상 실수령·급여일 D-day 요약과
+// PayCal v0.5.0 → v0.5.1 — 홈 화면 위젯(AppWidgetProvider): 이번 달 예상 실수령·급여일 D-day 요약과
 // 오늘 [정상]·[휴무] 원탭 기록. 새 권한 없이 PendingIntent(앱 내부 비공개 리시버 브로드캐스트 +
-// MainActivity 열기)만 쓴다.
+// MainActivity 열기)만 쓴다. v0.5.1: 크기별 레이아웃 — 좁은 위젯(2×2 등)은 예상 실수령액·급여일
+// D-day만, 넓은 위젯(4×2 등)은 오늘 상태·[정상]·[휴무] 버튼·안내까지 보여 준다.
 package dev.warage.paycal;
 
 import android.app.PendingIntent;
@@ -11,6 +12,7 @@ import android.content.ComponentName;
 import android.content.Context;
 import android.content.Intent;
 import android.content.SharedPreferences;
+import android.os.Bundle;
 import android.view.View;
 import android.widget.RemoteViews;
 
@@ -25,9 +27,9 @@ public final class PayCalWidget extends AppWidgetProvider {
 
   @Override
   public void onAppWidgetOptionsChanged(Context context, AppWidgetManager appWidgetManager,
-      int appWidgetId, android.os.Bundle newOptions) {
-    // 크기를 바꾸면 다시 그린다(레이아웃은 고정, 글자 줄임만 레이아웃이 맞춘다).
-    updateAll(context);
+      int appWidgetId, Bundle newOptions) {
+    // v0.5.1: 크기를 바꾸면 그 위젯의 새 폭으로 좁은/넓은 레이아웃을 골라 다시 그린다.
+    updateOne(context, appWidgetManager, appWidgetId, newOptions);
   }
 
   /** v0.5.0: 앱이 가진 SharedPreferences(appPrefs)를 PayStore 저장소로 감싼다. */
@@ -43,7 +45,27 @@ public final class PayCalWidget extends AppWidgetProvider {
     };
   }
 
-  /** v0.5.0: 지금 데이터로 홈 화면 위젯을 모두 새로 그린다. 위젯이 없으면 아무 일도 하지 않고 0. */
+  /** v0.5.1: AppWidgetManager 옵션의 최소 폭(dp) — 없거나 읽지 못하면 0(폭 모름). */
+  static int minWidthDp(Bundle options) {
+    if (options == null) return 0;
+    try {
+      return options.getInt(AppWidgetManager.OPTION_APPWIDGET_MIN_WIDTH, 0);
+    } catch (RuntimeException e) {
+      return 0;
+    }
+  }
+
+  /** v0.5.0/v0.5.1: 지금 저장된 데이터와 위젯 상태로 위젯 한 벌의 표시 모델을 만든다. */
+  private static PayWidget.Model loadModel(Context app) {
+    SharedPreferences appPrefs = app.getSharedPreferences(PayStore.PREFS_APP, Context.MODE_PRIVATE);
+    SharedPreferences wPrefs = app.getSharedPreferences(PayWidget.PREFS_WIDGET, Context.MODE_PRIVATE);
+    PayData data = PayStore.load(storage(appPrefs));
+    String status = SafePrefs.getString(wPrefs.getAll(), PayWidget.KEY_STATUS_TEXT, "");
+    long statusAt = SafePrefs.getLong(wPrefs.getAll(), PayWidget.KEY_STATUS_AT, 0L);
+    return PayWidget.model(data, LocalDate.now(), status, statusAt, System.currentTimeMillis());
+  }
+
+  /** v0.5.0/v0.5.1: 지금 데이터로 홈 화면 위젯을 모두 새로 그린다(위젯마다 자기 폭에 맞춰). 없으면 0. */
   static int updateAll(Context context) {
     if (context == null) return 0;
     Context app = context.getApplicationContext();
@@ -54,17 +76,12 @@ public final class PayCalWidget extends AppWidgetProvider {
       if (mgr == null) return 0;
       ids = mgr.getAppWidgetIds(new ComponentName(app, PayCalWidget.class));
       if (ids == null || ids.length == 0) return 0;
-      SharedPreferences appPrefs = app.getSharedPreferences(PayStore.PREFS_APP, Context.MODE_PRIVATE);
-      SharedPreferences wPrefs = app.getSharedPreferences(PayWidget.PREFS_WIDGET, Context.MODE_PRIVATE);
-      PayData data = PayStore.load(storage(appPrefs));
-      String status = SafePrefs.getString(wPrefs.getAll(), PayWidget.KEY_STATUS_TEXT, "");
-      long statusAt = SafePrefs.getLong(wPrefs.getAll(), PayWidget.KEY_STATUS_AT, 0L);
-      PayWidget.Model model = PayWidget.model(data, LocalDate.now(), status, statusAt, System.currentTimeMillis());
-      RemoteViews views = buildViews(app, model);
+      PayWidget.Model model = loadModel(app);
       int updated = 0;
       for (int id : ids) {
         try {
-          mgr.updateAppWidget(id, views);
+          boolean compact = PayWidget.compactForWidth(minWidthDp(mgr.getAppWidgetOptions(id)));
+          mgr.updateAppWidget(id, buildViews(app, model, compact));
           updated++;
         } catch (RuntimeException ignored) {
         }
@@ -75,8 +92,29 @@ public final class PayCalWidget extends AppWidgetProvider {
     }
   }
 
-  /** v0.5.0: 위젯 한 벌의 RemoteViews — 요약(누르면 앱 열기)·오늘 상태·[정상]·[휴무]·상태 안내. */
-  static RemoteViews buildViews(Context c, PayWidget.Model m) {
+  /**
+   * v0.5.1: 크기 변경 콜백에서 그 위젯 하나만 새 옵션의 폭으로 좁은/넓은 레이아웃을 골라 다시 그린다.
+   * 새 옵션이 비어 있으면 AppWidgetManager에 저장된 옵션으로 판정한다.
+   */
+  static int updateOne(Context context, AppWidgetManager mgr, int appWidgetId, Bundle newOptions) {
+    if (context == null || mgr == null || appWidgetId <= 0) return 0;
+    Context app = context.getApplicationContext();
+    if (app == null) app = context;
+    try {
+      Bundle options = newOptions != null ? newOptions : mgr.getAppWidgetOptions(appWidgetId);
+      boolean compact = PayWidget.compactForWidth(minWidthDp(options));
+      mgr.updateAppWidget(appWidgetId, buildViews(app, loadModel(app), compact));
+      return 1;
+    } catch (RuntimeException e) {
+      return 0;
+    }
+  }
+
+  /**
+   * v0.5.0/v0.5.1: 위젯 한 벌의 RemoteViews — 요약(누르면 앱 열기)·오늘 상태·[정상]·[휴무]·상태 안내.
+   * {@code compact}면 오늘 상태·버튼·안내 줄을 숨기고 예상 실수령액·급여일 D-day만 보여 준다.
+   */
+  static RemoteViews buildViews(Context c, PayWidget.Model m, boolean compact) {
     RemoteViews rv = new RemoteViews(c.getPackageName(), R.layout.widget_paycal);
     PayWidget.Model model = m == null ? new PayWidget.Model() : m;
     rv.setTextViewText(R.id.widget_title, model.monthLabel);
@@ -89,7 +127,12 @@ public final class PayCalWidget extends AppWidgetProvider {
     }
     rv.setTextViewText(R.id.widget_today, model.today);
     rv.setTextViewText(R.id.widget_status, model.status);
-    rv.setContentDescription(R.id.widget_summary, model.a11y);
+    // v0.5.1: 좁은 위젯은 예상 실수령액·D-day만 — 나머지 줄은 GONE이라 TalkBack도 숨은 글자를 읽지 않는다.
+    int extra = compact ? View.GONE : View.VISIBLE;
+    rv.setViewVisibility(R.id.widget_today, extra);
+    rv.setViewVisibility(R.id.widget_buttons, extra);
+    rv.setViewVisibility(R.id.widget_status, extra);
+    rv.setContentDescription(R.id.widget_summary, compact ? model.a11yCompact : model.a11y);
 
     // 요약을 누르면 PayCal을 연다(새 창이 아니라 기존 작업으로). PendingIntent는 불변(FLAG_IMMUTABLE).
     Intent open = new Intent(c, MainActivity.class);
@@ -99,8 +142,10 @@ public final class PayCalWidget extends AppWidgetProvider {
         PendingIntent.getActivity(c, 1, open, PendingIntent.FLAG_UPDATE_CURRENT | PendingIntent.FLAG_IMMUTABLE));
 
     // [정상]·[휴무]는 앱 안의 비공개 리시버(WidgetActionReceiver)로 가는 브로드캐스트 PendingIntent만 쓴다 — 새 권한 없음.
-    rv.setOnClickPendingIntent(R.id.widget_btn_normal, actionPending(c, PayWidget.ACTION_NORMAL, 2));
-    rv.setOnClickPendingIntent(R.id.widget_btn_off, actionPending(c, PayWidget.ACTION_OFF, 3));
+    if (!compact) {
+      rv.setOnClickPendingIntent(R.id.widget_btn_normal, actionPending(c, PayWidget.ACTION_NORMAL, 2));
+      rv.setOnClickPendingIntent(R.id.widget_btn_off, actionPending(c, PayWidget.ACTION_OFF, 3));
+    }
     return rv;
   }
 

@@ -431,11 +431,16 @@ public final class HomeCalendar {
     Undo undo = copyLastWeekUndo(data, copiedIds);
     undo.label = "요일 반복 복사";
     undo.doneText = "요일 복사를 되돌렸습니다";
-    undo.retryDate = sourceDateIso == null ? "" : sourceDateIso.trim();
+    String date = sourceDateIso == null ? "" : sourceDateIso.trim();
+    LocalDate src = isoDate(date);
     // v0.5.0 감사: 잘못된 요일(-1·7 등)은 재시도를 끈다 — 예전에는 -1이 되어 [다시 복사]가
     // 엉뚱하게 「지난주 복사」를 실행했다.
-    if (weekdayMon0 >= 0 && weekdayMon0 <= 6) {
+    // v0.5.1 감사: 원본 날짜가 ISO 날짜가 아니거나 대상 요일이 원본과 같은 요일이면 재시도를 끈다 —
+    // 예전에는 [다시 복사]가 떴지만 재시도가 아무 일도 없거나 "같은 요일" 안내로 끝날 뿐이었다.
+    if (src != null && weekdayMon0 >= 0 && weekdayMon0 <= 6
+        && weekdayMon0 != src.getDayOfWeek().getValue() - 1) {
       undo.retryWeekday = weekdayMon0;
+      undo.retryDate = date;
     } else {
       undo.retryWeekday = RETRY_LAST_WEEK;
       undo.retryDate = "";
@@ -443,9 +448,30 @@ public final class HomeCalendar {
     return undo;
   }
 
+  /** v0.5.1: source가 속한 주에서 mask와 같은 요일이 아닌 다른 요일이 하나라도 켜져 있는지. */
+  public static boolean maskHasOtherWeekday(LocalDate source, int mask) {
+    if (source == null) return false;
+    int src = source.getDayOfWeek().getValue() - 1;
+    for (int wd = 0; wd < 7; wd++) {
+      if (wd != src && (mask & (1 << wd)) != 0) return true;
+    }
+    return false;
+  }
+
+  /** v0.5.1: ISO yyyy-MM-dd 문자열을 날짜로 — 형식이 틀리거나 범위 밖(2026-02-30 등)이면 null. */
+  private static LocalDate isoDate(String raw) {
+    if (raw == null || !Shift.isIsoDate(raw)) return null;
+    try {
+      return LocalDate.parse(raw);
+    } catch (RuntimeException e) {
+      return null;
+    }
+  }
+
   /**
    * v0.5.0: 「월~금」 한 번에 복사한 근무들의 되돌리기 + [다시 복사](같은 요일 비트 마스크로 다시 복사).
-   * mask에 유효한 요일이 없으면 재시도 날짜를 비워 [다시 복사]를 띄우지 않는다.
+   * mask에 유효한 요일이 없거나 원본 날짜가 ISO 날짜가 아니면, 또는 mask에 원본과 다른 요일이
+   * 하나도 없으면 재시도 날짜를 비워 [다시 복사]를 띄우지 않는다.
    */
   public static Undo copyWeekdaysUndo(PayData data, List<String> copiedIds, String sourceDateIso, int mask) {
     Undo undo = copyLastWeekUndo(data, copiedIds);
@@ -454,13 +480,23 @@ public final class HomeCalendar {
     undo.doneText = "요일 복사를 되돌렸습니다";
     undo.retryWeekday = RETRY_WEEKDAYS;
     undo.retryMask = cleanMask;
-    undo.retryDate = (sourceDateIso == null || cleanMask == 0) ? "" : sourceDateIso.trim();
+    String date = sourceDateIso == null ? "" : sourceDateIso.trim();
+    LocalDate src = isoDate(date);
+    // v0.5.1 감사: 잘못된 날짜·원본 요일만 켜진 mask(예: 화요일 원본에 화요일만)는 재시도를 끈다.
+    undo.retryDate = (src != null && maskHasOtherWeekday(src, cleanMask)) ? date : "";
     return undo;
   }
 
-  /** v0.4.9: 되돌리기 뒤 [다시 복사] 재시도가 가능한지 — 원본 날짜가 있어야 한다. */
+  /**
+   * v0.4.9: 되돌리기 뒤 [다시 복사] 재시도가 가능한지 — 원본 날짜가 있고 재시도 종류가 올바를 때만 참.
+   * v0.5.1: 재시도 종류(지난주 -1·요일 0..6·여러 요일 -2는 mask 1개 이상)까지 확인해 손상된
+   * Undo가 엉뚱한 재시도를 실행하지 않게 한다.
+   */
   public static boolean hasCopyRetry(Undo undo) {
-    return undo != null && undo.retryDate != null && !undo.retryDate.isEmpty();
+    if (undo == null || undo.retryDate == null || undo.retryDate.isEmpty()) return false;
+    if (undo.retryWeekday == RETRY_WEEKDAYS) return (undo.retryMask & 0x7F) != 0;
+    if (undo.retryWeekday == RETRY_LAST_WEEK) return true;
+    return undo.retryWeekday >= 0 && undo.retryWeekday <= 6;
   }
 
   /** 원탭 기록 결과 — 성공 여부와 토스트 문구, 되돌리기 정보. */
