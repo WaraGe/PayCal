@@ -42,7 +42,9 @@
 
 - JVM 단위 테스트: 기존 3,396 유지 + `v063Audit` 22개 회귀 추가 — **3,418/3,418 PASS**.
 - 매니페스트 `versionCode 63` / `versionName 0.6.3`, `AppUpdater.USER_AGENT` `PayCal/0.6.3`, `AppFacts.FEATURE_SUMMARY`, `docs/SOURCES.md` 60절, 6개 언어 README v0.6.3, `docs/releases/v0.6.3.md`.
-- 릴리스 자산 `PayCal-0.6.3.apk` **10,007,943 bytes = 10.01 MB** · `.sha256` 83 B · SHA-256 `60aabd205b5e6fd42f7f1052ec1f96023f0b542a94ce86415eed8f9b985b4559` — GitHub Releases `Latest`, `/workspace/downloads/PayCal-0.6.3.apk`·`.sha256`, `sha256sum -c` OK, 실제 GitHub 302 `Location` 라이브 검증. 기존 키 v3-only(`ace365e5…6470`)·zipalign -c 4 OK·권한 2개.
+- 릴리스 자산 `PayCal-0.6.3.apk` **10,007,943 bytes = 10.01 MB** · `.sha256` 83 B · SHA-256 `60aabd205b5e6fd42f7f1052ec1f96023f0b542a94ce86415eed8f9b985b4559` — GitHub Releases `Latest` (릴리스 id `503284311`, 자산 id apk `968696780` · sha256 `968696897`), `/workspace/downloads/PayCal-0.6.3.apk`·`.sha256`, `sha256sum -c` OK. 기존 키 v3-only(`ace365e5…6470`)·zipalign -c 4 OK·권한 2개.
+- 커밋 `7a865e85469ba3d1b4aba3f7427e8e82e228a344` · annotated tag `v0.6.3` 객체 `5eecaa9b538b0968de0702383892e0aee8c3e3e8`.
+- 라이브 `AppUpdater` 확인(558 ms, 2026-12-30 10:44 KST 실제 GitHub 응답): `fetchLatest()` ok·tag `v0.6.3`·`isNewer("0.6.2")=true`·`isNewer("0.6.3")=false`, 실제 GitHub 302 `Location` 945자(서명 쿼리 821자, `release-assets.githubusercontent.com`)·`isAllowedDownloadUrl(location)=true`·`releaseDownloadPath=true`·다른 자산 거절 true·`downloadVerified` 10,007,943 B · 1,124 ms · `.part` 없음 · SHA/구조 일치 · 재시도 0회. 상세 값은 `docs/releases/v0.6.3.md`와 완료 보고에 기록.
 
 ## v0.6.2 — 2026-12-30
 
