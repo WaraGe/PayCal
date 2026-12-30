@@ -35,7 +35,8 @@
 ### 6. 저장·검증
 
 - JVM 테스트: 기존 3,438 + `v065Audit` 회귀 — **3,460/3,460 PASS**.
-- 릴리스 자산 `PayCal-0.6.5.apk` 10,012,039 B = 10.01 MB · SHA-256 `0b1659aac8d388bfb81e75526eed934bbc493d8040fe97b36dc92f3c5d8d809e` — GitHub Releases `Latest`, `/workspace/downloads/PayCal-0.6.5.apk`·`.sha256`, `sha256sum -c` OK.
+- 릴리스 자산 `PayCal-0.6.5.apk` 10,012,039 B = 10.01 MB · SHA-256 `0b1659aac8d388bfb81e75526eed934bbc493d8040fe97b36dc92f3c5d8d809e` — GitHub Releases `Latest` (릴리스 id `503382551`, 자산 id apk `969181874` · sha256 `969181949`), `/workspace/downloads/PayCal-0.6.5.apk`·`.sha256`, `sha256sum -c` OK. 커밋 `05d28eee248f2a47ea2394fbd2d8c7389df63e2a` · annotated tag `v0.6.5` 객체 `3b6f3aef4240edd96f24b9eb1e773304bd81d565`.
+- 라이브 `AppUpdater` 확인(696 ms, 2026-12-30 실제 GitHub 응답): `fetchLatest()` ok·tag `v0.6.5`·`isNewer("0.6.4")=true`·`isNewer("0.6.5")=false`, 실제 GitHub 302 `Location` 945자(서명 쿼리 821자, `release-assets.githubusercontent.com`)·`isAllowedDownloadUrl(location)=true`·`downloadVerified` 10,012,039 B · 577 ms · `.part` 없음 · SHA/구조 일치 · 재시도 0회, 10건 추세·분류 6개(HTTP 5xx·그 밖의 실패 포함)·`effectiveFilter`·5인자 진단 공유 머리말·확인 창 문구 실측.
 
 ## v0.6.4 — 2026-12-30
 
