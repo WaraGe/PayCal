@@ -8,7 +8,11 @@
 
 カレンダーに勤務時間を記録し、韓国での給与・手当・控除額・手取りの目安を勤務先ごとに確認できます。
 
-現在のバージョン：**v0.6.7**（`versionCode 67`）
+現在のバージョン：**v0.6.8**（`versionCode 68`）
+
+**v0.6.8 の新機能**：確認記録フィルター（`update_history_filter`）とダウンロード記録フィルター（`download_history_filter`）を ui prefs に保存し、アプリを開き直しても選択中のチップが維持されます。起動時に破損・未知・前後空白付きの値を 1 回整理・移行します（`migrateStoredFilter`）。`[기록 비우기]` はフィルターを `전체` に戻します。失敗分類は 120 文字のカードラベルではなく保存済み詳細の上限 **400 文字**（`classifyText`）を見て、記録は保存詳細を優先して分類します（`classifySource`）。120 文字より後ろにある `HTTP 503`・`timed out`・TLS の手がかりも正しいチップ・専用の次の行動・詳細タイトルを受けます。TLS の失敗は **`보안 연결 실패`** 分類（`KIND_TLS`）と専用の次の行動（`NEXT_TLS`）を持ち、`확인 실패 상세 · 보안 연결 실패` / `다운로드 실패 상세 · 보안 연결 실패` に統一され、HTTP 5xx は `HTTP 5xx` 分類名のタイトルになります。確認記録もフィルター結果が 6 件以上なら最新 5 件に折りたたみ、`[자세히 보기]`/`[접기]` で最大 10 件まで開きます（`open.update_history`）。
+
+**v0.6.8 追加**：監査修正 — ダウンロード記録を空にした後も残っていた `open.update_dl_history` の展開 pref を整理し、消えた分類フィルターの `effectiveFilter` 復帰と `[기록 요약]` ショートカット選択も prefs に保存します。
 
 **v0.6.7 の新機能**：ダウンロード失敗行の 5xx ラベルを `HTTP 5xx` に統一し（元の `HTTP 503` は表示しない）、`[다시 받기]` は最も新しい失敗記録にのみ表示します（過ぎた失敗は `[복사]`·`[닫기]` の読み取り専用、キャンセル記録はそのまま）。確認記録は失敗分類（HTTP 403·HTTP 5xx·タイムアウト·オフライン·その他の失敗）ごとに次の行動を揃え（`categoryNextAction`）、`[기록 요약]` に選択中のフィルター状態（`필터 선택: HTTP 5xx 1`）と分類のショートカットボタン（最大 2 個、`확인 · HTTP 5xx 1` / `다운로드 · HTTP 5xx 1`）を追加してカードのフィルターへすぐ移れるようにしました。ダウンロード記録が 6 件以上ならフィルター結果の最新 5 件に折りたたみ、`[자세히 보기]`/`[접기]` で開閉します（`open.update_dl_history`）。インストール直前の互換性チェックは 1 回のアーカイブ読み取り（`InstallArchiveCache`）を共有し、パッケージ不一致・ダウングレード・署名不一致をシステムインストーラーを開く前に説明します（`InstallCheck`）。
 
@@ -62,8 +66,8 @@
 
 <div align="left">
 
-- リリース：<https://github.com/WaraGe/PayCal/releases/latest> — `PayCal-0.6.7.apk` と `PayCal-0.6.7.apk.sha256`
-- リリースノート：[docs/releases/v0.6.7.md](docs/releases/v0.6.7.md)
+- リリース：<https://github.com/WaraGe/PayCal/releases/latest> — `PayCal-0.6.8.apk` と `PayCal-0.6.8.apk.sha256`
+- リリースノート：[docs/releases/v0.6.8.md](docs/releases/v0.6.8.md)
 - インストール前に SHA-256 を確認してください。署名：APK Signature Scheme v3 のみ（minSdk 28）。
 
 </div>
@@ -139,7 +143,7 @@
 
 ```bash
 ./build.sh                 # → paycal-unsigned.apk（ANDROID_HOME か /workspace/.cache/toolchain/sdk を使用）
-sh tests/run-tests.sh      # デスクトップ JVM 単体テスト（3,514 チェック）
+sh tests/run-tests.sh      # デスクトップ JVM 単体テスト（3,531 チェック）
 ```
 
 </div>
@@ -153,7 +157,7 @@ set -a; . /workspace/paycal-keystore/keystore.env; set +a
 apksigner sign --ks "$PAYCAL_KEYSTORE" --ks-type JKS --ks-key-alias "$PAYCAL_KEY_ALIAS" \
   --ks-pass env:PAYCAL_STORE_PASS --key-pass env:PAYCAL_KEY_PASS \
   --v1-signing-enabled false --v2-signing-enabled false --v3-signing-enabled true \
-  --min-sdk-version 28 --out PayCal-0.6.7.apk paycal-unsigned.apk
+  --min-sdk-version 28 --out PayCal-0.6.8.apk paycal-unsigned.apk
 ```
 
 </div>

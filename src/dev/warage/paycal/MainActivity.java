@@ -370,6 +370,17 @@ public final class MainActivity extends Activity {
     UpdateCenter.cleanupStaleApks(this);
     // v0.5.4 (PadFont v1.3.7·PadCTS v1.3.8 교차 패치): 허용 목록 밖의 고아·손상 아코디언 pref를 한 번 정리한다.
     cleanOrphanAccordionPrefs();
+    // v0.6.8 (PadCTS v1.3.23 · PadFont v1.3.19 · PadGuard v0.3.12 · PadRemote v0.1.39 패리티): 기억해 둔
+    // 확인·다운로드 기록 필터를 시작 시 1회 정리(손상·미지·앞뒤 공백 이전)하고, 새로 시작할 때(state 없음)
+    // 저장된 선택을 되살린다. 화면 재생성(state 있음)은 Bundle 복원 값을 그대로 쓴다.
+    cleanUpdateFilterPrefs();
+    if (state == null) {
+      SharedPreferences uiFilterPrefs = getSharedPreferences("ui", MODE_PRIVATE);
+      updateHistoryFilter = UpdateHistory.normalizeFilter(
+          SafePrefs.getString(uiFilterPrefs.getAll(), KEY_UPDATE_HISTORY_FILTER, UpdateHistory.FILTER_ALL));
+      downloadHistoryFilter = DownloadHistory.normalizeFilter(
+          SafePrefs.getString(uiFilterPrefs.getAll(), KEY_DOWNLOAD_HISTORY_FILTER, DownloadHistory.FILTER_ALL));
+    }
 
     if (UpdateCenter.isDownloadInFlight()) {
       updateBusy = true;
@@ -10828,6 +10839,10 @@ public final class MainActivity extends Activity {
 
   /** v0.4.6: UPDATE 카드 릴리스 노트 한 줄 요약 길이(글자). */
   private static final int UPDATE_NOTES_MAX_CHARS = AppUpdater.NOTES_SUMMARY_CHARS;
+  /** v0.6.8 (PadCTS v1.3.23 패리티): 선택한 확인 기록 필터를 기억하는 ui prefs 키 — 앱을 다시 열어도 선택이 남는다. */
+  private static final String KEY_UPDATE_HISTORY_FILTER = UpdateHistory.PREF_FILTER;
+  /** v0.6.8: 선택한 다운로드 기록 필터를 기억하는 ui prefs 키. */
+  private static final String KEY_DOWNLOAD_HISTORY_FILTER = DownloadHistory.PREF_FILTER;
   /** v0.5.2: 확인 기록 필터 칩 상태 — 전체/성공/실패(UpdateHistory.FILTER_*). */
   private String updateHistoryFilter = UpdateHistory.FILTER_ALL;
   /** v0.6.3: 다운로드 기록 필터 칩 상태 — 전체/성공/실패(DownloadHistory.FILTER_*). */
@@ -10950,6 +10965,8 @@ public final class MainActivity extends Activity {
     final String histFilter = UpdateHistory.effectiveFilter(updateHistoryFilter, checkHistory);
     if (!histFilter.equals(UpdateHistory.normalizeFilter(updateHistoryFilter))) {
       updateHistoryFilter = histFilter;
+      // v0.6.8: 사라진 분류 필터는 저장된 선택도 전체로 되돌린다(effectiveFilter가 이미 전체를 돌려줬다).
+      saveHistoryFilter(KEY_UPDATE_HISTORY_FILTER, histFilter);
     }
     final String histOpenKey = AccordionPrefs.openPref(UpdateHistory.PREF_KEY);
     if (checkHistory.isEmpty() && uiPrefsHist.contains(histOpenKey)) {
@@ -10967,6 +10984,7 @@ public final class MainActivity extends Activity {
         TextView chip = choiceChip(label, active, () -> {
           if (key.equals(updateHistoryFilter)) return;
           updateHistoryFilter = key;
+          saveHistoryFilter(KEY_UPDATE_HISTORY_FILTER, key);
           render();
         });
         // v0.5.5 (NextStop v0.1.29·PadCTS v1.3.10 패리티): 건수 배지 칩 TalkBack 선택 상태.
@@ -10986,6 +11004,7 @@ public final class MainActivity extends Activity {
             TextView catChip = choiceChip(UpdateHistory.chipLabel(key, checkHistory), active, () -> {
               if (key.equals(updateHistoryFilter)) return;
               updateHistoryFilter = key;
+              saveHistoryFilter(KEY_UPDATE_HISTORY_FILTER, key);
               render();
             });
             catChip.setSelected(active);
@@ -11006,7 +11025,15 @@ public final class MainActivity extends Activity {
       if (shownHistory.isEmpty()) {
         Views.caption(card, "• " + UpdateHistory.filterLabel(histFilter) + " 기록이 없습니다");
       } else {
-        final boolean histExpanded = AccordionPrefs.bool(Views.prefSnapshot(uiPrefsHist), histOpenKey, false);
+        // v0.6.8 (SmoothOS v0.6.2 패리티): 확인 기록도 필터 결과 6건 이상이면 접힌 상태로 최신 5건만 그리고
+        // [자세히 보기]/[접기]로 최대 10건을 펼친다. 펼침 상태는 ui prefs open.update_history에 기억하고,
+        // 접을 수 없게 되면 pref를 지운다.
+        final boolean histCollapsible = UpdateHistory.collapsible(shownHistory);
+        if (!histCollapsible && uiPrefsHist.contains(histOpenKey)) {
+          uiPrefsHist.edit().remove(histOpenKey).apply();
+        }
+        final boolean histExpanded = histCollapsible
+            && AccordionPrefs.bool(Views.prefSnapshot(uiPrefsHist), histOpenKey, false);
         // v0.5.8: 실패가 2건 이상이면 각 실패 줄 아래 해당 분류의 다음 행동 caption을 붙인다.
         final boolean inlineActions = UpdateHistory.showInlineActions(shownHistory);
         for (UpdateHistory.Record rec : UpdateHistory.visibleRecords(shownHistory, histExpanded)) {
@@ -11024,12 +11051,12 @@ public final class MainActivity extends Activity {
             }
           }
         }
-        if (UpdateHistory.collapsible(shownHistory)) {
+        if (histCollapsible) {
           final Button histToggle = Views.button(Views.actions(card), UpdateHistory.toggleLabel(histExpanded), () -> {
             uiPrefsHist.edit().putBoolean(histOpenKey, !histExpanded).apply();
             render();
           });
-          histToggle.setContentDescription(histExpanded ? "확인 기록 접기" : "확인 기록 자세히 보기");
+          histToggle.setContentDescription(UpdateHistory.toggleA11y(shownHistory, histExpanded));
         }
         // v0.5.5 (PadGuard v0.3.2·PadCTS v1.3.8 패리티): 필터 결과에 실패가 보이면 그 실패의 다음 행동 안내와
         // 원탭 [다시 확인]을 둔다 — 확인·다운로드가 진행 중이면 비활성.
@@ -11076,6 +11103,12 @@ public final class MainActivity extends Activity {
       summaryBtn.setContentDescription("확인·다운로드 기록 요약을 보고 복사하거나 공유");
     }
 
+    // v0.6.8 감사(PadFont v1.3.20 패리티): 다운로드 기록이 비면 아래 블록이 건너뛰어져 남던
+    // open.update_dl_history 접힘 pref도 함께 지운다(다음에 6건이 쌓였을 때 펼쳐진 채로 보이지 않게).
+    final String dlOpenKeyOuter = AccordionPrefs.openPref(DownloadHistory.PREF_KEY);
+    if (dlHistory.isEmpty() && uiPrefsHist.contains(dlOpenKeyOuter)) {
+      uiPrefsHist.edit().remove(dlOpenKeyOuter).apply();
+    }
     if (!recordsCompressed && !dlHistory.isEmpty()) {
       // v0.6.3: 다운로드 기록에도 전체/성공/실패 필터 칩 + 건수 배지(확인 기록 패리티).
       // v0.6.5 (PadCTS v1.3.20 · PadFont v1.3.17 parity): effectiveFilter — 사라진 실패 분류 필터만
@@ -11083,6 +11116,7 @@ public final class MainActivity extends Activity {
       final String dlFilter = DownloadHistory.effectiveFilter(downloadHistoryFilter, dlHistory);
       if (!dlFilter.equals(DownloadHistory.normalizeFilter(downloadHistoryFilter))) {
         downloadHistoryFilter = dlFilter;
+        saveHistoryFilter(KEY_DOWNLOAD_HISTORY_FILTER, dlFilter);
       }
       LinearLayout dlFilterRow = horizontal();
       for (int i = 0; i < DownloadHistory.filterCount(); i++) {
@@ -11091,6 +11125,7 @@ public final class MainActivity extends Activity {
         TextView dlChip = choiceChip(DownloadHistory.chipLabel(key, dlHistory), active, () -> {
           if (key.equals(downloadHistoryFilter)) return;
           downloadHistoryFilter = key;
+          saveHistoryFilter(KEY_DOWNLOAD_HISTORY_FILTER, key);
           render();
         });
         dlChip.setSelected(active);
@@ -11112,6 +11147,7 @@ public final class MainActivity extends Activity {
             TextView catChip = choiceChip(DownloadHistory.chipLabel(key, dlHistory), active, () -> {
               if (key.equals(downloadHistoryFilter)) return;
               downloadHistoryFilter = key;
+              saveHistoryFilter(KEY_DOWNLOAD_HISTORY_FILTER, key);
               render();
             });
             catChip.setSelected(active);
@@ -11458,6 +11494,7 @@ public final class MainActivity extends Activity {
       extraLabels.add(UpdateHistory.filterShortcutLabel(key, checks));
       extraActions.add(() -> {
         updateHistoryFilter = key;
+        saveHistoryFilter(KEY_UPDATE_HISTORY_FILTER, key);
         getSharedPreferences("ui", MODE_PRIVATE).edit()
             .putBoolean(AccordionPrefs.openPref(UpdateHistory.RECORDS_PREF_KEY), true).apply();
         render();
@@ -11469,6 +11506,7 @@ public final class MainActivity extends Activity {
       extraLabels.add(DownloadHistory.filterShortcutLabel(key, downloads));
       extraActions.add(() -> {
         downloadHistoryFilter = key;
+        saveHistoryFilter(KEY_DOWNLOAD_HISTORY_FILTER, key);
         getSharedPreferences("ui", MODE_PRIVATE).edit()
             .putBoolean(AccordionPrefs.openPref(UpdateHistory.RECORDS_PREF_KEY), true).apply();
         render();
@@ -11621,6 +11659,45 @@ public final class MainActivity extends Activity {
   }
 
   /**
+   * v0.6.8 (PadCTS v1.3.23 · PadFont v1.3.19 · PadGuard v0.3.12 · PadRemote v0.1.39 패리티): 시작 시 기억해 둔
+   * 확인·다운로드 기록 필터({@code update_history_filter} / {@code download_history_filter}) 정리.
+   * 문자열이 아니거나 모르는 값·길이 초과는 지우고, 앞뒤 공백이 붙은 유효 키({@code " 5xx "})는 정확한 키로
+   * 한 번만 이전한다. 유효한 선택은 그대로 두므로 사용자가 고른 칩은 재시작 뒤에도 유지된다.
+   */
+  private void cleanUpdateFilterPrefs() {
+    try {
+      SharedPreferences p = getSharedPreferences("ui", MODE_PRIVATE);
+      java.util.Map<String, ?> all = Views.prefSnapshot(p);
+      SharedPreferences.Editor ed = p.edit();
+      boolean write = false;
+      String[] keys = {KEY_UPDATE_HISTORY_FILTER, KEY_DOWNLOAD_HISTORY_FILTER};
+      for (String key : keys) {
+        if (!all.containsKey(key)) continue;
+        Object raw = all.get(key);
+        String valid = KEY_UPDATE_HISTORY_FILTER.equals(key)
+            ? UpdateHistory.migrateStoredFilter(raw) : DownloadHistory.migrateStoredFilter(raw);
+        if (valid.isEmpty()) {
+          ed.remove(key);
+          write = true;
+        } else if (!valid.equals(raw)) {
+          ed.putString(key, valid);
+          write = true;
+        }
+      }
+      if (write) ed.apply();
+    } catch (RuntimeException ignored) {
+    }
+  }
+
+  /** v0.6.8: 선택한 기록 필터를 ui prefs에 저장한다 — 앱을 다시 열어도 선택한 칩이 유지된다. */
+  private void saveHistoryFilter(String prefKey, String filter) {
+    try {
+      getSharedPreferences("ui", MODE_PRIVATE).edit().putString(prefKey, filter).apply();
+    } catch (RuntimeException ignored) {
+    }
+  }
+
+  /**
    * v0.6.1: 설정 탭의 [도움말 모두 접기] — 모든 help.* 키(열림·닫힘·손상 값)와 고아·손상 open.* 키를
    * 한 번에 지우고 다시 그린다. 허용 목록의 open.<키>·언어·테마·업데이트 pref는 건드리지 않는다.
    */
@@ -11671,6 +11748,11 @@ public final class MainActivity extends Activity {
   private void clearUpdateHistory() {
     UpdateCenter.clearCheckHistory(this);
     updateHistoryFilter = UpdateHistory.FILTER_ALL;
+    // v0.6.8 (PadCTS v1.3.23 패리티): [기록 비우기]는 저장된 확인 필터를 전체로 되돌리고 접힘 상태 pref도 지운다.
+    getSharedPreferences("ui", MODE_PRIVATE).edit()
+        .putString(KEY_UPDATE_HISTORY_FILTER, UpdateHistory.FILTER_ALL)
+        .remove(AccordionPrefs.openPref(UpdateHistory.PREF_KEY))
+        .apply();
     final int cleared = UpdateCenter.clearedCheckHistoryCount();
     if (cleared > 0) {
       render();
@@ -11695,6 +11777,12 @@ public final class MainActivity extends Activity {
   private void clearDownloadHistory() {
     UpdateCenter.clearDownloadHistory(this);
     downloadHistoryFilter = DownloadHistory.FILTER_ALL;
+    // v0.6.8 (PadCTS v1.3.23 · PadFont v1.3.20 패리티): [기록 비우기]는 저장된 다운로드 필터를 전체로 되돌리고
+    // 접힘 상태 pref(open.update_dl_history)도 함께 지운다 — 빈 기록에서 블록이 사라져 pref가 남던 문제 수정.
+    getSharedPreferences("ui", MODE_PRIVATE).edit()
+        .putString(KEY_DOWNLOAD_HISTORY_FILTER, DownloadHistory.FILTER_ALL)
+        .remove(AccordionPrefs.openPref(DownloadHistory.PREF_KEY))
+        .apply();
     final int cleared = UpdateCenter.clearedDownloadHistoryCount();
     if (cleared > 0) {
       render();

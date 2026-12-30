@@ -1,5 +1,38 @@
 # PayCal — Changelog
 
+## v0.6.8 — 2026-12-30
+
+`versionCode 68`. **확인·다운로드 기록 필터 prefs 기억(`update_history_filter`·`download_history_filter`·`migrateStoredFilter`) + 400자 실패 분류(`classifyText`·`classifySource`) + HTTP 5xx·TLS(`보안 연결 실패`) 상세 제목·다음 행동 통일 + 확인 기록 6건 이상 기본 5건 접힘 `[자세히 보기]` + 감사 수정** — 확인·다운로드 기록 필터를 ui prefs에 저장해 앱을 다시 열어도 선택한 칩이 유지되고, 시작 시 손상·미지·앞뒤 공백 값을 1회 정리·이전합니다(`migrateStoredFilter`). `[기록 비우기]`는 필터를 `전체`로 초기화하고 접힘 pref도 지웁니다. 실패 분류는 120자 카드 라벨이 아니라 저장 상세 상한 400자(`classifyText`)를 보고, 기록은 저장 상세 우선(`classifySource`)으로 분류해 120자 뒤의 `HTTP 503`·`timed out`·TLS 단서도 제 칩·전용 다음 행동·상세 제목을 받습니다. TLS 실패는 `보안 연결 실패` 분류(`KIND_TLS`)와 전용 다음 행동(`NEXT_TLS`)을 얻어 `확인 실패 상세 · 보안 연결 실패` / `다운로드 실패 상세 · 보안 연결 실패`로 통일되고 HTTP 5xx는 `HTTP 5xx` 분류 이름 제목을 씁니다. 확인 기록도 필터 결과 6건 이상이면 최신 5건만 접어 보여 주고 `[자세히 보기]`/`[접기]`로 최대 10건을 펼칩니다(`open.update_history`). 감사 수정 — 다운로드 기록을 비운 뒤에도 남던 `open.update_dl_history` 펼침 pref를 정리하고, 사라진 분류 필터의 `effectiveFilter` 복귀와 `[기록 요약]` 바로가기 선택도 prefs에 저장합니다. 새 권한 0개(권한 2개 유지)·단색 배경·v3 전용 서명 그대로입니다.
+
+### 1. 확인·다운로드 기록 필터 pref 저장·정리 (PadCTS v1.3.23 · PadFont v1.3.19 · PadGuard v0.3.12 · PadRemote v0.1.39 패리티)
+
+- **`UpdateHistory.PREF_FILTER = "update_history_filter"` · `MAX_FILTER_CHARS = 16`** — `isValidFilter`·`sanitizeStoredFilter`·`migrateStoredFilter(Object)`(정확한 키 유지, `" 5xx "`는 한 번만 이전, 미지·문자열 아님·길이 초과는 `""`), `normalizeFilter` 길이 상한.
+- **`DownloadHistory.PREF_FILTER = "download_history_filter"` · `MAX_FILTER_CHARS = 16`** — 9키(`all·ok·fail·403·5xx·timeout·checksum·space·other`)에 같은 규칙.
+- **`MainActivity.cleanUpdateFilterPrefs()`** — `onCreate`에서 `cleanOrphanAccordionPrefs()` 다음에 1회 실행. `state == null`이면 `SafePrefs`로 저장된 필터를 복원합니다. 칩 선택·`effectiveFilter` 복귀·`[기록 요약]` 바로가기가 `saveHistoryFilter`로 저장되고, `clearUpdateHistory`/`clearDownloadHistory`는 필터 `all` 저장 + `open.update_history`/`open.update_dl_history` 제거.
+
+### 2. 400자 실패 분류 · HTTP 5xx/TLS 상세 제목·다음 행동 (PadFont v1.3.20 · PadGuard v0.3.13 · PadCTS v1.3.23 패리티)
+
+- **`UpdateHistory.MAX_CLASSIFY_CHARS = 400` · `classifyText(rawError)` · `classifySource(Record)`** — `failureKind`·`httpStatus`·`inlineAction(String)`이 `classifyText`(400자)를 보고, `failureCategory(Record)`·`nextAction(Record)`·`inlineAction(Record)`·`detailTitle(Record)`·`checkFailureSummary(Record)`이 저장 상세 우선 `classifySource`를 씁니다. 카드 라벨 `sanitizeError`는 120자 그대로.
+- **TLS (`KIND_TLS = 4`, `NEXT_TLS`, `failureLabel` → `보안 연결 실패`)** — 다음 행동 `보안 연결(TLS)을 확인하지 못했어요. Wi-Fi나 모바일 네트워크를 바꿔 다시 확인해 주세요.`, 확인 실패 제목 `확인 실패 상세 · 보안 연결 실패`(5xx는 `확인 실패 상세 · HTTP 5xx`).
+- **`DownloadHistory` TLS** — `NEXT_TLS`(`…[다시 받기]를 눌러 주세요.`), `detailTitle` 5xx는 `다운로드 실패 상세 · HTTP 5xx`·TLS는 `다운로드 실패 상세 · 보안 연결 실패`, `resultDetail`·`failureShortLabel`·`failureLabel` → `보안 연결 실패`.
+
+### 3. 확인 기록 6건 이상 기본 5건 접힘 + `[자세히 보기]` (SmoothOS v0.6.2 패리티)
+
+- **`UpdateHistory.COLLAPSED_VISIBLE_RECORDS = 5` · `MIN_COLLAPSE_RECORDS = 6` · `toggleA11y`** — `collapsible(shown)`은 6건 이상일 때만 참, `visibleRecords(shown, expanded)`는 접힘 5건·펼침 최대 10건. `buildUpdateCard`가 `histCollapsible`·`open.update_history`·`toggleA11y`로 그립니다.
+
+### 4. 발견·수정한 실제 버그
+
+1. **다운로드 기록을 비운 뒤에도 `open.update_dl_history` 펼침 pref가 남던 문제** (`MainActivity.clearDownloadHistory`·`buildUpdateCard`): 빈 기록에서는 다운로드 블록이 건너뛰어져 pref 정리 코드가 실행되지 않았습니다 → `clearDownloadHistory`에서 pref 제거 + 필터 `all` 저장, `buildUpdateCard`에서 `dlHistory.isEmpty()`면 `open.update_dl_history` 제거(`dlOpenKeyOuter`). 테스트: `v068Audit`.
+2. **120자 카드 라벨만 보고 실패를 분류하던 문제** (`UpdateHistory.failureKind`·`httpStatus`·`failureCategory(Record)`·`nextAction(Record)`·`inlineAction`·`detailTitle`·`checkFailureSummary`): 150자 뒤 `HTTP 503`·140자 뒤 `timed out`·130자 뒤 TLS 단서가 `그 밖의 실패`로 떨어지던 것을 `classifyText`·`classifySource`로 고쳤습니다. 테스트: `v068Audit` 실동작.
+3. **TLS 실패가 분류·제목·다음 행동 없이 `그 밖의 실패`로 떨어지던 문제** (`UpdateHistory`, `DownloadHistory`): `KIND_TLS`·`보안 연결 실패`·`NEXT_TLS`·전용 상세 제목으로 통일. 테스트: `v068Audit`.
+4. **새 필터 저장 경로 누락 점검**: 칩 선택·`effectiveFilter` 복귀·`[기록 요약]` 바로가기·`[기록 비우기]`가 모두 같은 prefs 키에 쓰도록 정리. 테스트: `v068Audit` 소스 계약.
+
+### 5. 저장·검증
+
+- JVM 테스트: 기존 3,514 유지 + `v068Audit` 회귀 — **3,531/3,531 PASS**.
+- 매니페스트 `versionCode 68` / `versionName 0.6.8`, `AppUpdater.USER_AGENT` `PayCal/0.6.8`, `AppFacts.FEATURE_SUMMARY`, `docs/SOURCES.md` 65절, 6개 언어 README v0.6.8, `docs/releases/v0.6.8.md`.
+- 릴리스 자산 `PayCal-0.6.8.apk` 10,020,231 B = 10.02 MB · SHA-256 `6476cf00f4f43e3d756023d79810cb4e8af62952ee8de3c81a41206d49ae136f` — GitHub Releases `Latest`, `/workspace/downloads/PayCal-0.6.8.apk`·`.sha256`, `sha256sum -c` OK. 서명 v3 전용·인증서 `ace365e5d0d614da5116e4d5369a2ee56321d5f61a275a6a19f7b79d67a06470`·권한 2개.
+
 ## v0.6.7 — 2026-12-30
 
 `versionCode 67`. **다운로드 실패 줄 `HTTP 5xx` 라벨 통일·최근 실패만 `[다시 받기]` + 확인 기록 실패 분류별 다음 행동 정리 + `[기록 요약]` 필터 상태 줄·분류 건수 필터 바로가기 + 다운로드 기록 5건 기본 접힘 `[자세히 보기]` + 설치 직전 호환성 검사 `InstallArchiveCache`·`InstallCheck` + 심층 감사 수정** — 다운로드 기록의 HTTP 5xx 실패 줄이 원시 코드(`HTTP 503`) 대신 `HTTP 5xx`로 통일되고, `[다시 받기]`는 가장 최근 실패 기록의 상세에만 붙습니다(지난 실패 상세는 읽기 전용 `[복사]`·`[닫기]`, 취소 기록은 그대로). 확인 기록은 분류별 다음 행동(`categoryNextAction` — 403·5xx·시간 초과·오프라인·그 밖의 실패)이 모두 안내되고, **[기록 요약]** 본문에 선택된 필터 상태 줄(`필터 선택: HTTP 5xx 1`)과 실패 분류 건수에서 카드 필터로 바로 넘어가는 바로가기 버튼(최대 2개, `확인 · HTTP 5xx 1` / `다운로드 · HTTP 5xx 1`)이 붙습니다. 다운로드 기록이 6건 이상이면 필터 결과 기준 최신 5건만 접어 보여 주고 **`[자세히 보기]`/`[접기]`** 로 최대 10건을 펼칩니다(`open.update_dl_history`). 설치 직전 호환성 검사는 카드가 이미 읽은 한 번의 아카이브 읽기를 `InstallArchiveCache`로 공유해 패키지 불일치·다운그레이드·서명 불일치를 설치 화면 전에 설명합니다(`InstallCheck`). 감사 수정 — `[진단 공유]`가 사라진 분류 필터를 `effectiveFilter`로 넘기고, 모르는 결과 코드를 통계·접힘·최신 실패 창에서 빼며, 버튼 6개 이상 다이얼로그가 짧은 가로 화면에서 하단 버튼을 자르지 않도록 `DialogLayout.boxCapPx`를 더했습니다. 새 권한 0개(권한 2개 유지)·단색 배경·v3 전용 서명 그대로입니다.

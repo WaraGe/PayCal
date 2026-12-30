@@ -97,6 +97,10 @@ public final class DownloadHistory {
   public static final int MIN_COLLAPSE_RECORDS = 6;
   /** v0.6.7: 다운로드 기록 펼침 상태 pref 키 — ui prefs {@code open.update_dl_history} (AccordionPrefs 허용 목록). */
   public static final String PREF_KEY = "update_dl_history";
+  /** v0.6.8 (PadCTS v1.3.23 · PadFont v1.3.19 · PadGuard v0.3.12 · PadRemote v0.1.39 패리티): 선택한 다운로드 기록 필터를 기억하는 ui prefs 키. */
+  public static final String PREF_FILTER = "download_history_filter";
+  /** v0.6.8: 저장된 다운로드 필터 값으로 인정하는 최대 글자 수(가장 긴 실제 키는 "checksum" = 8). */
+  public static final int MAX_FILTER_CHARS = 16;
 
   /** 다운로드 결과 한 건. */
   public static final class Record {
@@ -386,9 +390,39 @@ public final class DownloadHistory {
   public static String normalizeFilter(String raw) {
     if (raw == null) return FILTER_ALL;
     String v = raw.trim();
+    if (v.isEmpty() || v.length() > MAX_FILTER_CHARS) return FILTER_ALL;
     for (String k : FILTER_KEYS) if (k.equals(v)) return k;
     for (String k : CATEGORY_FILTER_KEYS) if (k.equals(v)) return k;
     return FILTER_ALL;
+  }
+
+  /**
+   * v0.6.8 (PadCTS v1.3.23 패리티): {@code raw}가 다운로드 기록 필터 키(전체·성공·실패 기본 3키 + 실패 분류
+   * 6키)에 정확히 해당하고 길이 상한 안이면 참. 앞뒤 공백·대문자·미지 값·긴 값은 거짓.
+   */
+  public static boolean isValidFilter(String raw) {
+    if (raw == null || raw.isEmpty() || raw.length() > MAX_FILTER_CHARS) return false;
+    for (String k : FILTER_KEYS) if (k.equals(raw)) return true;
+    for (String k : CATEGORY_FILTER_KEYS) if (k.equals(raw)) return true;
+    return false;
+  }
+
+  /** v0.6.8: prefs에서 읽은 다운로드 필터 값 — 유효한 키는 그대로, 손상·미지·길이 초과는 빈 문자열(호출자가 지운다). */
+  public static String sanitizeStoredFilter(String raw) {
+    return isValidFilter(raw) ? raw : "";
+  }
+
+  /**
+   * v0.6.8 (PadCTS v1.3.23 · PadFont v1.3.19 · PadGuard v0.3.12 · PadRemote v0.1.39 패리티): 시작 시 1회 정리용
+   * 결정 함수 — 정확한 유효 키는 그대로, 앞뒤 공백이 붙은 유효 키({@code " 5xx "})는 한 번만 정확한 키로 이전,
+   * 문자열이 아니거나 미지·길이 초과는 빈 문자열을 돌려줘 지운다.
+   */
+  public static String migrateStoredFilter(Object raw) {
+    if (!(raw instanceof String)) return "";
+    String text = (String) raw;
+    if (isValidFilter(text)) return text;
+    String trimmed = text.trim();
+    return isValidFilter(trimmed) ? trimmed : "";
   }
 
   /** v0.6.3: 필터 칩 이름 — 전체·성공·실패. v0.6.4: 실패 분류 이름(HTTP 403·시간 초과·체크섬·저장 공간). */
@@ -784,6 +818,8 @@ public final class DownloadHistory {
     // v0.6.7 (NextStop v0.1.38 패리티): 실패 줄 라벨을 상세 다이얼로그·제목·분류 칩과 같은 HTTP 5xx로 통일한다
     // — 예전에는 HTTP 503이 그대로 찍혀 같은 실패가 위치마다 다른 이름으로 보였다.
     if (UpdateHistory.isHttp5xx(detail)) return "HTTP 5xx";
+    // v0.6.8 (PadCTS v1.3.23 패리티): TLS 실패 줄 라벨도 상세 제목과 같은 분류 이름으로 통일한다.
+    if (UpdateHistory.failureKind(detail) == UpdateHistory.KIND_TLS) return "보안 연결 실패";
     return detail == null ? "" : detail;
   }
 
@@ -811,6 +847,8 @@ public final class DownloadHistory {
    * v0.6.6 (v0.6.5 후보 1): 서버 오류(HTTP 5xx) 전용 다음 행동 — 그 밖의 실패({@link #NEXT_OTHER})와 문구를 나눈다.
    */
   public static final String NEXT_HTTP_5XX = "서버가 잠시 응답하지 않았어요(HTTP 5xx). 잠시 뒤 [다시 받기]를 눌러 주세요.";
+  /** v0.6.8 (PadCTS v1.3.23 · PadFont v1.3.20 패리티): 보안 연결(TLS) 실패 전용 다음 행동. */
+  public static final String NEXT_TLS = "보안 연결(TLS)을 확인하지 못했어요. Wi-Fi나 모바일 네트워크를 바꿔 [다시 받기]를 눌러 주세요.";
 
   /** v0.6.0: 이 기록 줄을 탭해 상세를 볼 수 있는지 — 실패·취소 기록만 탭한다(성공·null·모르는 코드는 false). */
   public static boolean tappable(Record rec) {
@@ -847,6 +885,8 @@ public final class DownloadHistory {
     if (kind == UpdateHistory.KIND_OFFLINE) return "실패 · 오프라인";
     if (kind == UpdateHistory.KIND_HTTP_403) return "실패 · HTTP 403";
     if (kind == UpdateHistory.KIND_TIMEOUT) return "실패 · " + UpdateHistory.timeoutBudgetLabel();
+    // v0.6.8 (PadCTS v1.3.23 패리티): TLS 실패도 상세 제목과 같은 분류 이름으로 보여 준다.
+    if (kind == UpdateHistory.KIND_TLS) return "실패 · 보안 연결 실패";
     // v0.6.6 (v0.6.5 후보 1): HTTP 5xx는 "실패"로만 보여 주지 않고 전용 라벨을 붙인다.
     if (UpdateHistory.isHttp5xx(rec.detail)) return "실패 · HTTP 5xx";
     return "실패";
@@ -873,6 +913,8 @@ public final class DownloadHistory {
     if (kind == UpdateHistory.KIND_TIMEOUT) return NEXT_TIMEOUT;
     // v0.6.6 (v0.6.5 후보 1): HTTP 5xx는 전용 다음 행동(잠시 뒤 다시 받기).
     if (UpdateHistory.isHttp5xx(rec.detail)) return NEXT_HTTP_5XX;
+    // v0.6.8 (PadCTS v1.3.23 · PadFont v1.3.20 패리티): TLS 실패 전용 다음 행동.
+    if (kind == UpdateHistory.KIND_TLS) return NEXT_TLS;
     return NEXT_OTHER;
   }
 
@@ -888,6 +930,9 @@ public final class DownloadHistory {
       if (isShaAssetCorrupt(rec.detail)) return "다운로드 실패 상세 · 체크섬 파일 손상";
       return "다운로드 실패 상세 · SHA-256 검증 실패";
     }
+    // v0.6.8 (PadCTS v1.3.23 · PadFont v1.3.20 패리티): HTTP 5xx는 분류 이름(HTTP 5xx)으로,
+    // TLS는 보안 연결 실패로 상세 제목을 통일한다(단일 상태 코드 대신).
+    if (FILTER_HTTP_5XX.equals(failureCategory(rec))) return "다운로드 실패 상세 · HTTP 5xx";
     String label = UpdateHistory.failureLabel(rec.detail);
     return label.isEmpty() ? "다운로드 실패 상세" : "다운로드 실패 상세 · " + label;
   }

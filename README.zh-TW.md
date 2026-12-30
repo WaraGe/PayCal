@@ -8,7 +8,11 @@
 
 在月曆記錄班次，依工作地點估算韓國的薪資、津貼、扣款和實領金額。
 
-目前版本：**v0.6.7**（`versionCode 67`）
+目前版本：**v0.6.8**（`versionCode 68`）
+
+**v0.6.8 新功能**：檢查記錄篩選（`update_history_filter`）與下載記錄篩選（`download_history_filter`）儲存於 ui prefs，重新開啟應用後仍保留所選標籤；啟動時對損壞·未知·前後帶空格的值做一次清理或遷移（`migrateStoredFilter`）。`[기록 비우기]` 會把篩選重設為 `전체`。失敗分類改為查看最長 **400 字**的已存詳情（`classifyText`），記錄優先依已存詳情分類（`classifySource`），因此位於 120 字之後的 `HTTP 503`·`timed out`·TLS 線索也能得到正確的分類標籤·專屬下一步·詳情標題。TLS 失敗擁有 **`보안 연결 실패`** 分類（`KIND_TLS`）與專屬下一步（`NEXT_TLS`），詳情標題統一為 `확인 실패 상세 · 보안 연결 실패` / `다운로드 실패 상세 · 보안 연결 실패`，HTTP 5xx 使用 `HTTP 5xx` 分類名標題。檢查記錄篩選結果達到 6 筆時也會預設摺疊為最新 5 筆，`[자세히 보기]`/`[접기]` 展開至最多 10 筆（`open.update_history`）。
+
+**v0.6.8 補充**：稽核修正 — 清空下載記錄後殘留的 `open.update_dl_history` 展開 pref 已清除，消失的分類篩選的 `effectiveFilter` 回退與 `[기록 요약]` 快捷按鈕選擇也會儲存於 prefs。
 
 **v0.6.7 新功能**：下載失敗列統一用 `HTTP 5xx` 標籤（不再顯示原始 `HTTP 503`），`[다시 받기]` 只出現在最近一次失敗上（較早的失敗為唯讀 `[복사]`·`[닫기]`，取消紀錄維持不變）。檢查紀錄的每個失敗分類（HTTP 403·HTTP 5xx·逾時·離線·其他）都有對應的下一步提示（`categoryNextAction`），`[기록 요약]` 新增所選篩選狀態列（`필터 선택: HTTP 5xx 1`）與最多兩個分類捷徑按鈕（`확인 · HTTP 5xx 1` / `다운로드 · HTTP 5xx 1`），點一下即切換卡片篩選。下載紀錄達 6 筆時依篩選結果預設折疊為最新 5 筆，`[자세히 보기]`/`[접기]` 展開收起（`open.update_dl_history`）。安裝前相容性檢查共用單次封存讀取（`InstallArchiveCache`），在開啟系統安裝器前說明套件不一致·降級·簽章不一致（`InstallCheck`）。
 
@@ -62,8 +66,8 @@
 
 <div align="left">
 
-- Releases：<https://github.com/WaraGe/PayCal/releases/latest> — `PayCal-0.6.7.apk` 與 `PayCal-0.6.7.apk.sha256`
-- 版本說明：[docs/releases/v0.6.7.md](docs/releases/v0.6.7.md)
+- Releases：<https://github.com/WaraGe/PayCal/releases/latest> — `PayCal-0.6.8.apk` 與 `PayCal-0.6.8.apk.sha256`
+- 版本說明：[docs/releases/v0.6.8.md](docs/releases/v0.6.8.md)
 - 安裝前請驗證 SHA-256。簽章：僅 APK Signature Scheme v3（minSdk 28）。
 
 </div>
@@ -139,7 +143,7 @@
 
 ```bash
 ./build.sh                 # → paycal-unsigned.apk（使用 ANDROID_HOME 或 /workspace/.cache/toolchain/sdk）
-sh tests/run-tests.sh      # 桌面 JVM 單元測試（3,514 項檢查）
+sh tests/run-tests.sh      # 桌面 JVM 單元測試（3,531 項檢查）
 ```
 
 </div>
@@ -153,7 +157,7 @@ set -a; . /workspace/paycal-keystore/keystore.env; set +a
 apksigner sign --ks "$PAYCAL_KEYSTORE" --ks-type JKS --ks-key-alias "$PAYCAL_KEY_ALIAS" \
   --ks-pass env:PAYCAL_STORE_PASS --key-pass env:PAYCAL_KEY_PASS \
   --v1-signing-enabled false --v2-signing-enabled false --v3-signing-enabled true \
-  --min-sdk-version 28 --out PayCal-0.6.7.apk paycal-unsigned.apk
+  --min-sdk-version 28 --out PayCal-0.6.8.apk paycal-unsigned.apk
 ```
 
 </div>

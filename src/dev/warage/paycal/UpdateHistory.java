@@ -58,6 +58,16 @@ public final class UpdateHistory {
   public static final int MAX_DETAIL_CHARS = 400;
   /** v0.5.4: 확인 기록 접이식 펼침 상태 pref 키 — ui prefs의 {@code open.update_history}. */
   public static final String PREF_KEY = "update_history";
+  /** v0.6.8 (PadFont v1.3.20 · PadGuard v0.3.13 감사 패리티): 실패 분류가 검사하는 최대 글자 수 — 카드 라벨(120자)이 아니라 저장 상세 상한(400자)까지 본다. */
+  public static final int MAX_CLASSIFY_CHARS = 400;
+  /** v0.6.8 (PadCTS v1.3.23 · PadFont v1.3.19 · PadGuard v0.3.12 · PadRemote v0.1.39 패리티): 선택한 확인 기록 필터를 기억하는 ui prefs 키. */
+  public static final String PREF_FILTER = "update_history_filter";
+  /** v0.6.8: 저장된 확인 기록 필터 값으로 인정하는 최대 글자 수(가장 긴 실제 키는 "timeout" = 7). */
+  public static final int MAX_FILTER_CHARS = 16;
+  /** v0.6.8 (SmoothOS v0.6.2 패리티): 확인 기록 접힘 시 기본으로 보여 줄 최신 건수. */
+  public static final int COLLAPSED_VISIBLE_RECORDS = 5;
+  /** v0.6.8 (SmoothOS v0.6.2 패리티): 확인 기록 접기를 시작하는 최소 건수(6건 이상이면 최신 5건만 접어 보여 준다). */
+  public static final int MIN_COLLAPSE_RECORDS = 6;
 
   /** v0.5.4: 실패 분류 — 그 밖(또는 성공). */
   public static final int KIND_OTHER = 0;
@@ -67,6 +77,8 @@ public final class UpdateHistory {
   public static final int KIND_HTTP_403 = 2;
   /** v0.5.4: 실패 분류 — 시간 초과. */
   public static final int KIND_TIMEOUT = 3;
+  /** v0.6.8 (PadCTS v1.3.23 · PadFont v1.3.20 · PadGuard v0.3.13 패리티): 실패 분류 — 보안 연결(TLS) 실패. */
+  public static final int KIND_TLS = 4;
   /** v0.5.4: 오프라인 다음 행동 안내. */
   public static final String NEXT_OFFLINE = "인터넷 연결을 확인한 뒤 [업데이트 확인]을 다시 눌러 주세요.";
   /** v0.5.4: HTTP 403 다음 행동 안내. */
@@ -79,6 +91,8 @@ public final class UpdateHistory {
    * v0.6.6 (v0.6.5 후보 1): 서버 오류(HTTP 500~599) 전용 다음 행동 — 그 밖의 실패({@link #NEXT_OTHER})와 나눈다.
    */
   public static final String NEXT_HTTP_5XX = "서버가 잠시 응답하지 않았어요(HTTP 5xx). 잠시 뒤 [업데이트 확인]을 다시 눌러 주세요.";
+  /** v0.6.8 (PadCTS v1.3.23 · PadFont v1.3.20 · PadGuard v0.3.13 패리티): 보안 연결(TLS) 실패 전용 다음 행동. */
+  public static final String NEXT_TLS = "보안 연결(TLS)을 확인하지 못했어요. Wi-Fi나 모바일 네트워크를 바꿔 다시 확인해 주세요.";
 
   /** v0.6.6 (v0.6.5 후보 2): 확인 기록 실패 분류 필터 키 — HTTP 403. */
   public static final String FILTER_HTTP_403 = "403";
@@ -177,6 +191,25 @@ public final class UpdateHistory {
    */
   public static String sanitizeDetail(String raw) {
     return cleanAndClip(raw, MAX_DETAIL_CHARS);
+  }
+
+  /**
+   * v0.6.8 (PadFont v1.3.20 · PadGuard v0.3.13 감사 패리티): 실패 분류 전용 문자열 — 정제·토큰 마스킹을 거친
+   * 실패 문구를 저장 상세 상한 {@link #MAX_CLASSIFY_CHARS}(400자)까지 남긴다. 카드 라벨
+   * ({@link #sanitizeError(String)})은 120자 그대로다.
+   */
+  public static String classifyText(String rawError) {
+    return cleanAndClip(rawError, MAX_CLASSIFY_CHARS);
+  }
+
+  /**
+   * v0.6.8 (PadCTS v1.3.23 패리티): 기록을 분류할 때 보는 실패 문구 — 저장된 상세(최대 400자)가 있으면
+   * 그것을 먼저 보고, 없으면 카드용 error를 본다. 성공·null 기록은 빈 문자열.
+   */
+  public static String classifySource(Record rec) {
+    if (rec == null || rec.ok) return "";
+    String detail = rec.detail == null ? "" : rec.detail.trim();
+    return detail.isEmpty() ? rec.error : detail;
   }
 
   /** v0.5.1: 진단 문구에 넣는 임의의 한 줄 정리 — 제어·FORMAT 제거, 줄바꿈 공백, 연속 공백 하나, 길이 상한(…). */
@@ -634,9 +667,39 @@ public final class UpdateHistory {
   public static String normalizeFilter(String raw) {
     if (raw == null) return FILTER_ALL;
     String v = raw.trim();
+    if (v.isEmpty() || v.length() > MAX_FILTER_CHARS) return FILTER_ALL;
     for (String k : FILTER_KEYS) if (k.equals(v)) return k;
     for (String k : CATEGORY_FILTER_KEYS) if (k.equals(v)) return k;
     return FILTER_ALL;
+  }
+
+  /**
+   * v0.6.8 (PadCTS v1.3.23 패리티): {@code raw}가 확인 기록 필터 키(전체·성공·실패 기본 3키 + 실패 분류 5키)에
+   * 정확히 해당하고 길이 상한 안이면 참. 앞뒤 공백·대문자·미지 값·긴 값은 거짓.
+   */
+  public static boolean isValidFilter(String raw) {
+    if (raw == null || raw.isEmpty() || raw.length() > MAX_FILTER_CHARS) return false;
+    for (String k : FILTER_KEYS) if (k.equals(raw)) return true;
+    for (String k : CATEGORY_FILTER_KEYS) if (k.equals(raw)) return true;
+    return false;
+  }
+
+  /** v0.6.8: prefs에서 읽은 확인 필터 값 — 유효한 키는 그대로, 손상·미지·길이 초과는 빈 문자열(호출자가 지운다). */
+  public static String sanitizeStoredFilter(String raw) {
+    return isValidFilter(raw) ? raw : "";
+  }
+
+  /**
+   * v0.6.8 (PadCTS v1.3.23 · PadFont v1.3.19 · PadGuard v0.3.12 · PadRemote v0.1.39 패리티): 시작 시 1회 정리용
+   * 결정 함수 — 정확한 유효 키는 그대로, 앞뒤 공백이 붙은 유효 키({@code " 5xx "})는 한 번만 정확한 키로 이전,
+   * 문자열이 아니거나 미지·길이 초과는 빈 문자열을 돌려줘 지운다.
+   */
+  public static String migrateStoredFilter(Object raw) {
+    if (!(raw instanceof String)) return "";
+    String text = (String) raw;
+    if (isValidFilter(text)) return text;
+    String trimmed = text.trim();
+    return isValidFilter(trimmed) ? trimmed : "";
   }
 
   /** v0.5.2: 필터 칩 이름 — 전체·성공·실패. v0.6.6: 실패 분류 이름(HTTP 403·HTTP 5xx·시간 초과·오프라인·그 밖의 실패). */
@@ -739,10 +802,11 @@ public final class UpdateHistory {
     return FILTER_OTHER;
   }
 
-  /** v0.6.6: 확인 기록 한 건의 실패 분류 키 — 성공 기록·null은 빈 문자열. */
+  /** v0.6.6: 확인 기록 한 건의 실패 분류 키 — 성공 기록·null은 빈 문자열. v0.6.8: 저장 상세(최대 400자)를 먼저 본다. */
   public static String failureCategory(Record rec) {
     if (rec == null || rec.ok) return "";
-    return failureCategory(rec.error);
+    // v0.6.8 감사(PadCTS v1.3.23 · PadGuard v0.3.13 패리티): 카드 오류(120자)가 아니라 저장 상세를 먼저 분류한다.
+    return failureCategory(classifySource(rec));
   }
 
   /** v0.6.6: 실패 분류 키의 칩 이름 — HTTP 403 · HTTP 5xx · 시간 초과 · 오프라인 · 그 밖의 실패. 모르는 키는 빈 문자열. */
@@ -1037,26 +1101,28 @@ public final class UpdateHistory {
   // ---------------------------------------------------------------- v0.5.4 접이식 표시
 
   /**
-   * v0.5.4: 확인 기록 접이식 — 접힘({@code expanded=false})이면 <b>최근 1줄</b>만, 펼침이면 전체(최대
-   * {@link #MAX_RECORDS}건)를 돌려준다. null 목록·null 항목은 안전하게 건너뛴다.
+   * v0.5.4: 확인 기록 접이식 — 접힘({@code expanded=false})이면 최신 {@link #COLLAPSED_VISIBLE_RECORDS}(5)건만,
+   * 펼침이면 전체(최대 {@link #MAX_RECORDS}건)를 돌려준다. null 목록·null 항목은 안전하게 건너뛴다.
+   * v0.6.8 (SmoothOS v0.6.2 패리티): 접힘 기본 건수를 1 → 5건으로 늘렸다(6건 이상일 때만 접는다).
    */
   public static List<Record> visibleRecords(List<Record> shown, boolean expanded) {
     List<Record> out = new ArrayList<>();
     if (shown == null) return out;
+    int limit = expanded ? MAX_RECORDS : COLLAPSED_VISIBLE_RECORDS;
     for (Record r : shown) {
       if (r == null) continue;
       out.add(r);
-      if (!expanded || out.size() >= MAX_RECORDS) break;
+      if (out.size() >= limit) break;
     }
     return out;
   }
 
-  /** v0.5.4: 접을 기록이 있는지 — null이 아닌 기록이 2건 이상이면 참. */
+  /** v0.5.4: 접을 기록이 있는지 — null 아닌 기록이 {@link #MIN_COLLAPSE_RECORDS}(6)건 이상이면 참. */
   public static boolean collapsible(List<Record> shown) {
     if (shown == null) return false;
     int n = 0;
     for (Record r : shown) {
-      if (r != null && ++n >= 2) return true;
+      if (r != null && ++n >= MIN_COLLAPSE_RECORDS) return true;
     }
     return false;
   }
@@ -1064,6 +1130,11 @@ public final class UpdateHistory {
   /** v0.5.4: 접이식 토글 버튼 이름 — 펼쳤으면 "접기", 접혀 있으면 "자세히 보기". */
   public static String toggleLabel(boolean expanded) {
     return expanded ? "접기" : "자세히 보기";
+  }
+
+  /** v0.6.8 (SmoothOS v0.6.2 패리티): 확인 기록 접이식 토글 TalkBack — {@code 확인 기록 10건 자세히 보기}. */
+  public static String toggleA11y(List<Record> shown, boolean expanded) {
+    return "확인 기록 " + validCheckCount(shown) + "건 " + toggleLabel(expanded);
   }
 
   // ---------------------------------------------------------------- v0.5.4 실패 분류 · 다음 행동 · 상세 다이얼로그
@@ -1085,7 +1156,8 @@ public final class UpdateHistory {
    * 절대 던지지 않는다.
    */
   public static int failureKind(String rawError) {
-    String error = sanitizeError(rawError);
+    // v0.6.8 감사(PadFont v1.3.20 · PadGuard v0.3.13 패리티): 120자 카드 라벨이 아니라 400자 분류 문자열을 본다.
+    String error = classifyText(rawError);
     if (error.isEmpty()) return KIND_OTHER;
     int code = httpStatus(error);
     if (code == 403) return KIND_HTTP_403;
@@ -1096,6 +1168,8 @@ public final class UpdateHistory {
     String lower = error.toLowerCase(Locale.ROOT);
     if (isOffline(lower)) return KIND_OFFLINE;
     if (containsAny(lower, "timed out", "timeout", "time out")) return KIND_TIMEOUT;
+    // v0.6.8 (PadCTS v1.3.23 · PadFont v1.3.20 패리티): 보안 연결(TLS) 실패는 자기 분류·다음 행동·제목을 쓴다.
+    if (containsAny(lower, "ssl", "handshake", "certificate", "trust anchor")) return KIND_TLS;
     return KIND_OTHER;
   }
 
@@ -1104,7 +1178,8 @@ public final class UpdateHistory {
    * 잡는다. 없으면 0.
    */
   public static int httpStatus(String rawError) {
-    String lower = sanitizeError(rawError).toLowerCase(Locale.ROOT);
+    // v0.6.8 감사: 120자 카드 라벨이 아니라 400자 분류 문자열에서 상태 코드를 찾는다.
+    String lower = classifyText(rawError).toLowerCase(Locale.ROOT);
     int from = 0;
     while (from < lower.length()) {
       int i = lower.indexOf("http ", from);
@@ -1180,6 +1255,8 @@ public final class UpdateHistory {
     if (kind == KIND_OFFLINE) return "오프라인";
     if (kind == KIND_HTTP_403) return "HTTP 403";
     if (kind == KIND_TIMEOUT) return timeoutBudgetLabel();
+    // v0.6.8 (PadCTS v1.3.23 패리티): TLS 실패는 상세 제목·요약에서 '보안 연결 실패'로 이름을 붙인다.
+    if (kind == KIND_TLS) return "보안 연결 실패";
     if (isHttp5xx(rawError)) return "HTTP 5xx";
     return "";
   }
@@ -1195,13 +1272,15 @@ public final class UpdateHistory {
     if (kind == KIND_HTTP_403) return NEXT_HTTP_403;
     if (kind == KIND_TIMEOUT) return NEXT_TIMEOUT;
     if (isHttp5xx(rawError)) return NEXT_HTTP_5XX;
+    // v0.6.8 (PadCTS v1.3.23 · PadFont v1.3.20 패리티): TLS 실패에 전용 다음 행동.
+    if (kind == KIND_TLS) return NEXT_TLS;
     return "";
   }
 
-  /** v0.5.4: 실패 기록에만 다음 행동을 돌려준다(null·성공 기록은 빈 문자열). */
+  /** v0.5.4: 실패 기록에만 다음 행동을 돌려준다(null·성공 기록은 빈 문자열). v0.6.8: 저장 상세(400자) 우선 분류. */
   public static String nextAction(Record rec) {
     if (rec == null || rec.ok) return "";
-    return nextAction(rec.error);
+    return nextAction(classifySource(rec));
   }
 
   /**
@@ -1209,7 +1288,8 @@ public final class UpdateHistory {
    * 같고, 그 밖의 실패(HTTP 5xx·TLS·응답 형식 등)에는 {@link #NEXT_OTHER}를 돌려준다. 성공·null·빈 값은 "".
    */
   public static String inlineAction(String rawError) {
-    String error = sanitizeError(rawError);
+    // v0.6.8 감사: 120자 카드 라벨이 아니라 400자 분류 문자열을 본다.
+    String error = classifyText(rawError);
     if (error.isEmpty()) return "";
     int kind = failureKind(error);
     if (kind == KIND_OFFLINE) return NEXT_OFFLINE;
@@ -1217,16 +1297,18 @@ public final class UpdateHistory {
     if (kind == KIND_TIMEOUT) return NEXT_TIMEOUT;
     // v0.6.6: 서버 오류(HTTP 5xx)는 그 밖의 실패(NEXT_OTHER)와 문구를 나눈다.
     if (isHttp5xx(error)) return NEXT_HTTP_5XX;
+    // v0.6.8 (PadCTS v1.3.23 패리티): TLS 실패에도 전용 다음 행동을 붙인다.
+    if (kind == KIND_TLS) return NEXT_TLS;
     return NEXT_OTHER;
   }
 
   /**
    * v0.5.8: 실패 기록의 인라인 다음 행동 — 성공·null은 빈 문자열, 모든 실패 분류에 문장이 있다
-   * (사유가 없는 실패도 {@link #NEXT_OTHER}).
+   * (사유가 없는 실패도 {@link #NEXT_OTHER}). v0.6.8: 저장 상세(400자) 우선 분류.
    */
   public static String inlineAction(Record rec) {
     if (rec == null || rec.ok) return "";
-    String action = inlineAction(rec.error);
+    String action = inlineAction(classifySource(rec));
     return action.isEmpty() ? NEXT_OTHER : action;
   }
 
@@ -1265,7 +1347,11 @@ public final class UpdateHistory {
   public static String detailTitle(Record rec) {
     if (rec == null) return "확인 상세";
     if (rec.ok) return "확인 성공 상세";
-    String label = failureLabel(rec.error);
+    // v0.6.8 (PadCTS v1.3.23 · PadGuard v0.3.13 패리티): 저장 상세(400자)에서 분류하고 HTTP 5xx·TLS는
+    // 분류 이름 제목(확인 실패 상세 · HTTP 5xx / 확인 실패 상세 · 보안 연결 실패)을 쓴다.
+    String raw = classifySource(rec);
+    if (isHttp5xx(raw)) return "확인 실패 상세 · HTTP 5xx";
+    String label = failureLabel(raw);
     return label.isEmpty() ? "확인 실패 상세" : "확인 실패 상세 · " + label;
   }
 
@@ -1390,12 +1476,14 @@ public final class UpdateHistory {
   /** v0.6.3: 기록 요약 공유 제목. */
   public static final String SUMMARY_SHARE_SUBJECT = "PayCal 업데이트 기록 요약";
 
-  /** v0.6.3: 확인 실패 한 건의 분류 이름 — 분류 라벨(오프라인·HTTP 403·시간 초과) 우선, 그 밖은 정제한 사유. */
+  /** v0.6.3: 확인 실패 한 건의 분류 이름 — 분류 라벨(오프라인·HTTP 403·시간 초과·HTTP 5xx·보안 연결 실패) 우선, 그 밖은 정제한 사유. v0.6.8: 저장 상세 우선 분류. */
   public static String checkFailureSummary(Record rec) {
     if (rec == null || rec.ok) return "";
-    String label = failureLabel(rec.error);
+    // v0.6.8 감사: 카드 error(120자)가 아니라 저장 상세(최대 400자)로 라벨을 고른다(칩·요약 건수와 같은 분류).
+    String raw = classifySource(rec);
+    String label = failureLabel(raw);
     if (!label.isEmpty()) return label;
-    String reason = sanitizeError(rec.error);
+    String reason = sanitizeError(raw);
     return reason.isEmpty() ? "알 수 없는 오류" : reason;
   }
 

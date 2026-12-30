@@ -8,7 +8,11 @@
 
 Record shifts on a calendar to estimate wages, allowances, deductions and take-home pay for each workplace in South Korea.
 
-Current version: **v0.6.7** (`versionCode 67`)
+Current version: **v0.6.8** (`versionCode 68`)
+
+**New in v0.6.8**: The check-history filter (`update_history_filter`) and download-history filter (`download_history_filter`) are saved in ui prefs, so the selected chip survives reopening the app; on start, damaged, unknown or padded values are cleaned up or migrated once (`migrateStoredFilter`). `[기록 비우기]` resets the filter to `전체`. Failure classification now inspects the 400-character stored detail (`classifyText`) instead of the 120-character card label, and records classify from their stored detail first (`classifySource`), so an `HTTP 503`, `timed out` or TLS cue past 120 characters still gets its chip, dedicated next action and detail title. TLS failures get their own `보안 연결 실패` class (`KIND_TLS`) and `NEXT_TLS` next action, titled `확인 실패 상세 · 보안 연결 실패` / `다운로드 실패 상세 · 보안 연결 실패`, and HTTP 5xx failures are titled with the `HTTP 5xx` class name. Check history with 6 or more filtered entries now folds to the newest 5 with `[자세히 보기]`/`[접기]` up to 10 (`open.update_history`).
+
+**Also in v0.6.8**: Audit fixes — the `open.update_dl_history` expanded pref left behind after clearing download history is now removed, and an `effectiveFilter` fallback plus `[기록 요약]` shortcut selections are saved to prefs too.
 
 **New in v0.6.7**: Download failure rows now show `HTTP 5xx` instead of the raw status code, and `[다시 받기]` appears only on the newest failed record (older failures stay read-only with `[복사]`·`[닫기]`; canceled records keep it). Every check failure class (HTTP 403 · HTTP 5xx · timeout · offline · other) now gets its own next-action guidance (`categoryNextAction`), and `[기록 요약]` shows the selected filter state (`필터 선택: HTTP 5xx 1`) plus up to two category shortcut buttons (`확인 · HTTP 5xx 1` / `다운로드 · HTTP 5xx 1`) that jump straight to the card filter. Download history with 6 or more entries folds to the newest 5 with `[자세히 보기]`/`[접기]` (`open.update_dl_history`). The pre-install compatibility check reuses the single archive read (`InstallArchiveCache`) and explains package mismatch · downgrade · signer mismatch before the system installer opens (`InstallCheck`).
 
@@ -62,8 +66,8 @@ Current version: **v0.6.7** (`versionCode 67`)
 
 <div align="left">
 
-- Releases: <https://github.com/WaraGe/PayCal/releases/latest> — `PayCal-0.6.7.apk` and `PayCal-0.6.7.apk.sha256`
-- Release notes: [docs/releases/v0.6.7.md](docs/releases/v0.6.7.md)
+- Releases: <https://github.com/WaraGe/PayCal/releases/latest> — `PayCal-0.6.8.apk` and `PayCal-0.6.8.apk.sha256`
+- Release notes: [docs/releases/v0.6.8.md](docs/releases/v0.6.8.md)
 - Verify SHA-256 before installing. Signature: APK Signature Scheme v3 only (minSdk 28).
 
 </div>
@@ -140,7 +144,7 @@ Requirements: JDK 17, Android SDK platform 35 + build-tools 35.0.0 (`aapt2`, `d8
 
 ```bash
 ./build.sh                 # → paycal-unsigned.apk (uses ANDROID_HOME or /workspace/.cache/toolchain/sdk)
-sh tests/run-tests.sh      # desktop JVM unit tests (3,514 checks)
+sh tests/run-tests.sh      # desktop JVM unit tests (3,531 checks)
 ```
 
 </div>
@@ -154,7 +158,7 @@ set -a; . /workspace/paycal-keystore/keystore.env; set +a
 apksigner sign --ks "$PAYCAL_KEYSTORE" --ks-type JKS --ks-key-alias "$PAYCAL_KEY_ALIAS" \
   --ks-pass env:PAYCAL_STORE_PASS --key-pass env:PAYCAL_KEY_PASS \
   --v1-signing-enabled false --v2-signing-enabled false --v3-signing-enabled true \
-  --min-sdk-version 28 --out PayCal-0.6.7.apk paycal-unsigned.apk
+  --min-sdk-version 28 --out PayCal-0.6.8.apk paycal-unsigned.apk
 ```
 
 </div>
