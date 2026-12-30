@@ -8,7 +8,9 @@
 
 Record shifts on a calendar to estimate wages, allowances, deductions and take-home pay for each workplace in South Korea.
 
-Current version: **v0.6.10** (`versionCode 70`)
+Current version: **v0.6.11** (`versionCode 71`)
+
+**New in v0.6.11**: The waiting APK's info is now **one short line** that no longer wraps at 360dp / 1.15× fonts — the card shows `APK: v0.6.11 · code 71 · SDK 28` (`pendingMetaInfoLine`, 470dp → 279dp of the 296dp card budget) and the size stays on the release `APK size` line, the `[Delete file]` confirmation and the download detail. **Storage cleanup** (`UpdateStorage`) — the downloaded update file and leftover `.idsig`/`.part` files in `cache/updates` are shown as one decimal `KB`/`MB` line (`Storage cleanup · downloaded update file 10.00 MB · old .idsig/.part 2 files 3.15 KB`) with a one-tap **[Clean old files]** button that appears only when leftovers exist (the waiting APK's companions, `.part` files younger than 6 hours and real directories stay; a symlink is unlinked alone, NOFOLLOW). A blocked waiting APK now offers a **[Delete file]** shortcut in the update popup that closes the popup and opens the same confirmation as the card (name · decimal size · SHA-256 prefix). The **[Records summary]** shortcuts now pick the more recent failure side first when one slot is left and alternate check → download → check with two or more (`summaryFilterShortcuts`), and the failure-class line lists only classes with at least one record (`summaryCategoryLine`, zero counts hidden — the [Share diagnostics] line keeps its zero counts). The download history card also shows the per-outcome counts line (`countsLine` — `success 1 · canceled 1 · failed 1 · HTTP 5xx ×1`). Audit fix — the `install permission needed / [Open settings]` callout no longer appears before the blocked state of an APK that cannot be installed. No new permissions (still 2), pure `#FFFFFF`/`#000000` backgrounds, the same crystal-glass tab bar and the same v3-only signature.
 
 **New in v0.6.10**: The waiting APK's manifest metadata (`minSdk`, `versionCode`) now decides installability before the installer opens — when the APK's `minSdk` is higher than this device's API or its `versionCode` equals the installed app, the card shows an advance notice (`pendingCompatNotice`); when anything blocks the install (signer mismatch, older version, package mismatch, `minsdk`, `same`) the card points to `[Delete file]` and turns the main button into a dimmed, disabled **`[Can't install]`** (`pendingInstallBlock`, `pendingInstallBlockNotice`, `pendingDeleteHint`). `launchPendingInstall` applies the same decision to block `minsdk` and `same`. Tapping a selected failure-class chip **again clears it back to All** (`toggleSelection`), and focus and scroll move to the `[All]` or the class chip (`focusChip`). The `[Records summary]` shortcuts get the TalkBack description `Apply filter: …` and expand the block's 5-row fold too. Audit fixes — `filterShortcutLabel` no longer names non-class filters, templates no longer add shifts to an archived workplace (`ShiftPlanner`, `ensureActiveWorkplaceOpen`), and `currentVersionCode` is cached instead of querying `PackageManager` on every card render. Version follows the PadFont v1.3.10+ rule as `v0.6.10`.
 
@@ -70,8 +72,8 @@ Current version: **v0.6.10** (`versionCode 70`)
 
 <div align="left">
 
-- Releases: <https://github.com/WaraGe/PayCal/releases/latest> — `PayCal-0.6.10.apk` and `PayCal-0.6.10.apk.sha256`
-- Release notes: [docs/releases/v0.6.10.md](docs/releases/v0.6.10.md)
+- Releases: <https://github.com/WaraGe/PayCal/releases/latest> — `PayCal-0.6.11.apk` and `PayCal-0.6.11.apk.sha256`
+- Release notes: [docs/releases/v0.6.11.md](docs/releases/v0.6.11.md)
 - Verify SHA-256 before installing. Signature: APK Signature Scheme v3 only (minSdk 28).
 
 </div>
@@ -148,7 +150,7 @@ Requirements: JDK 17, Android SDK platform 35 + build-tools 35.0.0 (`aapt2`, `d8
 
 ```bash
 ./build.sh                 # → paycal-unsigned.apk (uses ANDROID_HOME or /workspace/.cache/toolchain/sdk)
-sh tests/run-tests.sh      # desktop JVM unit tests (3,563 checks)
+sh tests/run-tests.sh      # desktop JVM unit tests (3,599 checks)
 ```
 
 </div>
@@ -162,7 +164,7 @@ set -a; . /workspace/paycal-keystore/keystore.env; set +a
 apksigner sign --ks "$PAYCAL_KEYSTORE" --ks-type JKS --ks-key-alias "$PAYCAL_KEY_ALIAS" \
   --ks-pass env:PAYCAL_STORE_PASS --key-pass env:PAYCAL_KEY_PASS \
   --v1-signing-enabled false --v2-signing-enabled false --v3-signing-enabled true \
-  --min-sdk-version 28 --out PayCal-0.6.10.apk paycal-unsigned.apk
+  --min-sdk-version 28 --out PayCal-0.6.11.apk paycal-unsigned.apk
 ```
 
 </div>

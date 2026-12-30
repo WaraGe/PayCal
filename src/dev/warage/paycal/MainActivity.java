@@ -11269,6 +11269,10 @@ public final class MainActivity extends Activity {
       // v0.6.1 (PadCTS v1.3.16 패리티): 최근 3건 성공률·평균 소요 ms 한 줄.
       String dlStats = DownloadHistory.statsLine(dlHistory);
       if (!dlStats.isEmpty()) Views.caption(card, dlStats);
+      // v0.6.11 (NextStop v0.1.37 · PadFont v1.3.16 카드 패리티): v0.6.9에 더한 결과별 건수 한 줄
+      // (countsLine — 성공·취소·실패와 실패 사유별 횟수)을 카드에도 보여 준다. 0건이면 빈 문자열이라 숨김.
+      String dlCounts = DownloadHistory.countsLine(dlHistory);
+      if (!dlCounts.isEmpty()) Views.caption(card, dlCounts);
       // v0.6.7 (PadCTS v1.3.22 패리티): 다운로드 기록 6건 이상이면 접힌 상태로 최신 5건만 그리고
       // [자세히 보기]/[접기]로 최대 10건을 펼친다. 펼침 상태는 ui prefs open.update_dl_history에 기억하고,
       // 접을 수 없게 되거나 기록을 지우면 지운다.
@@ -11414,11 +11418,10 @@ public final class MainActivity extends Activity {
           meta == null ? 0 : meta.minSdk, meta == null ? 0L : meta.versionCode,
           pendingDeviceSdk, pendingInstalledCode);
       if (meta != null) {
-        String vName = meta.versionName.isEmpty() ? "?" : "v" + meta.versionName;
-        String codeText = meta.versionCode > 0L ? String.valueOf(meta.versionCode) : "?";
-        String minText = meta.minSdk > 0 ? String.valueOf(meta.minSdk) : "?";
-        Views.caption(card, "대기 APK 정보: " + vName + " · 버전 코드 " + codeText + " · 최소 SDK " + minText
-            + " · " + AppUpdater.formatBytes(meta.sizeBytes));
+        // v0.6.11 (v0.6.10 후보 3 — 360dp·1.15× 폭 예산): 대기 APK 정보를 짧은 한 줄로 정리한다 —
+        // 예전 "대기 APK 정보: v… · 버전 코드 … · 최소 SDK … · 크기"는 470dp로 넘쳐 두 줄로 접혔다.
+        // 크기는 릴리스의 APK 크기 줄·[파일 지우기] 확인 창·다운로드 상세에 그대로 보인다.
+        Views.caption(card, UpdateHistory.pendingMetaInfoLine(meta.versionName, meta.versionCode, meta.minSdk));
         String compatNotice = UpdateHistory.pendingCompatNotice(meta.minSdk, meta.versionCode,
             pendingDeviceSdk, pendingInstalledCode);
         if (!compatNotice.isEmpty()) Views.caption(card, compatNotice);
@@ -11435,17 +11438,19 @@ public final class MainActivity extends Activity {
         LinearLayout sr = Views.actions(card);
         Views.primaryButton(sr, "앱 정보 열기", this::openAppDetails);
         Views.button(sr, "그래도 설치 시도", () -> launchPendingInstallForce());
-      } else if (!UpdateCenter.canInstall(this)) {
-        Views.callout(card, Views.Tone.WARNING, "설치 권한이 필요합니다", "'알 수 없는 앱 설치'에서 PayCal을 허용하면 업데이트 설치 화면이 열립니다.");
-        LinearLayout pr = Views.actions(card);
-        Views.primaryButton(pr, "설정 열기", this::openInstallPermission);
       } else if (!pendingInstallBlock.isEmpty()) {
         // v0.6.10: 이 기기에서는 설치할 수 없거나 설치해도 바뀌지 않는 대기 APK — 주 동작 버튼을 비활성으로 둔다.
+        // v0.6.11 감사: 설치 권한 callout보다 차단 상태를 먼저 보여 준다 — 설치할 수 없는 APK인데
+        // "설치 권한이 필요합니다 / [설정 열기]"로 설정 화면을 먼저 열게 하던 순서를 바로잡았다.
         LinearLayout pr = Views.actions(card);
         Button blockedBtn = Views.primaryButton(pr, UpdateHistory.PENDING_BLOCKED_BUTTON, () -> {});
         blockedBtn.setEnabled(false);
         blockedBtn.setAlpha(0.45f);
         blockedBtn.setContentDescription("받아 둔 업데이트를 설치할 수 없어요 — " + UpdateHistory.pendingDeleteHint());
+      } else if (!UpdateCenter.canInstall(this)) {
+        Views.callout(card, Views.Tone.WARNING, "설치 권한이 필요합니다", "'알 수 없는 앱 설치'에서 PayCal을 허용하면 업데이트 설치 화면이 열립니다.");
+        LinearLayout pr = Views.actions(card);
+        Views.primaryButton(pr, "설정 열기", this::openInstallPermission);
       } else {
         LinearLayout pr = Views.actions(card);
         Views.primaryButton(pr, "업데이트 설치", this::launchPendingInstall);
@@ -11485,6 +11490,23 @@ public final class MainActivity extends Activity {
         shareText("PayCal 릴리스 페이지", releasePage);
       });
       Views.caption(card, "릴리스 페이지: " + releasePage);
+    }
+    // v0.6.11 (NextStop v0.1.42 · PadFont v1.3.23 · SmoothOS v0.6.5 패리티): 저장 공간 정리 안내 — cache/updates의
+    // 받아 둔 업데이트 파일과 오래된 .idsig/.part 잔존을 십진 KB/MB로 한 줄에 보여 주고, 잔존이 있을 때만
+    // [오래된 파일 정리] 원탭 버튼(확인·다운로드 중 비활성, NOFOLLOW·디렉터리 안전)을 둔다.
+    final File storageDir = UpdateProvider.updatesDir(this);
+    final List<UpdateStorage.Leftover> staleLeftovers =
+        UpdateStorage.scan(storageDir, pending, System.currentTimeMillis());
+    final int staleCount = staleLeftovers.size();
+    final long staleBytes = UpdateStorage.totalBytes(staleLeftovers);
+    String storageLine = UpdateStorage.spaceLine(!pending.isEmpty(), pendingSizeNow, staleCount, staleBytes);
+    if (!storageLine.isEmpty()) Views.caption(card, storageLine);
+    if (staleCount > 0) {
+      Button cleanStaleBtn = Views.button(Views.actions(card), "오래된 파일 정리", this::cleanStaleUpdateFiles);
+      cleanStaleBtn.setContentDescription(UpdateStorage.cleanButtonA11y(staleCount, staleBytes));
+      boolean cleanEnabled = !updateDownloading && !updateChecking && !updateBusy;
+      cleanStaleBtn.setEnabled(cleanEnabled);
+      cleanStaleBtn.setAlpha(cleanEnabled ? 1f : 0.45f);
     }
     Views.caption(card, "하루 한 번 자동으로 확인하며, 받은 APK는 SHA-256을 검증한 뒤에만 설치 화면을 엽니다.");
   }
@@ -11619,40 +11641,44 @@ public final class MainActivity extends Activity {
     // v0.6.10 감사(PadFont v1.3.22 패리티): 바로가기가 기록 영역(open.update_records)뿐 아니라 그 기록
     // 블록의 5건 접힘(open.update_history / open.update_dl_history)도 함께 펼쳐 6건 이상인 분류의
     // 나머지 기록이 숨어 있지 않게 하고, 그 분류 칩에 포커스를 옮긴다.
+    // v0.6.11 (PadGuard v0.3.15 · NextStop v0.1.42 · PadFont v1.3.23 · PadRemote v0.1.42 · SmoothOS v0.6.5
+    // 패리티): 확인 → 다운로드 순으로만 채우던 배분을 summaryFilterShortcuts 한 곳으로 옮겼다 — 남은 자리가
+    // 1개면 더 최근 실패 쪽이 먼저(같은 시각이면 확인), 2개 이상이면 확인 → 받기 교대 배분해 다운로드
+    // 바로가기가 굶지 않는다.
     final int maxShortcuts = Math.min(SUMMARY_MAX_FILTER_SHORTCUTS,
         Math.max(0, 6 - (extraLabels.size() + 2)));
-    int shortcuts = 0;
-    for (final String key : UpdateHistory.visibleCategoryFilters(checks, checkFilterNow)) {
-      if (shortcuts >= maxShortcuts) break;
-      String label = UpdateHistory.filterShortcutLabel(key, checks);
-      extraLabels.add(label);
-      extraDescriptions.add(UpdateHistory.filterShortcutA11y(label));
-      extraActions.add(() -> {
-        updateHistoryFilter = key;
-        saveHistoryFilter(KEY_UPDATE_HISTORY_FILTER, key);
-        getSharedPreferences("ui", MODE_PRIVATE).edit()
-            .putBoolean(AccordionPrefs.openPref(UpdateHistory.RECORDS_PREF_KEY), true)
-            .putBoolean(AccordionPrefs.openPref(UpdateHistory.PREF_KEY), true).apply();
-        render();
-        focusChip(updateCatChipViews.get(key));
-      });
-      shortcuts++;
-    }
-    for (final String key : DownloadHistory.visibleCategoryFilters(downloads, dlFilterNow)) {
-      if (shortcuts >= maxShortcuts) break;
-      String label = DownloadHistory.filterShortcutLabel(key, downloads);
-      extraLabels.add(label);
-      extraDescriptions.add(UpdateHistory.filterShortcutA11y(label));
-      extraActions.add(() -> {
-        downloadHistoryFilter = key;
-        saveHistoryFilter(KEY_DOWNLOAD_HISTORY_FILTER, key);
-        getSharedPreferences("ui", MODE_PRIVATE).edit()
-            .putBoolean(AccordionPrefs.openPref(UpdateHistory.RECORDS_PREF_KEY), true)
-            .putBoolean(AccordionPrefs.openPref(DownloadHistory.PREF_KEY), true).apply();
-        render();
-        focusChip(downloadCatChipViews.get(key));
-      });
-      shortcuts++;
+    for (UpdateHistory.SummaryShortcut sc : UpdateHistory.summaryFilterShortcuts(
+        checks, downloads, checkFilterNow, dlFilterNow, maxShortcuts)) {
+      if (sc == null) continue;
+      if (sc.downloads) {
+        final String key = sc.filter;
+        String label = DownloadHistory.filterShortcutLabel(key, downloads);
+        extraLabels.add(label);
+        extraDescriptions.add(UpdateHistory.filterShortcutA11y(label));
+        extraActions.add(() -> {
+          downloadHistoryFilter = key;
+          saveHistoryFilter(KEY_DOWNLOAD_HISTORY_FILTER, key);
+          getSharedPreferences("ui", MODE_PRIVATE).edit()
+              .putBoolean(AccordionPrefs.openPref(UpdateHistory.RECORDS_PREF_KEY), true)
+              .putBoolean(AccordionPrefs.openPref(DownloadHistory.PREF_KEY), true).apply();
+          render();
+          focusChip(downloadCatChipViews.get(key));
+        });
+      } else {
+        final String key = sc.filter;
+        String label = UpdateHistory.filterShortcutLabel(key, checks);
+        extraLabels.add(label);
+        extraDescriptions.add(UpdateHistory.filterShortcutA11y(label));
+        extraActions.add(() -> {
+          updateHistoryFilter = key;
+          saveHistoryFilter(KEY_UPDATE_HISTORY_FILTER, key);
+          getSharedPreferences("ui", MODE_PRIVATE).edit()
+              .putBoolean(AccordionPrefs.openPref(UpdateHistory.RECORDS_PREF_KEY), true)
+              .putBoolean(AccordionPrefs.openPref(UpdateHistory.PREF_KEY), true).apply();
+          render();
+          focusChip(updateCatChipViews.get(key));
+        });
+      }
     }
     showGlassDialog(UpdateHistory.SUMMARY_DIALOG_TITLE, body, "확인", "공유",
         null, () -> shareText(subject, body), true,
@@ -11740,6 +11766,25 @@ public final class MainActivity extends Activity {
     clearPendingShaPrefs();
     updateNotice = null;
     toast(deleted ? "받아 둔 업데이트 파일을 지웠습니다" : "받아 둔 업데이트 파일을 지우지 못했습니다");
+    render();
+  }
+
+  /**
+   * v0.6.11 (NextStop v0.1.42 · PadFont v1.3.23 · SmoothOS v0.6.5 패리티): [오래된 파일 정리] — cache/updates의
+   * 오래된 {@code PayCal-*.apk.idsig}/{@code .part} 잔존만 지운다(대기 APK·그 동반 파일·6시간 안의 .part·실제
+   * 디렉터리·링크 대상은 그대로, 링크는 링크만 NOFOLLOW unlink). 다운로드 중에는 쓰고 있는 .part를 지울 수
+   * 있으므로 아무것도 지우지 않고 안내만 한다.
+   */
+  private void cleanStaleUpdateFiles() {
+    if (!alive()) return;
+    if (UpdateCenter.isDownloadInFlight() || updateDownloading) {
+      toast("다운로드 중에는 오래된 파일을 지울 수 없습니다");
+      return;
+    }
+    String pending = UpdateCenter.pendingApk(this);
+    UpdateStorage.CleanResult res = UpdateStorage.clean(
+        UpdateProvider.updatesDir(this), pending, System.currentTimeMillis());
+    toast(UpdateStorage.cleanToast(res.removedCount, res.freedBytes, res.failedCount));
     render();
   }
 
@@ -12174,6 +12219,37 @@ public final class MainActivity extends Activity {
         getResources().getConfiguration().fontScale);
     String summary = AppUpdater.summarizeBody(release.body, summaryChars);
     if (!summary.isEmpty()) msg = msg + "\n\n" + summary;
+    // v0.6.11 (SmoothOS v0.6.5 패리티): 받아 둔 대기 APK가 이 기기에서 설치할 수 없는 상태(서명·다운그레이드·
+    // 패키지 불일치·minSdk 초과·같은 versionCode)면 팝업에도 이유와 대기 APK 정보를 적고, 같은 이름의 새 파일을
+    // 다시 받게 하는 [업데이트] 대신 [닫기]와 [파일 지우기] 바로가기(카드와 같은 확인 창)를 둔다.
+    final String pendingNow = UpdateCenter.pendingApk(this);
+    String popupBlock = "";
+    if (!pendingNow.isEmpty()) {
+      UpdateCenter.PendingMeta pmeta = UpdateCenter.pendingMeta(this, pendingNow);
+      final String popupReason = installCompatibility(pendingNow);
+      final long popupInstalledCode = UpdateCenter.currentVersionCode(this);
+      popupBlock = UpdateHistory.pendingInstallBlock(popupReason,
+          pmeta == null ? 0 : pmeta.minSdk, pmeta == null ? 0L : pmeta.versionCode,
+          Build.VERSION.SDK_INT, popupInstalledCode);
+      if (!popupBlock.isEmpty()) {
+        StringBuilder block = new StringBuilder();
+        if (pmeta != null) {
+          block.append(UpdateHistory.pendingMetaInfoLine(pmeta.versionName, pmeta.versionCode, pmeta.minSdk));
+        }
+        String compat = pmeta == null ? "" : UpdateHistory.pendingCompatNotice(pmeta.minSdk,
+            pmeta.versionCode, Build.VERSION.SDK_INT, popupInstalledCode);
+        if (!compat.isEmpty()) block.append(block.length() > 0 ? "\n" : "").append(compat);
+        String blockNotice = UpdateHistory.pendingInstallBlockNotice(popupReason);
+        if (!blockNotice.isEmpty()) block.append(block.length() > 0 ? "\n" : "").append(blockNotice);
+        block.append(block.length() > 0 ? "\n" : "").append(UpdateHistory.pendingDeleteHint());
+        if (block.length() > 0) msg = msg + "\n\n" + block;
+      }
+    }
+    if (!popupBlock.isEmpty()) {
+      showGlassDialog("업데이트 " + newer, msg, "닫기", null, null, null, false,
+          "파일 지우기", this::deletePendingApkFromCard);
+      return;
+    }
     showGlassDialog("업데이트 " + newer, msg, "업데이트", "나중에",
         () -> startUpdateDownload(release), () -> UpdateCenter.snoozeVersion(this, release.version), false);
   }

@@ -584,6 +584,24 @@ public final class DownloadHistory {
   }
 
   /**
+   * v0.6.11 (PadGuard v0.3.15 · NextStop v0.1.42 · PadFont v1.3.23 · PadRemote v0.1.42 · SmoothOS v0.6.5
+   * 패리티): [기록 요약]용 짧은 다운로드 실패 분류 줄 — 1건 이상인 분류만 칩 순서대로
+   * {@code HTTP 5xx 1 · 체크섬 파일 손상 1}처럼 적는다(360dp · 1.15× 예산). 실패(성공·취소 제외)가 없으면 "".
+   * 0건까지 적는 {@link #categoryCountsLine}는 [진단 공유] 진단 머리말을 위해 그대로 둔다.
+   */
+  public static String summaryCategoryLine(List<Record> records) {
+    if (failureCount(records) == 0) return "";
+    StringBuilder sb = new StringBuilder();
+    for (int i = 0; i < CATEGORY_FILTER_KEYS.length; i++) {
+      int n = countFilter(records, CATEGORY_FILTER_KEYS[i]);
+      if (n <= 0) continue;
+      if (sb.length() > 0) sb.append(" \u00b7 ");
+      sb.append(CATEGORY_LABELS[i]).append(' ').append(n);
+    }
+    return sb.toString();
+  }
+
+  /**
    * v0.6.5 (PadCTS v1.3.20 parity): 카드에 그릴 실패 분류 칩 키 — 실패(성공·취소 제외)가 하나라도 있을 때만,
    * 최근 {@link #MAX_RECORDS}건 안에서 1건 이상 있는 분류를 칩 순서(HTTP 403 · HTTP 5xx · 시간 초과 ·
    * 체크섬 · 저장 공간 · 그 밖의 실패)대로 돌려준다. 지금 고른 분류 칩(selected)은 0건이어도 남긴다.

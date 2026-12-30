@@ -954,6 +954,28 @@ public final class UpdateHistory {
   public static final String PENDING_BLOCKED_BUTTON = "설치할 수 없어요";
 
   /**
+   * v0.6.11 (v0.6.10 후보 3 — 360dp·1.15× 폭 예산): 대기 APK 정보 한 줄 —
+   * {@code 대기 APK: v0.6.11 · 코드 71 · SDK 28}. 예전 카드 줄
+   * ({@code 대기 APK 정보: v… · 버전 코드 … · 최소 SDK … · 크기})은 360dp·1.15× 캡션 폭(카드 안쪽 296dp)에
+   * 470dp로 넘쳐 두 줄로 접혔는데, 짧은 이름(대기 APK·코드·SDK)으로 279dp(예산의 94%)에 맞춥니다.
+   * 크기는 릴리스의 {@code APK 크기} 줄·[파일 지우기] 확인 창·다운로드 상세에 그대로 보입니다.
+   * 모르는 값(0·빈 이름)은 {@code ?}(버전 자리는 {@code ?}만), 값은 이름 16자·999·999,999로 다듬습니다(줄바꿈·토큰은 cleanLine).
+   */
+  public static String pendingMetaInfoLine(String versionName, long versionCode, int minSdk) {
+    String v = cleanLine(versionName == null ? "" : versionName);
+    if (v.length() > 16) {
+      String cut = v.substring(0, 16);
+      if (Character.isHighSurrogate(cut.charAt(15))) cut = cut.substring(0, 15);
+      v = cut.trim() + "\u2026";
+    }
+    if (v.startsWith("v") || v.startsWith("V")) v = v.substring(1).trim();
+    String vText = v.isEmpty() ? "?" : "v" + v;
+    String code = versionCode > 0L ? String.valueOf(Math.min(versionCode, 999_999L)) : "?";
+    String sdk = minSdk > 0 ? String.valueOf(Math.min(minSdk, 999)) : "?";
+    return "대기 APK: " + vText + " \u00b7 코드 " + code + " \u00b7 SDK " + sdk;
+  }
+
+  /**
    * v0.6.6: 확인 기록의 실패 분류별 건수 한 줄 —
    * {@code HTTP 403 1 · HTTP 5xx 0 · 시간 초과 1 · 오프라인 0 · 그 밖의 실패 0}. 유효 기록이 없으면 빈 문자열,
    * 실패가 없으면 {@code 실패 없음}. 칩과 같은 분류 순서·같은 이름을 쓰고 최근 {@link #MAX_RECORDS}건만 센다.
@@ -967,6 +989,87 @@ public final class UpdateHistory {
       sb.append(CATEGORY_LABELS[i]).append(' ').append(countFilter(records, CATEGORY_FILTER_KEYS[i]));
     }
     return sb.toString();
+  }
+
+  /**
+   * v0.6.11 (PadGuard v0.3.15 · NextStop v0.1.42 · PadFont v1.3.23 · PadRemote v0.1.42 · SmoothOS v0.6.5
+   * 패리티): [기록 요약]용 짧은 확인 실패 분류 줄 — 1건 이상인 분류만 칩 순서대로
+   * {@code HTTP 5xx 1 · 시간 초과 2}처럼 적는다(360dp · 1.15× 예산). 실패가 없으면 "".
+   * 0건까지 적는 {@link #categoryCountsLine}는 [진단 공유]·진단 머리말을 위해 그대로 둔다.
+   */
+  public static String summaryCategoryLine(List<Record> records) {
+    if (failureCount(records) == 0) return "";
+    StringBuilder sb = new StringBuilder();
+    for (int i = 0; i < CATEGORY_FILTER_KEYS.length; i++) {
+      int n = countFilter(records, CATEGORY_FILTER_KEYS[i]);
+      if (n <= 0) continue;
+      if (sb.length() > 0) sb.append(" \u00b7 ");
+      sb.append(CATEGORY_LABELS[i]).append(' ').append(n);
+    }
+    return sb.toString();
+  }
+
+  /**
+   * v0.6.11 (PadGuard v0.3.15 패리티): [기록 요약] 실패 분류 바로가기 한 건 — 확인 기록({@code downloads=false})
+   * 또는 다운로드 기록({@code downloads=true})의 분류 필터 키.
+   */
+  public static final class SummaryShortcut {
+    public final boolean downloads;
+    public final String filter;
+
+    public SummaryShortcut(boolean downloads, String filter) {
+      this.downloads = downloads;
+      this.filter = filter;
+    }
+  }
+
+  /**
+   * v0.6.11 (PadGuard v0.3.15 · NextStop v0.1.42 · PadFont v1.3.23 · PadRemote v0.1.42 · SmoothOS v0.6.5
+   * 패리티): [기록 요약] 실패 분류 바로가기 버튼(남은 버튼 수 {@code max}개 안). 최근 10건 창에서
+   * 1건 이상 있는 분류만 칩 순서로 제안한다. 남은 자리가 1개뿐이고 양쪽 모두 실패 분류가 있으면
+   * 가장 최근 실패가 더 새로운 쪽이 먼저 나오고(같은 시각이면 확인 우선), 자리가 2개 이상이면
+   * 확인 → 다운로드 → 확인 … 순으로 교대 배분해 다운로드 바로가기가 굶지 않는다.
+   * 기록이 없거나 {@code max <= 0}이면 빈 목록.
+   */
+  public static List<SummaryShortcut> summaryFilterShortcuts(List<Record> checks,
+      List<DownloadHistory.Record> downloads, String checkFilter, String downloadFilter, int max) {
+    List<SummaryShortcut> out = new ArrayList<>();
+    if (max <= 0) return out;
+    List<String> c = new ArrayList<>();
+    for (String k : visibleCategoryFilters(checks, checkFilter)) {
+      if (isCategoryFilter(k) && countFilter(checks, k) > 0) c.add(k);
+    }
+    List<String> d = new ArrayList<>();
+    for (String k : DownloadHistory.visibleCategoryFilters(downloads, downloadFilter)) {
+      if (DownloadHistory.isCategoryFilter(k) && DownloadHistory.countFilter(downloads, k) > 0) d.add(k);
+    }
+    boolean dlFirst = !c.isEmpty() && !d.isEmpty() && max == 1
+        && newestDownloadFailureAt(downloads) > newestCheckFailureAt(checks);
+    int ci = 0;
+    int di = 0;
+    while (out.size() < max && (ci < c.size() || di < d.size())) {
+      if (dlFirst) {
+        if (di < d.size()) out.add(new SummaryShortcut(true, d.get(di++)));
+        else if (ci < c.size()) out.add(new SummaryShortcut(false, c.get(ci++)));
+      } else {
+        if (ci < c.size()) out.add(new SummaryShortcut(false, c.get(ci++)));
+        else if (di < d.size()) out.add(new SummaryShortcut(true, d.get(di++)));
+      }
+      dlFirst = !dlFirst;
+    }
+    return out;
+  }
+
+  /** v0.6.11: 가장 최근의 실패한 확인 기록 시각, 없으면 0. */
+  private static long newestCheckFailureAt(List<Record> checks) {
+    Record r = newestFailure(checks);
+    return r == null ? 0L : r.atMs;
+  }
+
+  /** v0.6.11: 가장 최근의 실패한(취소 제외) 다운로드 기록 시각, 없으면 0. */
+  private static long newestDownloadFailureAt(List<DownloadHistory.Record> downloads) {
+    DownloadHistory.Record r = DownloadHistory.newestFailure(downloads);
+    return r == null ? 0L : r.atMs;
   }
 
   /**
@@ -1680,8 +1783,11 @@ public final class UpdateHistory {
       Record fail = newestFailure(checks);
       sb.append("\n최신 확인 실패 · ").append(fail == null ? "없음" : cleanLine(checkFailureSummary(fail)));
       // v0.6.6 (v0.6.5 후보 2): 확인 기록의 실패 분류별 건수 요약 — 실패가 있을 때만 붙인다.
+      // v0.6.11 (SmoothOS v0.6.5 패리티): 0건 분류를 적지 않는 짧은 summaryCategoryLine으로 바꿔
+      // 360dp·1.15×에서 요약 본문이 불필요하게 길어지지 않게 한다.
       if (failureCount(checks) > 0) {
-        sb.append("\n확인 실패 분류 · ").append(categoryCountsLine(checks));
+        String checkClasses = cleanLine(summaryCategoryLine(checks));
+        if (!checkClasses.isEmpty()) sb.append("\n확인 실패 분류 · ").append(checkClasses);
       }
     }
     sb.append("\n\n");
@@ -1700,8 +1806,10 @@ public final class UpdateHistory {
       String dlFail = DownloadHistory.newestFailureLabel(downloads);
       sb.append("\n최신 다운로드 실패 · ").append(dlFail.isEmpty() ? "없음" : cleanLine(dlFail));
       // v0.6.6: 다운로드 기록의 실패 분류별 건수 요약 — 실패(성공·취소 제외)가 있을 때만 붙인다.
+      // v0.6.11: 0건 분류를 숨기는 짧은 summaryCategoryLine을 쓴다(SmoothOS v0.6.5 패리티).
       if (DownloadHistory.failureCount(downloads) > 0) {
-        sb.append("\n다운로드 실패 분류 · ").append(DownloadHistory.categoryCountsLine(downloads));
+        String dlClasses = cleanLine(DownloadHistory.summaryCategoryLine(downloads));
+        if (!dlClasses.isEmpty()) sb.append("\n다운로드 실패 분류 · ").append(dlClasses);
       }
     }
     return sb.toString();

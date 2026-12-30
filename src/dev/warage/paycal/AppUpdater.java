@@ -47,7 +47,7 @@ public final class AppUpdater {
   public static final String RELEASES_DOWNLOAD_BASE =
       "https://github.com/" + REPO + "/releases/download/";
   /** User-Agent sent with every update request. */
-  public static final String USER_AGENT = "PayCal/0.6.10";
+  public static final String USER_AGENT = "PayCal/0.6.11";
   /** v0.4.6: 리다이렉트를 직접 따라갈 때 최대 홉 수 — API 확인·태그 확인·다운로드 모두 같은 상한(5홉). */
   public static final int MAX_REDIRECT_HOPS = 5;
   /**
@@ -2597,6 +2597,22 @@ public final class AppUpdater {
           java.nio.file.LinkOption.NOFOLLOW_LINKS).isRegularFile();
     } catch (Exception e) {
       return false;
+    }
+  }
+
+  /**
+   * v0.6.11 (NextStop v0.1.42 · PadFont v1.3.23 · SmoothOS v0.6.5 패리티): 링크를 따라가지 않고(NOFOLLOW)
+   * 일반 파일의 바이트 크기를 읽는다. 심볼릭 링크·디렉터리·특수 파일·없는 파일·읽기 실패는 0.
+   * {@link UpdateStorage}가 오래된 .idsig/.part 잔존 용량을 셀 때 링크 대상을 재지 않도록 쓴다.
+   */
+  public static long regularFileSizeNoFollow(File f) {
+    try {
+      if (f == null || isSymlink(f) || !isRegularNoFollow(f)) return 0L;
+      Object size = java.nio.file.Files.getAttribute(f.toPath(), "size",
+          java.nio.file.LinkOption.NOFOLLOW_LINKS);
+      return size instanceof Number ? Math.max(0L, ((Number) size).longValue()) : 0L;
+    } catch (java.io.IOException | RuntimeException e) {
+      return 0L;
     }
   }
 

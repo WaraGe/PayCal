@@ -1,5 +1,44 @@
 # PayCal — Changelog
 
+## v0.6.11 — 2026-12-30
+
+`versionCode 71`. **대기 APK 정보 한 줄 정리(`pendingMetaInfoLine` — 360dp·1.15× 폭 예산 279dp) + 저장 공간 정리 안내(`UpdateStorage` — 오래된 `.idsig`/`.part` 십진 `KB`/`MB`·NOFOLLOW 원탭 정리) + 차단된 대기 APK 업데이트 팝업 `[파일 지우기]` 바로가기(확인 창 연결) + `[기록 요약]` 바로가기 최근 실패 우선·교대 배분(`summaryFilterShortcuts`)·실패 분류 줄 0건 숨김(`summaryCategoryLine`) + 다운로드 결과별 건수 한 줄(`countsLine`) 카드 반영 + 감사 수정(설치할 수 없는 대기 APK에서 설치 권한 callout이 먼저 보이던 순서)** — 카드 대기 줄이 `대기 APK: v0.6.11 · 코드 71 · SDK 28` 한 줄(470dp → 279dp)로 짧아지고 용량은 릴리스 `APK 크기` 줄·`[파일 지우기]` 확인 창·다운로드 상세에 그대로 남습니다. `cache/updates`의 받아 둔 업데이트 파일과 오래된 `.idsig`/`.part` 잔존은 `저장 공간 정리 · 받아 둔 업데이트 파일 10.00 MB · 오래된 .idsig/.part 2건 3.15 KB` 한 줄로 보이고, 잔존이 있을 때만 `[오래된 파일 정리]` 원탭 버튼(대기 동반 파일·6시간 안의 `.part`·실제 디렉터리 보호·링크만 NOFOLLOW 삭제)이 붙습니다. 차단된 대기 APK는 업데이트 팝업에서 `[파일 지우기]`로 카드와 같은 확인 창을 거쳐 정리하고, `[기록 요약]` 바로가기는 1칸이면 더 최근 실패 쪽·2칸 이상이면 확인 → 다운로드 교대로 배분되며 실패 분류 줄은 1건 이상인 분류만 적습니다. 새 권한 0개(권한 2개 유지)·단색 배경·v3 전용 서명 그대로입니다.
+
+### 1. 대기 APK 정보 한 줄 정리 · `countsLine` 카드 반영 (v0.6.10 후보 3)
+
+- **`UpdateHistory.pendingMetaInfoLine(versionName, versionCode, minSdk)`** — `대기 APK: v0.6.11 · 코드 71 · SDK 28`(470dp → 279dp, 카드 안쪽 296dp의 94%). 이름은 `cleanLine`·16자 서로게이트 안전 자름, `v`/`V` 한 번, 모르는 값 `?`, 999·999,999 클램프. 용량은 `APK 크기` 줄·`[파일 지우기]` 확인 창·다운로드 상세에 그대로.
+- **`DownloadHistory.countsLine` 카드 반영** — 결과별 건수 한 줄(`성공 1 · 취소 1 · 실패 1 · HTTP 5xx ×1`)을 `statsLine` 바로 아래에 그립니다(NextStop v0.1.37·PadFont v1.3.16 카드 패리티).
+
+### 2. 저장 공간 정리 안내 `UpdateStorage` (NextStop v0.1.42 · PadFont v1.3.23 · SmoothOS v0.6.5 · PadGuard v0.3.15 패리티)
+
+- **`UpdateStorage`**(순수 Java) — `scan(File, pendingFileName, nowMs)`(최대 512건)·`totalBytes`·`clean`·`spaceLine`·`cleanButtonA11y`·`cleanToast`·`Leftover`·`CleanResult`. `PayCal-*.apk.idsig`/`.part`만 대상, 대기 동반 파일·6시간 이내 `.part` 보호(정확히 6시간 보존 — `cleanupStaleApks` 경계와 같음), 링크는 링크만 0바이트로 세어 unlink(NOFOLLOW), 실제 디렉터리·특수 파일 제외, 안전한 대기 이름만 보호.
+- **`AppUpdater.regularFileSizeNoFollow(File)`** — 링크를 따라가지 않는 일반 파일 크기(아니면 0).
+- **카드** — `저장 공간 정리 · 받아 둔 업데이트 파일 … · 오래된 .idsig/.part N건 …` 한 줄과 잔존이 있을 때만 `[오래된 파일 정리]`(`MainActivity.cleanStaleUpdateFiles` — 다운로드 중에는 안내만), 결과 토스트.
+
+### 3. 차단된 대기 APK 업데이트 팝업 `[파일 지우기]` 바로가기 (SmoothOS v0.6.5 패리티)
+
+- **`MainActivity.showUpdateDialog`** — 차단(`pendingInstallBlock`)이면 팝업에 대기 APK 정보·사전 안내·차단 이름·`[파일 지우기]` 안내를 붙이고 `[닫기]`·`[파일 지우기]`를 둡니다(누르면 팝업을 닫고 `deletePendingApkFromCard` 확인 창).
+
+### 4. `[기록 요약]` 바로가기 최근 실패 우선·교대 배분 · 분류 줄 0건 숨김 (PadGuard v0.3.15 · NextStop v0.1.42 · PadFont v1.3.23 · PadRemote v0.1.42 · SmoothOS v0.6.5 패리티)
+
+- **`UpdateHistory.SummaryShortcut`·`summaryFilterShortcuts`** — 1칸이면 가장 최근 실패 쪽(같은 시각이면 확인), 2칸 이상이면 확인 → 다운로드 교대. `showUpdateSummaryDialog`가 이 한 번의 배분으로 버튼을 채웁니다(최대 2개·6버튼 상한·`focusChip`·TalkBack 유지).
+- **`UpdateHistory.summaryCategoryLine`·`DownloadHistory.summaryCategoryLine`** — `[기록 요약]` 분류 줄은 1건 이상인 분류만(`확인 실패 분류 · 시간 초과 1`). 0건 포함 `categoryCountsLine`은 `[진단 공유]` 머리말·`[진단 복사]`용으로 유지.
+
+### 5. 발견·수정한 실제 버그
+
+1. **설치할 수 없는 대기 APK에서 설치 권한 callout이 먼저 보이던 문제**: 차단 판정을 `canInstall()`보다 앞에 둠. 테스트: `v071Audit`.
+2. **대기 APK 카드 줄이 360dp·1.15×에서 두 줄로 접히던 문제**: `pendingMetaInfoLine` 한 줄(279dp). 테스트: `v071Audit` 폭 예산.
+3. **`[기록 요약]` 바로가기가 확인 기록부터 채워 다운로드 바로가기가 굶던 문제**: `summaryFilterShortcuts` 교대 배분. 테스트: `v071Audit`.
+4. **`[기록 요약]` 분류 줄이 0건 분류까지 적던 문제**: `summaryCategoryLine`. 테스트: `v071Audit`.
+5. **`UpdateStorage.clean` 경계 점검**: 링크만 unlink·디렉터리 실패 집계·대기 동반 파일 생존. 테스트: `v071Audit` 임시 디렉터리 실동작.
+6. **반복 렌더 비용 점검**: `listFiles` 1회 + `lstat`만(내용·해시·아카이브 미읽기, `regularFileSizeNoFollow`만 사용). 테스트: `v071Audit` 소스 계약.
+
+### 6. 저장·검증
+
+- JVM 테스트: 기존 3,563 유지 + `v071Audit` 회귀 — **3,599/3,599 PASS**.
+- 매니페스트 `versionCode 71` / `versionName 0.6.11`, `AppUpdater.USER_AGENT` `PayCal/0.6.11`, `AppFacts.FEATURE_SUMMARY`, `docs/SOURCES.md` 68절, 6개 언어 README v0.6.11, `docs/releases/v0.6.11.md`.
+- 릴리스 자산 `PayCal-0.6.11.apk` · SHA-256 · 서명 v3 전용·권한 2개 — GitHub Releases `Latest`와 실측은 `docs/releases/v0.6.11.md` 7절에 기록.
+
 ## v0.6.10 — 2026-12-30
 
 `versionCode 70`. **대기 APK `minSdk`·같은 `versionCode` 사전 안내(`pendingCompatNotice`) + 설치 차단 판정(`pendingInstallBlock`·`pendingInstallBlockNotice`·`pendingDeleteHint`) 시 비활성 `[설치할 수 없어요]`·`[파일 지우기]` 안내 + 분류 칩 다시 탭 시 `전체` 해제(`toggleSelection`) + 바로가기·칩 포커스(`focusChip`)·TalkBack(`filterShortcutA11y`·버튼별 `contentDescription`) + 감사 수정(`filterShortcutLabel` 분류가 아닌 필터 빈 값·바로가기 6건 접힘 해제·보관 근무지 활성 보정·`ShiftPlanner` 보관 대체 근무지 거부·`currentVersionCode` 캐시)** — 받아 둔 대기 APK의 매니페스트 메타(`minSdk`·`versionCode`)를 설치 창 전에 판정해, 기기 API보다 높은 `minSdk`나 설치본과 같은 `versionCode`를 사전 안내하고 막는 이유(서명 불일치·버전 낮음·패키지 불일치·`minsdk`·`same`)가 있으면 `[파일 지우기]`를 안내하며 주 동작 버튼을 흐린 비활성 `[설치할 수 없어요]`로 바꿉니다. `launchPendingInstall`도 같은 결정을 써서 `minsdk`·`same`이면 설치 창을 열지 않고 설명합니다. 분류 칩을 다시 누르면 `전체`로 풀리고, `[기록 요약]` 바로가기는 그 기록 블록의 접힘까지 펼치며 TalkBack 설명 `필터 적용: …`을 받습니다. 버전은 PadFont v1.3.10 이후 규칙대로 `v0.6.10`. 새 권한 0개(권한 2개 유지)·단색 배경·v3 전용 서명 그대로입니다.

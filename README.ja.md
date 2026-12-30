@@ -8,7 +8,9 @@
 
 カレンダーに勤務時間を記録し、韓国での給与・手当・控除額・手取りの目安を勤務先ごとに確認できます。
 
-現在のバージョン：**v0.6.10**（`versionCode 70`）
+現在のバージョン：**v0.6.11**（`versionCode 71`）
+
+**v0.6.11 の新機能**：待機中 APK の情報が**短い 1 行**になり、360dp・1.15× のフォントでも折り返しません — カードは `待機 APK: v0.6.11 · コード 71 · SDK 28`（`pendingMetaInfoLine`、470dp → カード内側 296dp 予算の 279dp）を表示し、容量はリリースの `APK サイズ` 行・[ファイル削除] の確認・ダウンロード詳細に残ります。**ストレージ整理の案内**（`UpdateStorage`）— `cache/updates` のダウンロード済みアップデートファイルと古い `.idsig`/`.part` の残りを十進 `KB`/`MB` の 1 行（`ストレージ整理 · ダウンロード済みファイル 10.00 MB · 古い .idsig/.part 2 件 3.15 KB`）で示し、残りがあるときだけ **[古いファイルを整理]** のワンタップボタンで削除します（待機 APK の同伴ファイル・6 時間以内の `.part`・実ディレクトリはそのまま、シンボリックリンクはリンク自体のみ NOFOLLOW 削除）。ブロックされた待機 APK の**アップデートポップアップに [ファイル削除] ショートカット**が付き、ポップアップを閉じてカードと同じ確認（ファイル名・十進サイズ・SHA-256 先頭）へ進みます。**[履歴要約] のショートカット配分**は残り 1 枠ならより新しい失敗側が先、2 枠以上なら確認 → ダウンロード → 確認 … の交互配分（`summaryFilterShortcuts`）になり、**失敗分類の行**は 1 件以上ある分類だけを書きます（`summaryCategoryLine`、0 件は非表示 — [診断共有] の 0 件込み行はそのまま）。ダウンロード履歴カードに**結果別の件数 1 行**（`countsLine` — `成功 1 · キャンセル 1 · 失敗 1 · HTTP 5xx ×1`）も表示します。監査修正 — インストールできない待機 APK なのに `インストール権限が必要です / [設定を開く]` が先に出ていた順序を、ブロック状態優先に直しました。新しい権限 0 個（権限 2 個維持）・単色 `#FFFFFF`/`#000000` 背景・鮮明なクリスタルガラスのタブバー・v3 専用署名はそのままです。
 
 **v0.6.10 の新機能**：待機中 APK のマニフェストメタ（`minSdk`・`versionCode`）でインストール可否をインストーラーを開く前に判定します — APK の `minSdk` がこの端末の API より高い、または `versionCode` がインストール済みアプリと同じならカードに事前案内（`pendingCompatNotice`）を付け、ブロック理由（署名不一致・バージョンが古い・パッケージ不一致・`minsdk`・`same`）がある場合は `[ファイル削除]` を案内し、主ボタンを薄い無効の **`[インストールできません]`** にします（`pendingInstallBlock`・`pendingInstallBlockNotice`・`pendingDeleteHint`）。`launchPendingInstall` も同じ判定で `minsdk`・`same` を止めます。確認・ダウンロード履歴の失敗分類チップを**もう一度押すと `全体` に戻り**（`toggleSelection`）、`[全体]`／その分類チップへフォーカスとスクロールが移ります（`focusChip`）。`[履歴要約]` のショートカットには TalkBack 説明 `フィルターを適用: …` が付き、その履歴ブロックの 5 件折りたたみも展開します。監査修正 — 分類でないフィルターにショートカット名を作っていた `filterShortcutLabel`、アーカイブ勤務先にテンプレートの新しい勤務が付いていた `ShiftPlanner`・アクティブ勤務先補正、カード描画ごとに `PackageManager` へ問い合わせていた `currentVersionCode` のキャッシュ。バージョンは PadFont v1.3.10 以降の規則に従い `v0.6.10` です。
 
@@ -70,8 +72,8 @@
 
 <div align="left">
 
-- リリース：<https://github.com/WaraGe/PayCal/releases/latest> — `PayCal-0.6.10.apk` と `PayCal-0.6.10.apk.sha256`
-- リリースノート：[docs/releases/v0.6.10.md](docs/releases/v0.6.10.md)
+- リリース：<https://github.com/WaraGe/PayCal/releases/latest> — `PayCal-0.6.11.apk` と `PayCal-0.6.11.apk.sha256`
+- リリースノート：[docs/releases/v0.6.11.md](docs/releases/v0.6.11.md)
 - インストール前に SHA-256 を確認してください。署名：APK Signature Scheme v3 のみ（minSdk 28）。
 
 </div>
@@ -147,7 +149,7 @@
 
 ```bash
 ./build.sh                 # → paycal-unsigned.apk（ANDROID_HOME か /workspace/.cache/toolchain/sdk を使用）
-sh tests/run-tests.sh      # デスクトップ JVM 単体テスト（3,563 チェック）
+sh tests/run-tests.sh      # デスクトップ JVM 単体テスト（3,599 チェック）
 ```
 
 </div>
@@ -161,7 +163,7 @@ set -a; . /workspace/paycal-keystore/keystore.env; set +a
 apksigner sign --ks "$PAYCAL_KEYSTORE" --ks-type JKS --ks-key-alias "$PAYCAL_KEY_ALIAS" \
   --ks-pass env:PAYCAL_STORE_PASS --key-pass env:PAYCAL_KEY_PASS \
   --v1-signing-enabled false --v2-signing-enabled false --v3-signing-enabled true \
-  --min-sdk-version 28 --out PayCal-0.6.10.apk paycal-unsigned.apk
+  --min-sdk-version 28 --out PayCal-0.6.11.apk paycal-unsigned.apk
 ```
 
 </div>

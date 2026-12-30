@@ -8,7 +8,9 @@
 
 在月曆記錄班次，依工作地點估算韓國的薪資、津貼、扣款和實領金額。
 
-目前版本：**v0.6.10**（`versionCode 70`）
+目前版本：**v0.6.11**（`versionCode 71`）
+
+**v0.6.11 新功能**：待安裝 APK 的資訊變成**短短一行**，在 360dp·1.15× 字型下也不會換行 — 卡片顯示 `APK: v0.6.11 · 代碼 71 · SDK 28`（`pendingMetaInfoLine`，470dp → 卡片內 296dp 預算的 279dp），容量仍保留在發行的 `APK 大小` 行、[刪除檔案] 確認與下載詳細中。**儲存空間整理提示**（`UpdateStorage`）— 以十進 `KB`/`MB` 一行顯示 `cache/updates` 的已下載更新檔案與舊 `.idsig`/`.part` 殘留（`儲存空間整理 · 已下載更新檔案 10.00 MB · 舊 .idsig/.part 2 個 3.15 KB`），僅在有殘留時顯示 **[清理舊檔案]** 一鍵按鈕（待安裝 APK 的伴隨檔案、6 小時內的 `.part`、真實目錄保持不動，符號連結只刪除連結本身，NOFOLLOW）。被封鎖的待安裝 APK **在更新彈窗中出現 [刪除檔案] 快捷按鈕**，會關閉彈窗並開啟與卡片相同的確認（檔名·十進大小·SHA-256 前段）。**[記錄摘要] 快捷按鈕分配**改為：只剩 1 個名額時較近的失敗方優先，2 個以上時確認 → 下載 → 確認 … 交替（`summaryFilterShortcuts`）；**失敗分類行**只列有 1 筆以上記錄的分類（`summaryCategoryLine`，0 筆隱藏 — [分享診斷] 的含 0 行不變）。下載記錄卡片也顯示**依結果計數一行**（`countsLine` — `成功 1 · 取消 1 · 失敗 1 · HTTP 5xx ×1`）。稽核修正 — 對無法安裝的待安裝 APK，`需要安裝權限 / [開啟設定]` 提示會先出現，現已改為封鎖狀態優先。無新權限（仍為 2 個）、純色 `#FFFFFF`/`#000000` 背景、清晰水晶玻璃底部列與 v3 專用簽章不變。
 
 **v0.6.10 新功能**：用待安裝 APK 的清單中繼資料（`minSdk`、`versionCode`）在安裝畫面開啟前判定能否安裝 — APK 的 `minSdk` 高於本機 API，或 `versionCode` 與已安裝應用相同，卡片上會給出提前提示（`pendingCompatNotice`）；有阻止安裝的原因（簽章不符、版本較低、套件不符、`minsdk`、`same`）時會提示 `[刪除檔案]`，並把主按鈕變為暗淡的不可用 **`[無法安裝]`**（`pendingInstallBlock`、`pendingInstallBlockNotice`、`pendingDeleteHint`）。`launchPendingInstall` 也用同一判定阻止 `minsdk` 與 `same`。再次點擊已選取的失敗分類標籤會**取消並回到 `全部`**（`toggleSelection`），焦點和捲動移到 `[全部]` 或該分類標籤（`focusChip`）。`[記錄摘要]` 快捷按鈕獲得 TalkBack 描述 `套用篩選：…`，並同時展開該記錄區塊的 5 條摺疊。稽核修正 — `filterShortcutLabel` 不再為分類以外的篩選產生快捷名稱，範本不再向已封存工作地新增班次（`ShiftPlanner`、`ensureActiveWorkplaceOpen`），`currentVersionCode` 改為快取而不再每次繪製卡片都詢問 `PackageManager`。版本按 PadFont v1.3.10 以後的規則為 `v0.6.10`。
 
@@ -70,8 +72,8 @@
 
 <div align="left">
 
-- Releases：<https://github.com/WaraGe/PayCal/releases/latest> — `PayCal-0.6.10.apk` 與 `PayCal-0.6.10.apk.sha256`
-- 版本說明：[docs/releases/v0.6.10.md](docs/releases/v0.6.10.md)
+- Releases：<https://github.com/WaraGe/PayCal/releases/latest> — `PayCal-0.6.11.apk` 與 `PayCal-0.6.11.apk.sha256`
+- 版本說明：[docs/releases/v0.6.11.md](docs/releases/v0.6.11.md)
 - 安裝前請驗證 SHA-256。簽章：僅 APK Signature Scheme v3（minSdk 28）。
 
 </div>
@@ -147,7 +149,7 @@
 
 ```bash
 ./build.sh                 # → paycal-unsigned.apk（使用 ANDROID_HOME 或 /workspace/.cache/toolchain/sdk）
-sh tests/run-tests.sh      # 桌面 JVM 單元測試（3,563 項檢查）
+sh tests/run-tests.sh      # 桌面 JVM 單元測試（3,599 項檢查）
 ```
 
 </div>
@@ -161,7 +163,7 @@ set -a; . /workspace/paycal-keystore/keystore.env; set +a
 apksigner sign --ks "$PAYCAL_KEYSTORE" --ks-type JKS --ks-key-alias "$PAYCAL_KEY_ALIAS" \
   --ks-pass env:PAYCAL_STORE_PASS --key-pass env:PAYCAL_KEY_PASS \
   --v1-signing-enabled false --v2-signing-enabled false --v3-signing-enabled true \
-  --min-sdk-version 28 --out PayCal-0.6.10.apk paycal-unsigned.apk
+  --min-sdk-version 28 --out PayCal-0.6.11.apk paycal-unsigned.apk
 ```
 
 </div>
