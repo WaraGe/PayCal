@@ -1,5 +1,36 @@
 # PayCal — Changelog
 
+## v0.6.10 — 2026-12-30
+
+`versionCode 70`. **대기 APK `minSdk`·같은 `versionCode` 사전 안내(`pendingCompatNotice`) + 설치 차단 판정(`pendingInstallBlock`·`pendingInstallBlockNotice`·`pendingDeleteHint`) 시 비활성 `[설치할 수 없어요]`·`[파일 지우기]` 안내 + 분류 칩 다시 탭 시 `전체` 해제(`toggleSelection`) + 바로가기·칩 포커스(`focusChip`)·TalkBack(`filterShortcutA11y`·버튼별 `contentDescription`) + 감사 수정(`filterShortcutLabel` 분류가 아닌 필터 빈 값·바로가기 6건 접힘 해제·보관 근무지 활성 보정·`ShiftPlanner` 보관 대체 근무지 거부·`currentVersionCode` 캐시)** — 받아 둔 대기 APK의 매니페스트 메타(`minSdk`·`versionCode`)를 설치 창 전에 판정해, 기기 API보다 높은 `minSdk`나 설치본과 같은 `versionCode`를 사전 안내하고 막는 이유(서명 불일치·버전 낮음·패키지 불일치·`minsdk`·`same`)가 있으면 `[파일 지우기]`를 안내하며 주 동작 버튼을 흐린 비활성 `[설치할 수 없어요]`로 바꿉니다. `launchPendingInstall`도 같은 결정을 써서 `minsdk`·`same`이면 설치 창을 열지 않고 설명합니다. 분류 칩을 다시 누르면 `전체`로 풀리고, `[기록 요약]` 바로가기는 그 기록 블록의 접힘까지 펼치며 TalkBack 설명 `필터 적용: …`을 받습니다. 버전은 PadFont v1.3.10 이후 규칙대로 `v0.6.10`. 새 권한 0개(권한 2개 유지)·단색 배경·v3 전용 서명 그대로입니다.
+
+### 1. 대기 APK `minSdk`·같은 `versionCode` 사전 안내 + 차단 시 비활성 `[설치할 수 없어요]`·`[파일 지우기]` 안내 (SmoothOS v0.6.4 · PadRemote v0.1.41 패리티)
+
+- **`UpdateHistory.pendingCompatNotice(minSdk, versionCode, deviceSdk, installedVersionCode)`** — `이 APK는 Android API N 이상이 필요해 이 기기(API M)에는 설치할 수 없어요.` / `이미 설치된 버전과 versionCode가 같아요(N). 설치해도 버전이 바뀌지 않아요.`(minSdk 우선, 0은 침묵, 999·9,999,999,999로 자름).
+- **`UpdateHistory.pendingInstallBlock(blockReason, minSdk, archiveVersionCode, deviceSdk, installedVersionCode)`** — `InstallCheck` 사유 그대로 → `"minsdk"` → `"same"` → `""`. **`pendingInstallBlockNotice`** = `이 파일은 설치할 수 없어요 · 서명 불일치.` 등(`InstallCheck.shortLabel`), **`pendingDeleteHint`** = `[파일 지우기]로 지우고 공식 릴리스를 다시 확인해 주세요.`, **`PENDING_BLOCKED_BUTTON`** = `설치할 수 없어요`.
+- **카드 (`buildUpdateCard`)** — 대기 APK 정보 아래 `pendingCompatNotice`·`pendingInstallBlockNotice`·`pendingDeleteHint` 캡션, 차단이면 비활성 `[설치할 수 없어요]`(`setEnabled(false)`·0.45f·클릭 없음). 서명 불일치 callout·설치 권한 callout·정상 `[업데이트 설치]` 유지.
+- **설치 직전 (`launchPendingInstall`)** — `InstallCheck` 사유 뒤에도 `pendingInstallBlock`이 `minsdk`·`same`이면 `showPendingInstallBlockedDialog(pmeta)`(사전 안내 + `[파일 지우기]`).
+
+### 2. 분류 칩 다시 탭 시 `전체` 해제 + 바로가기·칩 포커스·TalkBack 접근성 보강 (SmoothOS v0.6.4 · PadFont v1.3.22 패리티)
+
+- **`toggleSelection`** (확인·다운로드) — 이미 고른 실패 분류 칩을 다시 누르면 `전체`, 다른 칩은 그대로 선택, 기본 칩(전체·성공·실패) 유지.
+- **`focusChip`** — 칩 클릭 뒤 해제면 `[전체]` 칩, 켜면 그 분류 칩으로 포커스·스크롤(`setFocusableInTouchMode`·`requestFocus`·`requestRectangleOnScreen`). `render()`가 칩 참조를 비움.
+- **`[기록 요약]` 바로가기** — `open.update_records`와 그 블록 접힘(`open.update_history`/`open.update_dl_history`)을 함께 켜고 `focusChip`. 10인자 `showGlassDialog`가 버튼별 `contentDescription`(`filterShortcutA11y(label)` = `필터 적용: 확인 · HTTP 5xx 1`)을 받음(9인자 위임은 null).
+
+### 3. 발견·수정한 실제 버그
+
+1. **분류가 아닌 필터에도 바로가기 이름을 만들던 문제 (`filterShortcutLabel`)**: `isCategoryFilter`가 아니면 `""`. 테스트: `v070Audit`.
+2. **`[기록 요약]` 바로가기가 6건 이상 접힌 블록을 펼치지 않던 문제**: 접힘 pref도 켬. 테스트: `v070Audit`.
+3. **보관 근무지에 템플릿 새 근무가 붙던 문제**: `ShiftPlanner` 대체 근무지에서 보관 거부 + `MainActivity.ensureActiveWorkplaceOpen()` 6곳. 테스트: `v070Audit` 실동작.
+4. **설치 직전 검사가 `minSdk` 초과·같은 `versionCode`를 막지 않던 문제**: `launchPendingInstall`에 연결. 테스트: `v070Audit`.
+5. **카드 렌더마다 `PackageManager`에 묻던 `currentVersionCode`**: `installedVersionCodeCache`. 테스트: `v070Audit`.
+
+### 4. 저장·검증
+
+- JVM 테스트: 기존 3,547 유지 + `v070Audit` 회귀 — **3,563/3,563 PASS**.
+- 매니페스트 `versionCode 70` / `versionName 0.6.10`, `AppUpdater.USER_AGENT` `PayCal/0.6.10`, `AppFacts.FEATURE_SUMMARY`, `docs/SOURCES.md` 67절, 6개 언어 README v0.6.10, `docs/releases/v0.6.10.md`.
+- 릴리스 자산 `PayCal-0.6.10.apk` · SHA-256 · 서명 v3 전용·권한 2개 — GitHub Releases `Latest`와 실측은 `docs/releases/v0.6.10.md` 5절에 기록.
+
 ## v0.6.9 — 2026-12-30
 
 `versionCode 69`. **TLS 전용 분류 칩·건수 분리(`FILTER_TLS`, `TLS` 라벨) + 확인 실패 `그 밖의 실패` 전용 다음 행동(`NEXT_OTHER`·`nextAction`·`categoryNextAction` 우선) + `[되돌리기]` 확인 창 화면 재생성 유지(`undoDialogKind`·`canUndo`·`undoable*HistoryCount`·`dialogDismissHook`) + 모르는 다운로드 결과 코드 집계 일관성 점검·`DownloadHistory.countsLine` + 감사 수정(`UpdateHistory.line` 400자 상세 우선 분류·`nextAction(Record)` 그 밖의 실패)** — 확인 실패 6번째·다운로드 실패 7번째 분류로 **`TLS`**가 들어와 칩 배지·`[기록 요약]`·`[진단 공유]` 건수에서 `그 밖의 실패`와 따로 셉니다. 확인 실패의 남은 `그 밖의 실패`(응답 형식·차단·4xx·미분류)에도 전용 다음 행동을 붙이고, 분류 필터를 고르면 `categoryNextAction`을 우선 적용합니다. 기록을 지운 직후 `[되돌리기]` 확인 창은 화면 재생성 뒤에도 유효성을 확인해 다시 뜨고 닫힘 훅이 기억을 지웁니다. `countsLine`을 더하고 모든 다운로드 집계가 미지 결과 코드를 같은 기준으로 건너뛰는 것을 무작위 대조로 고정했습니다. 새 권한 0개(권한 2개 유지)·단색 배경·v3 전용 서명 그대로입니다.

@@ -8,7 +8,9 @@
 
 บันทึกกะงานในปฏิทินเพื่อประมาณค่าจ้าง เงินเพิ่ม รายการหัก และรายรับสุทธิแยกตามสถานที่ทำงานในเกาหลีใต้
 
-เวอร์ชันปัจจุบัน: **v0.6.9** (`versionCode 69`)
+เวอร์ชันปัจจุบัน: **v0.6.10** (`versionCode 70`)
+
+**ฟีเจอร์ใหม่ใน v0.6.10**: ข้อมูลเมตาของ APK ที่รอติดตั้ง (`minSdk`, `versionCode`) ใช้ตัดสินว่าติดตั้งได้หรือไม่ก่อนเปิดหน้าติดตั้ง — ถ้า `minSdk` ของ APK สูงกว่า API ของเครื่องนี้ หรือ `versionCode` เท่ากับแอปที่ติดตั้งอยู่ จะแสดงคำเตือนล่วงหน้าบนการ์ด (`pendingCompatNotice`) และถ้ามีเหตุที่บล็อก (ลายเซ็นไม่ตรง เวอร์ชันต่ำกว่า แพ็กเกจไม่ตรง `minsdk` `same`) จะแนะนำ `[ลบไฟล์]` และเปลี่ยนปุ่มหลักเป็น **`[ติดตั้งไม่ได้]`** แบบจางและปิดใช้งาน (`pendingInstallBlock`, `pendingInstallBlockNotice`, `pendingDeleteHint`) `launchPendingInstall` ใช้การตัดสินเดียวกันบล็อก `minsdk` และ `same` แตะชิปหมวดความล้มเหลวที่เลือกอยู่**อีกครั้งเพื่อยกเลิกกลับเป็น `ทั้งหมด`** (`toggleSelection`) โฟกัสและเลื่อนไปที่ชิป `[ทั้งหมด]` หรือชิปหมวดนั้น (`focusChip`) ทางลัด `[สรุปบันทึก]` ได้คำอธิบาย TalkBack `ใช้ตัวกรอง: …` และขยายส่วนที่ย่อไว้ 5 รายการด้วย แก้ไขจากการตรวจสอบ — `filterShortcutLabel` ไม่ตั้งชื่อตัวกรองที่ไม่ใช่หมวดแล้ว, เทมเพลตไม่เพิ่มกะในสถานที่ทำงานที่เก็บถาวร (`ShiftPlanner`, `ensureActiveWorkplaceOpen`), และแคช `currentVersionCode` แทนการถาม `PackageManager` ทุกครั้งที่วาดการ์ด เวอร์ชันเป็น `v0.6.10` ตามกฎของ PadFont v1.3.10 ขึ้นไป
 
 **ฟีเจอร์ใหม่ใน v0.6.9**: ความล้มเหลว TLS (การเชื่อมต่อแบบปลอดภัย) แยกเป็นชิปประเภทความล้มเหลว **`TLS`** (`FILTER_TLS`) ลำดับที่ 6 ของประวัติการตรวจสอบและลำดับที่ 7 ของประวัติการดาวน์โหลด นับแยกจาก "ความล้มเหลวอื่น ๆ" ในป้ายจำนวน `[สรุปประวัติ]` และ `[แชร์การวินิจฉัย]` "ความล้มเหลวอื่น ๆ" ที่เหลือ (รูปแบบตอบกลับ ถูกบล็อก 4xx ที่ไม่ใช่ 403 ไม่ระบุประเภท) ได้รับขั้นตอนถัดไปเฉพาะ (`NEXT_OTHER`) และ `nextAction` ของบันทึกที่ไม่มีความเข้าใจก็คืนข้อความเดียวกัน พร้อมใช้ `categoryNextAction` ก่อนเมื่อเลือกตัวกรองประเภท หน้าต่างยืนยัน `[ย้อนกลับ]` หลังล้างบันทึกยังคงอยู่หลังสร้างหน้าจอใหม่ (`recreate()` เปลี่ยนธีม/สร้างใหม่โดยระบบ) โดยตรวจสอบด้วย `undoDialogKind`・`canUndo`・`undoable*HistoryCount` และ `dialogDismissHook` ล้างความจำเมื่อปิดทุกวิธี ป้ายบรรทัดประวัติการตรวจสอบจัดประเภทจากรายละเอียดที่บันทึก 400 ตัวอักษรก่อน (`classifySource`) และการนับดาวน์โหลด (`validCount`・`failureCount`・`recordsSummary`・`countsLine`・`statsLine`・`newestFailure`・`collapsible`・`visibleRecords`) ข้ามรหัสผลลัพธ์ที่ไม่รู้จักในกรอบ 10 รายการเดียวกัน พร้อมเพิ่มบรรทัดจำนวนตามผล `countsLine`
 
@@ -68,8 +70,8 @@
 
 <div align="left">
 
-- Releases: <https://github.com/WaraGe/PayCal/releases/latest> — `PayCal-0.6.9.apk` และ `PayCal-0.6.9.apk.sha256`
-- บันทึกการเปลี่ยนแปลง: [docs/releases/v0.6.9.md](docs/releases/v0.6.9.md)
+- Releases: <https://github.com/WaraGe/PayCal/releases/latest> — `PayCal-0.6.10.apk` และ `PayCal-0.6.10.apk.sha256`
+- บันทึกการเปลี่ยนแปลง: [docs/releases/v0.6.10.md](docs/releases/v0.6.10.md)
 - ตรวจสอบ SHA-256 ก่อนติดตั้ง. ลายเซ็น: APK Signature Scheme v3 เท่านั้น (minSdk 28)
 
 </div>
@@ -145,7 +147,7 @@
 
 ```bash
 ./build.sh                 # → paycal-unsigned.apk (ใช้ ANDROID_HOME หรือ /workspace/.cache/toolchain/sdk)
-sh tests/run-tests.sh      # การทดสอบหน่วย JVM บนเดสก์ท็อป (3,547 การตรวจ)
+sh tests/run-tests.sh      # การทดสอบหน่วย JVM บนเดสก์ท็อป (3,563 การตรวจ)
 ```
 
 </div>
@@ -159,7 +161,7 @@ set -a; . /workspace/paycal-keystore/keystore.env; set +a
 apksigner sign --ks "$PAYCAL_KEYSTORE" --ks-type JKS --ks-key-alias "$PAYCAL_KEY_ALIAS" \
   --ks-pass env:PAYCAL_STORE_PASS --key-pass env:PAYCAL_KEY_PASS \
   --v1-signing-enabled false --v2-signing-enabled false --v3-signing-enabled true \
-  --min-sdk-version 28 --out PayCal-0.6.9.apk paycal-unsigned.apk
+  --min-sdk-version 28 --out PayCal-0.6.10.apk paycal-unsigned.apk
 ```
 
 </div>

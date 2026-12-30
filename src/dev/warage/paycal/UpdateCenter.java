@@ -708,15 +708,26 @@ final class UpdateCenter {
   }
 
   /**
+   * v0.6.10 감사(PadRemote v0.1.41 패리티): 설치된 앱의 versionCode는 프로세스 수명 동안 바뀌지 않는다
+   * (재설치하면 프로세스가 새로 뜬다). v0.6.10부터 카드 렌더마다 대기 APK 사전 안내에 쓰이므로 한 번 읽은
+   * 양수 값을 기억하고, 읽기 실패(0)는 캐시하지 않고 다음 호출에 다시 시도한다.
+   */
+  private static volatile long installedVersionCodeCache = 0L;
+
+  /**
    * v0.5.3: 설치된 앱의 versionCode(진단 본문의 기기 줄에 쓴다). 읽지 못하면 0.
    */
   static long currentVersionCode(Context c) {
+    long cached = installedVersionCodeCache;
+    if (cached > 0L) return cached;
     try {
       PackageManager pm = c.getPackageManager();
       PackageInfo info = Build.VERSION.SDK_INT >= 33
           ? pm.getPackageInfo(c.getPackageName(), PackageManager.PackageInfoFlags.of(0))
           : pm.getPackageInfo(c.getPackageName(), 0);
-      return info.getLongVersionCode();
+      long code = info.getLongVersionCode();
+      if (code > 0L) installedVersionCodeCache = code;
+      return code;
     } catch (PackageManager.NameNotFoundException | RuntimeException e) {
       return 0L;
     }

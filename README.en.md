@@ -8,7 +8,9 @@
 
 Record shifts on a calendar to estimate wages, allowances, deductions and take-home pay for each workplace in South Korea.
 
-Current version: **v0.6.9** (`versionCode 69`)
+Current version: **v0.6.10** (`versionCode 70`)
+
+**New in v0.6.10**: The waiting APK's manifest metadata (`minSdk`, `versionCode`) now decides installability before the installer opens — when the APK's `minSdk` is higher than this device's API or its `versionCode` equals the installed app, the card shows an advance notice (`pendingCompatNotice`); when anything blocks the install (signer mismatch, older version, package mismatch, `minsdk`, `same`) the card points to `[Delete file]` and turns the main button into a dimmed, disabled **`[Can't install]`** (`pendingInstallBlock`, `pendingInstallBlockNotice`, `pendingDeleteHint`). `launchPendingInstall` applies the same decision to block `minsdk` and `same`. Tapping a selected failure-class chip **again clears it back to All** (`toggleSelection`), and focus and scroll move to the `[All]` or the class chip (`focusChip`). The `[Records summary]` shortcuts get the TalkBack description `Apply filter: …` and expand the block's 5-row fold too. Audit fixes — `filterShortcutLabel` no longer names non-class filters, templates no longer add shifts to an archived workplace (`ShiftPlanner`, `ensureActiveWorkplaceOpen`), and `currentVersionCode` is cached instead of querying `PackageManager` on every card render. Version follows the PadFont v1.3.10+ rule as `v0.6.10`.
 
 **New in v0.6.9**: TLS (secure connection) failures now have their own failure-class chip **`TLS`** (`FILTER_TLS`) — the 6th class for check history and the 7th for download history — and are counted separately from "other failures" in chips, `[Records summary]` and `[Diagnostics share]`. The remaining "other failures" (unexpected response format, blocked, 4xx other than 403, unclassified) get a dedicated next step (`NEXT_OTHER`), `nextAction` returns the same sentence for failures without a reason, and `categoryNextAction` is applied first when a failure-class filter is selected. The `[Undo]` confirmation shown right after clearing records survives screen recreation (theme change `recreate()`, system recreation) via `undoDialogKind` · `canUndo` · `undoable*HistoryCount`, and `dialogDismissHook` clears it on any dismissal. Check-history row labels classify from the stored 400-char detail first (`classifySource`), and download aggregates (`validCount` · `failureCount` · `recordsSummary` · `countsLine` · `statsLine` · `newestFailure` · `collapsible` · `visibleRecords`) skip unknown result codes on the same 10-record window, with a new per-outcome `countsLine`.
 
@@ -68,8 +70,8 @@ Current version: **v0.6.9** (`versionCode 69`)
 
 <div align="left">
 
-- Releases: <https://github.com/WaraGe/PayCal/releases/latest> — `PayCal-0.6.9.apk` and `PayCal-0.6.9.apk.sha256`
-- Release notes: [docs/releases/v0.6.9.md](docs/releases/v0.6.9.md)
+- Releases: <https://github.com/WaraGe/PayCal/releases/latest> — `PayCal-0.6.10.apk` and `PayCal-0.6.10.apk.sha256`
+- Release notes: [docs/releases/v0.6.10.md](docs/releases/v0.6.10.md)
 - Verify SHA-256 before installing. Signature: APK Signature Scheme v3 only (minSdk 28).
 
 </div>
@@ -146,7 +148,7 @@ Requirements: JDK 17, Android SDK platform 35 + build-tools 35.0.0 (`aapt2`, `d8
 
 ```bash
 ./build.sh                 # → paycal-unsigned.apk (uses ANDROID_HOME or /workspace/.cache/toolchain/sdk)
-sh tests/run-tests.sh      # desktop JVM unit tests (3,547 checks)
+sh tests/run-tests.sh      # desktop JVM unit tests (3,563 checks)
 ```
 
 </div>
@@ -160,7 +162,7 @@ set -a; . /workspace/paycal-keystore/keystore.env; set +a
 apksigner sign --ks "$PAYCAL_KEYSTORE" --ks-type JKS --ks-key-alias "$PAYCAL_KEY_ALIAS" \
   --ks-pass env:PAYCAL_STORE_PASS --key-pass env:PAYCAL_KEY_PASS \
   --v1-signing-enabled false --v2-signing-enabled false --v3-signing-enabled true \
-  --min-sdk-version 28 --out PayCal-0.6.9.apk paycal-unsigned.apk
+  --min-sdk-version 28 --out PayCal-0.6.10.apk paycal-unsigned.apk
 ```
 
 </div>

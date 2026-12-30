@@ -738,6 +738,7 @@ public final class UpdateHistory {
     return FILTER_LABELS[0];
   }
 
+
   /**
    * v0.5.2: 확인 기록에서 성공만·실패만 고른다. 순서는 그대로(최신순)이고, 모르는 필터는 전체와 같다.
    * null 목록·null 항목은 안전하게 건너뛴다.
@@ -807,6 +808,18 @@ public final class UpdateHistory {
   }
 
   /**
+   * v0.6.10 (SmoothOS v0.6.4 · PadRemote v0.1.41 · PadFont v1.3.22 패리티): 분류 칩 다시 탭 시 전체 해제 —
+   * 이미 선택된 실패 분류 칩을 다시 누르면 {@link #FILTER_ALL}(전체)로 풀리고, 다른 칩을 누르면 그 칩을
+   * 그대로 켠다. 기본 칩(전체·성공·실패)은 자기 자신을 다시 눌러도 그대로다.
+   */
+  public static String toggleSelection(String current, String tapped) {
+    String cur = normalizeFilter(current);
+    String t = normalizeFilter(tapped);
+    if (isCategoryFilter(t) && t.equals(cur)) return FILTER_ALL;
+    return t;
+  }
+
+  /**
    * v0.6.6 (v0.6.5 후보 1): 실패 사유가 HTTP 5xx(500~599)인지 — {@code HTTP 500 / timed out}도 첫 원인이 HTTP라
    * 5xx다. 단어 경계 밖의 "myhttp 500"이나 4xx는 거짓({@link #httpStatus} 규칙 그대로).
    */
@@ -871,8 +884,74 @@ public final class UpdateHistory {
    */
   public static String filterShortcutLabel(String filter, List<Record> records) {
     String f = normalizeFilter(filter);
+    // v0.6.10 감사(PadFont v1.3.22 패리티): 분류 키가 아닌 필터(전체·성공·실패·미지 값)에는 바로가기
+    // 라벨을 만들지 않는다 — 예전에는 "확인 · 전체 5" 같은 분류가 아닌 바로가기 이름을 돌려줬다.
+    if (!isCategoryFilter(f)) return "";
     return "확인 · " + chipLabel(f, records);
   }
+
+  /**
+   * v0.6.10 (SmoothOS v0.6.4 · PadFont v1.3.22 패리티): [기록 요약] 분류 바로가기 버튼의 TalkBack 설명 —
+   * 화면 글자(건수 배지 포함)에 "필터 적용: "을 붙인다. 예: {@code 필터 적용: 확인 · HTTP 5xx 1}.
+   */
+  public static String filterShortcutA11y(String shortcutLabel) {
+    String label = shortcutLabel == null ? "" : cleanLine(shortcutLabel);
+    return label.isEmpty() ? "" : "필터 적용: " + label;
+  }
+
+  // ------------------------------------------------ v0.6.10 대기 APK 설치 사전 안내·차단 (SmoothOS v0.6.4 · PadRemote v0.1.41 패리티)
+
+  /**
+   * v0.6.10 (SmoothOS v0.6.3 · PadRemote v0.1.41 · PadCTS v1.3.23 패리티): 대기 APK의 매니페스트 메타가
+   * 이 기기에서 설치할 수 없거나 설치해도 달라지지 않는다고 말할 때의 사전 안내 — APK의 minSdk가 기기 API보다
+   * 높으면 "이 APK는 Android API N 이상이 필요해 이 기기(API M)에는 설치할 수 없어요.", versionCode가 설치본과
+   * 같으면 "이미 설치된 버전과 versionCode가 같아요(N). 설치해도 버전이 바뀌지 않아요."를 돌려준다. 둘 다면
+   * minSdk 안내가 먼저고, 모르는 값(0)은 거짓 경고를 내지 않는다(빈 문자열).
+   */
+  public static String pendingCompatNotice(int minSdk, long versionCode, int deviceSdk, long installedVersionCode) {
+    if (minSdk > 0 && deviceSdk > 0 && minSdk > deviceSdk) {
+      return "이 APK는 Android API " + Math.min(minSdk, 999) + " 이상이 필요해 이 기기(API "
+          + Math.min(deviceSdk, 999) + ")에는 설치할 수 없어요.";
+    }
+    if (versionCode > 0L && installedVersionCode > 0L && versionCode == installedVersionCode) {
+      return "이미 설치된 버전과 versionCode가 같아요(" + Math.min(versionCode, 9_999_999_999L)
+          + "). 설치해도 버전이 바뀌지 않아요.";
+    }
+    return "";
+  }
+
+  /**
+   * v0.6.10 (SmoothOS v0.6.4 패리티): 대기 APK를 설치할 수 없는 이유를 설치 창 전에 하나로 판정한다 —
+   * 막는 {@link InstallCheck} 사유(서명 불일치·다운그레이드·패키지 불일치)는 그대로, minSdk가 기기 API보다
+   * 높으면 {@code "minsdk"}, versionCode가 설치본과 같으면 {@code "same"}, 아니면 {@code ""}. 모르는 값(0)은
+   * 거짓 차단을 내지 않으며 minSdk를 같은 versionCode보다 먼저 본다. 카드의 대기 줄·설치 버튼·설치 직전
+   * 검사가 이 한 결정을 함께 쓴다.
+   */
+  public static String pendingInstallBlock(String blockReason, int minSdk, long archiveVersionCode, int deviceSdk,
+      long installedVersionCode) {
+    if (InstallCheck.SIGNER_MISMATCH.equals(blockReason) || InstallCheck.DOWNGRADE.equals(blockReason)
+        || InstallCheck.PACKAGE_MISMATCH.equals(blockReason)) return blockReason;
+    if (minSdk > 0 && deviceSdk > 0 && minSdk > deviceSdk) return "minsdk";
+    if (archiveVersionCode > 0L && installedVersionCode > 0L && archiveVersionCode == installedVersionCode) return "same";
+    return "";
+  }
+
+  /**
+   * v0.6.10: 차단된 InstallCheck 사유를 이름 붙이는 대기 줄 — "이 파일은 설치할 수 없어요 · 서명 불일치."
+   * {@code minsdk}·{@code same}·빈 값은 {@link #pendingCompatNotice}가 이미 이름을 붙이므로 빈 문자열.
+   */
+  public static String pendingInstallBlockNotice(String blockReason) {
+    String label = InstallCheck.shortLabel(blockReason);
+    return label.isEmpty() ? "" : "이 파일은 설치할 수 없어요 · " + label + ".";
+  }
+
+  /** v0.6.10: 설치할 수 없거나 설치해도 바뀌지 않는 대기 APK 옆의 [파일 지우기] 안내. */
+  public static String pendingDeleteHint() {
+    return "[파일 지우기]로 지우고 공식 릴리스를 다시 확인해 주세요.";
+  }
+
+  /** v0.6.10: 차단된 대기 APK의 설치 버튼을 비활성으로 바꿀 때 쓰는 이름. */
+  public static final String PENDING_BLOCKED_BUTTON = "설치할 수 없어요";
 
   /**
    * v0.6.6: 확인 기록의 실패 분류별 건수 한 줄 —

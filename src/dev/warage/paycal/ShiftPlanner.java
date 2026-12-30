@@ -250,6 +250,19 @@ public final class ShiftPlanner {
   }
 
   /**
+   * v0.6.10 감사(보관 근무지): 대체 근무지로 쓸 보관하지 않은 첫 근무지 id — 없으면 빈 문자열.
+   * 템플릿에 근무지가 없거나 그 근무지가 보관됐을 때 보관 근무지에 새 근무를 붙이지 않는다.
+   */
+  private static String firstOpenWorkplaceId(PayData data) {
+    if (data == null) return "";
+    for (Workplace w : data.workplaces) {
+      if (w == null || w.archived || w.id == null || w.id.isEmpty()) continue;
+      return w.id;
+    }
+    return "";
+  }
+
+  /**
    * v0.0.6: 저장된 템플릿 하나를 {@code date} 하루에 1탭으로 추가한다(날짜 상세 카드·빠른 등록).
    *
    * <p>예전 {@code MainActivity.addShiftFromTemplate}는 누를 때마다 무조건 새 근무를 넣어, 같은
@@ -265,14 +278,15 @@ public final class ShiftPlanner {
       return new TemplateAdd(INVALID, null, null);
     }
     String wid = template.workplaceId == null ? "" : template.workplaceId;
-    if (wid.isEmpty() || data.workplace(wid) == null) {
-      wid = preferredWorkplaceId == null ? "" : preferredWorkplaceId;
-      if (wid.isEmpty() || data.workplace(wid) == null) {
-        Workplace first = data.workplaces.get(0);
-        wid = first == null ? "" : first.id;
-      }
+    Workplace tw = wid.isEmpty() ? null : data.workplace(wid);
+    if (tw == null || tw.archived) {
+      // v0.6.10 감사: 템플릿에 근무지가 없거나 그 근무지가 보관됐으면 선택 근무지(보관 되지 않았을 때만) →
+      // 보관하지 않은 첫 근무지 순으로 고른다 — 보관 근무지에 새 근무를 붙이지 않는다.
+      String pref = preferredWorkplaceId == null ? "" : preferredWorkplaceId;
+      Workplace pw = pref.isEmpty() ? null : data.workplace(pref);
+      wid = pw != null && !pw.archived ? pref : firstOpenWorkplaceId(data);
     }
-    Workplace w = data.workplace(wid);
+    Workplace w = wid.isEmpty() ? null : data.workplace(wid);
     if (w == null) return new TemplateAdd(NO_WORKPLACE, null, null);
     if (hasShift(data, date.toString(), wid, template.startMin, template.endMin, false)) {
       return new TemplateAdd(DUPLICATE, null, w);
@@ -298,11 +312,14 @@ public final class ShiftPlanner {
     if (!anyDay) return 0;
 
     String wid = template.workplaceId == null ? "" : template.workplaceId;
-    if (wid.isEmpty() || data.workplace(wid) == null) {
-      wid = fallbackWorkplaceId == null ? "" : fallbackWorkplaceId;
-      if (wid.isEmpty() || data.workplace(wid) == null) wid = data.workplaces.get(0).id;
+    Workplace tw = wid.isEmpty() ? null : data.workplace(wid);
+    if (tw == null || tw.archived) {
+      // v0.6.10 감사: 대체 근무지도 보관됐으면 쓰지 않고 보관하지 않은 첫 근무지로 고른다.
+      String fb = fallbackWorkplaceId == null ? "" : fallbackWorkplaceId;
+      Workplace fw = fb.isEmpty() ? null : data.workplace(fb);
+      wid = fw != null && !fw.archived ? fb : firstOpenWorkplaceId(data);
     }
-    Workplace w = data.workplace(wid);
+    Workplace w = wid.isEmpty() ? null : data.workplace(wid);
     if (w == null) return 0;
     int count = Math.max(1, Math.min(12, weeks));
     LocalDate monday = PayCycle.weekStart(anyDateInWeek);

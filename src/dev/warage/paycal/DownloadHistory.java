@@ -497,6 +497,18 @@ public final class DownloadHistory {
   }
 
   /**
+   * v0.6.10 (SmoothOS v0.6.4 · PadRemote v0.1.41 · PadFont v1.3.22 패리티): 분류 칩 다시 탭 시 전체 해제 —
+   * 이미 선택된 실패 분류 칩을 다시 누르면 {@link #FILTER_ALL}(전체)로 풀리고, 다른 칩을 누르면 그 칩을
+   * 그대로 켠다. 기본 칩(전체·성공·실패)은 자기 자신을 다시 눌러도 그대로다.
+   */
+  public static String toggleSelection(String current, String tapped) {
+    String cur = normalizeFilter(current);
+    String t = normalizeFilter(tapped);
+    if (isCategoryFilter(t) && t.equals(cur)) return FILTER_ALL;
+    return t;
+  }
+
+  /**
    * v0.6.4: 기록 한 건의 실패 분류 필터 키 — 체크섬({@link #RESULT_SHA})·저장 공간 부족({@link #RESULT_SPACE})은
    * 결과 코드로, 그 밖의 실패는 사유의 분류(HTTP 403·시간 초과)로 고른다.
    * v0.6.5 (PadCTS v1.3.20 parity): HTTP 5xx(500~599)와 그 밖의 실패({@link #FILTER_OTHER})를 더해
@@ -823,6 +835,9 @@ public final class DownloadHistory {
   /** v0.6.7: [기록 요약] 다이얼로그의 분류 건수 바로가기 버튼 이름 — {@code 다운로드 · HTTP 5xx 1}. */
   public static String filterShortcutLabel(String filter, List<Record> records) {
     String f = normalizeFilter(filter);
+    // v0.6.10 감사(PadFont v1.3.22 패리티): 분류 키가 아닌 필터(전체·성공·실패·미지 값)에는 바로가기
+    // 라벨을 만들지 않는다 — 예전에는 "다운로드 · 전체 5" 같은 분류가 아닌 바로가기 이름을 돌려줬다.
+    if (!isCategoryFilter(f)) return "";
     return "다운로드 · " + chipLabel(f, records);
   }
 

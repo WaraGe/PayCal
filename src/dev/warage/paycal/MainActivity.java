@@ -74,8 +74,10 @@ import java.time.LocalTime;
 import java.util.ArrayList;
 import java.util.Calendar;
 import java.util.Date;
+import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Locale;
+import java.util.Map;
 
 public final class MainActivity extends Activity {
   private static final String TAB_CALENDAR = "calendar";
@@ -372,6 +374,8 @@ public final class MainActivity extends Activity {
     if (activeWorkplaceId == null || data.workplace(activeWorkplaceId) == null) {
       activeWorkplaceId = data.workplaces.isEmpty() ? "" : data.workplaces.get(0).id;
     }
+    // v0.6.10 감사: 저장·되살림된 활성 근무지가 보관 목록에 남아 있으면 보관하지 않은 첫 근무지로 옮긴다.
+    ensureActiveWorkplaceOpen();
     iconChoice = LauncherIcons.selected(this);
     LauncherIcons.sync(this);
 
@@ -650,6 +654,8 @@ public final class MainActivity extends Activity {
     if (activeWorkplaceId == null || data.workplace(activeWorkplaceId) == null) {
       activeWorkplaceId = data.workplaces.isEmpty() ? "" : data.workplaces.get(0).id;
     }
+    // v0.6.10 감사: 위젯이 바꾼 데이터를 다시 읽은 뒤에도 활성 근무지가 보관됐으면 보관하지 않은 곳으로.
+    ensureActiveWorkplaceOpen();
     render();
   }
 
@@ -1144,6 +1150,21 @@ public final class MainActivity extends Activity {
       bg.setStroke(Math.max(1, dp(1)), ink(R.color.op_choice_stroke));
     }
     t.setBackground(new RippleDrawable(ColorStateList.valueOf(0x33000000), bg, null));
+  }
+
+  /**
+   * v0.6.10 (SmoothOS v0.6.4 패리티): 방금 다시 그린 필터 칩에 TalkBack/접근성 포커스를 주고, 화면을 스크롤해
+   * 보이게 한다. render()가 화면을 새로 만들므로 post 뒤에 새 칩 뷰에 요청한다.
+   */
+  private static void focusChip(final TextView chip) {
+    if (chip == null) return;
+    chip.post(() -> {
+      chip.setFocusableInTouchMode(true);
+      chip.requestFocus();
+      android.graphics.Rect r = new android.graphics.Rect();
+      chip.getDrawingRect(r);
+      chip.requestRectangleOnScreen(r, false);
+    });
   }
 
   private TextView tag(String text, int fgRes, int bgRes) {
@@ -2489,6 +2510,10 @@ public final class MainActivity extends Activity {
     updateBusyView = null;
     updateBarView = null;
     updateAnnounceBucket = -1;
+    updateAllChipView = null;
+    updateCatChipViews.clear();
+    downloadAllChipView = null;
+    downloadCatChipViews.clear();
 
     LinearLayout shell = new LinearLayout(this);
     shell.setOrientation(LinearLayout.VERTICAL);
@@ -4145,6 +4170,8 @@ public final class MainActivity extends Activity {
    * v0.1.3: 달력 빠른 등록 카드가 없어져 날짜 상세의 템플릿 칩이 이 경로를 쓴다. 추가했으면 true.
    */
   private boolean addShiftFromTemplate(ShiftTemplate t, LocalDate date) {
+    // v0.6.10 감사: 템플릿 대체 근무지로 쓰는 활성 근무지가 보관 상태가 아니도록 먼저 보정한다.
+    ensureActiveWorkplaceOpen();
     ShiftPlanner.TemplateAdd added = ShiftPlanner.addTemplate(data, t, date, activeWorkplaceId);
     if (added.added()) {
       saveData();
@@ -4491,6 +4518,8 @@ public final class MainActivity extends Activity {
         toast("템플릿을 찾을 수 없습니다");
         return false;
       }
+      // v0.6.10 감사: 반복 등록의 대체 근무지가 보관 근무지가 되지 않도록 먼저 보정한다.
+      ensureActiveWorkplaceOpen();
       int added = ShiftPlanner.fillTemplate(data, tpl, base, days, weeks[0], activeWorkplaceId);
       if (added <= 0) {
         toast("추가할 근무가 없습니다(이미 같은 근무가 있거나 근무지가 없음)");
@@ -5341,6 +5370,18 @@ public final class MainActivity extends Activity {
   private void showGlassDialog(String title, String message, String positiveLabel, String negativeLabel,
       final Runnable onPositive, final Runnable onNegative, final boolean alwaysColumn,
       final String[] extraLabels, final Runnable[] extraActions) {
+    showGlassDialog(title, message, positiveLabel, negativeLabel, onPositive, onNegative, alwaysColumn,
+        extraLabels, extraActions, null);
+  }
+
+  /**
+   * v0.6.10 (SmoothOS v0.6.4 패리티): 중립 버튼마다 TalkBack 설명(extraDescriptions, 같은 순서·null 허용)을
+   * 따로 지정하는 오버로드 — [기록 요약]의 분류 바로가기 버튼에 "필터 적용: 확인 · HTTP 5xx 1" 같은
+   * 이름을 붙인다.
+   */
+  private void showGlassDialog(String title, String message, String positiveLabel, String negativeLabel,
+      final Runnable onPositive, final Runnable onNegative, final boolean alwaysColumn,
+      final String[] extraLabels, final Runnable[] extraActions, final String[] extraDescriptions) {
     if (!alive()) return;
     final Dialog dialog = new Dialog(this);
     dialog.requestWindowFeature(Window.FEATURE_NO_TITLE);
@@ -5392,10 +5433,14 @@ public final class MainActivity extends Activity {
         final String label = extraLabels[i];
         if (label == null || label.isEmpty()) continue;
         final Runnable act = extraActions != null && i < extraActions.length ? extraActions[i] : null;
-        Views.button(row, label, () -> {
+        Button extraBtn = Views.button(row, label, () -> {
           dialog.dismiss();
           if (act != null) act.run();
         });
+        if (extraDescriptions != null && i < extraDescriptions.length
+            && extraDescriptions[i] != null && !extraDescriptions[i].isEmpty()) {
+          extraBtn.setContentDescription(extraDescriptions[i]);
+        }
       }
     }
     if (twoButtons) {
@@ -5417,7 +5462,7 @@ public final class MainActivity extends Activity {
       applyDialogWindowWidth(w);
     }
     // v0.0.8: 야간/주간 모드가 바뀌면 같은 문구·같은 동작으로 새 팔레트에 다시 띄운다.
-    activateDialog(dialog, () -> showGlassDialog(title, message, positiveLabel, negativeLabel, onPositive, onNegative, alwaysColumn, extraLabels, extraActions));
+    activateDialog(dialog, () -> showGlassDialog(title, message, positiveLabel, negativeLabel, onPositive, onNegative, alwaysColumn, extraLabels, extraActions, extraDescriptions));
   }
 
   /** 반환값이 true면 다이얼로그를 닫는다. */
@@ -8525,6 +8570,8 @@ public final class MainActivity extends Activity {
     saveData();
     if (data.workplaces.isEmpty()) activeWorkplaceId = "";
     else if (data.workplace(activeWorkplaceId) == null) activeWorkplaceId = data.workplaces.get(0).id;
+    // v0.6.10 감사: 복원한 백업의 근무지가 보관 상태면 활성 근무지를 보관하지 않은 첫 근무지로 옮긴다.
+    ensureActiveWorkplaceOpen();
     String summary = "백업을 복원했습니다 (근무지 " + data.workplaces.size() + " · 근무 " + data.shifts.size() + "건 · 템플릿 " + data.templates.size() + "개)";
     toast(summary);
     // v0.0.6: 복원 결과 상세 요약 카드 — 근무지·근무·템플릿 수와 건너뜀·보정 건수를 함께 보여 준다.
@@ -9870,6 +9917,18 @@ public final class MainActivity extends Activity {
     return "";
   }
 
+  /**
+   * v0.6.10 감사(보관 근무지): 활성 근무지가 보관됐거나 사라졌으면 보관하지 않은 첫 근무지로 옮긴다 —
+   * 새 근무의 기본값·템플릿 대체 근무지·출근 기록이 보관 근무지에 붙지 않게 한다(보관하지 않은
+   * 근무지가 없으면 그대로 둔다).
+   */
+  private void ensureActiveWorkplaceOpen() {
+    Workplace cur = data == null || activeWorkplaceId == null ? null : data.workplace(activeWorkplaceId);
+    if (cur != null && !cur.archived) return;
+    String open = firstOpenWorkplaceId();
+    if (!open.isEmpty()) activeWorkplaceId = open;
+  }
+
   /** v0.3.2: 새 근무 입력·선택 목록의 근무지 — 보관 근무지는 숨긴다(keepId는 편집 중인 기존 근무지). */
   private List<Workplace> selectableWorkplaces(String keepId) {
     List<Workplace> out = new ArrayList<>();
@@ -9898,6 +9957,8 @@ public final class MainActivity extends Activity {
       if (w.id.equals(activeWorkplaceId)) {
         activeWorkplaceId = data.workplaces.isEmpty() ? "" : data.workplaces.get(0).id;
       }
+      // v0.6.10 감사: 지웠을 때 첫 목으로 떨어지는 근무지가 보관 상태면 활성으로 두지 않는다.
+      ensureActiveWorkplaceOpen();
       if (w.id.equals(clockInWorkplace())) {
         appPrefs().edit().remove(KEY_CLOCKIN_AT).remove(KEY_CLOCKIN_WORKPLACE).apply();
       }
@@ -10865,6 +10926,15 @@ public final class MainActivity extends Activity {
   private String updateHistoryFilter = UpdateHistory.FILTER_ALL;
   /** v0.6.3: 다운로드 기록 필터 칩 상태 — 전체/성공/실패(DownloadHistory.FILTER_*). */
   private String downloadHistoryFilter = DownloadHistory.FILTER_ALL;
+  /**
+   * v0.6.10 (SmoothOS v0.6.4 패리티): 마지막 렌더가 그린 확인·다운로드 필터 칩 — 분류 칩을 다시 눌러 선택을
+   * 풀면 기본 줄의 [전체] 칩으로, 분류 칩·[기록 요약] 바로가기로 켜면 그 분류 칩으로 포커스·스크롤을 옮긴다.
+   * render()가 화면을 새로 만들 때마다 비운다.
+   */
+  private TextView updateAllChipView;
+  private final Map<String, TextView> updateCatChipViews = new LinkedHashMap<>();
+  private TextView downloadAllChipView;
+  private final Map<String, TextView> downloadCatChipViews = new LinkedHashMap<>();
   /** v0.4.8: 업데이트 카드의 긴 릴리스 노트 펼침 상태를 기억하는 ui prefs 키. */
   private static final String KEY_UPDATE_NOTES_OPEN = "update_notes_open";
   /** v0.4.8: 대기 APK SHA-256 전문 펼침 상태를 기억하는 ui prefs 키. */
@@ -10876,6 +10946,9 @@ public final class MainActivity extends Activity {
 
   private void buildUpdateCard(LinearLayout page) {
     LinearLayout card = Views.card(page);
+    // v0.6.10: 이번 렌더가 그릴 필터 칩 참조를 다시 모은다.
+    updateCatChipViews.clear();
+    downloadCatChipViews.clear();
     Views.cardHeader(card, "UPDATE", "앱 업데이트", "GitHub WaraGe/PayCal Releases의 최신 버전을 확인합니다.");
 
     Views.toggleRow(card, "실행 시 업데이트 알림 팝업", "앱을 열 때 새 버전이 있으면 바로 알려 줍니다. 끄면 [업데이트 확인] 버튼만 동작합니다.",
@@ -11008,6 +11081,7 @@ public final class MainActivity extends Activity {
         // v0.5.5 (NextStop v0.1.29·PadCTS v1.3.10 패리티): 건수 배지 칩 TalkBack 선택 상태.
         chip.setSelected(active);
         chip.setContentDescription(UpdateHistory.chipDesc(key, checkHistory, active));
+        if (UpdateHistory.FILTER_ALL.equals(key)) updateAllChipView = chip;
         filterRow.addView(chip);
       }
       card.addView(filterRow);
@@ -11020,13 +11094,18 @@ public final class MainActivity extends Activity {
             final String key = visibleCheckCats.get(i);
             final boolean active = key.equals(histFilter);
             TextView catChip = choiceChip(UpdateHistory.chipLabel(key, checkHistory), active, () -> {
-              if (key.equals(updateHistoryFilter)) return;
-              updateHistoryFilter = key;
-              saveHistoryFilter(KEY_UPDATE_HISTORY_FILTER, key);
+              // v0.6.10 (SmoothOS v0.6.4 패리티): 이미 고른 분류 칩을 다시 누르면 전체로 풀고 [전체] 칩으로
+              // 포커스를 돌린다. 다른 분류를 고르면 그 칩에 포커스를 둔다(TalkBack).
+              boolean cleared = key.equals(histFilter);
+              updateHistoryFilter = UpdateHistory.toggleSelection(updateHistoryFilter, key);
+              saveHistoryFilter(KEY_UPDATE_HISTORY_FILTER, updateHistoryFilter);
               render();
+              if (cleared) focusChip(updateAllChipView);
+              else focusChip(updateCatChipViews.get(updateHistoryFilter));
             });
             catChip.setSelected(active);
             catChip.setContentDescription(UpdateHistory.chipDesc(key, checkHistory, active));
+            updateCatChipViews.put(key, catChip);
             catRow.addView(catChip);
           }
           card.addView(catRow);
@@ -11148,6 +11227,7 @@ public final class MainActivity extends Activity {
         });
         dlChip.setSelected(active);
         dlChip.setContentDescription(DownloadHistory.chipDesc(key, dlHistory, active));
+        if (DownloadHistory.FILTER_ALL.equals(key)) downloadAllChipView = dlChip;
         dlFilterRow.addView(dlChip);
       }
       card.addView(dlFilterRow);
@@ -11163,13 +11243,17 @@ public final class MainActivity extends Activity {
             final String key = visibleCats.get(i);
             final boolean active = key.equals(dlFilter);
             TextView catChip = choiceChip(DownloadHistory.chipLabel(key, dlHistory), active, () -> {
-              if (key.equals(downloadHistoryFilter)) return;
-              downloadHistoryFilter = key;
-              saveHistoryFilter(KEY_DOWNLOAD_HISTORY_FILTER, key);
+              // v0.6.10 (SmoothOS v0.6.4 패리티): 분류 칩 다시 탭 시 전체 해제 + 포커스 이동.
+              boolean cleared = key.equals(dlFilter);
+              downloadHistoryFilter = DownloadHistory.toggleSelection(downloadHistoryFilter, key);
+              saveHistoryFilter(KEY_DOWNLOAD_HISTORY_FILTER, downloadHistoryFilter);
               render();
+              if (cleared) focusChip(downloadAllChipView);
+              else focusChip(downloadCatChipViews.get(downloadHistoryFilter));
             });
             catChip.setSelected(active);
             catChip.setContentDescription(DownloadHistory.chipDesc(key, dlHistory, active));
+            downloadCatChipViews.put(key, catChip);
             catRow.addView(catChip);
           }
           card.addView(catRow);
@@ -11319,13 +11403,29 @@ public final class MainActivity extends Activity {
       }
       // v0.4.6: 받아 둔 검증 APK 파일에서 직접 읽은 메타 정보(버전·버전 코드·최소 SDK·용량).
       UpdateCenter.PendingMeta meta = UpdateCenter.pendingMeta(this, pending);
+      // v0.6.10 (SmoothOS v0.6.4 · PadRemote v0.1.41 패리티): 대기 APK의 매니페스트 메타로 설치 가능 여부를
+      // 설치 창 전에 판정한다 — minSdk가 기기 API보다 높거나 versionCode가 설치본과 같으면 사전 안내를 붙이고,
+      // 막는 이유(설치 호환성 검사·minSdk 초과·같은 versionCode)가 있으면 [파일 지우기]를 안내하며 설치 버튼을
+      // 비활성 [설치할 수 없어요]로 바꾼다. 모르는 값(0)은 거짓 차단을 내지 않는다.
+      final int pendingDeviceSdk = Build.VERSION.SDK_INT;
+      final long pendingInstalledCode = UpdateCenter.currentVersionCode(this);
+      final String pendingBlockReason = installCompatibility(pending);
+      final String pendingInstallBlock = UpdateHistory.pendingInstallBlock(pendingBlockReason,
+          meta == null ? 0 : meta.minSdk, meta == null ? 0L : meta.versionCode,
+          pendingDeviceSdk, pendingInstalledCode);
       if (meta != null) {
         String vName = meta.versionName.isEmpty() ? "?" : "v" + meta.versionName;
         String codeText = meta.versionCode > 0L ? String.valueOf(meta.versionCode) : "?";
         String minText = meta.minSdk > 0 ? String.valueOf(meta.minSdk) : "?";
         Views.caption(card, "대기 APK 정보: " + vName + " · 버전 코드 " + codeText + " · 최소 SDK " + minText
             + " · " + AppUpdater.formatBytes(meta.sizeBytes));
+        String compatNotice = UpdateHistory.pendingCompatNotice(meta.minSdk, meta.versionCode,
+            pendingDeviceSdk, pendingInstalledCode);
+        if (!compatNotice.isEmpty()) Views.caption(card, compatNotice);
       }
+      String pendingBlockNotice = UpdateHistory.pendingInstallBlockNotice(pendingBlockReason);
+      if (!pendingBlockNotice.isEmpty()) Views.caption(card, pendingBlockNotice);
+      if (!pendingInstallBlock.isEmpty()) Views.caption(card, UpdateHistory.pendingDeleteHint());
       // v0.4.8 (PadCTS v1.3.2 교차 패치): 대기 APK의 서명 인증서 지문 요약(앞 8…뒤 6 hex).
       String pendingFp = UpdateCenter.pendingSignerFingerprint(this, pending);
       if (!pendingFp.isEmpty()) Views.caption(card, "대기 APK 서명 키: " + pendingFp);
@@ -11339,6 +11439,13 @@ public final class MainActivity extends Activity {
         Views.callout(card, Views.Tone.WARNING, "설치 권한이 필요합니다", "'알 수 없는 앱 설치'에서 PayCal을 허용하면 업데이트 설치 화면이 열립니다.");
         LinearLayout pr = Views.actions(card);
         Views.primaryButton(pr, "설정 열기", this::openInstallPermission);
+      } else if (!pendingInstallBlock.isEmpty()) {
+        // v0.6.10: 이 기기에서는 설치할 수 없거나 설치해도 바뀌지 않는 대기 APK — 주 동작 버튼을 비활성으로 둔다.
+        LinearLayout pr = Views.actions(card);
+        Button blockedBtn = Views.primaryButton(pr, UpdateHistory.PENDING_BLOCKED_BUTTON, () -> {});
+        blockedBtn.setEnabled(false);
+        blockedBtn.setAlpha(0.45f);
+        blockedBtn.setContentDescription("받아 둔 업데이트를 설치할 수 없어요 — " + UpdateHistory.pendingDeleteHint());
       } else {
         LinearLayout pr = Views.actions(card);
         Views.primaryButton(pr, "업데이트 설치", this::launchPendingInstall);
@@ -11486,54 +11593,71 @@ public final class MainActivity extends Activity {
     // v0.6.4: [복사]와 함께 확인·다운로드 기록 지우기 바로가기를 요약 다이얼로그에 둔다.
     List<String> extraLabels = new ArrayList<>();
     List<Runnable> extraActions = new ArrayList<>();
+    // v0.6.10 (SmoothOS v0.6.4 패리티): 바로가기 버튼에는 이름+건수 배지를 TalkBack 설명으로 따로 붙인다.
+    List<String> extraDescriptions = new ArrayList<>();
     extraLabels.add("복사");
     extraActions.add(() -> {
       boolean copied = copyToClipboard(body, "PayCal 업데이트 기록 요약");
       toastCopied(copied, "기록 요약을 복사했습니다");
     });
+    extraDescriptions.add(null);
     // v0.6.5: [확인 기록 지우기]·[다운로드 기록 지우기]는 바로 지우지 않고 건수 확인 창을 먼저 띄운다(오조작 방지).
     if (!checks.isEmpty()) {
       extraLabels.add("확인 기록 지우기");
       extraActions.add(this::confirmClearUpdateHistory);
+      extraDescriptions.add(null);
     }
     if (!downloads.isEmpty()) {
       extraLabels.add("다운로드 기록 지우기");
       extraActions.add(this::confirmClearDownloadHistory);
+      extraDescriptions.add(null);
     }
     // v0.6.7 (v0.6.6 후보 2): 분류 건수에서 카드 필터로 바로 넘어가는 바로가기 — 1건 이상인 분류만
     // (확인 → 다운로드 순). 버튼은 합계 6개(복사·지우기·바로가기·확인·공유)를 넘기지 않게 제한해
     // 짧은 가로 화면에서도 다이얼로그 높이 예산 안에 둔다. 누르면 그 필터를 켜고 기록 영역을 펼쳐
     // 카드에서 걸러진 기록을 바로 보여 준다.
+    // v0.6.10 감사(PadFont v1.3.22 패리티): 바로가기가 기록 영역(open.update_records)뿐 아니라 그 기록
+    // 블록의 5건 접힘(open.update_history / open.update_dl_history)도 함께 펼쳐 6건 이상인 분류의
+    // 나머지 기록이 숨어 있지 않게 하고, 그 분류 칩에 포커스를 옮긴다.
     final int maxShortcuts = Math.min(SUMMARY_MAX_FILTER_SHORTCUTS,
         Math.max(0, 6 - (extraLabels.size() + 2)));
     int shortcuts = 0;
-    for (String key : UpdateHistory.visibleCategoryFilters(checks, checkFilterNow)) {
+    for (final String key : UpdateHistory.visibleCategoryFilters(checks, checkFilterNow)) {
       if (shortcuts >= maxShortcuts) break;
-      extraLabels.add(UpdateHistory.filterShortcutLabel(key, checks));
+      String label = UpdateHistory.filterShortcutLabel(key, checks);
+      extraLabels.add(label);
+      extraDescriptions.add(UpdateHistory.filterShortcutA11y(label));
       extraActions.add(() -> {
         updateHistoryFilter = key;
         saveHistoryFilter(KEY_UPDATE_HISTORY_FILTER, key);
         getSharedPreferences("ui", MODE_PRIVATE).edit()
-            .putBoolean(AccordionPrefs.openPref(UpdateHistory.RECORDS_PREF_KEY), true).apply();
+            .putBoolean(AccordionPrefs.openPref(UpdateHistory.RECORDS_PREF_KEY), true)
+            .putBoolean(AccordionPrefs.openPref(UpdateHistory.PREF_KEY), true).apply();
         render();
+        focusChip(updateCatChipViews.get(key));
       });
       shortcuts++;
     }
-    for (String key : DownloadHistory.visibleCategoryFilters(downloads, dlFilterNow)) {
+    for (final String key : DownloadHistory.visibleCategoryFilters(downloads, dlFilterNow)) {
       if (shortcuts >= maxShortcuts) break;
-      extraLabels.add(DownloadHistory.filterShortcutLabel(key, downloads));
+      String label = DownloadHistory.filterShortcutLabel(key, downloads);
+      extraLabels.add(label);
+      extraDescriptions.add(UpdateHistory.filterShortcutA11y(label));
       extraActions.add(() -> {
         downloadHistoryFilter = key;
         saveHistoryFilter(KEY_DOWNLOAD_HISTORY_FILTER, key);
         getSharedPreferences("ui", MODE_PRIVATE).edit()
-            .putBoolean(AccordionPrefs.openPref(UpdateHistory.RECORDS_PREF_KEY), true).apply();
+            .putBoolean(AccordionPrefs.openPref(UpdateHistory.RECORDS_PREF_KEY), true)
+            .putBoolean(AccordionPrefs.openPref(DownloadHistory.PREF_KEY), true).apply();
         render();
+        focusChip(downloadCatChipViews.get(key));
       });
       shortcuts++;
     }
     showGlassDialog(UpdateHistory.SUMMARY_DIALOG_TITLE, body, "확인", "공유",
         null, () -> shareText(subject, body), true,
-        extraLabels.toArray(new String[0]), extraActions.toArray(new Runnable[0]));
+        extraLabels.toArray(new String[0]), extraActions.toArray(new Runnable[0]),
+        extraDescriptions.toArray(new String[0]));
   }
 
   /**
@@ -12247,6 +12371,20 @@ public final class MainActivity extends Activity {
       showInstallBlockedDialog(blocked);
       return;
     }
+    // v0.6.10 (SmoothOS v0.6.4 패리티): InstallCheck 사유가 아니어도 대기 APK의 minSdk가 기기 API보다 높거나
+    // versionCode가 설치본과 같으면 설치 창을 열지 않고 미리 설명한다 — 카드의 비활성 [설치할 수 없어요]와 같은 결정.
+    UpdateCenter.PendingMeta pmeta = UpdateCenter.pendingMeta(this, pending);
+    final String installBlock = UpdateHistory.pendingInstallBlock(blocked,
+        pmeta == null ? 0 : pmeta.minSdk, pmeta == null ? 0L : pmeta.versionCode,
+        Build.VERSION.SDK_INT, UpdateCenter.currentVersionCode(this));
+    if (!installBlock.isEmpty()) {
+      updateNotice = "minsdk".equals(installBlock)
+          ? "이 기기(Android API " + Build.VERSION.SDK_INT + ")보다 높은 API가 필요해 설치할 수 없어요"
+          : "이미 설치된 버전과 versionCode가 같아 설치해도 버전이 바뀌지 않아요";
+      updateNoticeError = true;
+      showPendingInstallBlockedDialog(pmeta);
+      return;
+    }
     launchPendingInstallForce();
   }
 
@@ -12274,6 +12412,19 @@ public final class MainActivity extends Activity {
   private void showInstallBlockedDialog(final String reason) {
     if (!alive()) return;
     showGlassDialog(InstallCheck.titleText(reason), InstallCheck.messageText(reason),
+        "확인", null, null, null, false);
+  }
+
+  /**
+   * v0.6.10 (SmoothOS v0.6.4 패리티): minSdk가 기기 API보다 높거나 versionCode가 설치본과 같은 대기 APK를
+   * 설치하려 할 때 — 사전 안내 문구와 [파일 지우기] 안내를 보여 주고 설치 창을 열지 않는다.
+   */
+  private void showPendingInstallBlockedDialog(final UpdateCenter.PendingMeta meta) {
+    if (!alive()) return;
+    String body = UpdateHistory.pendingCompatNotice(meta == null ? 0 : meta.minSdk,
+        meta == null ? 0L : meta.versionCode, Build.VERSION.SDK_INT, UpdateCenter.currentVersionCode(this));
+    if (body == null || body.isEmpty()) body = "받아 둔 업데이트를 이 기기에 설치할 수 없어요.";
+    showGlassDialog("업데이트를 설치할 수 없어요", body + "\n\n" + UpdateHistory.pendingDeleteHint(),
         "확인", null, null, null, false);
   }
 

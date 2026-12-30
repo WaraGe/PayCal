@@ -128,6 +128,17 @@ public final class InstallCheck {
     return "";
   }
 
+  /**
+   * v0.6.10 (SmoothOS v0.6.4 · PadFont v1.3.22 패리티): 막는 이유의 짧은 분류 이름 —
+   * 서명 불일치 · 버전 낮음 · 패키지 불일치. 막는 이유가 아니면 빈 문자열.
+   */
+  public static String shortLabel(String reason) {
+    if (SIGNER_MISMATCH.equals(reason)) return "서명 불일치";
+    if (DOWNGRADE.equals(reason)) return "버전 낮음";
+    if (PACKAGE_MISMATCH.equals(reason)) return "패키지 불일치";
+    return "";
+  }
+
   /** UPDATE 카드에 보여 줄 짧은 한 줄 상태(막는 이유가 아니면 빈 문자열). */
   public static String statusText(String reason) {
     if (SIGNER_MISMATCH.equals(reason)) return "서명 키가 달라 덮어쓰기 설치를 할 수 없어요";

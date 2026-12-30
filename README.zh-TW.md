@@ -8,7 +8,9 @@
 
 在月曆記錄班次，依工作地點估算韓國的薪資、津貼、扣款和實領金額。
 
-目前版本：**v0.6.9**（`versionCode 69`）
+目前版本：**v0.6.10**（`versionCode 70`）
+
+**v0.6.10 新功能**：用待安裝 APK 的清單中繼資料（`minSdk`、`versionCode`）在安裝畫面開啟前判定能否安裝 — APK 的 `minSdk` 高於本機 API，或 `versionCode` 與已安裝應用相同，卡片上會給出提前提示（`pendingCompatNotice`）；有阻止安裝的原因（簽章不符、版本較低、套件不符、`minsdk`、`same`）時會提示 `[刪除檔案]`，並把主按鈕變為暗淡的不可用 **`[無法安裝]`**（`pendingInstallBlock`、`pendingInstallBlockNotice`、`pendingDeleteHint`）。`launchPendingInstall` 也用同一判定阻止 `minsdk` 與 `same`。再次點擊已選取的失敗分類標籤會**取消並回到 `全部`**（`toggleSelection`），焦點和捲動移到 `[全部]` 或該分類標籤（`focusChip`）。`[記錄摘要]` 快捷按鈕獲得 TalkBack 描述 `套用篩選：…`，並同時展開該記錄區塊的 5 條摺疊。稽核修正 — `filterShortcutLabel` 不再為分類以外的篩選產生快捷名稱，範本不再向已封存工作地新增班次（`ShiftPlanner`、`ensureActiveWorkplaceOpen`），`currentVersionCode` 改為快取而不再每次繪製卡片都詢問 `PackageManager`。版本按 PadFont v1.3.10 以後的規則為 `v0.6.10`。
 
 **v0.6.9 新功能**：TLS（安全連線）失敗從「其他失敗」中分出，成為檢查記錄第 6 個、下載記錄第 7 個失敗分類標籤 **`TLS`**（`FILTER_TLS`），在標籤徽章、`[記錄摘要]` 與 `[診斷分享]` 中單獨計數。其餘「其他失敗」（回應格式、被封鎖、403 以外的 4xx、未分類）也會得到專用下一步（`NEXT_OTHER`），無原因失敗記錄的 `nextAction` 同樣回傳該句，選擇分類篩選時優先套用 `categoryNextAction`。清除記錄後立即出現的 `[復原]` 確認框在介面重建（主題切換 `recreate()`、系統重建）後經 `undoDialogKind`・`canUndo`・`undoable*HistoryCount` 驗證再顯示，`dialogDismissHook` 在任何關閉方式下清除記憶。檢查記錄行標籤先依 400 字儲存詳情分類（`classifySource`），下載統計（`validCount`・`failureCount`・`recordsSummary`・`countsLine`・`statsLine`・`newestFailure`・`collapsible`・`visibleRecords`）在相同 10 條視窗內略過未知結果代碼，並新增依結果的件數列 `countsLine`。
 
@@ -68,8 +70,8 @@
 
 <div align="left">
 
-- Releases：<https://github.com/WaraGe/PayCal/releases/latest> — `PayCal-0.6.9.apk` 與 `PayCal-0.6.9.apk.sha256`
-- 版本說明：[docs/releases/v0.6.9.md](docs/releases/v0.6.9.md)
+- Releases：<https://github.com/WaraGe/PayCal/releases/latest> — `PayCal-0.6.10.apk` 與 `PayCal-0.6.10.apk.sha256`
+- 版本說明：[docs/releases/v0.6.10.md](docs/releases/v0.6.10.md)
 - 安裝前請驗證 SHA-256。簽章：僅 APK Signature Scheme v3（minSdk 28）。
 
 </div>
@@ -145,7 +147,7 @@
 
 ```bash
 ./build.sh                 # → paycal-unsigned.apk（使用 ANDROID_HOME 或 /workspace/.cache/toolchain/sdk）
-sh tests/run-tests.sh      # 桌面 JVM 單元測試（3,547 項檢查）
+sh tests/run-tests.sh      # 桌面 JVM 單元測試（3,563 項檢查）
 ```
 
 </div>
@@ -159,7 +161,7 @@ set -a; . /workspace/paycal-keystore/keystore.env; set +a
 apksigner sign --ks "$PAYCAL_KEYSTORE" --ks-type JKS --ks-key-alias "$PAYCAL_KEY_ALIAS" \
   --ks-pass env:PAYCAL_STORE_PASS --key-pass env:PAYCAL_KEY_PASS \
   --v1-signing-enabled false --v2-signing-enabled false --v3-signing-enabled true \
-  --min-sdk-version 28 --out PayCal-0.6.9.apk paycal-unsigned.apk
+  --min-sdk-version 28 --out PayCal-0.6.10.apk paycal-unsigned.apk
 ```
 
 </div>
