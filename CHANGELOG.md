@@ -31,7 +31,8 @@
 ### 5. 저장·검증
 
 - JVM 테스트: 기존 3,418 + `v064Audit` 회귀 — **3,438/3,438 PASS** (3,418 유지 + `v064Audit` 20개).
-- 릴리스 자산 `PayCal-0.6.4.apk` 10,012,039 B = 10.01 MB · SHA-256 `7b89277ea7ea6867d8df17b53b81aadd9a2c3d2079f9b5ed08e90ca285ce0e28` · v3 전용 서명 · 권한 2개 · `zipalign -c 4` OK · 302 `Location` 라이브 검증.
+- 릴리스 자산 `PayCal-0.6.4.apk` 10,012,039 B = 10.01 MB · SHA-256 `7b89277ea7ea6867d8df17b53b81aadd9a2c3d2079f9b5ed08e90ca285ce0e28` — GitHub Releases `Latest` (릴리스 id `503331642`, 자산 id apk `968931910` · sha256 `968932248`), `/workspace/downloads/PayCal-0.6.4.apk`·`.sha256`, `sha256sum -c` OK. 커밋 `8b2021fa9918a7f92bc17b79e998b888873bbbea` · annotated tag `v0.6.4` 객체 `a872451cb78ac1e7993dbfec13ddd0539edd6093`. 기존 키 v3-only(`ace365e5…6470`)·zipalign -c 4 OK·권한 2개.
+- 라이브 `AppUpdater` 확인(612 ms, 2026-12-30 11:40 KST 실제 GitHub 응답): `fetchLatest()` ok·tag `v0.6.4`·`isNewer("0.6.3")=true`·`isNewer("0.6.4")=false`, 실제 GitHub 302 `Location` 941자(서명 쿼리 817자, `release-assets.githubusercontent.com`)·`isAllowedDownloadUrl(location)=true`·`downloadVerified` 10,012,039 B · 634 ms · `.part` 없음 · SHA/구조 일치 · 재시도 0회, 분류 필터·추세·`SignerCache`·`undo` 경합·경계값 실측은 `docs/releases/v0.6.4.md`와 완료 보고에 기록.
 
 ## v0.6.3 — 2026-12-30
 
