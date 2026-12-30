@@ -8,7 +8,11 @@
 
 <img src="docs/icon.png" width="120" alt="PayCal 아이콘">
 
-현재 버전: **v0.6.2** (`versionCode 62`)
+현재 버전: **v0.6.3** (`versionCode 63`)
+
+**v0.6.3 새 기능**: `.sha256` 체크섬 자산 자체가 손상됐을 때 원인(65자 해시·파일 이름 안 해시·서로 다른 해시 2개·빈 파일·형식 오류)을 구분해 **`체크섬 파일 손상 · 원인: …`** 라벨로 보여 주고, 확인 기록과 다운로드 기록이 둘 다 3건 이상이면 **`확인 N건(성공률 P%) · 다운로드 N건(성공률 P%)`** 한 줄로 접어 **[기록 펼치기]**로 엽니다. 다운로드 기록에 **전체·성공·실패 필터 칩**(건수 배지)이 생기고, **[기록 요약]** 다이얼로그에서 확인·다운로드 성공률·평균 소요 ms·최신 실패 분류를 한 화면에 모아 **[복사]·[공유]**합니다. **[파일 지우기]**는 파일명·십진 크기·SHA-256 앞부분을 확인 창으로 한 번 더 묻고, 성공 기록 상세에 **대기 APK 서명 키** 요약을 붙입니다. 대기 APK SHA-256 검증은 캐시해 다시 해시하지 않고(NOFOLLOW 가드 강화), 새 권한 0개(권한 2개 유지)·단색 `#FFFFFF`/`#000000` 배경은 그대로입니다.
+
+**v0.6.3 추가**: 교차 패치 — SmoothOS v0.5.7·PadFont v1.3.15·PadGuard v0.3.9의 체크섬 파일 손상 라벨·기록 3건 압축 표시·대기 APK SHA-256 캐시를 반영했습니다. 감사 수정 — 보관한 옛 근무지의 급여일이 다음 급여일 D-day로 보이던 문제, 다운로드 기록을 지운 뒤 이전 필터가 남아 새 기록을 가리던 문제, 대기 파일 메타·서명 확인 경로의 심볼릭 링크 가드 누락을 고쳤습니다.
 
 **v0.6.2 새 기능**: 받아 둔 업데이트 블록에 **[파일 지우기]** 버튼이 생겨 대기 APK를 바로 정리하고 SHA-256 접이식·설치 요약 상태를 함께 지웁니다. 업데이트를 내려받는 동안 진행 줄에 평균 속도로 계산한 **`남은 시간 약 N초`**(단조 시계, 전체 크기를 알 때만·재시도 중 생략)가 붙습니다. Content-Length가 없는 chunked 응답은 `0%` 대신 받은 크기를 십진 `KB`/`MB`로 보여 주고, TalkBack은 진행률을 10%·1 MB 버킷이 바뀔 때만 읽습니다. API 다이제스트와 `.sha256` 체크섬 파일이 서로 다른 실패는 **`API 다이제스트 … · 체크섬 …`** 라벨과 `API 다이제스트 불일치` 안내로 파일 SHA-256 불일치(`SHA 기대 … · 실제 …`)와 구분합니다. 새 권한 0개(권한 2개 유지)·단색 `#FFFFFF`/`#000000` 배경·선명한 크리스탈 유리 하단바는 그대로입니다.
 
@@ -42,8 +46,8 @@
 
 <div align="left">
 
-- 릴리스: <https://github.com/WaraGe/PayCal/releases/latest> — `PayCal-0.6.2.apk` 와 `PayCal-0.6.2.apk.sha256`
-- 릴리스 노트: [docs/releases/v0.6.2.md](docs/releases/v0.6.2.md)
+- 릴리스: <https://github.com/WaraGe/PayCal/releases/latest> — `PayCal-0.6.3.apk` 와 `PayCal-0.6.3.apk.sha256`
+- 릴리스 노트: [docs/releases/v0.6.3.md](docs/releases/v0.6.3.md)
 - SHA-256 확인 후 설치하세요. 서명: APK Signature Scheme v3 전용(minSdk 28).
 - 앱 안 `[근무지 · 설정] → 앱 업데이트`에서 새 버전을 확인할 수 있습니다(GitHub `WaraGe/PayCal`, SHA-256 검증 후 설치 화면).
 
@@ -146,7 +150,7 @@ set -a; . /workspace/paycal-keystore/keystore.env; set +a
 apksigner sign --ks "$PAYCAL_KEYSTORE" --ks-type JKS --ks-key-alias "$PAYCAL_KEY_ALIAS" \
   --ks-pass env:PAYCAL_STORE_PASS --key-pass env:PAYCAL_KEY_PASS \
   --v1-signing-enabled false --v2-signing-enabled false --v3-signing-enabled true \
-  --min-sdk-version 28 --out PayCal-0.6.2.apk paycal-unsigned.apk
+  --min-sdk-version 28 --out PayCal-0.6.3.apk paycal-unsigned.apk
 ```
 
 </div>
@@ -214,7 +218,7 @@ tests/                     PayCalTest.java + run-tests.sh (3,396개 검사)
 tools/make_icons.py        5종 아이콘 생성 스크립트(PIL)
 docs/SOURCES.md            공식 출처·공휴일 표·벤치마크 기록
 docs/OCR_DECISION.md       OCR 결정: v0.1.1 온디바이스 Tesseract 도입 근거·파일 해시·선택형 Gemini API 키 모드
-docs/releases/v0.6.2.md    v0.6.2 릴리스 노트 (대기 APK 파일 지우기·남은 시간·chunked KB/MB·TalkBack 버킷·digest 라벨)
+docs/releases/v0.6.3.md    v0.6.3 릴리스 노트 (체크섬 파일 손상 라벨·기록 3건 압축·다운로드 필터 칩·기록 요약·파일 지우기 확인 창·SHA-256 캐시)
 docs/releases/v0.6.1.md    v0.6.1 릴리스 노트 (다운로드 통계·복사·SHA 요약·파일 지우기·도움말 모두 접기)
 docs/releases/v0.2.2.md    v0.2.2 릴리스 노트 (잔여 TOCTOU·HTML5 숫자 참조·ASCII 대소문자·SHA-256 백업 지문)
 docs/releases/v0.2.1.md    v0.2.1 릴리스 노트 (한글 제목 코드 포인트 예산·MAX_AT_MS·C1·O_NOFOLLOW·복원 요약)

@@ -69,6 +69,8 @@ public final class UpdateProvider extends ContentProvider {
       if (AppUpdater.isSymlink(dir)) return null;
       File entry = new File(dir, path);
       if (AppUpdater.isSymlink(entry)) return null;
+      // v0.6.3: 링크가 아닌 일반 파일만 제공한다(NOFOLLOW 속성 확인).
+      if (!AppUpdater.isRegularNoFollow(entry)) return null;
       File cdir = dir.getCanonicalFile();
       File f = entry.getCanonicalFile();
       if (!cdir.equals(f.getParentFile())) return null;

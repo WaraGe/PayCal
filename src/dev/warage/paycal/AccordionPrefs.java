@@ -65,7 +65,7 @@ public final class AccordionPrefs {
     "about"
   };
 
-  /** v0.5.4: 접이식 키 허용 목록 — Views.disclosure 호출 7곳 + 확인 기록 접이식 1곳. */
+  /** v0.5.4: 접이식 키 허용 목록 — Views.disclosure 호출 7곳 + 확인 기록·기록 영역 접이식 2곳. */
   public static final String[] KEYS = {
     "weekly_pay",
     "tax_compare",
@@ -74,7 +74,8 @@ public final class AccordionPrefs {
     "split_period_totals",
     "period_totals_workplaces",
     "year_summary_detail",
-    "update_history"
+    "update_history",
+    "update_records"
   };
 
   /** v0.5.4: {@code key}가 허용 목록에 정확히 있는지(대소문자·공백 구분). */

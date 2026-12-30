@@ -1051,6 +1051,136 @@ public final class UpdateHistory {
         : line + ". 탭하여 오류 사유와 다음 행동을 자세히 봅니다";
   }
 
+  // ------------------------------------------------ v0.6.3 기록 3건 이상 압축 · 통합 요약 다이얼로그
+
+  /** v0.6.3 (PadGuard v0.3.9 parity): 확인 기록과 다운로드 기록을 한 줄로 압축하는 허용 pref 키 — ui prefs {@code open.update_records}. */
+  public static final String RECORDS_PREF_KEY = "update_records";
+  /** v0.6.3: 기록 영역 압축 최소 건수(확인·다운로드 둘 다 이 값 이상일 때). */
+  public static final int MIN_COMPRESS_RECORDS = DownloadHistory.MIN_COMPRESS_RECORDS;
+
+  /** v0.6.3: null이 아닌 유효 확인 기록 수(최대 {@link #MAX_RECORDS}건). */
+  private static int validCheckCount(List<Record> checks) {
+    if (checks == null) return 0;
+    int n = 0;
+    for (Record r : checks) {
+      if (r == null) continue;
+      if (++n >= MAX_RECORDS) break;
+    }
+    return n;
+  }
+
+  /**
+   * v0.6.3 (PadGuard v0.3.9 parity): 확인 기록과 다운로드 기록이 둘 다 {@link #MIN_COMPRESS_RECORDS}
+   * (3)건 이상이면 카드의 기록 영역을 한 줄 요약으로 접을 수 있다. 어느 쪽이든 3건 미만이면 기존처럼
+   * 각각의 기록 블록을 보여 준다.
+   */
+  public static boolean recordsCompressible(List<Record> checks, List<DownloadHistory.Record> downloads) {
+    return validCheckCount(checks) >= MIN_COMPRESS_RECORDS
+        && DownloadHistory.validCount(downloads) >= MIN_COMPRESS_RECORDS;
+  }
+
+  /** 0..100으로 반올림한 성공률(0건이면 0). */
+  private static int percentOf(int part, int total) {
+    if (total <= 0) return 0;
+    int pct = (int) Math.round(part * 100.0 / total);
+    if (pct < 0) pct = 0;
+    if (pct > 100) pct = 100;
+    return pct;
+  }
+
+  /**
+   * v0.6.3 (PadGuard v0.3.9 parity): 압축된 기록 영역의 한 줄 요약 —
+   * {@code 확인 5건(성공률 60%) · 다운로드 3건(성공률 33%)}. 성공은 확인 {@code ok}·다운로드 {@code ok} 결과만
+   * 세고 취소·실패는 전체에만 든다. 둘 다 없으면 빈 문자열.
+   */
+  public static String recordsSummary(List<Record> checks, List<DownloadHistory.Record> downloads) {
+    int checkTotal = 0;
+    int checkOk = 0;
+    if (checks != null) {
+      for (Record r : checks) {
+        if (r == null) continue;
+        if (checkTotal >= MAX_RECORDS) break;
+        checkTotal++;
+        if (r.ok) checkOk++;
+      }
+    }
+    int dlTotal = 0;
+    int dlOk = 0;
+    if (downloads != null) {
+      for (DownloadHistory.Record r : downloads) {
+        if (r == null) continue;
+        if (dlTotal >= DownloadHistory.MAX_RECORDS) break;
+        dlTotal++;
+        if (DownloadHistory.RESULT_OK.equals(r.result)) dlOk++;
+      }
+    }
+    if (checkTotal == 0 && dlTotal == 0) return "";
+    return "확인 " + checkTotal + "건(성공률 " + percentOf(checkOk, checkTotal) + "%) · 다운로드 "
+        + dlTotal + "건(성공률 " + percentOf(dlOk, dlTotal) + "%)";
+  }
+
+  /** v0.6.3: 압축된 기록 영역의 토글 버튼 이름 — 기록 펼치기 / 기록 접기. */
+  public static String recordsToggleLabel(boolean expanded) {
+    return expanded ? "기록 접기" : "기록 펼치기";
+  }
+
+  /** v0.6.3: 기록 영역 토글 TalkBack — {@code 기록 요약, 확인 5건 · 다운로드 3건, 기록 펼치기}. */
+  public static String recordsToggleA11y(
+      List<Record> checks, List<DownloadHistory.Record> downloads, boolean expanded) {
+    return "기록 요약, 확인 " + validCheckCount(checks) + "건 · 다운로드 "
+        + DownloadHistory.validCount(downloads) + "건, " + recordsToggleLabel(expanded);
+  }
+
+  /** v0.6.3: 기록 요약 다이얼로그 제목. */
+  public static final String SUMMARY_DIALOG_TITLE = "업데이트 기록 요약";
+  /** v0.6.3: 기록 요약 공유 제목. */
+  public static final String SUMMARY_SHARE_SUBJECT = "PayCal 업데이트 기록 요약";
+
+  /** v0.6.3: 확인 실패 한 건의 분류 이름 — 분류 라벨(오프라인·HTTP 403·시간 초과) 우선, 그 밖은 정제한 사유. */
+  public static String checkFailureSummary(Record rec) {
+    if (rec == null || rec.ok) return "";
+    String label = failureLabel(rec.error);
+    if (!label.isEmpty()) return label;
+    String reason = sanitizeError(rec.error);
+    return reason.isEmpty() ? "알 수 없는 오류" : reason;
+  }
+
+  /**
+   * v0.6.3 (v0.6.3 후보 1): 확인 기록·다운로드 기록 요약 다이얼로그 본문 — 한 화면에 최근 성공률·평균
+   * 소요 ms·최신 실패 분류를 모은다.
+   *
+   * <pre>
+   * 확인 기록 · 최근 3건 중 성공 2건 (67%)
+   * 최신 확인 실패 · 시간 초과 (16초 예산)
+   *
+   * 다운로드 기록 · 최근 3건 중 성공 1건 (33%) · 평균 447 ms
+   * 최신 다운로드 실패 · 체크섬 파일 손상
+   * </pre>
+   *
+   * 기록이 한쪽도 없어도 "없음" 줄로 정직하게 보여 준다.
+   */
+  public static String summaryDialogBody(List<Record> checks, List<DownloadHistory.Record> downloads) {
+    StringBuilder sb = new StringBuilder();
+    String checkSummary = summaryLine(checks);
+    if (checkSummary.isEmpty()) {
+      sb.append("확인 기록 · 없음");
+    } else {
+      sb.append("확인 기록 · ").append(checkSummary);
+      Record fail = newestFailure(checks);
+      sb.append("\n최신 확인 실패 · ").append(fail == null ? "없음" : cleanLine(checkFailureSummary(fail)));
+    }
+    sb.append("\n\n");
+    String dlSummary = DownloadHistory.statsLine(downloads);
+    if (dlSummary.isEmpty()) {
+      sb.append("다운로드 기록 · 없음");
+    } else {
+      sb.append("다운로드 기록 · ").append(dlSummary);
+      String dlFail = DownloadHistory.newestFailureLabel(downloads);
+      sb.append("\n최신 다운로드 실패 · ").append(dlFail.isEmpty() ? "없음" : cleanLine(dlFail));
+    }
+    return sb.toString();
+  }
+
   /** v0.5.1: 진단 본문 길이 상한 — {@link #MAX_REPORT_CHARS}를 넘으면 서로게이트 안전하게 자르고 …를 붙인다. */
   public static String clipReport(String raw) {
     if (raw == null) return "";

@@ -47,7 +47,7 @@ public final class AppUpdater {
   public static final String RELEASES_DOWNLOAD_BASE =
       "https://github.com/" + REPO + "/releases/download/";
   /** User-Agent sent with every update request. */
-  public static final String USER_AGENT = "PayCal/0.6.2";
+  public static final String USER_AGENT = "PayCal/0.6.3";
   /** v0.4.6: 리다이렉트를 직접 따라갈 때 최대 홉 수 — API 확인·태그 확인·다운로드 모두 같은 상한(5홉). */
   public static final int MAX_REDIRECT_HOPS = 5;
   /**
@@ -853,27 +853,78 @@ public final class AppUpdater {
   }
 
   /**
+   * v0.6.3 (SmoothOS v0.5.7 parity): 실패 사유 토큰 접두사 — 발행된 {@code .sha256} 자산 자체의 내용이
+   * 손상돼 검증 값을 얻지 못한 경우 {@code sha-asset:<원인>}으로 기록한다.
+   */
+  public static final String SHA_ASSET_TOKEN = "sha-asset";
+  /** v0.6.3: {@code .sha256} 자산 손상 원인 — 65자 이상 hex 덩어리. */
+  public static final String ASSET_LEN65 = "len65";
+  /** v0.6.3: {@code .sha256} 자산 손상 원인 — 파일 이름·줄 안의 다른 위치에 박힌 해시. */
+  public static final String ASSET_NAME = "name";
+  /** v0.6.3: {@code .sha256} 자산 손상 원인 — 서로 다른 해시 두 개. */
+  public static final String ASSET_TWO = "two";
+  /** v0.6.3: {@code .sha256} 자산 손상 원인 — 빈 파일. */
+  public static final String ASSET_EMPTY = "empty";
+  /** v0.6.3: {@code .sha256} 자산 손상 원인 — 그 밖의 형식 오류. */
+  public static final String ASSET_FORMAT = "format";
+
+  /**
+   * v0.6.3 (SmoothOS v0.5.7 parity): {@link #parseSha256Asset(String)}의 결과 — 올바르면 소문자 64-hex
+   * {@link #digest}와 빈 {@link #cause}, 손상이면 빈 digest와 원인 코드({@code len65}·{@code name}·
+   * {@code two}·{@code empty}·{@code format}) 하나.
+   */
+  public static final class ShaAsset {
+    public final String digest;
+    public final String cause;
+
+    public ShaAsset(String digest, String cause) {
+      this.digest = digest == null ? "" : digest;
+      this.cause = cause == null ? "" : cause;
+    }
+
+    public boolean ok() {
+      return cause.isEmpty() && !digest.isEmpty();
+    }
+  }
+
+  /**
    * v0.0.5: .sha256 파일 본문을 엄격하게 해석한다. sha256sum 형식의 줄
    * ({@code <64자 hex>} + 끝/공백/\* + 파일 이름)만 받아들이고, 64자가 아닌 해시·설명 글 사이에
    * 박힌 해시·서로 다른 해시 여러 개·다른 글자가 섞인 줄은 거부(null)한다.
    * v0.1.6: 줄 구분으로 CRLF·LF·단독 CR·U+2028·U+2029를 모두 인정한다.
+   * v0.6.3: 실패 원인을 함께 돌려주는 {@link #parseSha256Asset(String)}에 위임한다.
    */
   public static String parseSha256Text(String text) {
+    String d = parseSha256Asset(text).digest;
+    return d.isEmpty() ? null : d;
+  }
+
+  /**
+   * v0.6.3 (SmoothOS v0.5.7 parity): {@link #parseSha256Text}와 같은 엄격 파서를 쓰되, 거부한 이유를
+   * 원인 코드로 돌려준다 — 고정 순서 {@code len65}(65자 이상 hex 덩어리) → {@code name}(파일 이름·줄 안
+   * 다른 위치의 해시) → {@code two}(서로 다른 유효 해시 두 개) → {@code empty}(빈 파일·공백뿐) →
+   * {@code format}(그 밖의 깨진 줄). 해시가 없는 보통 글 줄은 유효한 파일에서처럼 건너뛴다.
+   */
+  public static ShaAsset parseSha256Asset(String text) {
     // v0.0.7: 빈 파일("")에서 charAt(0)이 StringIndexOutOfBoundsException을 던져 앱이 죽던 문제.
-    if (text == null || text.isEmpty()) return null;
-    String found = null;
-    boolean bad = false;
-    // v0.0.8: 앞쪽 공백 뒤에 붙은 BOM("\n\uFEFF<hex>")도 제거한다.
-    String body = Json.stripLeadingBom(text);
+    if (text == null || text.isEmpty()) return new ShaAsset("", ASSET_EMPTY);
+    // v0.0.8/v0.1.5: 앞쪽 공백 뒤·문서 중간(둘째 줄 첫 글자·해시와 공백 사이)에 섞인 U+FEFF BOM도 지운다.
+    String body = Json.stripLeadingBom(text).replace("\uFEFF", "");
     // v0.1.6: 줄 구분은 CRLF·LF뿐 아니라 단독 CR과 유니코드 줄바꿈(U+2028/U+2029)까지 모두 한 줄로 나눈다.
     // (예전에는 단독 CR·U+2028 파일이 한 줄로 붙어 '깨진 줄'로 거부되거나 해시 두 개가 섞였다.)
     String normalized = body.replace("\r\n", "\n").replace('\r', '\n')
         .replace('\u2028', '\n').replace('\u2029', '\n');
-    for (String raw : normalized.split("\n")) {
-      // v0.1.5: 줄 앞이 아니라 문서 중간(둘째 줄 첫 글자·해시와 공백 사이)에 섞인 U+FEFF BOM도 지운다.
-      // 예전에는 앞쪽 공백 구간의 BOM만 지워 "# comment\n\uFEFF<hex>"가 깨진 줄(bad)로 거부됐다.
-      String line = raw.replace("\uFEFF", "").trim();
+    String found = null;
+    boolean any = false;
+    boolean bad = false;
+    boolean len65 = false;
+    boolean name = false;
+    boolean two = false;
+    boolean format = false;
+    for (String raw : normalized.split("\n", -1)) {
+      String line = raw.trim();
       if (line.isEmpty()) continue;
+      any = true;
       boolean startsHex64 = line.length() >= 64 && isSha256Hex(line.substring(0, 64));
       boolean validLine = startsHex64
           && (line.length() == 64 || line.charAt(64) == ' ' || line.charAt(64) == '\t' || line.charAt(64) == '*');
@@ -881,30 +932,62 @@ public final class AppUpdater {
         // v0.0.9: 64자 hex로 시작하는데 구분자가 없거나(65자 이상 hex, hex:파일 등) 64자 hex가 박힌
         // 깨진 줄은 조용히 건너뛰지 않고 거부한다. 예전에는 앞 64자 hex + 다른 글자로 된 줄을
         // 지나쳐 다른 유효한 줄의 해시를 돌려주어 엉뚱한 파일을 검증할 수 있었다.
-        if (startsHex64 || containsSha256HexRun(line)) bad = true;
+        if (startsHex64) {
+          bad = true;
+          if (isHexDigit(line.charAt(64))) len65 = true;
+          else format = true;
+        } else if (hasHexRun(line, 64)) {
+          bad = true;
+          if (hasHexRun(line, 65)) len65 = true;
+          else name = true;
+        }
         continue;
       }
       String rest = line.length() > 64 ? line.substring(65) : "";
-      if (containsSha256HexRun(rest)) {
+      if (hasHexRun(rest, 64)) {
         bad = true; // 파일 이름 자리에 또 다른 해시가 들어 있음
+        if (hasHexRun(rest, 65)) len65 = true;
+        else name = true;
         continue;
       }
       String hex = line.substring(0, 64).toLowerCase(Locale.ROOT);
-      if (found != null && !found.equals(hex)) return null; // 서로 다른 해시가 두 개 이상
-      found = hex;
+      if (found != null && !found.equals(hex)) {
+        two = true; // 서로 다른 해시가 두 개 이상
+        bad = true;
+      } else if (found == null) {
+        found = hex;
+      }
     }
-    return bad ? null : found;
+    if (!any) return new ShaAsset("", ASSET_EMPTY);
+    if (!bad && found != null) return new ShaAsset(found, "");
+    String cause = len65 ? ASSET_LEN65
+        : name ? ASSET_NAME
+        : two ? ASSET_TWO
+        : ASSET_FORMAT;
+    if (!len65 && !name && !two && !format && found != null) {
+      // 도달하지 않지만 방어: bad인데 원인을 못 고르면 format.
+      cause = ASSET_FORMAT;
+    }
+    return new ShaAsset("", cause);
+  }
+
+  /** v0.6.3: 16진 숫자 하나인지. */
+  private static boolean isHexDigit(char c) {
+    return (c >= '0' && c <= '9') || (c >= 'a' && c <= 'f') || (c >= 'A' && c <= 'F');
   }
 
   /** v0.0.9: 문자열 어디에든 64자 연속 hex가 있는지(단어 경계 없이도 검사해 깨진 해시 줄을 잡는다). */
   private static boolean containsSha256HexRun(String s) {
-    if (s == null || s.length() < 64) return false;
+    return hasHexRun(s, 64);
+  }
+
+  /** v0.6.3: 문자열 어디에든 {@code min}자 이상 연속 hex가 있는지. */
+  private static boolean hasHexRun(String s, int min) {
+    if (s == null || s.length() < min) return false;
     int run = 0;
     for (int i = 0; i < s.length(); i++) {
-      char c = s.charAt(i);
-      boolean hex = (c >= '0' && c <= '9') || (c >= 'a' && c <= 'f') || (c >= 'A' && c <= 'F');
-      run = hex ? run + 1 : 0;
-      if (run >= 64) return true;
+      run = isHexDigit(s.charAt(i)) ? run + 1 : 0;
+      if (run >= min) return true;
     }
     return false;
   }
@@ -2116,12 +2199,15 @@ public final class AppUpdater {
    * A symlink, non-file, unreadable or oversized file returns "" so the caller never reports a fake digest.
    */
   static String fileSha256Hex(File file) {
-    if (file == null || isSymlink(file) || !file.isFile()) return "";
+    // v0.6.3: isSymlink/isFile만 보던 것을 NOFOLLOW 속성(isRegularNoFollow)까지 확인하고, 연 뒤에도
+    // 그 자리가 일반 파일인지 다시 본다(디렉터리·특수 파일·심볼릭 링크는 해시하지 않는다).
+    if (file == null || isSymlink(file) || !isRegularNoFollow(file)) return "";
     long len = file.length();
     if (len <= 0L || len > MAX_APK_BYTES) return "";
     InputStream in = null;
     try {
       in = java.nio.file.Files.newInputStream(file.toPath(), java.nio.file.LinkOption.NOFOLLOW_LINKS);
+      if (!isRegularNoFollow(file)) return "";
       MessageDigest md = MessageDigest.getInstance("SHA-256");
       byte[] buf = new byte[16 * 1024];
       int n;
@@ -2162,13 +2248,15 @@ public final class AppUpdater {
    * match is reported false so {@code UpdateCenter.pendingApk} can delete the corrupt file.
    */
   public static boolean fileMatchesSha256(File file, String expectedHex) {
-    if (file == null || isSymlink(file) || !file.isFile() || !isSha256Hex(expectedHex)) return false;
+    // v0.6.3: NOFOLLOW 속성까지 확인한다 — 링크·디렉터리·특수 파일은 해시하지 않는다.
+    if (file == null || isSymlink(file) || !isRegularNoFollow(file) || !isSha256Hex(expectedHex)) return false;
     long len = file.length();
     if (len <= 0L || len > MAX_APK_BYTES) return false;
     InputStream in = null;
     try {
       // v0.1.7: isSymlink 검사 뒤 열기까지 사이에 링크로 바뀌는 TOCTOU를 막는다 — NOFOLLOW_LINKS로 연다.
       in = java.nio.file.Files.newInputStream(file.toPath(), java.nio.file.LinkOption.NOFOLLOW_LINKS);
+      if (!isRegularNoFollow(file)) return false;
       ByteArrayOutputStream out = new ByteArrayOutputStream((int) Math.min(len, 1_048_576L));
       byte[] buf = new byte[16 * 1024];
       int n;
@@ -2192,6 +2280,63 @@ public final class AppUpdater {
           in.close();
         } catch (IOException ignored) {
         }
+      }
+    }
+  }
+
+  /**
+   * v0.6.3 (SmoothOS v0.5.7 parity): 대기 APK의 SHA-256 검증 결과를 경로·크기·수정 시각·기대 해시로 캐시한다.
+   * 10 MB 파일을 해시하는 {@link #fileMatchesSha256(File, String)}을 파일이 바뀌지 않은 동안 다시 부르지
+   * 않는다(화면 재그리기·카드 갱신마다 다시 해시하던 비용 제거). 링크·특수 파일·읽을 수 없는 파일은
+   * 캐시하지 않고 바로 거짓을 돌려준다.
+   */
+  public static final class ShaMatchCache {
+    private String key = "";
+    private boolean matched;
+    /** 캐시가 그대로 맞은 횟수(해시 재실행 없음). */
+    public int hits;
+    /** 실제로 파일을 해시한 횟수. */
+    public int misses;
+
+    public synchronized boolean matches(File file, String expectedHex) {
+      String k = cacheKey(file, expectedHex);
+      if (k.isEmpty()) {
+        key = "";
+        matched = false;
+        // 링크·잘못된 해시·읽기 불가: 해시하지 않고 거짓.
+        if (file == null || !isSha256Hex(expectedHex) || isSymlink(file) || !isRegularNoFollow(file)) return false;
+        key = "";
+        misses++;
+        return fileMatchesSha256(file, expectedHex);
+      }
+      if (k.equals(key)) {
+        hits++;
+        return matched;
+      }
+      boolean ok = fileMatchesSha256(file, expectedHex);
+      key = k;
+      matched = ok;
+      misses++;
+      return ok;
+    }
+
+    /** v0.6.3: 기억한 결과를 버린다(다운로드 완료·[파일 지우기] 뒤 호출). */
+    public synchronized void clear() {
+      key = "";
+      matched = false;
+    }
+
+    /** 캐시 키 — 경로·크기·수정 시각·기대 해시. 링크·비정상 파일·시각 0이면 빈 문자열(캐시 안 함). */
+    static String cacheKey(File file, String expectedHex) {
+      if (file == null || !isSha256Hex(expectedHex)) return "";
+      try {
+        if (isSymlink(file) || !isRegularNoFollow(file)) return "";
+        long len = file.length();
+        long mtime = file.lastModified();
+        if (len <= 0L || len > MAX_APK_BYTES || mtime <= 0L) return "";
+        return file.getAbsolutePath() + "|" + len + "|" + mtime + "|" + expectedHex.toLowerCase(Locale.ROOT);
+      } catch (RuntimeException e) {
+        return "";
       }
     }
   }

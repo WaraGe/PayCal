@@ -8,7 +8,11 @@
 
 在月曆記錄班次，依工作地點估算韓國的薪資、津貼、扣款和實領金額。
 
-目前版本：**v0.6.2**（`versionCode 62`）
+目前版本：**v0.6.3**（`versionCode 63`）
+
+**v0.6.3 新功能**：當 `.sha256` 校驗和資產本身損壞時，依原因（65 位十六進位、檔名內雜湊、兩個不同雜湊、空檔案、格式錯誤）以獨立的 **`체크섬 파일 손상 · 원인: …`** 標籤顯示。檢查紀錄與下載紀錄都達到 3 筆以上時，折疊為一行 **`확인 N건(성공률 P%) · 다운로드 N건(성공률 P%)`**，可用 **[기록 펼치기]** 展開。下載紀錄新增 **全部/成功/失敗 篩選標籤**（含數量），**[기록 요약]** 對話框彙整檢查與下載成功率、平均耗時 ms 及最新失敗分類，並支援 **[복사]·[공유]**。**[파일 지우기]** 會先以確認視窗顯示檔名、十進位大小、SHA-256 前段，成功紀錄詳細內容也顯示**待安裝 APK 簽章金鑰**摘要。待安裝 APK 的 SHA-256 驗證結果會快取（不再反覆雜湊，強化 NOFOLLOW 防護）。無新增權限（仍為 2 個）· 純 `#FFFFFF`/`#000000` 背景不變。
+
+**v0.6.3 補充**：交叉補丁 — 來自 SmoothOS v0.5.7·PadFont v1.3.15·PadGuard v0.3.9 的校驗和檔案損壞標籤、3 筆紀錄折疊顯示、待安裝 APK SHA-256 快取。稽核修正 — 已封存舊工作地的發薪日不再顯示為下一個發薪日 D-day，清除下載紀錄後會重設篩選，並補全待安裝檔案中繼資料與簽章讀取路徑的符號連結防護。
 
 **v0.6.2 新功能**：待安裝更新區塊新增 **[파일 지우기]**（刪除檔案）按鈕，可直接清理待安裝 APK 並同時清除 SHA-256 摺疊與安裝摘要狀態。下載更新時進度列會加上依平均速度計算的 **`남은 시간 약 N초`**（約剩 N 秒）（單調時鐘，僅在已知總大小時顯示，重試中省略）。沒有 Content-Length 的分塊回應不再顯示 `0%`，而以十進位 `KB`/`MB` 顯示已接收大小，TalkBack 只在 10%·1 MB 桶變化時朗讀進度。API 摘要與 `.sha256` 校驗檔不一致的失敗使用 **`API 다이제스트 … · 체크섬 …`** 標籤與 `API 다이제스트 불일치` 說明，與檔案 SHA-256 不一致（`SHA 기대 … · 실제 …`）區分。不新增權限（仍為 2 個）· 純 `#FFFFFF`/`#000000` 背景 · 清晰水晶玻璃底欄不變。
 
@@ -42,8 +46,8 @@
 
 <div align="left">
 
-- Releases：<https://github.com/WaraGe/PayCal/releases/latest> — `PayCal-0.6.2.apk` 與 `PayCal-0.6.2.apk.sha256`
-- 版本說明：[docs/releases/v0.6.2.md](docs/releases/v0.6.2.md)
+- Releases：<https://github.com/WaraGe/PayCal/releases/latest> — `PayCal-0.6.3.apk` 與 `PayCal-0.6.3.apk.sha256`
+- 版本說明：[docs/releases/v0.6.3.md](docs/releases/v0.6.3.md)
 - 安裝前請驗證 SHA-256。簽章：僅 APK Signature Scheme v3（minSdk 28）。
 
 </div>
@@ -133,7 +137,7 @@ set -a; . /workspace/paycal-keystore/keystore.env; set +a
 apksigner sign --ks "$PAYCAL_KEYSTORE" --ks-type JKS --ks-key-alias "$PAYCAL_KEY_ALIAS" \
   --ks-pass env:PAYCAL_STORE_PASS --key-pass env:PAYCAL_KEY_PASS \
   --v1-signing-enabled false --v2-signing-enabled false --v3-signing-enabled true \
-  --min-sdk-version 28 --out PayCal-0.6.2.apk paycal-unsigned.apk
+  --min-sdk-version 28 --out PayCal-0.6.3.apk paycal-unsigned.apk
 ```
 
 </div>

@@ -61,6 +61,16 @@ public final class DownloadHistory {
   public static final int SHA_PREFIX_CHARS = 8;
   /** v0.6.1: 저장하는 기대/실제 SHA-256 hex 최대 자릿수. */
   public static final int MAX_SHA_STORE_CHARS = 16;
+  /** v0.6.3: 다운로드 기록 필터 키 — 전체. */
+  public static final String FILTER_ALL = "all";
+  /** v0.6.3: 다운로드 기록 필터 키 — 성공({@code ok})만. */
+  public static final String FILTER_OK = "ok";
+  /** v0.6.3: 다운로드 기록 필터 키 — 실패·취소만. */
+  public static final String FILTER_FAIL = "fail";
+  private static final String[] FILTER_KEYS = {FILTER_ALL, FILTER_OK, FILTER_FAIL};
+  private static final String[] FILTER_LABELS = {"전체", "성공", "실패"};
+  /** v0.6.3 (PadGuard v0.3.9 parity): 기록 3건 이상 압축 표시 최소 건수. */
+  public static final int MIN_COMPRESS_RECORDS = 3;
 
   /** 다운로드 결과 한 건. */
   public static final class Record {
@@ -119,10 +129,53 @@ public final class DownloadHistory {
   public static String resultCode(boolean ok, String reasonKey, String detail) {
     if (ok) return RESULT_OK;
     if (AppUpdater.isInterruptError(detail)) return RESULT_CANCELED;
-    if ("update_sha_failed".equals(reasonKey) || "update_digest_failed".equals(reasonKey)) return RESULT_SHA;
-    if (isDigestDisagree(detail)) return RESULT_SHA;
+    if ("update_sha_failed".equals(reasonKey) || "update_digest_failed".equals(reasonKey)
+        || "update_sha_asset_failed".equals(reasonKey)) return RESULT_SHA;
+    if (isDigestDisagree(detail) || isShaAssetCorrupt(detail)) return RESULT_SHA;
     if (AppUpdater.isSpaceFailure(detail)) return RESULT_SPACE;
     return RESULT_FAILED;
+  }
+
+  /**
+   * v0.6.3 (SmoothOS v0.5.7 parity): {@code sha-asset:<원인>} 토큰에서 손상 원인 코드를 돌려준다 —
+   * {@code len65}·{@code name}·{@code two}·{@code empty}, 모르는/빠진 원인은 {@code format}.
+   * {@code sha-asset} 토큰이 아니면 빈 문자열.
+   */
+  public static String shaAssetCause(String rawError) {
+    if (rawError == null) return "";
+    String clean = UpdateHistory.sanitizeError(rawError);
+    if (!clean.startsWith(AppUpdater.SHA_ASSET_TOKEN)) return "";
+    String rest = clean.substring(AppUpdater.SHA_ASSET_TOKEN.length());
+    if (rest.startsWith(":")) rest = rest.substring(1);
+    if (rest.equals(AppUpdater.ASSET_LEN65) || rest.equals(AppUpdater.ASSET_NAME)
+        || rest.equals(AppUpdater.ASSET_TWO) || rest.equals(AppUpdater.ASSET_EMPTY)) {
+      return rest;
+    }
+    return AppUpdater.ASSET_FORMAT;
+  }
+
+  /** v0.6.3: {@code .sha256} 자산 자체가 손상됐다는 실패인지(원인 코드가 있으면 참). */
+  public static boolean isShaAssetCorrupt(String detail) {
+    return !shaAssetCause(detail).isEmpty();
+  }
+
+  /** v0.6.3: 손상 원인 코드의 사람이 읽는 이름 — 65자 해시 · 파일 이름 안 해시 · 서로 다른 해시 2개 · 빈 파일 · 형식 오류. */
+  public static String shaAssetCauseLabel(String cause) {
+    if (AppUpdater.ASSET_LEN65.equals(cause)) return "65자 해시";
+    if (AppUpdater.ASSET_NAME.equals(cause)) return "파일 이름 안 해시";
+    if (AppUpdater.ASSET_TWO.equals(cause)) return "서로 다른 해시 2개";
+    if (AppUpdater.ASSET_EMPTY.equals(cause)) return "빈 파일";
+    return "형식 오류";
+  }
+
+  /**
+   * v0.6.3 (SmoothOS v0.5.7 parity): 손상된 {@code .sha256} 자산 실패의 원인 요약 줄 —
+   * {@code 체크섬 파일 손상 · 원인: 65자 해시}. 다른 실패면 빈 문자열.
+   */
+  public static String shaAssetSummaryLine(String rawError) {
+    String cause = shaAssetCause(rawError);
+    if (cause.isEmpty()) return "";
+    return "체크섬 파일 손상 · 원인: " + shaAssetCauseLabel(cause);
   }
 
   /**
@@ -255,6 +308,141 @@ public final class DownloadHistory {
     return sb.toString();
   }
 
+  /**
+   * v0.6.3: 대기 APK 서명 키 요약 한 줄 — {@code 대기 APK 서명 키 · ace365e5…a06470 · 서명 일치}
+   * (v0.6.3 후보 3 — 성공 기록 상세에서도 설치 전 키 일치를 한눈에 본다). 지문이 8자…6자 hex
+   * 모양이 아니면 빈 문자열. 상태는 {@link AppUpdater#signerSummaryText(int)}.
+   */
+  public static String signerLine(String fingerprint, int signerState) {
+    if (fingerprint == null) return "";
+    String fp = fingerprint.trim().toLowerCase(Locale.ROOT);
+    if (fp.length() != 15 || fp.charAt(8) != '\u2026') return "";
+    for (int i = 0; i < fp.length(); i++) {
+      if (i == 8) continue;
+      char c = fp.charAt(i);
+      if (!((c >= '0' && c <= '9') || (c >= 'a' && c <= 'f'))) return "";
+    }
+    return "대기 APK 서명 키 · " + fp + " · " + AppUpdater.signerSummaryText(signerState);
+  }
+
+  /**
+   * v0.6.3: [파일 지우기] 확인 창 본문 — 파일 이름 · 십진 크기 · SHA-256 앞부분(12자)을 보여 주고
+   * 한 번 더 누르게 한다(오조작 방지). 이름이 없으면 빈 문자열.
+   */
+  public static String deleteConfirmBody(String name, long sizeBytes, String sha256) {
+    String file = cleanFile(name);
+    if (file.isEmpty()) return "";
+    StringBuilder sb = new StringBuilder("받아 둔 업데이트 파일을 지울까요?");
+    sb.append("\n\n파일 · ").append(file);
+    if (sizeBytes > 0L) sb.append("\n크기 · ").append(AppUpdater.formatBytes(sizeBytes));
+    String sha = AppUpdater.isSha256Hex(sha256) ? AppUpdater.shortSha(sha256.trim().toLowerCase(Locale.ROOT)) : "";
+    if (!sha.isEmpty()) sb.append("\nSHA-256 · ").append(sha);
+    return sb.toString();
+  }
+
+  /** v0.6.3: [파일 지우기] 확인 창 제목. */
+  public static final String DELETE_CONFIRM_TITLE = "대기 파일 지우기";
+
+  /** v0.6.3: 다운로드 기록 필터 칩 수(3 — 전체·성공·실패). */
+  public static int filterCount() {
+    return FILTER_KEYS.length;
+  }
+
+  public static String filterKeyAt(int index) {
+    return index < 0 || index >= FILTER_KEYS.length ? "" : FILTER_KEYS[index];
+  }
+
+  /** v0.6.3: 알려진 필터 키만 인정하고 모르는 값·null은 전체로 돌린다. */
+  public static String normalizeFilter(String raw) {
+    if (raw == null) return FILTER_ALL;
+    String v = raw.trim();
+    for (String k : FILTER_KEYS) if (k.equals(v)) return k;
+    return FILTER_ALL;
+  }
+
+  /** v0.6.3: 필터 칩 이름 — 전체·성공·실패. */
+  public static String filterLabel(String filter) {
+    String f = normalizeFilter(filter);
+    for (int i = 0; i < FILTER_KEYS.length; i++) if (FILTER_KEYS[i].equals(f)) return FILTER_LABELS[i];
+    return FILTER_LABELS[0];
+  }
+
+  /**
+   * v0.6.3: 다운로드 기록에서 성공({@code ok})만·실패(취소 포함 그 밖)만 고른다. 순서는 최신순 그대로,
+   * null 항목은 건너뛰고 최대 {@link #MAX_RECORDS}건까지만 본다.
+   */
+  public static List<Record> filter(List<Record> records, String filter) {
+    List<Record> out = new ArrayList<>();
+    if (records == null) return out;
+    String f = normalizeFilter(filter);
+    int n = 0;
+    for (Record r : records) {
+      if (r == null) continue;
+      if (n >= MAX_RECORDS) break;
+      String res = normalizeResult(r.result);
+      if (res.isEmpty()) continue;
+      n++;
+      boolean ok = RESULT_OK.equals(res);
+      if (FILTER_OK.equals(f) && !ok) continue;
+      if (FILTER_FAIL.equals(f) && ok) continue;
+      out.add(r);
+    }
+    return out;
+  }
+
+  /** v0.6.3: 필터에 맞는 기록 수(칩 배지). */
+  public static int countFilter(List<Record> records, String filter) {
+    return filter(records, filter).size();
+  }
+
+  /** v0.6.3: 필터 칩 글자 — {@code 전체 3} · {@code 성공 1} · {@code 실패 2}. */
+  public static String chipLabel(String filter, List<Record> records) {
+    String f = normalizeFilter(filter);
+    return filterLabel(f) + " " + countFilter(records, f);
+  }
+
+  /** v0.6.3: 필터 칩 TalkBack 설명 — {@code 전체 3 필터, 선택됨} · {@code 성공 1 필터}. */
+  public static String chipDesc(String filter, List<Record> records, boolean selected) {
+    return chipLabel(filter, records) + " 필터" + (selected ? ", 선택됨" : "");
+  }
+
+  /** v0.6.3: 정상 기록 수(널 아님, 최대 {@link #MAX_RECORDS}건) — 압축 표시 판단에 쓴다. */
+  public static int validCount(List<Record> records) {
+    if (records == null) return 0;
+    int n = 0;
+    for (Record r : records) {
+      if (r == null) continue;
+      if (++n >= MAX_RECORDS) break;
+    }
+    return n;
+  }
+
+  /** v0.6.3: 최신 실패(성공이 아닌 기록)의 짧은 분류 이름 — 최신이 성공·취소뿐이거나 없으면 빈 문자열. */
+  public static String newestFailureLabel(List<Record> records) {
+    if (records == null) return "";
+    int n = 0;
+    for (Record r : records) {
+      if (r == null) continue;
+      if (++n > MAX_RECORDS) break;
+      String res = normalizeResult(r.result);
+      if (res.isEmpty() || RESULT_OK.equals(res)) continue;
+      return failureLabel(r);
+    }
+    return "";
+  }
+
+  /** v0.6.3: 실패·취소 기록의 짧은 분류 이름 — '저장 공간 부족'·'체크섬 파일 손상'·'API 다이제스트 불일치'·'SHA-256 검증 실패'·'오프라인'·'HTTP 403'·시간 초과 라벨·'취소'·사유 문장. */
+  public static String failureLabel(Record rec) {
+    if (rec == null) return "";
+    String r = normalizeResult(rec.result);
+    if (r.isEmpty() || RESULT_OK.equals(r)) return "";
+    String d = resultDetail(rec);
+    if (d.startsWith("실패 · ")) return d.substring("실패 · ".length());
+    if (RESULT_CANCELED.equals(r)) return "취소";
+    String reason = reasonText(rec);
+    return reason.isEmpty() ? "실패" : reason;
+  }
+
   /** 결과 코드의 짧은 한국어 이름 — 성공 · 취소 · 실패. 모르는 코드는 빈 문자열. */
   public static String resultLabel(String result) {
     String r = normalizeResult(result);
@@ -283,9 +471,17 @@ public final class DownloadHistory {
     } else if (!RESULT_CANCELED.equals(rec.result) && !rec.detail.isEmpty()) {
       // v0.5.9: 취소는 결과 자체가 사유라 기술 상세(interrupted)를 줄에 붙이지 않는다.
       // v0.6.2: API 다이제스트 불일치는 기술 문구 대신 읽을 수 있는 이름을 보여 준다.
-      sb.append(" \u00b7 ").append(isDigestDisagree(rec.detail) ? "API 다이제스트 불일치" : rec.detail);
+      // v0.6.3: .sha256 자산 자체 손상은 '체크섬 파일 손상' 이름을 보여 준다.
+      sb.append(" \u00b7 ").append(failureShortLabel(rec.detail));
     }
     return sb.toString();
+  }
+
+  /** v0.6.3: 실패 상세의 짧은 라벨 — digest 불일치·체크섬 파일 손상은 이름으로, 그 밖은 정제된 상세 그대로. */
+  public static String failureShortLabel(String detail) {
+    if (isDigestDisagree(detail)) return "API 다이제스트 불일치";
+    if (isShaAssetCorrupt(detail)) return "체크섬 파일 손상";
+    return detail == null ? "" : detail;
   }
 
   // ---- v0.6.0: failed/canceled record detail dialog (SmoothOS v0.5.4 parity)
@@ -298,6 +494,8 @@ public final class DownloadHistory {
   public static final String NEXT_SHA = "내려받은 파일이 손상됐거나 전송이 끊겨 검증에 실패했어요. 잠시 뒤 [다시 받기]를 눌러 주세요.";
   /** v0.6.2: API 다이제스트와 체크섬 파일이 서로 다른 기록의 다음 행동. */
   public static final String NEXT_DIGEST = "업데이트 파일의 두 해시 값(API 다이제스트·체크섬 파일)이 서로 달라 설치를 멈췄어요. 잠시 뒤 [다시 받기]를 눌러 주세요.";
+  /** v0.6.3 (SmoothOS v0.5.7 parity): 발행된 .sha256 자산 자체가 손상된 기록의 다음 행동. */
+  public static final String NEXT_SHA_ASSET = "체크섬 파일(.sha256) 내용이 손상돼 검증하지 못했어요. 잠시 뒤 [다시 받기]를 눌러 주세요.";
   /** v0.6.0: 오프라인 실패 기록의 다음 행동. */
   public static final String NEXT_OFFLINE = "인터넷 연결을 확인한 뒤 [다시 받기]를 눌러 주세요.";
   /** v0.6.0: HTTP 403 실패 기록의 다음 행동. */
@@ -333,7 +531,10 @@ public final class DownloadHistory {
     if (RESULT_CANCELED.equals(r)) return "취소";
     if (RESULT_SPACE.equals(r)) return "실패 · 저장 공간 부족";
     if (RESULT_SHA.equals(r)) {
-      return isDigestDisagree(rec.detail) ? "실패 · API 다이제스트 불일치" : "실패 · SHA-256 검증 실패";
+      // v0.6.3: .sha256 자산 자체의 손상은 파일 SHA 불일치·두 해시 불일치와 라벨을 나눈다.
+      if (isDigestDisagree(rec.detail)) return "실패 · API 다이제스트 불일치";
+      if (isShaAssetCorrupt(rec.detail)) return "실패 · 체크섬 파일 손상";
+      return "실패 · SHA-256 검증 실패";
     }
     int kind = UpdateHistory.failureKind(rec.detail);
     if (kind == UpdateHistory.KIND_OFFLINE) return "실패 · 오프라인";
@@ -352,7 +553,11 @@ public final class DownloadHistory {
     if (r.isEmpty() || RESULT_OK.equals(r)) return "";
     if (RESULT_CANCELED.equals(r)) return NEXT_CANCELED;
     if (RESULT_SPACE.equals(r)) return NEXT_SPACE;
-    if (RESULT_SHA.equals(r)) return isDigestDisagree(rec.detail) ? NEXT_DIGEST : NEXT_SHA;
+    if (RESULT_SHA.equals(r)) {
+      if (isDigestDisagree(rec.detail)) return NEXT_DIGEST;
+      if (isShaAssetCorrupt(rec.detail)) return NEXT_SHA_ASSET;
+      return NEXT_SHA;
+    }
     int kind = UpdateHistory.failureKind(rec.detail);
     if (kind == UpdateHistory.KIND_OFFLINE) return NEXT_OFFLINE;
     if (kind == UpdateHistory.KIND_HTTP_403) return NEXT_HTTP_403;
@@ -368,9 +573,9 @@ public final class DownloadHistory {
     if (RESULT_CANCELED.equals(r)) return "다운로드 취소 상세";
     if (RESULT_SPACE.equals(r)) return "다운로드 실패 상세 · 저장 공간 부족";
     if (RESULT_SHA.equals(r)) {
-      return isDigestDisagree(rec.detail)
-          ? "다운로드 실패 상세 · API 다이제스트 불일치"
-          : "다운로드 실패 상세 · SHA-256 검증 실패";
+      if (isDigestDisagree(rec.detail)) return "다운로드 실패 상세 · API 다이제스트 불일치";
+      if (isShaAssetCorrupt(rec.detail)) return "다운로드 실패 상세 · 체크섬 파일 손상";
+      return "다운로드 실패 상세 · SHA-256 검증 실패";
     }
     String label = UpdateHistory.failureLabel(rec.detail);
     return label.isEmpty() ? "다운로드 실패 상세" : "다운로드 실패 상세 · " + label;
@@ -398,6 +603,9 @@ public final class DownloadHistory {
     sb.append("\n\n사유\n").append(reasonText(rec));
     String shaLine = shaLine(rec);
     if (!shaLine.isEmpty()) sb.append("\n").append(shaLine);
+    // v0.6.3: .sha256 자산 자체의 손상은 사유 뒤에 원인 요약 줄을 따로 붙인다.
+    String assetLine = isShaAssetCorrupt(rec.detail) ? shaAssetSummaryLine(rec.detail) : "";
+    if (!assetLine.isEmpty()) sb.append("\n").append(assetLine);
     String next = nextAction(rec);
     if (!next.isEmpty()) sb.append("\n\n다음 행동\n").append(next);
     return sb.toString();
@@ -409,11 +617,23 @@ public final class DownloadHistory {
    */
   public static String detailMessage(Record rec, String timeText, String pendingName,
       long pendingSizeBytes, String pendingSha256) {
+    return detailMessage(rec, timeText, pendingName, pendingSizeBytes, pendingSha256, "", 0);
+  }
+
+  /**
+   * v0.6.3: 대기 APK 요약 블록 뒤에 서명 키 요약 줄({@link #signerLine})을 덧붙이는 7인자 오버로드 —
+   * 성공 기록 상세에서도 설치 전에 서명 키 일치를 한눈에 본다(v0.6.3 후보 3). 지문이 없으면 5인자와 같다.
+   */
+  public static String detailMessage(Record rec, String timeText, String pendingName,
+      long pendingSizeBytes, String pendingSha256, String pendingFingerprint, int signerState) {
     String base = detailMessage(rec, timeText);
     if (base.isEmpty()) return "";
     String pending = pendingSummary(pendingName, pendingSizeBytes, pendingSha256);
     if (pending.isEmpty()) return base;
-    return base + "\n\n" + pending;
+    String out = base + "\n\n" + pending;
+    String signer = signerLine(pendingFingerprint, signerState);
+    if (!signer.isEmpty()) out += "\n" + signer;
+    return out;
   }
 
   /** v0.6.0: 상세 다이얼로그의 사유 문장 — 취소는 기술 문자열 대신 사람이 읽는 문장, 빈 사유는 안내 문장. */
@@ -428,6 +648,8 @@ public final class DownloadHistory {
     }
     // v0.6.2: 두 발행 해시가 서로 다른 실패는 기술 토큰 대신 사람이 읽는 이름을 보여 준다.
     if (isDigestDisagree(rec.detail)) return "API 다이제스트 불일치";
+    // v0.6.3: .sha256 자산 자체의 손상도 읽을 수 있는 이름으로 보여 준다.
+    if (isShaAssetCorrupt(rec.detail)) return "체크섬 파일 손상";
     return rec.detail.isEmpty() ? "기록된 사유가 없습니다" : rec.detail;
   }
 

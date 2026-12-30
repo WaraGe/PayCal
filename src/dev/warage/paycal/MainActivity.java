@@ -313,6 +313,8 @@ public final class MainActivity extends Activity {
       if (shiftSearchFilter.isEmpty()) shiftSearchFilter = ShiftSearch.FILTER_ALL;
       // v0.5.2: 업데이트 확인 기록 성공/실패 필터 — 화면 재생성에도 유지한다.
       updateHistoryFilter = UpdateHistory.normalizeFilter(state.getString("updateHistoryFilter", UpdateHistory.FILTER_ALL));
+      // v0.6.3: 다운로드 기록 성공/실패 필터 선택도 화면 재생성 뒤 이어 간다.
+      downloadHistoryFilter = DownloadHistory.normalizeFilter(state.getString("downloadHistoryFilter", DownloadHistory.FILTER_ALL));
       activeWorkplaceId = state.getString("activeWorkplaceId", "");
       iconNotice = state.getString("iconNotice");
       iconProblem = state.getString("iconProblem");
@@ -511,6 +513,7 @@ public final class MainActivity extends Activity {
     out.putString("shiftQuery", shiftSearchQuery == null || shiftSearchQuery.length() > 2000 ? "" : shiftSearchQuery);
     out.putString("shiftFilter", ShiftSearch.normalizeFilter(shiftSearchFilter));
     out.putString("updateHistoryFilter", UpdateHistory.normalizeFilter(updateHistoryFilter));
+    out.putString("downloadHistoryFilter", DownloadHistory.normalizeFilter(downloadHistoryFilter));
     out.putString("activeWorkplaceId", activeWorkplaceId);
     out.putString("iconNotice", iconNotice);
     out.putString("iconProblem", iconProblem);
@@ -10782,6 +10785,8 @@ public final class MainActivity extends Activity {
   private static final int UPDATE_NOTES_MAX_CHARS = AppUpdater.NOTES_SUMMARY_CHARS;
   /** v0.5.2: 확인 기록 필터 칩 상태 — 전체/성공/실패(UpdateHistory.FILTER_*). */
   private String updateHistoryFilter = UpdateHistory.FILTER_ALL;
+  /** v0.6.3: 다운로드 기록 필터 칩 상태 — 전체/성공/실패(DownloadHistory.FILTER_*). */
+  private String downloadHistoryFilter = DownloadHistory.FILTER_ALL;
   /** v0.4.8: 업데이트 카드의 긴 릴리스 노트 펼침 상태를 기억하는 ui prefs 키. */
   private static final String KEY_UPDATE_NOTES_OPEN = "update_notes_open";
   /** v0.4.8: 대기 APK SHA-256 전문 펼침 상태를 기억하는 ui prefs 키. */
@@ -10860,10 +10865,42 @@ public final class MainActivity extends Activity {
     // v0.5.4: 확인 기록은 최근 1줄만 보이고 [자세히 보기]로 펼친다(펼침 상태는 ui prefs open.update_history).
     //        실패 줄을 탭하면 오류 사유 전문과 실패별 다음 행동 안내를 앱 안 다이얼로그로 보여 준다.
     List<UpdateHistory.Record> checkHistory = UpdateCenter.checkHistory(this);
+    // v0.6.1: 받아 둔 대기 APK 정보(이름·용량·SHA-256·서명 키)를 확인·다운로드 기록 상세에 함께 쓴다.
+    // 대기 APK 검증(pendingApk)은 카드 그리기에서 여기서 한 번만 불러 아래 받아 둔 업데이트 블록과 같은 값을 쓴다.
+    final String pendingApkNow = UpdateCenter.pendingApk(this);
+    final long pendingSizeNow = pendingApkNow.isEmpty() ? 0L : UpdateCenter.pendingSizeBytes(this, pendingApkNow);
+    final String pendingShaNow = pendingApkNow.isEmpty() ? "" : UpdateCenter.verifiedPendingSha(this);
+    // v0.6.3: 상세·롱프레스 복사 본문에 붙는 대기 APK 서명 키 요약(지문·설치된 앱과의 일치 상태).
+    final String pendingFpNow = pendingApkNow.isEmpty() ? "" : UpdateCenter.pendingSignerFingerprint(this, pendingApkNow);
+    final int pendingSignerNow = pendingApkNow.isEmpty()
+        ? UpdateCenter.SIGNER_UNKNOWN : UpdateCenter.signerState(this, pendingApkNow);
+    // v0.5.9 (PadCTS v1.3.14 · PadFont v1.3.11 패리티): 최근 다운로드 결과 3건(성공·취소·실패 — 시각·파일·사유).
+    // 확인 기록과 별개로 남으며, 같은 줄이 [진단 복사]·[진단 공유] 본문에도 들어간다. [다운로드 기록 지우기]는
+    // 확인 기록·받아 둔 업데이트를 건드리지 않는다.
+    List<DownloadHistory.Record> dlHistory = UpdateCenter.downloadHistory(this);
+    // v0.6.3 (PadGuard v0.3.9 parity): 확인·다운로드 기록이 둘 다 3건 이상이면 기록 영역을 한 줄 요약으로 접는다
+    // (펼침 상태는 ui prefs open.update_records). 어느 쪽이든 3건 미만이면 기존처럼 각 블록을 보여 준다.
+    final boolean recordsCompressible = UpdateHistory.recordsCompressible(checkHistory, dlHistory);
+    final String recordsKey = AccordionPrefs.openPref(UpdateHistory.RECORDS_PREF_KEY);
+    final SharedPreferences uiPrefsHist = getSharedPreferences("ui", MODE_PRIVATE);
+    if (!recordsCompressible && uiPrefsHist.contains(recordsKey)) {
+      uiPrefsHist.edit().remove(recordsKey).apply();
+    }
+    final boolean recordsExpanded = recordsCompressible
+        && AccordionPrefs.bool(Views.prefSnapshot(uiPrefsHist), recordsKey, false);
+    final boolean recordsCompressed = recordsCompressible && !recordsExpanded;
+    if (recordsCompressed) {
+      String recordsSummary = UpdateHistory.recordsSummary(checkHistory, dlHistory);
+      if (!recordsSummary.isEmpty()) Views.caption(card, recordsSummary);
+      Button recordsToggle = Views.button(Views.actions(card), UpdateHistory.recordsToggleLabel(false), () -> {
+        uiPrefsHist.edit().putBoolean(recordsKey, true).apply();
+        render();
+      });
+      recordsToggle.setContentDescription(UpdateHistory.recordsToggleA11y(checkHistory, dlHistory, false));
+    }
     // v0.5.8 교차 패치(PadCTS v1.3.13 · PadFont v1.3.10): 기록이 빈 렌더는 기억해 둔 필터 선택을 지우지
     // 않는다 — 필터 선택은 다음 기록이 들어올 때까지 살아 있어야 하고, 지우는 곳은 명시적 [기록 지우기]뿐이다.
     final String histFilter = UpdateHistory.normalizeFilter(updateHistoryFilter);
-    final SharedPreferences uiPrefsHist = getSharedPreferences("ui", MODE_PRIVATE);
     final String histOpenKey = AccordionPrefs.openPref(UpdateHistory.PREF_KEY);
     if (checkHistory.isEmpty() && uiPrefsHist.contains(histOpenKey)) {
       // v0.5.4 pref 위생: 기록이 비면 펼침 상태도 남기지 않는다.
@@ -10871,7 +10908,7 @@ public final class MainActivity extends Activity {
     }
     String historyNextAction = "";
     boolean historyCalloutShown = false;
-    if (!checkHistory.isEmpty()) {
+    if (!recordsCompressed && !checkHistory.isEmpty()) {
       LinearLayout filterRow = horizontal();
       for (int i = 0; i < UpdateHistory.filterCount(); i++) {
         final String key = UpdateHistory.filterKeyAt(i);
@@ -10944,8 +10981,7 @@ public final class MainActivity extends Activity {
         }
       }
     }
-    // v0.5.5 감사: 마지막 확인은 실패인데 그 기록 쓰기가 실패해 묵은 성공이 맨 앞이거나 필터에 가려져도
-    // 다음 행동 안내를 잃지 않게 마지막 오류로 한 번 더 계산한다(오프라인·HTTP 403·시간 초과만).
+    // v0.6.3: 기록 영역이 압축돼도 마지막 확인 실패의 다음 행동 안내는 그대로 보여 준다.
     if (!historyCalloutShown && last > 0L && !UpdateCenter.lastCheckOk(this)) {
       String fallbackNext = UpdateHistory.nextAction(err);
       if (!fallbackNext.isEmpty()) {
@@ -10962,24 +10998,44 @@ public final class MainActivity extends Activity {
     diagBtn.setContentDescription("업데이트 확인 기록과 오류 사유·소요 시간을 클립보드에 복사");
     Button shareBtn = Views.button(histActions, "진단 공유", this::shareUpdateDiagnostics);
     shareBtn.setContentDescription("업데이트 확인 기록과 오류 사유·소요 시간을 다른 앱으로 공유");
+    // v0.6.3 후보 1: 확인·다운로드 기록을 한 화면에 모은 [기록 요약] — 다이얼로그에서 [복사]·[공유].
+    if (!checkHistory.isEmpty() || !dlHistory.isEmpty()) {
+      Button summaryBtn = Views.button(histActions, "기록 요약", this::showUpdateSummaryDialog);
+      summaryBtn.setContentDescription("확인·다운로드 기록 요약을 보고 복사하거나 공유");
+    }
 
-    // v0.6.1: 받아 둔 대기 APK 정보(이름·용량·SHA-256)를 다운로드 기록 상세에 붙이고 [파일 지우기]를 제공한다.
-    // 대기 APK 검증(pendingApk)은 카드 그리기에서 여기서 한 번만 불러 아래 받아 둔 업데이트 블록과 같은 값을 쓴다.
-    final String pendingApkNow = UpdateCenter.pendingApk(this);
-    final long pendingSizeNow = pendingApkNow.isEmpty() ? 0L : UpdateCenter.pendingSizeBytes(this, pendingApkNow);
-    final String pendingShaNow = pendingApkNow.isEmpty() ? "" : UpdateCenter.verifiedPendingSha(this);
-
-    // v0.5.9 (PadCTS v1.3.14 · PadFont v1.3.11 패리티): 최근 다운로드 결과 3건(성공·취소·실패 — 시각·파일·사유).
-    // 확인 기록과 별개로 남으며, 같은 줄이 [진단 복사]·[진단 공유] 본문에도 들어간다. [다운로드 기록 지우기]는
-    // 확인 기록·받아 둔 업데이트를 건드리지 않는다.
-    List<DownloadHistory.Record> dlHistory = UpdateCenter.downloadHistory(this);
-    if (!dlHistory.isEmpty()) {
-      Views.caption(card, "다운로드 기록 (최근 " + dlHistory.size() + "건)");
+    if (!recordsCompressed && !dlHistory.isEmpty()) {
+      // v0.6.3: 다운로드 기록에도 전체/성공/실패 필터 칩 + 건수 배지(확인 기록 패리티).
+      final String dlFilter = DownloadHistory.normalizeFilter(downloadHistoryFilter);
+      LinearLayout dlFilterRow = horizontal();
+      for (int i = 0; i < DownloadHistory.filterCount(); i++) {
+        final String key = DownloadHistory.filterKeyAt(i);
+        final boolean active = key.equals(dlFilter);
+        TextView dlChip = choiceChip(DownloadHistory.chipLabel(key, dlHistory), active, () -> {
+          if (key.equals(downloadHistoryFilter)) return;
+          downloadHistoryFilter = key;
+          render();
+        });
+        dlChip.setSelected(active);
+        dlChip.setContentDescription(DownloadHistory.chipDesc(key, dlHistory, active));
+        dlFilterRow.addView(dlChip);
+      }
+      card.addView(dlFilterRow);
+      List<DownloadHistory.Record> shownDl = DownloadHistory.filter(dlHistory, dlFilter);
+      if (DownloadHistory.FILTER_ALL.equals(dlFilter)) {
+        Views.caption(card, "다운로드 기록 (최근 " + dlHistory.size() + "건)");
+      } else {
+        Views.caption(card, "다운로드 기록 · " + DownloadHistory.filterLabel(dlFilter) + " " + shownDl.size()
+            + "건 / 전체 " + dlHistory.size() + "건");
+      }
       // v0.6.1 (PadCTS v1.3.16 패리티): 최근 3건 성공률·평균 소요 ms 한 줄.
       String dlStats = DownloadHistory.statsLine(dlHistory);
       if (!dlStats.isEmpty()) Views.caption(card, dlStats);
       final boolean dlHasPending = !pendingApkNow.isEmpty();
-      for (DownloadHistory.Record dlRec : dlHistory) {
+      if (shownDl.isEmpty()) {
+        Views.caption(card, "• " + DownloadHistory.filterLabel(dlFilter) + " 기록이 없습니다");
+      }
+      for (DownloadHistory.Record dlRec : shownDl) {
         TextView dlRow = Views.caption(card, "• " + DownloadHistory.line(dlRec, formatCheckTime(dlRec.atMs)));
         // v0.6.0 (SmoothOS v0.5.4 패리티): 실패·취소 줄만 탭(48dp·TalkBack)해 시각·결과·파일·정제된 사유
         // 전문·분류별 다음 행동을 다이얼로그로 보고 [다시 받기]로 바로 재시도한다. 성공 줄은 캡션 그대로.
@@ -10991,11 +11047,18 @@ public final class MainActivity extends Activity {
           Views.historyTap(dlRow, DownloadHistory.rowA11y(dlRec, dlTime, dlHasPending),
               () -> showDownloadDetail(dlDetailRec, pendingApkNow),
               () -> copyDownloadDetail(DownloadHistory.detailMessage(dlDetailRec, dlTime, pendingApkNow,
-                  pendingSizeNow, pendingShaNow)));
+                  pendingSizeNow, pendingShaNow, pendingFpNow, pendingSignerNow)));
         }
       }
       Button clearDlBtn = Views.button(Views.actions(card), "다운로드 기록 지우기", this::clearDownloadHistory);
       clearDlBtn.setContentDescription("다운로드 기록 " + dlHistory.size() + "건 지우기");
+      if (recordsCompressible && recordsExpanded) {
+        Button recordsToggleBottom = Views.button(Views.actions(card), UpdateHistory.recordsToggleLabel(true), () -> {
+          uiPrefsHist.edit().putBoolean(recordsKey, false).apply();
+          render();
+        });
+        recordsToggleBottom.setContentDescription(UpdateHistory.recordsToggleA11y(checkHistory, dlHistory, true));
+      }
     }
 
     // v0.4.6 (PadCTS v1.3.0·NextStop v0.1.22 교차 패치): 최신 릴리스 노트 한 줄 요약과 APK 자산 크기
@@ -11201,21 +11264,61 @@ public final class MainActivity extends Activity {
   private void showDownloadDetail(final DownloadHistory.Record rec, final String pendingName) {
     if (rec == null || !alive()) return;
     final String pending = pendingName == null ? "" : pendingName;
+    // v0.6.3: 대기 APK 서명 키 지문·일치 상태도 본문에 붙인다(v0.6.3 후보 3 — 설치 전 키 일치를 한눈에).
     final String msg = DownloadHistory.detailMessage(rec, formatCheckTime(rec.atMs), pending,
         pending.isEmpty() ? 0L : UpdateCenter.pendingSizeBytes(this, pending),
-        pending.isEmpty() ? "" : UpdateCenter.verifiedPendingSha(this));
+        pending.isEmpty() ? "" : UpdateCenter.verifiedPendingSha(this),
+        pending.isEmpty() ? "" : UpdateCenter.pendingSignerFingerprint(this, pending),
+        pending.isEmpty() ? UpdateCenter.SIGNER_UNKNOWN : UpdateCenter.signerState(this, pending));
     final Runnable copyDetail = () -> copyDownloadDetail(msg);
     if (DownloadHistory.tappable(rec)) {
       // 실패·취소: [복사] · [닫기] · [다시 받기] 3버튼 열
       showGlassDialog(DownloadHistory.detailTitle(rec), msg, "다시 받기", "닫기",
           this::retryUpdateDownload, null, true, "복사", copyDetail);
     } else if (!pending.isEmpty()) {
-      // 성공 + 대기 APK: [복사] · [닫기] · [파일 지우기] 3버튼 열
+      // 성공 + 대기 APK: [복사] · [닫기] · [파일 지우기] 3버튼 열(v0.6.3: 누르면 확인 창을 먼저 연다)
       showGlassDialog(DownloadHistory.detailTitle(rec), msg, "파일 지우기", "닫기",
-          this::deletePendingApkFromDetail, null, true, "복사", copyDetail);
+          this::confirmDeletePendingApkFromDetail, null, true, "복사", copyDetail);
     } else {
       showGlassDialog(DownloadHistory.detailTitle(rec), msg, "확인", null, null, null, false);
     }
+  }
+
+  /**
+   * v0.6.3 후보 1: [기록 요약] — 확인 기록·다운로드 기록을 한 알림창에 모아 최근 성공률·평균 소요 ms·
+   * 최신 실패 분류를 보여 주고 [복사]·[공유]를 제공한다. 본문은 UpdateHistory 한 곳에서 만든다.
+   */
+  private void showUpdateSummaryDialog() {
+    if (!alive()) return;
+    final String body = UpdateHistory.summaryDialogBody(
+        UpdateCenter.checkHistory(this), UpdateCenter.downloadHistory(this));
+    final String subject = UpdateHistory.SUMMARY_SHARE_SUBJECT;
+    showGlassDialog(UpdateHistory.SUMMARY_DIALOG_TITLE, body, "확인", "공유",
+        null, () -> shareText(subject, body), true, "복사", () -> {
+          boolean copied = copyToClipboard(body, "PayCal 업데이트 기록 요약");
+          toastCopied(copied, "기록 요약을 복사했습니다");
+        });
+  }
+
+  /**
+   * v0.6.3: [파일 지우기] 확인 창 — 파일 이름·십진 크기·SHA-256 앞부분을 보여 주고 [지우기]를 한 번 더
+   * 누르게 한다(오조작 방지). 상세 다이얼로그의 [파일 지우기]도 이 창을 먼저 연다.
+   */
+  private void confirmDeletePendingApkFromDetail() {
+    if (!alive()) return;
+    if (UpdateCenter.isDownloadInFlight()) {
+      toast("다운로드 중에는 받아 둔 파일을 지울 수 없습니다");
+      return;
+    }
+    String pending = UpdateCenter.pendingApk(this);
+    if (pending.isEmpty()) {
+      deletePendingApkFromDetail();
+      return;
+    }
+    String body = DownloadHistory.deleteConfirmBody(pending,
+        UpdateCenter.pendingSizeBytes(this, pending), UpdateCenter.verifiedPendingSha(this));
+    showGlassDialog(DownloadHistory.DELETE_CONFIRM_TITLE, body, "지우기", "취소",
+        this::deletePendingApkFromDetail, null, false);
   }
 
   /** v0.6.1: 상세 다이얼로그의 [복사]·롱프레스가 함께 쓰는 복사 — 빈 본문은 복사하지 않고 안내한다. */
@@ -11246,10 +11349,28 @@ public final class MainActivity extends Activity {
   }
 
   /**
-   * v0.6.2 (PadCTS v1.3.17 parity): 대기 APK 블록의 [파일 지우기] — 받아 둔 파일과 pending 기록을 지우고
-   * SHA-256 접이식·설치 요약 상태를 함께 정리한 뒤 카드를 다시 그린다(다운로드 중에는 지우지 않는다).
+   * v0.6.2 (PadCTS v1.3.17 parity): 대기 APK 블록의 [파일 지우기] — v0.6.3부터 바로 지우지 않고
+   * 확인 창(파일명·십진 크기·SHA-256 앞부분)을 먼저 띄워 [지우기]를 한 번 더 누르게 한다.
    */
   private void deletePendingApkFromCard() {
+    if (!alive()) return;
+    if (UpdateCenter.isDownloadInFlight()) {
+      toast("다운로드 중에는 받아 둔 파일을 지울 수 없습니다");
+      return;
+    }
+    String pending = UpdateCenter.pendingApk(this);
+    if (pending.isEmpty()) {
+      performDeletePendingApk();
+      return;
+    }
+    String body = DownloadHistory.deleteConfirmBody(pending,
+        UpdateCenter.pendingSizeBytes(this, pending), UpdateCenter.verifiedPendingSha(this));
+    showGlassDialog(DownloadHistory.DELETE_CONFIRM_TITLE, body, "지우기", "취소",
+        this::performDeletePendingApk, null, false);
+  }
+
+  /** v0.6.3: 대기 APK 블록 확인 창의 [지우기] — 받아 둔 파일과 pending 기록을 지우고 정리한 뒤 다시 그린다. */
+  private void performDeletePendingApk() {
     if (!alive()) return;
     if (UpdateCenter.isDownloadInFlight()) {
       toast("다운로드 중에는 받아 둔 파일을 지울 수 없습니다");
@@ -11349,9 +11470,11 @@ public final class MainActivity extends Activity {
     render();
   }
 
-  /** v0.5.9: 최근 다운로드 기록 3건만 지운다(받아 둔 업데이트·확인 기록·취소 ms는 그대로). */
+  /** v0.5.9: 최근 다운로드 기록 3건만 지운다(받아 둔 업데이트·확인 기록·취소 ms는 그대로).
+   * v0.6.3: 기록이 비면 다운로드 필터 칩도 사라지므로 필터를 전체로 되돌린다. */
   private void clearDownloadHistory() {
     UpdateCenter.clearDownloadHistory(this);
+    downloadHistoryFilter = DownloadHistory.FILTER_ALL;
     toast("다운로드 기록을 지웠습니다");
     render();
   }
@@ -11675,9 +11798,11 @@ public final class MainActivity extends Activity {
           ? "SHA-256 검증 실패 — 설치하지 않았습니다"
           : "update_digest_failed".equals(reasonKey)
               ? "업데이트 중단 — API 다이제스트와 체크섬 파일이 서로 달라 설치하지 않았습니다"
-              : AppUpdater.isSpaceFailure(detail)
-                  ? "저장 공간이 부족합니다 — 불필요한 파일을 정리한 뒤 다시 시도하세요"
-                  : "다운로드 실패: " + updateErrorText(detail);
+              : "update_sha_asset_failed".equals(reasonKey)
+                  ? "업데이트 중단 — 체크섬 파일(.sha256) 내용이 손상돼 설치하지 않았습니다"
+                  : AppUpdater.isSpaceFailure(detail)
+                      ? "저장 공간이 부족합니다 — 불필요한 파일을 정리한 뒤 다시 시도하세요"
+                      : "다운로드 실패: " + updateErrorText(detail);
       updateNoticeError = true;
       render();
       return;

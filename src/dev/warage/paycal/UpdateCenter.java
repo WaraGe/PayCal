@@ -146,6 +146,11 @@ final class UpdateCenter {
   private static final Object CANCEL_LOCK = new Object();
   /** v0.6.1: 다운로드 기록 읽기-수정-쓰기와 clearDownloadHistory가 함께 쓰는 잠금 — 지우기가 동시 append로 되살아나지 않는다. */
   private static final Object DOWNLOAD_HISTORY_LOCK = new Object();
+  /**
+   * v0.6.3 (SmoothOS v0.5.7 parity): 대기 APK의 SHA-256 검증 결과 캐시 — 카드를 다시 그릴 때마다
+   * 10 MB 파일을 다시 해시하지 않는다(경로·크기·수정 시각이 그대로면 기억한 결과를 재사용).
+   */
+  private static final AppUpdater.ShaMatchCache pendingShaCache = new AppUpdater.ShaMatchCache();
 
   private static final SingleFlight<CheckCallback> CHECK = new SingleFlight<>();
   /** True when the in-flight check came from a screen that showed the busy state (manual). */
@@ -438,7 +443,8 @@ final class UpdateCenter {
   static PendingMeta pendingMeta(Context c, String fileName) {
     if (fileName == null || !UpdateProvider.isSafeName(fileName)) return null;
     File f = new File(UpdateProvider.updatesDir(c), fileName);
-    if (!f.isFile()) return null;
+    // v0.6.3: 링크·특수 파일은 PackageManager에 넘기지 않는다(NOFOLLOW 속성 확인).
+    if (!AppUpdater.isRegularNoFollow(f)) return null;
     long size = f.length();
     int minSdk = 0;
     long code = 0L;
@@ -603,6 +609,8 @@ final class UpdateCenter {
         prefs(c).edit().remove(KEY_PENDING_APK).remove(KEY_PENDING_SHA).apply();
       } catch (RuntimeException ignored) {
       }
+      // v0.6.3: 남아 있던 대기 기록을 지운 뒤에는 SHA 캐시도 비운다.
+      pendingShaCache.clear();
       // v0.0.8: 설치한 버전의 APK·안전하지 않은 이름·사라진 파일 → 남은 오래된 APK·.part도 정리한다.
       cleanupStaleApks(c);
       return "";
@@ -614,9 +622,10 @@ final class UpdateCenter {
       // v0.0.8: 기록된 SHA가 없거나 64자 hex가 아니면 검증할 수 없는 APK다 — 설치 안내에 쓰지 않고 지운다.
       String sha = str(c, KEY_PENDING_SHA, "");
       File pending = new File(UpdateProvider.updatesDir(c), name);
-      if (!AppUpdater.isSha256Hex(sha) || !AppUpdater.fileMatchesSha256(pending, sha)) {
+      if (!AppUpdater.isSha256Hex(sha) || !pendingShaCache.matches(pending, sha)) {
         //noinspection ResultOfMethodCallIgnored
         pending.delete();
+        pendingShaCache.clear();
         try {
           prefs(c).edit().remove(KEY_PENDING_APK).remove(KEY_PENDING_SHA).apply();
         } catch (RuntimeException ignored) {
@@ -664,7 +673,8 @@ final class UpdateCenter {
     if (c == null || !UpdateProvider.isSafeName(fileName)) return 0L;
     try {
       File f = new File(UpdateProvider.updatesDir(c), fileName);
-      if (java.nio.file.Files.isSymbolicLink(f.toPath()) || !f.isFile()) return 0L;
+      // v0.6.3: 심볼릭 링크·특수 파일은 크기를 읽지 않는다(NOFOLLOW 속성 확인).
+      if (java.nio.file.Files.isSymbolicLink(f.toPath()) || !AppUpdater.isRegularNoFollow(f)) return 0L;
       return Math.max(0L, f.length());
     } catch (RuntimeException e) {
       return 0L;
@@ -695,6 +705,7 @@ final class UpdateCenter {
         prefs(c).edit().remove(KEY_PENDING_APK).remove(KEY_PENDING_SHA).apply();
       } catch (RuntimeException ignored) {
       }
+      pendingShaCache.clear();
       cleanupStaleApks(c);
       return gone;
     } catch (RuntimeException e) {
@@ -985,12 +996,16 @@ final class UpdateCenter {
                 // so the .sha256 asset is its only source.
                 String apiDigest = AppUpdater.expectedSha(apk, null);
                 String shaFileText = null;
+                // v0.6.3 (SmoothOS v0.5.7 parity): .sha256 자산을 받았는데 내용 자체가 손상된 경우의 원인
+                // (len65·name·two·empty·format) — 받지 못한 경우(shaFileText null)와 구분한다.
+                String shaAssetCause = "";
                 AppUpdater.Asset shaAsset = AppUpdater.pickShaAsset(release, apk);
                 if (shaAsset != null && !shaAsset.url.isEmpty()) {
                   byte[] shaBytes = AppUpdater.downloadBytes(shaAsset.url);
                   if (shaBytes != null) {
                     shaFileText =
                         new String(shaBytes, java.nio.charset.Charset.forName("UTF-8"));
+                    shaAssetCause = AppUpdater.parseSha256Asset(shaFileText).cause;
                   }
                 }
                 String expected = AppUpdater.reconcileSha(apiDigest, shaFileText);
@@ -1004,6 +1019,11 @@ final class UpdateCenter {
                     detail = "digest-disagree";
                     shaExpected = fromApi;
                     shaActual = fromFile;
+                  } else if (fromApi == null && !shaAssetCause.isEmpty()) {
+                    // v0.6.3 (SmoothOS v0.5.7 parity): API 다이제스트가 없어 .sha256 자산이 유일한 출처인데 그 파일
+                    // 내용이 손상됐다 — 체크섬 파일 손상으로 따로 기록해 파일 SHA 불일치와 구분한다.
+                    reasonKey = "update_sha_asset_failed";
+                    detail = AppUpdater.SHA_ASSET_TOKEN + ":" + shaAssetCause;
                   } else {
                     reasonKey = "update_sha_failed";
                     detail = "no usable SHA-256";
@@ -1061,6 +1081,8 @@ final class UpdateCenter {
                     ok = true;
                     outFile = fileName;
                     sha = expected;
+                    // v0.6.3: 새 대기 APK를 저장했으니 해시 캐시를 비운다.
+                    pendingShaCache.clear();
                   }
                 }
               }
@@ -1162,7 +1184,8 @@ final class UpdateCenter {
   static int signerState(Context c, String fileName) {
     if (!UpdateProvider.isSafeName(fileName)) return SIGNER_UNKNOWN;
     File f = new File(UpdateProvider.updatesDir(c), fileName);
-    if (!f.isFile()) return SIGNER_UNKNOWN;
+    // v0.6.3: 심볼릭 링크·특수 파일은 서명을 비교하지 않는다.
+    if (!AppUpdater.isRegularNoFollow(f)) return SIGNER_UNKNOWN;
     String[] installed = installedSignerDigests(c);
     String[] apk = archiveSignerDigests(c, f);
     if (installed == null || apk == null) return SIGNER_UNKNOWN;
@@ -1260,7 +1283,8 @@ final class UpdateCenter {
   static String pendingSignerFingerprint(Context c, String fileName) {
     if (!UpdateProvider.isSafeName(fileName)) return "";
     File f = new File(UpdateProvider.updatesDir(c), fileName);
-    if (!f.isFile()) return "";
+    // v0.6.3: 링크는 지문을 읽지 않는다.
+    if (!AppUpdater.isRegularNoFollow(f)) return "";
     try {
       PackageManager pm = c.getPackageManager();
       PackageInfo info =

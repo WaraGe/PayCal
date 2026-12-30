@@ -40,11 +40,16 @@ public final class PaydayCountdown {
     return forPayDay(w.id, w.name, w.payDay, today);
   }
 
-  /** 급여일이 설정된 근무지들 중 오늘 기준 가장 가까운 다음 지급일. 없으면 null. */
+  /**
+   * 급여일이 설정된 근무지들 중 오늘 기준 가장 가까운 다음 지급일. 없으면 null.
+   * v0.6.3: 보관(아카이브)한 옛 근무지는 건너뛴다 — 그만둔 일터의 급여일이 다음 급여일 D-day로
+   * 보이지 않게 한다(보관된 근무지가 더 가깝다는 이유로 활성 근무지를 가릴 수 있었음).
+   */
   public static PaydayCountdown nearest(List<Workplace> workplaces, LocalDate today) {
     if (workplaces == null || today == null) return null;
     PaydayCountdown best = null;
     for (Workplace w : workplaces) {
+      if (w == null || w.archived) continue;
       PaydayCountdown c = forWorkplace(w, today);
       if (c == null) continue;
       if (best == null || c.daysUntil < best.daysUntil) best = c;

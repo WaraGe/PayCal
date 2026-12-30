@@ -1,5 +1,49 @@
 # PayCal — Changelog
 
+## v0.6.3 — 2026-12-30
+
+`versionCode 63`. **`.sha256` 자산 자체 손상 원인 세분화 + 기록 3건 이상 압축 표시 + 다운로드 필터 칩·[기록 요약] + `[파일 지우기]` 확인 창 + 성공 상세 서명 키 요약 + 대기 APK SHA-256 캐시·NOFOLLOW 가드 강화 + 심층 감사 수정** — 발행된 `.sha256` 체크섬 파일 내용이 손상됐을 때 원인(65자 해시·파일 이름 안 해시·서로 다른 해시 2개·빈 파일·형식 오류)을 구분해 `체크섬 파일 손상 · 원인: …` 라벨·`NEXT_SHA_ASSET`으로 보여 주고 파일 SHA-256 불일치·API 다이제스트 불일치와 나눕니다. 확인 기록과 다운로드 기록이 둘 다 3건 이상이면 카드의 기록 영역을 `확인 N건(성공률 P%) · 다운로드 N건(성공률 P%)` 한 줄로 접어 `[기록 펼치기]`/`[기록 접기]`(open.update_records)로 엽니다. 다운로드 기록에는 전체/성공/실패 필터 칩과 건수 배지, `[기록 요약]` 다이얼로그([복사]·[공유])가 생겼고, `[파일 지우기]`는 파일명·십진 크기·SHA-256 앞부분을 확인 창으로 한 번 더 묻습니다. 성공 기록 상세에는 대기 APK 서명 키 요약이 붙고, 대기 APK SHA-256 검증은 경로·크기·수정 시각 키로 캐시합니다. 심층 감사로 보관 근무지의 급여일이 D-day로 보이던 문제, 다운로드 기록 지우기 뒤 남은 필터, 대기 파일 메타·서명 경로의 심볼릭 링크 추적을 고쳤습니다. 새 권한 0개(권한 2개 유지)·단색 `#FFFFFF`/`#000000` 배경·선명한 크리스탈 유리 하단바·아이콘 5종·서명키(v3 전용)는 그대로입니다.
+
+### 1. `.sha256` 자산 자체 손상 원인 세분화 (SmoothOS v0.5.7 패리티)
+
+- **`AppUpdater.parseSha256Asset` → `ShaAsset { digest, cause }`** — `len65`·`name`·`two`·`empty`·`format` 원인을 고정 순서로 판정(`ASSET_*`·`SHA_ASSET_TOKEN`), `parseSha256Text`는 digest만 돌려줍니다.
+- **`UpdateCenter.downloadAndVerify`** — API 다이제스트가 없고 `.sha256` 자산이 손상됐으면 `reasonKey="update_sha_asset_failed"`, `detail="sha-asset:<원인>"`. `MainActivity.handleUpdateDownloadResult` 안내 분기 추가.
+- **`DownloadHistory`** — `shaAssetCause`·`isShaAssetCorrupt`·`shaAssetCauseLabel`·`shaAssetSummaryLine` = `체크섬 파일 손상 · 원인: 65자 해시`(라벨 `체크섬 파일 손상`, 결과/제목/사유/`NEXT_SHA_ASSET`, `failureShortLabel`·`failureLabel`·`newestFailureLabel`). 테스트: `v063Audit`.
+
+### 2. 기록 3건 이상 압축 표시 (PadGuard v0.3.9 패리티)
+
+- **`UpdateHistory.recordsCompressible`·`recordsSummary`·`recordsToggleLabel`·`recordsToggleA11y`** — `확인 N건(성공률 P%) · 다운로드 N건(성공률 P%)`, `기록 펼치기`/`기록 접기`, `AccordionPrefs.KEYS`에 `update_records` 추가.
+- **`MainActivity.buildUpdateCard`** — 압축 시 두 기록 블록을 접고 요약·[기록 펼치기]만, 펼치면 [기록 접기]. `[기록 지우기]`·`[진단 복사]`·`[진단 공유]`·마지막 확인 실패 다음 행동은 유지. 테스트: `v063Audit`.
+
+### 3. 다운로드 기록 필터 칩 + `[기록 요약]` 다이얼로그
+
+- **`DownloadHistory` 필터** — `FILTER_ALL/OK/FAIL`, `filterCount`·`filterKeyAt`·`normalizeFilter`·`filterLabel`·`filter`·`countFilter`·`chipLabel`(`전체 3`·`성공 1`·`실패 2`)·`chipDesc`·`validCount`.
+- **`MainActivity`** — 다운로드 기록 필터 칩·건수 배지, `downloadHistoryFilter` 저장·복원, `clearDownloadHistory`가 `전체`로 리셋, `[기록 요약]` 버튼 → `showUpdateSummaryDialog`(`UpdateHistory.summaryDialogBody`·`SUMMARY_DIALOG_TITLE`·`SUMMARY_SHARE_SUBJECT`, `showGlassDialog` [복사]·[공유]·[확인]). 테스트: `v063Audit`.
+
+### 4. `[파일 지우기]` 확인 창 + 성공 상세 서명 키 요약
+
+- **`DownloadHistory.deleteConfirmBody`·`DELETE_CONFIRM_TITLE`** — 파일명·십진 크기·SHA-256 앞 12자 확인 창. `deletePendingApkFromCard`·`confirmDeletePendingApkFromDetail` → `[지우기]` 뒤 `performDeletePendingApk`·`deletePendingApkFromDetail`.
+- **`DownloadHistory.signerLine`·`detailMessage` 7인자** — `대기 APK 서명 키 · ace365e5…a06470 · 서명 일치`(v0.6.3 후보 3), 카드 롱프레스 복사·`showDownloadDetail`이 같은 본문 사용. 테스트: `v063Audit`.
+
+### 5. 대기 APK SHA-256 캐시·NOFOLLOW 가드 강화 (PadGuard v0.3.9 · PadFont v1.3.15)
+
+- **`AppUpdater.ShaMatchCache`** — 경로·크기·수정 시각·기대 해시 키 캐시(`hits`/`misses`/`clear`/`cacheKey`), `UpdateCenter.pendingShaCache`가 `pendingApk`에 사용하고 다운로드 성공·PENDING_CLEAR·`deletePendingApk`에서 비웁니다.
+- **NOFOLLOW** — `AppUpdater.fileSha256Hex`·`fileMatchesSha256`이 `isRegularNoFollow` 확인(열기 전·후), `UpdateCenter.pendingSizeBytes`·`pendingMeta`·`signerState`·`pendingSignerFingerprint`와 `UpdateProvider.resolveApk`도 링크·특수 파일 거부. 테스트: `v063Audit`.
+
+### 6. 심층 감사 — 발견·수정한 실제 버그
+
+1. **보관한 옛 근무지의 급여일이 다음 급여일 D-day로 보이던 문제** (`PaydayCountdown.nearest`): `archived` 근무지를 건너뛰지 않아 그만둔 일터의 급여일이 위젯·급여 탭 D-day로 보였습니다 → `archived` 건너뛰기. 테스트: `v063Audit`.
+2. **다운로드 기록을 지운 뒤 이전 필터가 남아 새 기록을 가리던 문제** (`MainActivity.clearDownloadHistory`): 지우기와 함께 `downloadHistoryFilter = DownloadHistory.FILTER_ALL`. 테스트: `v063Audit`.
+3. **대기 파일 메타·서명 확인 경로가 심볼릭 링크를 따라가던 문제** (`UpdateCenter.pendingSizeBytes`·`pendingMeta`·`signerState`·`pendingSignerFingerprint`, `UpdateProvider.resolveApk`): `File.isFile()`·PackageManager 경로가 링크를 따라갔습니다 → `isRegularNoFollow` 가드. 테스트: `v063Audit`.
+4. **대기 APK SHA-256을 카드 그리기마다 다시 해시하던 비용** (`UpdateCenter.pendingApk`): `ShaMatchCache`로 재사용. 테스트: `v063Audit`.
+5. **`.sha256` 자산 손상이 'SHA 없음'·파일 불일치와 구분되지 않던 문제** (`UpdateCenter.downloadAndVerify`·`DownloadHistory`): `sha-asset:<원인>`·`체크섬 파일 손상` 라벨 분리. 테스트: `v063Audit`.
+
+### 7. 저장·검증
+
+- JVM 단위 테스트: 기존 3,396 유지 + `v063Audit` 22개 회귀 추가 — **3,418/3,418 PASS**.
+- 매니페스트 `versionCode 63` / `versionName 0.6.3`, `AppUpdater.USER_AGENT` `PayCal/0.6.3`, `AppFacts.FEATURE_SUMMARY`, `docs/SOURCES.md` 60절, 6개 언어 README v0.6.3, `docs/releases/v0.6.3.md`.
+- 릴리스 자산 `PayCal-0.6.3.apk` **10,007,943 bytes = 10.01 MB** · `.sha256` 83 B · SHA-256 `60aabd205b5e6fd42f7f1052ec1f96023f0b542a94ce86415eed8f9b985b4559` — GitHub Releases `Latest`, `/workspace/downloads/PayCal-0.6.3.apk`·`.sha256`, `sha256sum -c` OK, 실제 GitHub 302 `Location` 라이브 검증. 기존 키 v3-only(`ace365e5…6470`)·zipalign -c 4 OK·권한 2개.
+
 ## v0.6.2 — 2026-12-30
 
 `versionCode 62`. **대기 APK 블록 [파일 지우기] + 평균 속도 기반 남은 시간(`남은 시간 약 N초`) + 교차 패치(SmoothOS v0.5.6·PadCTS v1.3.17·PadGuard v0.3.8 — `API 다이제스트 … · 체크섬 …` 라벨 분리, chunked 십진 `KB`/`MB` 수신 크기, TalkBack 진행 낭독 버킷(10%·1 MB), `DownloadHistory.wholeElapsed` 정수 리터럴 검증·빈 시각 줄 차단) + 심층 감사 수정** — 받아 둔 업데이트 블록에서 바로 **[파일 지우기]**로 대기 APK를 정리하고 SHA-256 접이식·설치 요약 상태(`update_sha_open`·`update_sha_apk`)를 함께 지웁니다. 다운로드 진행 줄에는 단조 시계로 잰 평균 속도 기반 `남은 시간 약 N초`가 붙고(전체 크기를 알 때만·재시도/크기 모름 중 생략·360dp 1줄 예산), Content-Length 없는 chunked 응답은 `0%` 대신 받은 크기를 십진 `KB`/`MB`로 보여 주며 TalkBack은 10%·1 MB 버킷이 바뀔 때만 읽습니다. API 다이제스트와 `.sha256` 체크섬 파일이 서로 다른 실패는 `API 다이제스트 … · 체크섬 …` 라벨·`API 다이제스트 불일치` 제목/다음 행동으로 파일 SHA-256 불일치(`SHA 기대 … · 실제 …`)와 구분합니다. `DownloadHistory.wholeElapsed`는 JSON 정수 리터럴만 인정해 `1e3`·`1.9`를 거부하고 빈 시각 줄을 차단합니다. 카드 한 번 그리기에 10 MB 대기 APK를 3번 해시하던 것을 `verifiedPendingSha` 재사용으로 한 번으로 줄였습니다. 새 권한 0개(권한 2개 유지)·단색 `#FFFFFF`/`#000000` 배경·선명한 크리스탈 유리 하단바·아이콘 5종·서명키(v3 전용)는 그대로입니다.

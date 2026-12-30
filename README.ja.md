@@ -8,7 +8,11 @@
 
 カレンダーに勤務時間を記録し、韓国での給与・手当・控除額・手取りの目安を勤務先ごとに確認できます。
 
-現在のバージョン：**v0.6.2**（`versionCode 62`）
+現在のバージョン：**v0.6.3**（`versionCode 63`）
+
+**v0.6.3 の新機能**：`.sha256` チェックサム資産そのものが壊れているとき、原因（65桁ハッシュ・ファイル名内のハッシュ・異なるハッシュ2つ・空ファイル・形式エラー）を区別し、独立した **`체크섬 파일 손상 · 원인: …`** ラベルで示します。確認履歴とダウンロード履歴がどちらも3件以上になると、**`확인 N건(성공률 P%) · 다운로드 N건(성공률 P%)`** の1行に折りたたみ、**[기록 펼치기]** で開けます。ダウンロード履歴には**全体・成功・失敗のフィルターチップ**（件数バッジ付き）が加わり、**[기록 요약]** ダイアログで確認・ダウンロードの成功率、平均所要 ms、最新の失敗分類をまとめて **[복사]·[공유]** できます。**[파일 지우기]** はファイル名・十進サイズ・SHA-256 先頭を確認ウィンドウで一度尋ね、成功履歴の詳細には**待機中 APK の署名キー**要約を付けます。待機中 APK の SHA-256 検証はキャッシュし（再ハッシュせず、NOFOLLOW ガードを強化）、新しい権限 0 個（権限 2 個維持）・純粋な `#FFFFFF`/`#000000` 背景はそのままです。
+
+**v0.6.3 追加**：クロスパッチ — SmoothOS v0.5.7・PadFont v1.3.15・PadGuard v0.3.9 のチェックサムファイル破損ラベル、記録3件の折りたたみ表示、待機中 APK の SHA-256 キャッシュを反映しました。監査修正 — アーカイブした旧勤務先の給与日が次の給与日 D-day として表示される問題、ダウンロード履歴を消した後に前のフィルターが残って新しい記録を隠す問題、待機ファイルのメタデータ・署名読み取り経路のシンボリックリンクガード漏れを修正しました。
 
 **v0.6.2 の新機能**：待機中の更新ブロックに **[파일 지우기]**（ファイルを削除）ボタンが加わり、待機 APK をその場で整理して SHA-256 の折りたたみ・インストール要約の状態も一緒に消します。更新のダウンロード中は進行行に平均速度から計算した **`남은 시간 약 N초`**（残り約 N 秒）が付きます（単調時計、合計サイズが分かるときのみ、再試行中は省略）。Content-Length のない chunked 応答は `0%` ではなく受信済みサイズを十進 `KB`/`MB` で表示し、TalkBack は 10%・1 MB のバケットが変わったときだけ読み上げます。API ダイジェストと `.sha256` チェックサムファイルが異なる失敗は **`API 다이제스트 … · 체크섬 …`** ラベルと `API 다이제스트 불일치` の案内で、ファイルの SHA-256 不一致（`SHA 기대 … · 실제 …`）と区別します。新規権限0個（権限2個維持）・単色 `#FFFFFF`/`#000000` 背景・鮮明なクリスタルガラス下部バーはそのままです。
 
@@ -42,8 +46,8 @@
 
 <div align="left">
 
-- リリース：<https://github.com/WaraGe/PayCal/releases/latest> — `PayCal-0.6.2.apk` と `PayCal-0.6.2.apk.sha256`
-- リリースノート：[docs/releases/v0.6.2.md](docs/releases/v0.6.2.md)
+- リリース：<https://github.com/WaraGe/PayCal/releases/latest> — `PayCal-0.6.3.apk` と `PayCal-0.6.3.apk.sha256`
+- リリースノート：[docs/releases/v0.6.3.md](docs/releases/v0.6.3.md)
 - インストール前に SHA-256 を確認してください。署名：APK Signature Scheme v3 のみ（minSdk 28）。
 
 </div>
@@ -133,7 +137,7 @@ set -a; . /workspace/paycal-keystore/keystore.env; set +a
 apksigner sign --ks "$PAYCAL_KEYSTORE" --ks-type JKS --ks-key-alias "$PAYCAL_KEY_ALIAS" \
   --ks-pass env:PAYCAL_STORE_PASS --key-pass env:PAYCAL_KEY_PASS \
   --v1-signing-enabled false --v2-signing-enabled false --v3-signing-enabled true \
-  --min-sdk-version 28 --out PayCal-0.6.2.apk paycal-unsigned.apk
+  --min-sdk-version 28 --out PayCal-0.6.3.apk paycal-unsigned.apk
 ```
 
 </div>
