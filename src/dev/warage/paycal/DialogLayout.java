@@ -100,6 +100,18 @@ public final class DialogLayout {
     return Math.max(Math.max(0, minScrollPx), budget - chrome);
   }
 
+  /**
+   * v0.6.7 (NextStop v0.1.39 패리티): 다이얼로그 상자의 실제 높이 상한(px). 버튼이 6개 이상 세로로 쌓인
+   * [기록 요약]처럼 고정 영역 + 최소 스크롤 높이가 85% 예산을 넘으면 예산에서 상자를 자르면 하단 버튼이
+   * 화면 밖으로 밀린다 — 그때만 고정 영역 + 스크롤 상한까지 늘려 버튼을 지킨다. 내용이 짧으면 AT_MOST라
+   * 상자는 자연 높이까지만 커진다.
+   */
+  public static int boxCapPx(int measureCapPx, int chromePx, int scrollMaxPx) {
+    long need = (long) Math.max(0, chromePx) + Math.max(0, scrollMaxPx);
+    long cap = Math.max(0, measureCapPx);
+    return (int) Math.min(Integer.MAX_VALUE, Math.max(cap, need));
+  }
+
   /** CappedScrollView가 실제로 차지하는 높이(px) — 내용과 상한 중 작은 값. 둘 다 > 0이면 항상 > 0. */
   public static int visibleScrollPx(int contentPx, int maxHeightPx) {
     if (contentPx <= 0 || maxHeightPx <= 0) return 0;

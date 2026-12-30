@@ -1,5 +1,48 @@
 # PayCal — Changelog
 
+## v0.6.7 — 2026-12-30
+
+`versionCode 67`. **다운로드 실패 줄 `HTTP 5xx` 라벨 통일·최근 실패만 `[다시 받기]` + 확인 기록 실패 분류별 다음 행동 정리 + `[기록 요약]` 필터 상태 줄·분류 건수 필터 바로가기 + 다운로드 기록 5건 기본 접힘 `[자세히 보기]` + 설치 직전 호환성 검사 `InstallArchiveCache`·`InstallCheck` + 심층 감사 수정** — 다운로드 기록의 HTTP 5xx 실패 줄이 원시 코드(`HTTP 503`) 대신 `HTTP 5xx`로 통일되고, `[다시 받기]`는 가장 최근 실패 기록의 상세에만 붙습니다(지난 실패 상세는 읽기 전용 `[복사]`·`[닫기]`, 취소 기록은 그대로). 확인 기록은 분류별 다음 행동(`categoryNextAction` — 403·5xx·시간 초과·오프라인·그 밖의 실패)이 모두 안내되고, **[기록 요약]** 본문에 선택된 필터 상태 줄(`필터 선택: HTTP 5xx 1`)과 실패 분류 건수에서 카드 필터로 바로 넘어가는 바로가기 버튼(최대 2개, `확인 · HTTP 5xx 1` / `다운로드 · HTTP 5xx 1`)이 붙습니다. 다운로드 기록이 6건 이상이면 필터 결과 기준 최신 5건만 접어 보여 주고 **`[자세히 보기]`/`[접기]`** 로 최대 10건을 펼칩니다(`open.update_dl_history`). 설치 직전 호환성 검사는 카드가 이미 읽은 한 번의 아카이브 읽기를 `InstallArchiveCache`로 공유해 패키지 불일치·다운그레이드·서명 불일치를 설치 화면 전에 설명합니다(`InstallCheck`). 감사 수정 — `[진단 공유]`가 사라진 분류 필터를 `effectiveFilter`로 넘기고, 모르는 결과 코드를 통계·접힘·최신 실패 창에서 빼며, 버튼 6개 이상 다이얼로그가 짧은 가로 화면에서 하단 버튼을 자르지 않도록 `DialogLayout.boxCapPx`를 더했습니다. 새 권한 0개(권한 2개 유지)·단색 배경·v3 전용 서명 그대로입니다.
+
+### 1. 다운로드 실패 줄 `HTTP 5xx` 라벨 통일 · 최근 실패만 `[다시 받기]` (v0.6.6 후보 3 · NextStop v0.1.38 패리티)
+
+- **`DownloadHistory.failureShortLabel(detail)`** — HTTP 500~599(`HTTP 500 / timed out` 포함)면 `HTTP 5xx`(예전에는 `HTTP 503` 원문). `HTTP 404`·`myhttp 500`은 그대로, `API 다이제스트 불일치`·`체크섬 파일 손상` 라벨은 먼저 유지. `line()`이 이 라벨을 써서 실패 줄이 `실패 · 시각 · HTTP 5xx`가 됩니다.
+- **`DownloadHistory.newestFailure(records)`·`isNewestFailure(rec, records)`·`isFailure(rec)`** — 최근 10건 창의 가장 최근 실패(성공·취소·모르는 결과 제외)만 `[다시 받기]` 대상입니다. 결과·시각·소요 ms·파일·사유·SHA 앞부분이 모두 같아야 같은 기록으로 봅니다(같은 ms의 다른 체크섬 실패 구분).
+- **`MainActivity.showDownloadDetail`** — 실패 기록은 `isNewestFailure`일 때만 `[복사]·[닫기]·[다시 받기]` 3버튼 열, 지난 실패는 `[복사]·[닫기]` 읽기 전용. 취소 기록은 사용자가 직접 멈춘 것이라 그대로 `[다시 받기]`를 둡니다.
+
+### 2. 확인 기록 실패 분류별 다음 행동 정리 · `[기록 요약]` 필터 상태 줄·분류 바로가기 (v0.6.6 후보 2)
+
+- **`UpdateHistory.categoryNextAction(category)`** — `403`→`NEXT_HTTP_403`, `5xx`→`NEXT_HTTP_5XX`, `timeout`→`NEXT_TIMEOUT`, `offline`→`NEXT_OFFLINE`, `other`→`NEXT_OTHER`. 모르는 키·기본 필터는 빈 문자열.
+- **`MainActivity.buildUpdateCard`** — 확인 기록의 `다음 행동` callout이 분류 필터면 `categoryNextAction(histFilter)`, 아니면 `inlineAction(newestFailure)`를 씁니다. 모든 실패 분류에 안내가 있고(그 밖의 실패 → `NEXT_OTHER`), 마지막 오류 fallback도 `inlineAction(err)`.
+- **`UpdateHistory.summaryDialogBody(checks, downloads, checkFilter, downloadFilter)` 4인자** — 확인·다운로드 블록의 성공률 추세 아래에 `필터 선택: …` 줄을 더합니다(2인자는 기존 그대로). **`DownloadHistory.filterStateLine(filter, records)`** — `필터 선택: 전체 3`·`필터 선택: HTTP 5xx 1`, 기록이 없으면 빈 문자열.
+- **`UpdateHistory.filterShortcutLabel`·`DownloadHistory.filterShortcutLabel`** — `확인 · HTTP 5xx 1` / `다운로드 · HTTP 5xx 1`. `showUpdateSummaryDialog`가 `effectiveFilter`로 필터 상태를 넘기고, 1건 이상 있는 실패 분류의 바로가기 버튼을 최대 2개(버튼 합계 6개를 넘지 않게) 붙입니다. 누르면 그 필터를 켜고 기록 영역을 펼쳐(`open.update_records`) 카드에서 걸러진 기록을 바로 보여 줍니다.
+
+### 3. 패리티 — 설치 직전 호환성 검사 `InstallArchiveCache`·`InstallCheck` (PadFont v1.3.19 · PadCTS v1.3.22)
+
+- **`AppUpdater.InstallArchive`·`InstallArchiveCache`** — 대기 APK 아카이브의 패키지명·서명 이력 지문(정규형)·버전 코드를 `SignerCache.cacheKey`(경로·크기·수정 시각)로 기억합니다(`matches`/`value`/`store`/`clear`, `hits`/`misses`). 링크·디렉터리·특수 파일·0바이트·null 값은 거부하고 기억한 값을 지웁니다.
+- **`UpdateCenter.readPendingArchive`** — `PackageManager.getPackageArchiveInfo(GET_SIGNING_CERTIFICATES)` 한 번의 결과로 서명 캐시·메타 캐시·설치 캐시(`pendingInstallCache`)를 함께 채웁니다. **`pendingInstallArchive(c, fileName)`** 은 캐시 적중이면 아카이브를 다시 읽지 않습니다. `installedSignerFingerprints(c)`(프로세스 캐시). 세 캐시는 `PENDING_CLEAR`·SHA 불일치 삭제·`[파일 지우기]`·다운로드 성공·링크 거부 등 7곳에서 함께 비웁니다.
+- **`InstallCheck`**(순수 Java) — `normalizeFingerprints`·`sameSigners`·`signersCoverInstalled`(v3 키 회전 계보 허용)·`isDowngrade`·`check`(패키지 불일치 · 서명 불일치 · 다운그레이드 · 확인 불가 값은 막지 않음)·`messageText`·`statusText`·`titleText`.
+- **`MainActivity.launchPendingInstall`** — 기존 서명 불일치 확인 뒤 `installCompatibility(pending)`가 아니면 카드 상태 줄(`InstallCheck.statusText`)과 `업데이트를 설치할 수 없어요` 다이얼로그로 이유를 설명하고 설치 화면을 열지 않습니다. `[그래도 설치 시도]`(강제) 경로는 그대로입니다.
+
+### 4. 패리티 — 다운로드 기록 5건 기본 접힘 + `[자세히 보기]` (PadCTS v1.3.22)
+
+- **`DownloadHistory.COLLAPSED_VISIBLE_RECORDS = 5`·`MIN_COLLAPSE_RECORDS = 6`·`PREF_KEY = "update_dl_history"`**, `collapsible(shown)`·`visibleRecords(shown, expanded)`·`toggleLabel(expanded)`(`자세히 보기`/`접기`)·`toggleA11y(shown, expanded)`(`다운로드 기록 10건 자세히 보기`).
+- **`MainActivity.buildUpdateCard`** — 필터 결과가 6건 이상이면 접힌 상태로 최신 5건만 그리고 `[자세히 보기]`/`[접기]` 토글을 둡니다. 펼침 상태는 ui prefs `open.update_dl_history`(AccordionPrefs 허용 목록에 `update_dl_history` 추가)에 기억하고, 접을 수 없게 되면 pref를 지웁니다.
+
+### 5. 발견·수정한 실제 버그
+
+1. **`[진단 공유]` 머리말이 사라진 분류 필터를 그대로 적던 문제** (`MainActivity.shareUpdateDiagnostics`): 카드는 `effectiveFilter`로 전체로 돌아갔는데 공유는 저장된 필터를 정규화만 해 넘겨 `필터 선택: HTTP 403 0`이 나갔습니다 → `effectiveFilter(updateHistoryFilter, shareHist)`. 테스트: `v067Audit` 소스 계약.
+2. **모르는 결과 코드를 통계·접힘·최신 실패 창이 세던 문제** (`DownloadHistory.validCount`·`statsLine`·`newestFailureLabel`, `UpdateHistory.recordsSummary`): `normalizeResult`가 빈 문자열인 기록을 filter·failureCount는 건너뛰는데 나머지는 세어 성공률·저장 건수·`실패 없음`·최신 실패 라벨(10건 창)이 어긋났습니다 → 같은 기준으로 건너뜀. 테스트: `v067Audit` 실동작(validCount 2 · statsLine · 10건 창 newestFailureLabel).
+3. **버튼 6개 이상 다이얼로그가 85% 예산에서 하단 버튼을 자르던 문제** (`FormDialogBox.onMeasure`): 고정 영역 + 최소 스크롤(72dp)이 85% 예산을 넘으면 상자를 예산에서 잘라 마지막 버튼이 화면 밖으로 밀렸습니다 → `DialogLayout.boxCapPx`로 그때만 고정 영역 + 스크롤 상한까지 늘림(NextStop v0.1.39 패리티). 테스트: `v067Audit` `boxCapPx(459,400,72)=472`.
+4. **`UpdateHistory.filterStateLine`의 유효 기록 수가 10건 창을 보지 않던 문제** → `validCheckCount` 사용(창 정합). 테스트: `v067Audit`.
+- 회전·테마 재구성 점검(SmoothOS v0.6.1 감사 유형): PayCal은 `render()`가 `frame.removeAllViews()`로 페이지를 매번 새로 만들어 렌더 서명 캐시가 없고(`dlRowsKey`류 0건), `render()` 시작에서 `updateBusyView`·`updateBarView`·`updateAnnounceBucket`을 초기화하며, 새 다운로드 접힘 상태는 화면 캐시가 아니라 ui prefs로 기억합니다.
+
+### 6. 저장·검증
+
+- JVM 테스트: 기존 3,493 유지 + `v067Audit` 회귀 — **3,514/3,514 PASS**.
+- 매니페스트 `versionCode 67` / `versionName 0.6.7`, `AppUpdater.USER_AGENT` `PayCal/0.6.7`, `AppFacts.FEATURE_SUMMARY`, `docs/SOURCES.md` 64절, 6개 언어 README v0.6.7, `docs/releases/v0.6.7.md`.
+- 릴리스 자산 `PayCal-0.6.7.apk` `@@APK_BYTES@@` B = `@@APK_MB@@` MB · SHA-256 `@@APK_SHA@@` — GitHub Releases `Latest`, `/workspace/downloads/PayCal-0.6.7.apk`·`.sha256`, `sha256sum -c` OK. `@@RELEASE_LINE@@`.
+
 ## v0.6.6 — 2026-12-30
 
 `versionCode 66`. **HTTP 5xx 전용 라벨·다음 행동 + 확인 기록 실패 분류 필터 칩 + 지운 기록 1회 되돌리기 + 최근 4초 창 남은 시간(`EtaWindow`) + 대기 APK 메타 캐시(`PendingMetaCache`)·아카이브 1회 읽기 공유 + 요약 다이얼로그 스크롤 상한 + 10건 창 정합 감사** — 다운로드·확인의 HTTP 5xx 실패가 `실패 · HTTP 5xx` 라벨과 `NEXT_HTTP_5XX`(잠시 뒤 다시 받기·다시 확인) 문구로 나뉘고, 확인 기록에도 **HTTP 403·HTTP 5xx·시간 초과·오프라인·그 밖의 실패** 실패 분류 필터 칩(건수 배지·`effectiveFilter`)이 생기며 **[진단 공유]** 머리말·**[기록 요약]**에 확인 기록의 실패 분류별 건수 한 줄이 붙습니다. 기록을 지우면 **한 번만 [되돌리기]**로 그대로 복원하고, 업데이트 다운로드 남은 시간은 최근 4초 구간 평균(`EtaWindow`, 멈춤 시간 반영·재시도 시 창/시계 리셋)으로 계산합니다. 대기 APK의 매니페스트 메타는 경로·크기·수정 시각 키 캐시(`PendingMetaCache`)로 기억하며 서명 캐시(`SignerCache`)와 `getPackageArchiveInfo` 한 번 읽기를 공유합니다. **[기록 요약]** 다이얼로그는 버튼 5개 이상 세로 열에서도 본문 최대 높이 제한 + 스크롤로 버튼을 밀어내지 않으며(스크롤 영역 여백도 높이 예산에 포함), 0건 분류 고아 칩·10건 창 밖 통계를 정리했습니다. 새 권한 0개(권한 2개 유지)·단색 배경·v3 전용 서명 그대로입니다.

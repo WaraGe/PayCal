@@ -8,7 +8,11 @@
 
 Record shifts on a calendar to estimate wages, allowances, deductions and take-home pay for each workplace in South Korea.
 
-Current version: **v0.6.6** (`versionCode 66`)
+Current version: **v0.6.7** (`versionCode 67`)
+
+**New in v0.6.7**: Download failure rows now show `HTTP 5xx` instead of the raw status code, and `[다시 받기]` appears only on the newest failed record (older failures stay read-only with `[복사]`·`[닫기]`; canceled records keep it). Every check failure class (HTTP 403 · HTTP 5xx · timeout · offline · other) now gets its own next-action guidance (`categoryNextAction`), and `[기록 요약]` shows the selected filter state (`필터 선택: HTTP 5xx 1`) plus up to two category shortcut buttons (`확인 · HTTP 5xx 1` / `다운로드 · HTTP 5xx 1`) that jump straight to the card filter. Download history with 6 or more entries folds to the newest 5 with `[자세히 보기]`/`[접기]` (`open.update_dl_history`). The pre-install compatibility check reuses the single archive read (`InstallArchiveCache`) and explains package mismatch · downgrade · signer mismatch before the system installer opens (`InstallCheck`).
+
+**Also in v0.6.7**: Audit fixes — the share header now reports the effective filter (`effectiveFilter`), unknown result codes no longer count toward stats/fold/newest-failure window, and dialogs with 6+ stacked buttons grow by `boxCapPx` so the bottom buttons are not clipped on short landscape screens.
 
 **New in v0.6.6**: HTTP 5xx failures now get their own label (`실패 · HTTP 5xx`) and their own next action (`NEXT_HTTP_5XX`). Check records gain failure-class filter chips (**HTTP 403 · HTTP 5xx · timeout · offline · other**, with count badges) and `effectiveFilter`. The **[진단 공유]** header and **[기록 요약]** add a line of check failure-class counts. Clearing a history can be undone once with **[되돌리기]**. The download remaining time is estimated from the last 4 seconds (`EtaWindow`) and reflects stalls; the waiting APK's manifest metadata is cached by path · size · modified time (`PendingMetaCache`) and shares one archive read with the signer cache. The **[기록 요약]** dialog caps its body height and scrolls even with five or more stacked buttons and large fonts.
 
@@ -58,8 +62,8 @@ Current version: **v0.6.6** (`versionCode 66`)
 
 <div align="left">
 
-- Releases: <https://github.com/WaraGe/PayCal/releases/latest> — `PayCal-0.6.6.apk` and `PayCal-0.6.6.apk.sha256`
-- Release notes: [docs/releases/v0.6.6.md](docs/releases/v0.6.6.md)
+- Releases: <https://github.com/WaraGe/PayCal/releases/latest> — `PayCal-0.6.7.apk` and `PayCal-0.6.7.apk.sha256`
+- Release notes: [docs/releases/v0.6.7.md](docs/releases/v0.6.7.md)
 - Verify SHA-256 before installing. Signature: APK Signature Scheme v3 only (minSdk 28).
 
 </div>
@@ -136,7 +140,7 @@ Requirements: JDK 17, Android SDK platform 35 + build-tools 35.0.0 (`aapt2`, `d8
 
 ```bash
 ./build.sh                 # → paycal-unsigned.apk (uses ANDROID_HOME or /workspace/.cache/toolchain/sdk)
-sh tests/run-tests.sh      # desktop JVM unit tests (3,493 checks)
+sh tests/run-tests.sh      # desktop JVM unit tests (3,514 checks)
 ```
 
 </div>
@@ -150,7 +154,7 @@ set -a; . /workspace/paycal-keystore/keystore.env; set +a
 apksigner sign --ks "$PAYCAL_KEYSTORE" --ks-type JKS --ks-key-alias "$PAYCAL_KEY_ALIAS" \
   --ks-pass env:PAYCAL_STORE_PASS --key-pass env:PAYCAL_KEY_PASS \
   --v1-signing-enabled false --v2-signing-enabled false --v3-signing-enabled true \
-  --min-sdk-version 28 --out PayCal-0.6.6.apk paycal-unsigned.apk
+  --min-sdk-version 28 --out PayCal-0.6.7.apk paycal-unsigned.apk
 ```
 
 </div>

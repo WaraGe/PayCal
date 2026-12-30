@@ -756,6 +756,31 @@ public final class UpdateHistory {
   }
 
   /**
+   * v0.6.7 (v0.6.6 후보 2): 실패 분류별 다음 행동 한 문장 — 모든 분류에 문장이 있다. HTTP 403 →
+   * {@link #NEXT_HTTP_403}, HTTP 5xx → {@link #NEXT_HTTP_5XX}, 시간 초과 → {@link #NEXT_TIMEOUT},
+   * 오프라인 → {@link #NEXT_OFFLINE}, 그 밖의 실패 → {@link #NEXT_OTHER}. 모르는 키·null·기본 필터는 빈 문자열.
+   */
+  public static String categoryNextAction(String category) {
+    if (category == null) return "";
+    String c = category.trim();
+    if (FILTER_HTTP_403.equals(c)) return NEXT_HTTP_403;
+    if (FILTER_HTTP_5XX.equals(c)) return NEXT_HTTP_5XX;
+    if (FILTER_TIMEOUT.equals(c)) return NEXT_TIMEOUT;
+    if (FILTER_OFFLINE.equals(c)) return NEXT_OFFLINE;
+    if (FILTER_OTHER.equals(c)) return NEXT_OTHER;
+    return "";
+  }
+
+  /**
+   * v0.6.7 (v0.6.6 후보 2): [기록 요약] 다이얼로그의 분류 건수 바로가기 버튼 이름 —
+   * {@code 확인 · HTTP 5xx 1}. 확인 기록 칩과 같은 분류 이름·건수 배지를 쓴다.
+   */
+  public static String filterShortcutLabel(String filter, List<Record> records) {
+    String f = normalizeFilter(filter);
+    return "확인 · " + chipLabel(f, records);
+  }
+
+  /**
    * v0.6.6: 확인 기록의 실패 분류별 건수 한 줄 —
    * {@code HTTP 403 1 · HTTP 5xx 0 · 시간 초과 1 · 오프라인 0 · 그 밖의 실패 0}. 유효 기록이 없으면 빈 문자열,
    * 실패가 없으면 {@code 실패 없음}. 칩과 같은 분류 순서·같은 이름을 쓰고 최근 {@link #MAX_RECORDS}건만 센다.
@@ -975,12 +1000,8 @@ public final class UpdateHistory {
    * 진단 보고서는 필터와 무관하게 전체 기록을 담고, 이 줄은 선택 상태만 알린다.
    */
   public static String filterStateLine(String filter, List<Record> records) {
-    if (records == null) return "";
-    int valid = 0;
-    for (Record r : records) {
-      if (r != null) valid++;
-    }
-    if (valid == 0) return "";
+    // v0.6.7 감사: 유효 기록 수도 최근 MAX_RECORDS건 창으로 센다(창 밖 기록만 남았을 때 유령 "필터 선택" 줄 방지).
+    if (validCheckCount(records) == 0) return "";
     return "필터 선택: " + chipLabel(normalizeFilter(filter), records);
   }
 
@@ -1339,9 +1360,12 @@ public final class UpdateHistory {
     if (downloads != null) {
       for (DownloadHistory.Record r : downloads) {
         if (r == null) continue;
+        // v0.6.7 감사: 모르는 결과 코드는 다운로드 통계·필터와 같이 건너뛴다(저장 건수·압축 판단 정합).
+        String res = DownloadHistory.normalizeResult(r.result);
+        if (res.isEmpty()) continue;
         if (dlTotal >= DownloadHistory.MAX_RECORDS) break;
         dlTotal++;
-        if (DownloadHistory.RESULT_OK.equals(r.result)) dlOk++;
+        if (DownloadHistory.RESULT_OK.equals(res)) dlOk++;
       }
     }
     if (checkTotal == 0 && dlTotal == 0) return "";
@@ -1416,6 +1440,16 @@ public final class UpdateHistory {
    * 기록이 한쪽도 없어도 "없음" 줄로 정직하게 보여 준다.
    */
   public static String summaryDialogBody(List<Record> checks, List<DownloadHistory.Record> downloads) {
+    return summaryDialogBody(checks, downloads, null, null);
+  }
+
+  /**
+   * v0.6.7 (PadCTS v1.3.22 패리티): [기록 요약] 본문에 지금 선택된 확인·다운로드 필터 상태 줄
+   * ({@code 필터 선택: HTTP 5xx 1})을 각 기록 블록에 더하는 4인자 오버로드. 필터 인자가 null이면
+   * 기존 2인자 본문과 같다.
+   */
+  public static String summaryDialogBody(List<Record> checks, List<DownloadHistory.Record> downloads,
+      String checkFilter, String downloadFilter) {
     StringBuilder sb = new StringBuilder();
     String checkSummary = summaryLine(checks);
     if (checkSummary.isEmpty()) {
@@ -1424,6 +1458,11 @@ public final class UpdateHistory {
       sb.append("확인 기록 · ").append(checkSummary);
       String cTrend = checkTrendLine(checks);
       if (!cTrend.isEmpty()) sb.append("\n").append(cTrend);
+      // v0.6.7 (PadCTS v1.3.22 패리티): 선택한 확인 필터 상태 줄 — 기록이 있을 때만.
+      if (checkFilter != null) {
+        String fs = filterStateLine(checkFilter, checks);
+        if (!fs.isEmpty()) sb.append("\n").append(fs);
+      }
       Record fail = newestFailure(checks);
       sb.append("\n최신 확인 실패 · ").append(fail == null ? "없음" : cleanLine(checkFailureSummary(fail)));
       // v0.6.6 (v0.6.5 후보 2): 확인 기록의 실패 분류별 건수 요약 — 실패가 있을 때만 붙인다.
@@ -1439,6 +1478,11 @@ public final class UpdateHistory {
       sb.append("다운로드 기록 · ").append(dlSummary);
       String dTrend = DownloadHistory.trendLine(downloads);
       if (!dTrend.isEmpty()) sb.append("\n").append(dTrend);
+      // v0.6.7 (PadCTS v1.3.22 패리티): 선택한 다운로드 필터 상태 줄 — 기록이 있을 때만.
+      if (downloadFilter != null) {
+        String dfs = DownloadHistory.filterStateLine(downloadFilter, downloads);
+        if (!dfs.isEmpty()) sb.append("\n").append(dfs);
+      }
       String dlFail = DownloadHistory.newestFailureLabel(downloads);
       sb.append("\n최신 다운로드 실패 · ").append(dlFail.isEmpty() ? "없음" : cleanLine(dlFail));
       // v0.6.6: 다운로드 기록의 실패 분류별 건수 요약 — 실패(성공·취소 제외)가 있을 때만 붙인다.

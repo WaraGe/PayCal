@@ -8,7 +8,11 @@
 
 <img src="docs/icon.png" width="120" alt="PayCal 아이콘">
 
-현재 버전: **v0.6.6** (`versionCode 66`)
+현재 버전: **v0.6.7** (`versionCode 67`)
+
+**v0.6.7 새 기능**: 다운로드 기록의 HTTP 5xx 실패 줄이 원시 코드(`HTTP 503`) 대신 **`HTTP 5xx`**로 통일되고, **[다시 받기]**는 가장 최근 실패 기록의 상세에만 붙습니다(지난 실패는 읽기 전용 `[복사]`·`[닫기]`, 취소 기록은 그대로). 확인 기록은 모든 실패 분류(HTTP 403·HTTP 5xx·시간 초과·오프라인·그 밖의 실패)에 다음 행동 안내가 붙고(`categoryNextAction`), **[기록 요약]** 본문에 선택된 필터 상태 줄(`필터 선택: HTTP 5xx 1`)과 실패 분류 건수에서 카드 필터로 바로 넘어가는 바로가기 버튼(`확인 · HTTP 5xx 1` / `다운로드 · HTTP 5xx 1`, 최대 2개)이 생깁니다. 다운로드 기록이 6건 이상이면 필터 결과 기준 최신 5건만 접어 보여 주고 **[자세히 보기]/[접기]**로 최대 10건을 펼칩니다(`open.update_dl_history`). 설치 직전 호환성 검사는 카드가 이미 읽은 한 번의 아카이브 읽기를 `InstallArchiveCache`로 공유해 패키지 불일치·다운그레이드·서명 불일치를 설치 화면 전에 설명합니다(`InstallCheck`).
+
+**v0.6.7 추가**: 감사 수정 — `[진단 공유]`가 사라진 분류 필터를 `effectiveFilter`로 넘기고, 모르는 결과 코드를 통계·접힘·최신 실패 창에서 빼며, 버튼 6개 이상 다이얼로그가 짧은 가로 화면에서 하단 버튼을 자르지 않도록 `DialogLayout.boxCapPx`를 더했습니다.
 
 **v0.6.6 새 기능**: **HTTP 5xx** 실패를 전용 라벨(`실패 · HTTP 5xx`)과 전용 다음 행동(`NEXT_HTTP_5XX`)으로 나누고, 확인 기록에도 실패 분류 필터 칩(**HTTP 403·HTTP 5xx·시간 초과·오프라인·그 밖의 실패**, 건수 배지)과 `effectiveFilter`를 넣었습니다. **[진단 공유]** 머리말과 **[기록 요약]**에 확인 기록의 실패 분류별 건수 한 줄이 붙습니다. 기록을 지우면 **한 번만 [되돌리기]**로 그대로 복원할 수 있습니다. 업데이트 다운로드의 남은 시간은 최근 4초 구간 평균(`EtaWindow`)으로 계산해 멈춤 시간도 반영하고, 대기 APK의 매니페스트 메타는 경로·크기·수정 시각 키 캐시(`PendingMetaCache`)로 기억하며 서명 캐시와 아카이브 한 번 읽기를 공유합니다. **[기록 요약]** 다이얼로그는 버튼 5개 이상 세로 열에서도 본문 최대 높이 제한 + 스크롤로 버튼을 밀어내지 않습니다.
 
@@ -58,8 +62,8 @@
 
 <div align="left">
 
-- 릴리스: <https://github.com/WaraGe/PayCal/releases/latest> — `PayCal-0.6.6.apk` 와 `PayCal-0.6.6.apk.sha256`
-- 릴리스 노트: [docs/releases/v0.6.6.md](docs/releases/v0.6.6.md)
+- 릴리스: <https://github.com/WaraGe/PayCal/releases/latest> — `PayCal-0.6.7.apk` 와 `PayCal-0.6.7.apk.sha256`
+- 릴리스 노트: [docs/releases/v0.6.7.md](docs/releases/v0.6.7.md)
 - SHA-256 확인 후 설치하세요. 서명: APK Signature Scheme v3 전용(minSdk 28).
 - 앱 안 `[근무지 · 설정] → 앱 업데이트`에서 새 버전을 확인할 수 있습니다(GitHub `WaraGe/PayCal`, SHA-256 검증 후 설치 화면).
 
@@ -148,7 +152,7 @@ Gemini OCR은 선택 사항입니다. 본인 API 키를 등록하고 전송을 �
 
 ```bash
 ./build.sh                 # → paycal-unsigned.apk (ANDROID_HOME 또는 /workspace/.cache/toolchain/sdk 사용)
-sh tests/run-tests.sh      # 데스크톱 JVM 단위 테스트 (3,493개 검사)
+sh tests/run-tests.sh      # 데스크톱 JVM 단위 테스트 (3,514개 검사)
 ```
 
 </div>
@@ -162,7 +166,7 @@ set -a; . /workspace/paycal-keystore/keystore.env; set +a
 apksigner sign --ks "$PAYCAL_KEYSTORE" --ks-type JKS --ks-key-alias "$PAYCAL_KEY_ALIAS" \
   --ks-pass env:PAYCAL_STORE_PASS --key-pass env:PAYCAL_KEY_PASS \
   --v1-signing-enabled false --v2-signing-enabled false --v3-signing-enabled true \
-  --min-sdk-version 28 --out PayCal-0.6.6.apk paycal-unsigned.apk
+  --min-sdk-version 28 --out PayCal-0.6.7.apk paycal-unsigned.apk
 ```
 
 </div>
@@ -226,10 +230,11 @@ src/dev/warage/paycal/
 res/                       values(-night) colors/styles, vector icons, 5종 mipmap 아이콘
 assets/tessdata/           번들 OCR 언어 데이터 kor·eng (tessdata_fast, Apache-2.0)
 libs/tesseract4android/   Tesseract4Android 4.9.0 classes.jar + arm64-v8a·armeabi-v7a JNI .so
-tests/                     PayCalTest.java + run-tests.sh (3,493개 검사)
+tests/                     PayCalTest.java + run-tests.sh (3,514개 검사)
 tools/make_icons.py        5종 아이콘 생성 스크립트(PIL)
 docs/SOURCES.md            공식 출처·공휴일 표·벤치마크 기록
 docs/OCR_DECISION.md       OCR 결정: v0.1.1 온디바이스 Tesseract 도입 근거·파일 해시·선택형 Gemini API 키 모드
+docs/releases/v0.6.7.md    v0.6.7 릴리스 노트 (다운로드 5xx 줄 라벨 통일·최근 실패만 다시 받기·실패 분류별 다음 행동·요약 필터 상태 줄과 분류 바로가기·InstallArchiveCache·다운로드 5건 접힘·심층 감사)
 docs/releases/v0.6.6.md    v0.6.6 릴리스 노트 (HTTP 5xx 전용 라벨·다음 행동·확인 기록 실패 분류 칩·지운 기록 1회 되돌리기·최근 4초 창 남은 시간 EtaWindow·대기 APK 메타 캐시 PendingMetaCache·다이얼로그 스크롤 상한·10건 창 정합 감사)
 docs/releases/v0.6.4.md    v0.6.4 릴리스 노트 (실패 분류 필터 칩·서명 키 캐시·기록 요약 지우기 바로가기·성공률 추세·보관 근무지 선택 감사)
 docs/releases/v0.6.3.md    v0.6.3 릴리스 노트 (체크섬 파일 손상 라벨·기록 3건 압축·다운로드 필터 칩·기록 요약·파일 지우기 확인 창·SHA-256 캐시)

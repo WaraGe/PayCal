@@ -2289,10 +2289,18 @@ public final class MainActivity extends Activity {
       }
 
       // 2) 예산에서 스크롤 밖 높이를 뺀 만큼을 스크롤 최대 높이로 정한다(최소 72dp 보장 → 0px 없음).
-      if (scroll != null) scroll.setMaxHeight(DialogLayout.scrollMaxPx(cap, chrome, minScrollPx));
+      int scrollMax = 0;
+      if (scroll != null) {
+        scrollMax = DialogLayout.scrollMaxPx(cap, chrome, minScrollPx);
+        scroll.setMaxHeight(scrollMax);
+      }
 
       // 3) 이제 한 번에 잰다 — 스크롤 영역은 CappedScrollView.onMeasure가 maxHeight에서 스스로 자른다.
-      super.onMeasure(widthMeasureSpec, MeasureSpec.makeMeasureSpec(cap, MeasureSpec.AT_MOST));
+      // v0.6.7 (NextStop v0.1.39 패리티): 버튼이 6개 이상 세로로 쌓인 [기록 요약]처럼 고정 영역 + 최소
+      // 스크롤 높이가 85% 예산을 넘으면 예산에서 상자를 자르지 말고 그만큼 늘려 하단 버튼이 화면 밖으로
+      // 밀리지 않게 한다(DialogLayout.boxCapPx).
+      int boxCap = DialogLayout.boxCapPx(cap, chrome, scrollMax);
+      super.onMeasure(widthMeasureSpec, MeasureSpec.makeMeasureSpec(boxCap, MeasureSpec.AT_MOST));
     }
   }
 
@@ -11025,12 +11033,14 @@ public final class MainActivity extends Activity {
         }
         // v0.5.5 (PadGuard v0.3.2·PadCTS v1.3.8 패리티): 필터 결과에 실패가 보이면 그 실패의 다음 행동 안내와
         // 원탭 [다시 확인]을 둔다 — 확인·다운로드가 진행 중이면 비활성.
+        // v0.6.7 (v0.6.6 후보 2): 실패 분류별 다음 행동 정리 — 모든 분류에 문장이 있다(그 밖의 실패 → NEXT_OTHER).
+        // 분류 필터를 고른 상태면 그 분류의 다음 행동을, 아니면 보이는 가장 최근 실패의 다음 행동을 보여 준다.
         final UpdateHistory.Record newestFailure = UpdateHistory.newestFailure(shownHistory);
         if (newestFailure != null) {
-          historyNextAction = UpdateHistory.nextAction(newestFailure);
-          if (historyNextAction.isEmpty() && last > 0L && !UpdateCenter.lastCheckOk(this)) {
-            historyNextAction = UpdateHistory.nextAction(err);
-          }
+          String categoryAction = UpdateHistory.isCategoryFilter(histFilter)
+              ? UpdateHistory.categoryNextAction(histFilter) : "";
+          historyNextAction = categoryAction.isEmpty()
+              ? UpdateHistory.inlineAction(newestFailure) : categoryAction;
           if (!historyNextAction.isEmpty()) {
             Views.callout(card, Views.Tone.WARNING, "다음 행동", historyNextAction);
             historyCalloutShown = true;
@@ -11045,7 +11055,7 @@ public final class MainActivity extends Activity {
     }
     // v0.6.3: 기록 영역이 압축돼도 마지막 확인 실패의 다음 행동 안내는 그대로 보여 준다.
     if (!historyCalloutShown && last > 0L && !UpdateCenter.lastCheckOk(this)) {
-      String fallbackNext = UpdateHistory.nextAction(err);
+      String fallbackNext = UpdateHistory.inlineAction(err);
       if (!fallbackNext.isEmpty()) {
         Views.callout(card, Views.Tone.WARNING, "다음 행동", fallbackNext);
       }
@@ -11121,11 +11131,21 @@ public final class MainActivity extends Activity {
       // v0.6.1 (PadCTS v1.3.16 패리티): 최근 3건 성공률·평균 소요 ms 한 줄.
       String dlStats = DownloadHistory.statsLine(dlHistory);
       if (!dlStats.isEmpty()) Views.caption(card, dlStats);
+      // v0.6.7 (PadCTS v1.3.22 패리티): 다운로드 기록 6건 이상이면 접힌 상태로 최신 5건만 그리고
+      // [자세히 보기]/[접기]로 최대 10건을 펼친다. 펼침 상태는 ui prefs open.update_dl_history에 기억하고,
+      // 접을 수 없게 되거나 기록을 지우면 지운다.
+      final boolean dlCollapsible = DownloadHistory.collapsible(shownDl);
+      final String dlOpenKey = AccordionPrefs.openPref(DownloadHistory.PREF_KEY);
+      if (!dlCollapsible && uiPrefsHist.contains(dlOpenKey)) {
+        uiPrefsHist.edit().remove(dlOpenKey).apply();
+      }
+      final boolean dlExpanded = dlCollapsible
+          && AccordionPrefs.bool(Views.prefSnapshot(uiPrefsHist), dlOpenKey, false);
       final boolean dlHasPending = !pendingApkNow.isEmpty();
       if (shownDl.isEmpty()) {
         Views.caption(card, "• " + DownloadHistory.filterLabel(dlFilter) + " 기록이 없습니다");
       }
-      for (DownloadHistory.Record dlRec : shownDl) {
+      for (DownloadHistory.Record dlRec : DownloadHistory.visibleRecords(shownDl, dlExpanded)) {
         TextView dlRow = Views.caption(card, "• " + DownloadHistory.line(dlRec, formatCheckTime(dlRec.atMs)));
         // v0.6.0 (SmoothOS v0.5.4 패리티): 실패·취소 줄만 탭(48dp·TalkBack)해 시각·결과·파일·정제된 사유
         // 전문·분류별 다음 행동을 다이얼로그로 보고 [다시 받기]로 바로 재시도한다. 성공 줄은 캡션 그대로.
@@ -11139,6 +11159,14 @@ public final class MainActivity extends Activity {
               () -> copyDownloadDetail(DownloadHistory.detailMessage(dlDetailRec, dlTime, pendingApkNow,
                   pendingSizeNow, pendingShaNow, pendingFpNow, pendingSignerNow)));
         }
+      }
+      // v0.6.7 (PadCTS v1.3.22 패리티): 다운로드 기록 접이식 — 6건 이상일 때만 [자세히 보기]/[접기].
+      if (dlCollapsible) {
+        final Button dlToggle = Views.button(Views.actions(card), DownloadHistory.toggleLabel(dlExpanded), () -> {
+          uiPrefsHist.edit().putBoolean(dlOpenKey, !dlExpanded).apply();
+          render();
+        });
+        dlToggle.setContentDescription(DownloadHistory.toggleA11y(shownDl, dlExpanded));
       }
       Button clearDlBtn = Views.button(Views.actions(card), "다운로드 기록 지우기", this::confirmClearDownloadHistory);
       clearDlBtn.setContentDescription("다운로드 기록 " + dlHistory.size() + "건 지우기");
@@ -11362,9 +11390,19 @@ public final class MainActivity extends Activity {
         pending.isEmpty() ? UpdateCenter.SIGNER_UNKNOWN : UpdateCenter.signerState(this, pending));
     final Runnable copyDetail = () -> copyDownloadDetail(msg);
     if (DownloadHistory.tappable(rec)) {
-      // 실패·취소: [복사] · [닫기] · [다시 받기] 3버튼 열
-      showGlassDialog(DownloadHistory.detailTitle(rec), msg, "다시 받기", "닫기",
-          this::retryUpdateDownload, null, true, "복사", copyDetail);
+      // v0.6.7 (NextStop v0.1.38 · PadCTS v1.3.22 패리티): [다시 받기]는 가장 최근 실패 기록에만 붙인다 —
+      // 지난 실패 상세는 읽기 전용([복사]·[닫기])이다. 취소 기록은 사용자가 직접 멈춘 것이라 그대로 [다시 받기]를 둔다.
+      final boolean canRetry = !DownloadHistory.isFailure(rec)
+          || DownloadHistory.isNewestFailure(rec, UpdateCenter.downloadHistory(this));
+      if (canRetry) {
+        // 실패·취소: [복사] · [닫기] · [다시 받기] 3버튼 열
+        showGlassDialog(DownloadHistory.detailTitle(rec), msg, "다시 받기", "닫기",
+            this::retryUpdateDownload, null, true, "복사", copyDetail);
+      } else {
+        // 지난 실패: [복사] · [닫기] 읽기 전용 상세
+        showGlassDialog(DownloadHistory.detailTitle(rec), msg, "복사", "닫기",
+            copyDetail, null, false);
+      }
     } else if (!pending.isEmpty()) {
       // 성공 + 대기 APK: [복사] · [닫기] · [파일 지우기] 3버튼 열(v0.6.3: 누르면 확인 창을 먼저 연다)
       showGlassDialog(DownloadHistory.detailTitle(rec), msg, "파일 지우기", "닫기",
@@ -11374,15 +11412,22 @@ public final class MainActivity extends Activity {
     }
   }
 
+  /** v0.6.7: [기록 요약] 분류 바로가기 버튼 상한 — 버튼이 쌓여 다이얼로그 높이 예산을 넘지 않게 최대 2개. */
+  private static final int SUMMARY_MAX_FILTER_SHORTCUTS = 2;
+
   /**
    * v0.6.3 후보 1: [기록 요약] — 확인 기록·다운로드 기록을 한 알림창에 모아 최근 성공률·평균 소요 ms·
    * 최신 실패 분류를 보여 주고 [복사]·[공유]를 제공한다. 본문은 UpdateHistory 한 곳에서 만든다.
+   * v0.6.7 (PadCTS v1.3.22 패리티): 본문에 선택된 확인·다운로드 필터 상태 줄(4인자 summaryDialogBody)을
+   * 더하고, 1건 이상 있는 실패 분류는 [확인 · HTTP 5xx 1] 같은 바로가기 버튼(최대 2개)으로 카드 필터를 켠다.
    */
   private void showUpdateSummaryDialog() {
     if (!alive()) return;
     final List<UpdateHistory.Record> checks = UpdateCenter.checkHistory(this);
     final List<DownloadHistory.Record> downloads = UpdateCenter.downloadHistory(this);
-    final String body = UpdateHistory.summaryDialogBody(checks, downloads);
+    final String checkFilterNow = UpdateHistory.effectiveFilter(updateHistoryFilter, checks);
+    final String dlFilterNow = DownloadHistory.effectiveFilter(downloadHistoryFilter, downloads);
+    final String body = UpdateHistory.summaryDialogBody(checks, downloads, checkFilterNow, dlFilterNow);
     final String subject = UpdateHistory.SUMMARY_SHARE_SUBJECT;
     // v0.6.4: [복사]와 함께 확인·다운로드 기록 지우기 바로가기를 요약 다이얼로그에 둔다.
     List<String> extraLabels = new ArrayList<>();
@@ -11400,6 +11445,35 @@ public final class MainActivity extends Activity {
     if (!downloads.isEmpty()) {
       extraLabels.add("다운로드 기록 지우기");
       extraActions.add(this::confirmClearDownloadHistory);
+    }
+    // v0.6.7 (v0.6.6 후보 2): 분류 건수에서 카드 필터로 바로 넘어가는 바로가기 — 1건 이상인 분류만
+    // (확인 → 다운로드 순). 버튼은 합계 6개(복사·지우기·바로가기·확인·공유)를 넘기지 않게 제한해
+    // 짧은 가로 화면에서도 다이얼로그 높이 예산 안에 둔다. 누르면 그 필터를 켜고 기록 영역을 펼쳐
+    // 카드에서 걸러진 기록을 바로 보여 준다.
+    final int maxShortcuts = Math.min(SUMMARY_MAX_FILTER_SHORTCUTS,
+        Math.max(0, 6 - (extraLabels.size() + 2)));
+    int shortcuts = 0;
+    for (String key : UpdateHistory.visibleCategoryFilters(checks, checkFilterNow)) {
+      if (shortcuts >= maxShortcuts) break;
+      extraLabels.add(UpdateHistory.filterShortcutLabel(key, checks));
+      extraActions.add(() -> {
+        updateHistoryFilter = key;
+        getSharedPreferences("ui", MODE_PRIVATE).edit()
+            .putBoolean(AccordionPrefs.openPref(UpdateHistory.RECORDS_PREF_KEY), true).apply();
+        render();
+      });
+      shortcuts++;
+    }
+    for (String key : DownloadHistory.visibleCategoryFilters(downloads, dlFilterNow)) {
+      if (shortcuts >= maxShortcuts) break;
+      extraLabels.add(DownloadHistory.filterShortcutLabel(key, downloads));
+      extraActions.add(() -> {
+        downloadHistoryFilter = key;
+        getSharedPreferences("ui", MODE_PRIVATE).edit()
+            .putBoolean(AccordionPrefs.openPref(UpdateHistory.RECORDS_PREF_KEY), true).apply();
+        render();
+      });
+      shortcuts++;
     }
     showGlassDialog(UpdateHistory.SUMMARY_DIALOG_TITLE, body, "확인", "공유",
         null, () -> shareText(subject, body), true,
@@ -11720,8 +11794,10 @@ public final class MainActivity extends Activity {
     String curVersion = UpdateCenter.currentVersion(this);
     List<UpdateHistory.Record> shareHist = UpdateCenter.checkHistory(this);
     List<DownloadHistory.Record> shareDownloads = UpdateCenter.downloadHistory(this);
+    // v0.6.7 감사(NextStop v0.1.39 패리티): 카드는 effectiveFilter로 사라진 분류를 이미 전체로 되돌렸는데
+    // 공유는 저장된 필터를 그대로 적어 '필터 선택: HTTP 403 0' 같은 유령 선택이 나갔다 → 화면과 같은 값을 넘긴다.
     String body = UpdateHistory.diagShareBody(curVersion, report,
-        UpdateHistory.normalizeFilter(updateHistoryFilter), shareHist, shareDownloads);
+        UpdateHistory.effectiveFilter(updateHistoryFilter, shareHist), shareHist, shareDownloads);
     if (body.isEmpty()) {
       toast("공유할 진단 정보가 없습니다");
       return;
@@ -12017,7 +12093,43 @@ public final class MainActivity extends Activity {
       showSignerMismatchDialog();
       return;
     }
+    // v0.6.7 (PadFont v1.3.19 · PadCTS v1.3.22 패리티): 설치 직전 호환성 검사가 카드가 이미 읽은 아카이브
+    // 캐시(InstallArchiveCache)를 다시 읽지 않고 나눠 쓴다 — 패키지 불일치·다운그레이드는 설치 전에 설명한다.
+    final String blocked = installCompatibility(pending);
+    if (!InstallCheck.OK.equals(blocked)) {
+      updateNotice = InstallCheck.statusText(blocked);
+      updateNoticeError = true;
+      showInstallBlockedDialog(blocked);
+      return;
+    }
     launchPendingInstallForce();
+  }
+
+  /**
+   * v0.6.7 (PadFont v1.3.19 · PadCTS v1.3.22 패리티): 설치 직전 호환성 검사 — 설치된 앱과 받아 둔 APK의
+   * 패키지명·서명 이력·버전 코드. 아카이브 필드는 카드의 한 번의 읽기와 공유하는 캐시
+   * ({@link UpdateCenter#pendingInstallArchive})에서 가져오고, 아카이브 값을 모르면 막지 않고
+   * 시스템 설치기를 최종 판정으로 둔다.
+   */
+  private String installCompatibility(String fileName) {
+    AppUpdater.InstallArchive install = UpdateCenter.pendingInstallArchive(this, fileName);
+    String archivePkg = install == null ? "" : install.packageName;
+    String archiveSigners = install == null ? "" : install.signers;
+    long archiveCode = install == null ? 0L : install.versionCode;
+    return InstallCheck.check(
+        getPackageName(),
+        archivePkg,
+        UpdateCenter.installedSignerFingerprints(this),
+        archiveSigners,
+        UpdateCenter.currentVersionCode(this),
+        archiveCode);
+  }
+
+  /** v0.6.7: 설치를 막는 이유(다운그레이드 · 패키지 불일치)를 기존 공용 다이얼로그로 설명한다. */
+  private void showInstallBlockedDialog(final String reason) {
+    if (!alive()) return;
+    showGlassDialog(InstallCheck.titleText(reason), InstallCheck.messageText(reason),
+        "확인", null, null, null, false);
   }
 
   private void launchPendingInstallForce() {

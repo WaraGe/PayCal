@@ -91,6 +91,12 @@ public final class DownloadHistory {
   };
   /** v0.6.3 (PadGuard v0.3.9 parity): 기록 3건 이상 압축 표시 최소 건수. */
   public static final int MIN_COMPRESS_RECORDS = 3;
+  /** v0.6.7 (PadCTS v1.3.22 패리티): 다운로드 기록 접힘 시 기본으로 보여 줄 최신 건수. */
+  public static final int COLLAPSED_VISIBLE_RECORDS = 5;
+  /** v0.6.7 (PadCTS v1.3.22 패리티): 다운로드 기록 접기를 시작하는 최소 건수(6건 이상이면 최신 5건만 접어 보여 준다). */
+  public static final int MIN_COLLAPSE_RECORDS = 6;
+  /** v0.6.7: 다운로드 기록 펼침 상태 pref 키 — ui prefs {@code open.update_dl_history} (AccordionPrefs 허용 목록). */
+  public static final String PREF_KEY = "update_dl_history";
 
   /** 다운로드 결과 한 건. */
   public static final class Record {
@@ -293,9 +299,13 @@ public final class DownloadHistory {
     long sum = 0L;
     for (Record r : records) {
       if (r == null) continue;
+      // v0.6.7 감사(NextStop v0.1.38 · PadCTS v1.3.22 패리티): 모르는 결과 코드는 filter · failureCount처럼
+      // 건너뛴다 — 예전에는 전체 건수에 넣어 칩 건수·성공률·접힘 판단이 서로 다른 범위를 셌다.
+      String res = normalizeResult(r.result);
+      if (res.isEmpty()) continue;
       if (total >= MAX_RECORDS) break;
       total++;
-      if (RESULT_OK.equals(r.result)) ok++;
+      if (RESULT_OK.equals(res)) ok++;
       long e = UpdateHistory.cleanElapsed(r.elapsedMs);
       if (e > 0L) {
         sum += e;
@@ -581,12 +591,17 @@ public final class DownloadHistory {
     return "성공률 추세 · 이전 " + olderTotal + "건 " + olderPct + "% → 최신 1건 " + newestPct + "% (" + dir + ")";
   }
 
-  /** v0.6.3: 정상 기록 수(널 아님, 최대 {@link #MAX_RECORDS}건) — 압축 표시 판단에 쓴다. */
+  /**
+   * v0.6.7: 정상 기록 수(결과 코드가 알려진 항목만, 최대 {@link #MAX_RECORDS}건) — 압축 표시 판단에 쓴다.
+   * v0.6.7 감사: 모르는 결과 코드(normalizeResult가 빈 문자열)는 filter · failureCount · trendLine처럼
+   * 건너뛴다 — 예전에는 세어 `실패 없음`·접힘 판단·저장 건수가 어긎났다(NextStop v0.1.38 · PadCTS v1.3.22 패리티).
+   */
   public static int validCount(List<Record> records) {
     if (records == null) return 0;
     int n = 0;
     for (Record r : records) {
       if (r == null) continue;
+      if (normalizeResult(r.result).isEmpty()) continue;
       if (++n >= MAX_RECORDS) break;
     }
     return n;
@@ -610,18 +625,110 @@ public final class DownloadHistory {
     return count > 0 ? "다운로드 기록 " + count + "건을 되돌렸습니다" : "되돌릴 다운로드 기록이 없습니다";
   }
 
-  /** v0.6.3: 최신 실패(성공이 아닌 기록)의 짧은 분류 이름 — 최신이 성공·취소뿐이거나 없으면 빈 문자열. */
+  /** v0.6.3: 최신 실패(성공이 아닌 기록)의 짧은 분류 이름 — 최신이 성공뿐이거나 없으면 빈 문자열. */
   public static String newestFailureLabel(List<Record> records) {
     if (records == null) return "";
     int n = 0;
     for (Record r : records) {
       if (r == null) continue;
-      if (++n > MAX_RECORDS) break;
       String res = normalizeResult(r.result);
-      if (res.isEmpty() || RESULT_OK.equals(res)) continue;
+      // v0.6.7 감사: 모르는 결과 코드는 창에 세지 않고 건너뛴다(filter · failureCount와 같은 10건 창).
+      if (res.isEmpty()) continue;
+      if (n >= MAX_RECORDS) break;
+      n++;
+      if (RESULT_OK.equals(res)) continue;
       return failureLabel(r);
     }
     return "";
+  }
+
+  /** v0.6.7 (NextStop v0.1.38 · PadCTS v1.3.22 패리티): 실패(성공·취소 제외) 기록인지. */
+  public static boolean isFailure(Record rec) {
+    if (rec == null) return false;
+    String r = normalizeResult(rec.result);
+    return RESULT_SPACE.equals(r) || RESULT_SHA.equals(r) || RESULT_FAILED.equals(r);
+  }
+
+  /**
+   * v0.6.7 (NextStop v0.1.38 · PadCTS v1.3.22 패리티): 최근 창(최신순, 최대 {@link #MAX_RECORDS}건)의
+   * 가장 최근 실패 기록 — 성공·취소·모르는 결과는 건너뛴다. 실패가 없으면 null.
+   */
+  public static Record newestFailure(List<Record> records) {
+    if (records == null) return null;
+    int n = 0;
+    for (Record r : records) {
+      if (r == null) continue;
+      if (normalizeResult(r.result).isEmpty()) continue;
+      if (n >= MAX_RECORDS) break;
+      n++;
+      if (isFailure(r)) return r;
+    }
+    return null;
+  }
+
+  /**
+   * v0.6.7 (NextStop v0.1.38 · PadCTS v1.3.22 패리티): {@code rec}이 최근 창의 가장 최근 실패인지 —
+   * [다시 받기]는 가장 최근 실패 기록에만 붙이고 지난 실패 상세는 읽기 전용([복사]·[닫기])으로 둔다.
+   * 결과·시각·소요 ms·파일·사유·SHA 앞부분이 모두 같아야 같은 기록으로 본다(같은 ms의 다른 체크섬 실패를 섞지 않는다).
+   */
+  public static boolean isNewestFailure(Record rec, List<Record> records) {
+    if (rec == null) return false;
+    Record newest = newestFailure(records);
+    return newest != null
+        && newest.result.equals(rec.result)
+        && newest.atMs == rec.atMs
+        && newest.elapsedMs == rec.elapsedMs
+        && newest.file.equals(rec.file)
+        && newest.detail.equals(rec.detail)
+        && newest.shaExpected.equals(rec.shaExpected)
+        && newest.shaActual.equals(rec.shaActual);
+  }
+
+  /** v0.6.7: 필터 적용 뒤 일치하는 기록이 6건 이상이면 접을 수 있다(최신 5건만 기본 표시). */
+  public static boolean collapsible(List<Record> shown) {
+    return validCount(shown) >= MIN_COLLAPSE_RECORDS;
+  }
+
+  /**
+   * v0.6.7 (PadCTS v1.3.22 패리티): 접힘이면 최신 {@link #COLLAPSED_VISIBLE_RECORDS}(5)건만, 펼치면 최대
+   * {@link #MAX_RECORDS}(10)건을 돌려준다. null 항목·모르는 결과 코드는 건너뛴다.
+   */
+  public static List<Record> visibleRecords(List<Record> shown, boolean expanded) {
+    List<Record> out = new ArrayList<>();
+    if (shown == null) return out;
+    int limit = expanded ? MAX_RECORDS : COLLAPSED_VISIBLE_RECORDS;
+    for (Record r : shown) {
+      if (r == null) continue;
+      if (normalizeResult(r.result).isEmpty()) continue;
+      if (out.size() >= limit) break;
+      out.add(r);
+    }
+    return out;
+  }
+
+  /** v0.6.7: 다운로드 기록 접이식 토글 버튼 이름 — 펼쳤으면 "접기", 접혔으면 "자세히 보기". */
+  public static String toggleLabel(boolean expanded) {
+    return expanded ? "접기" : "자세히 보기";
+  }
+
+  /** v0.6.7: 다운로드 기록 접이식 토글 TalkBack — {@code 다운로드 기록 10건 자세히 보기}. */
+  public static String toggleA11y(List<Record> shown, boolean expanded) {
+    return "다운로드 기록 " + validCount(shown) + "건 " + toggleLabel(expanded);
+  }
+
+  /**
+   * v0.6.7 (PadCTS v1.3.22 패리티): [기록 요약] 다이얼로그의 선택된 다운로드 필터 상태 한 줄 —
+   * {@code 필터 선택: HTTP 5xx 1}. 유효한 기록이 없으면 빈 문자열.
+   */
+  public static String filterStateLine(String filter, List<Record> records) {
+    if (validCount(records) == 0) return "";
+    return "필터 선택: " + chipLabel(normalizeFilter(filter), records);
+  }
+
+  /** v0.6.7: [기록 요약] 다이얼로그의 분류 건수 바로가기 버튼 이름 — {@code 다운로드 · HTTP 5xx 1}. */
+  public static String filterShortcutLabel(String filter, List<Record> records) {
+    String f = normalizeFilter(filter);
+    return "다운로드 · " + chipLabel(f, records);
   }
 
   /** v0.6.3: 실패·취소 기록의 짧은 분류 이름 — '저장 공간 부족'·'체크섬 파일 손상'·'API 다이제스트 불일치'·'SHA-256 검증 실패'·'오프라인'·'HTTP 403'·시간 초과 라벨·'취소'·사유 문장. */
@@ -670,10 +777,13 @@ public final class DownloadHistory {
     return sb.toString();
   }
 
-  /** v0.6.3: 실패 상세의 짧은 라벨 — digest 불일치·체크섬 파일 손상은 이름으로, 그 밖은 정제된 상세 그대로. */
+  /** v0.6.3: 실패 상세의 짧은 라벨 — digest 불일치·체크섬 파일 손상·HTTP 5xx는 이름으로, 그 밖은 정제된 상세 그대로. */
   public static String failureShortLabel(String detail) {
     if (isDigestDisagree(detail)) return "API 다이제스트 불일치";
     if (isShaAssetCorrupt(detail)) return "체크섬 파일 손상";
+    // v0.6.7 (NextStop v0.1.38 패리티): 실패 줄 라벨을 상세 다이얼로그·제목·분류 칩과 같은 HTTP 5xx로 통일한다
+    // — 예전에는 HTTP 503이 그대로 찍혀 같은 실패가 위치마다 다른 이름으로 보였다.
+    if (UpdateHistory.isHttp5xx(detail)) return "HTTP 5xx";
     return detail == null ? "" : detail;
   }
 

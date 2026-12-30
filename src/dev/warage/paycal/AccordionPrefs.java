@@ -65,7 +65,7 @@ public final class AccordionPrefs {
     "about"
   };
 
-  /** v0.5.4: 접이식 키 허용 목록 — Views.disclosure 호출 7곳 + 확인 기록·기록 영역 접이식 2곳. */
+  /** v0.5.4: 접이식 키 허용 목록 — Views.disclosure 호출 7곳 + 확인 기록·기록 영역·다운로드 기록 접이식 3곳. */
   public static final String[] KEYS = {
     "weekly_pay",
     "tax_compare",
@@ -75,7 +75,9 @@ public final class AccordionPrefs {
     "period_totals_workplaces",
     "year_summary_detail",
     "update_history",
-    "update_records"
+    "update_records",
+    // v0.6.7 (PadCTS v1.3.22 패리티): 다운로드 기록 10건 접힘(최신 5건 + [자세히 보기]) 펼침 상태.
+    "update_dl_history"
   };
 
   /** v0.5.4: {@code key}가 허용 목록에 정확히 있는지(대소문자·공백 구분). */

@@ -182,6 +182,13 @@ final class UpdateCenter {
    * 서명 캐시와 같은 한 번의 아카이브 읽기({@link #readPendingArchive})로 채워지고 함께 비운다.
    */
   private static final AppUpdater.PendingMetaCache pendingMetaCache = new AppUpdater.PendingMetaCache();
+  /**
+   * v0.6.7 (PadFont v1.3.19 · PadCTS v1.3.22 패리티): 대기 APK의 설치 호환성 필드(패키지명·서명 이력 지문·
+   * 버전 코드) 캐시 — 카드가 이미 읽은 한 번의 아카이브 읽기({@link #readPendingArchive})를 설치 직전
+   * 호환성 검사({@link #pendingInstallArchive})가 다시 읽지 않고 나눠 쓴다. 서명·메타 캐시와 함께 비운다.
+   */
+  private static final AppUpdater.InstallArchiveCache pendingInstallCache =
+      new AppUpdater.InstallArchiveCache();
 
   private static final SingleFlight<CheckCallback> CHECK = new SingleFlight<>();
   /** True when the in-flight check came from a screen that showed the busy state (manual). */
@@ -532,13 +539,39 @@ final class UpdateCenter {
     if (AppUpdater.isSymlink(f) || !AppUpdater.isRegularNoFollow(f)) {
       pendingSignerCache.clear();
       pendingMetaCache.clear();
+      pendingInstallCache.clear();
       return null;
     }
     PendingArchive archive = readPendingArchive(c, f);
     pendingSignerCache.put(f, archive.fingerprint, archive.state);
     pendingMetaCache.put(f, archive.meta);
+    pendingInstallCache.store(f, archive.install);
     return new PendingMeta(
         archive.meta.minSdk, archive.meta.versionCode, archive.meta.versionName, archive.meta.sizeBytes);
+  }
+
+  /**
+   * v0.6.7 (PadFont v1.3.19 · PadCTS v1.3.22 패리티): 대기 APK의 설치 호환성 필드(패키지명·서명 이력
+   * 지문·버전 코드). {@link #pendingInstallCache}에 기억된 값이 있으면 아카이브를 다시 읽지 않고 그대로
+   * 돌려주고, 미스에서는 서명·메타 캐시와 같은 한 번의 {@link #readPendingArchive}로 세 캐시를 함께 채운다.
+   * 안전하지 않은 이름·없는 파일·심볼릭 링크·특수 파일은 null.
+   */
+  static AppUpdater.InstallArchive pendingInstallArchive(Context c, String fileName) {
+    if (c == null || !UpdateProvider.isSafeName(fileName)) return null;
+    File f = new File(UpdateProvider.updatesDir(c), fileName);
+    if (pendingInstallCache.matches(f)) return pendingInstallCache.value();
+    // v0.6.3: 링크·특수 파일은 PackageManager에 넘기지 않는다(NOFOLLOW 속성 확인).
+    if (AppUpdater.isSymlink(f) || !AppUpdater.isRegularNoFollow(f)) {
+      pendingSignerCache.clear();
+      pendingMetaCache.clear();
+      pendingInstallCache.clear();
+      return null;
+    }
+    PendingArchive archive = readPendingArchive(c, f);
+    pendingSignerCache.put(f, archive.fingerprint, archive.state);
+    pendingMetaCache.put(f, archive.meta);
+    pendingInstallCache.store(f, archive.install);
+    return archive.install;
   }
 
   static String latestUrl(Context c) {
@@ -688,6 +721,7 @@ final class UpdateCenter {
       // v0.6.4: 서명 캐시도 함께 비운다.
       pendingSignerCache.clear();
       pendingMetaCache.clear();
+      pendingInstallCache.clear();
       // v0.0.8: 설치한 버전의 APK·안전하지 않은 이름·사라진 파일 → 남은 오래된 APK·.part도 정리한다.
       cleanupStaleApks(c);
       return "";
@@ -705,6 +739,7 @@ final class UpdateCenter {
         pendingShaCache.clear();
         pendingSignerCache.clear();
         pendingMetaCache.clear();
+        pendingInstallCache.clear();
         try {
           prefs(c).edit().remove(KEY_PENDING_APK).remove(KEY_PENDING_SHA).apply();
         } catch (RuntimeException ignored) {
@@ -787,6 +822,7 @@ final class UpdateCenter {
       pendingShaCache.clear();
       pendingSignerCache.clear();
       pendingMetaCache.clear();
+      pendingInstallCache.clear();
       cleanupStaleApks(c);
       return gone;
     } catch (RuntimeException e) {
@@ -1207,6 +1243,7 @@ final class UpdateCenter {
                     pendingShaCache.clear();
                     pendingSignerCache.clear();
                     pendingMetaCache.clear();
+                    pendingInstallCache.clear();
                   }
                 }
               }
@@ -1325,6 +1362,7 @@ final class UpdateCenter {
     if (AppUpdater.isSymlink(f) || !AppUpdater.isRegularNoFollow(f)) {
       pendingSignerCache.clear();
       pendingMetaCache.clear();
+      pendingInstallCache.clear();
       return null;
     }
     AppUpdater.SignerCache.Entry hit = pendingSignerCache.get(f);
@@ -1332,6 +1370,7 @@ final class UpdateCenter {
     PendingArchive archive = readPendingArchive(c, f);
     pendingSignerCache.put(f, archive.fingerprint, archive.state);
     pendingMetaCache.put(f, archive.meta);
+    pendingInstallCache.store(f, archive.install);
     return new AppUpdater.SignerCache.Entry(archive.fingerprint, archive.state);
   }
 
@@ -1340,11 +1379,15 @@ final class UpdateCenter {
     final String fingerprint;
     final int state;
     final AppUpdater.PendingMeta meta;
+    /** v0.6.7: 같은 한 번의 읽기에서 얻은 패키지명·서명 이력 지문·버전 코드. */
+    final AppUpdater.InstallArchive install;
 
-    PendingArchive(String fingerprint, int state, AppUpdater.PendingMeta meta) {
+    PendingArchive(String fingerprint, int state, AppUpdater.PendingMeta meta,
+        AppUpdater.InstallArchive install) {
       this.fingerprint = fingerprint == null ? "" : fingerprint;
       this.state = state;
       this.meta = meta;
+      this.install = install;
     }
   }
 
@@ -1371,18 +1414,39 @@ final class UpdateCenter {
     int minSdk = 0;
     long code = 0L;
     String versionName = "";
+    String packageName = "";
     if (info != null) {
       if (info.applicationInfo != null) minSdk = info.applicationInfo.minSdkVersion;
       if (Build.VERSION.SDK_INT >= 28) code = info.getLongVersionCode();
       else code = info.versionCode;
       versionName = info.versionName == null ? "" : info.versionName.trim();
+      packageName = info.packageName == null ? "" : info.packageName;
     }
     long size = 0L;
     try {
       size = Math.max(0L, f.length());
     } catch (RuntimeException ignored) {
     }
-    return new PendingArchive(fp, state, new AppUpdater.PendingMeta(minSdk, code, versionName, size));
+    // v0.6.7 (PadFont v1.3.19 · PadCTS v1.3.22 패리티): 같은 한 번의 읽기에서 설치 호환성 필드(패키지명·
+    // 정규화한 서명 이력 지문·버전 코드)까지 얻는다 — 설치 직전 검사가 아카이브를 다시 읽지 않는다.
+    AppUpdater.InstallArchive install =
+        new AppUpdater.InstallArchive(packageName, InstallCheck.normalizeFingerprints(apk), code);
+    return new PendingArchive(fp, state, new AppUpdater.PendingMeta(minSdk, code, versionName, size), install);
+  }
+
+  /**
+   * v0.6.7 (PadFont v1.3.19 · PadCTS v1.3.22 패리티): 설치된 앱의 서명 이력 지문을 정규형 문자열 하나로
+   * 돌려준다(콤마 결합 · 소문자 · 정렬 · 중복 제거 — {@link InstallCheck#check}가 비교하는 모양).
+   * 프로세스가 살아 있는 동안 바뀌지 않으므로 매번 PackageManager를 묻지 않고 한 번 읽어 기억한다.
+   */
+  private static volatile String installedFingerprintsCache = "";
+
+  static String installedSignerFingerprints(Context c) {
+    String cached = installedFingerprintsCache;
+    if (!cached.isEmpty()) return cached;
+    String fps = InstallCheck.normalizeFingerprints(installedSignerDigests(c));
+    if (!fps.isEmpty()) installedFingerprintsCache = fps;
+    return fps;
   }
 
   /** v0.6.6: 대기 APK 아카이브를 서명 인증서 포함으로 한 번 읽는다 — 읽지 못하면 null. */
