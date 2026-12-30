@@ -85,8 +85,12 @@ public final class UpdateHistory {
   public static final String NEXT_HTTP_403 = "GitHub 요청 한도일 수 있어요. 15분 뒤 다시 확인하거나 [릴리스 페이지 열기]로 직접 받아 주세요.";
   /** v0.5.4: 시간 초과 다음 행동 안내. */
   public static final String NEXT_TIMEOUT = "네트워크가 느려요. 연결을 확인한 뒤 [업데이트 확인]을 다시 눌러 주세요.";
-  /** v0.5.8: 그 밖(HTTP 5xx·TLS·응답 형식 등) 실패의 다음 행동 안내 — 인라인 caption·상세 다이얼로그에 쓴다. */
-  public static final String NEXT_OTHER = "일시적인 오류일 수 있어요. 잠시 뒤 [업데이트 확인]을 다시 눌러 주세요.";
+  /**
+   * v0.5.8: 그 밖의 실패의 다음 행동 안내 — 인라인 caption·상세 다이얼로그에 쓴다.
+   * v0.6.9 (PadGuard v0.3.14 패리티): HTTP 5xx·TLS가 각 전용 문장을 쓰게 되면서 남은 그 밖의 실패
+   * (응답 형식·차단·미분류) 전용 문구로 정리한다.
+   */
+  public static final String NEXT_OTHER = "응답 형식·차단 같은 다른 원인 때문에 확인하지 못했어요. 잠시 뒤 [업데이트 확인]을 다시 눌러 주거나 릴리스 페이지에서 직접 받아 주세요.";
   /**
    * v0.6.6 (v0.6.5 후보 1): 서버 오류(HTTP 500~599) 전용 다음 행동 — 그 밖의 실패({@link #NEXT_OTHER})와 나눈다.
    */
@@ -100,15 +104,17 @@ public final class UpdateHistory {
   public static final String FILTER_HTTP_5XX = "5xx";
   /** v0.6.6: 확인 기록 실패 분류 필터 키 — 시간 초과. */
   public static final String FILTER_TIMEOUT = "timeout";
+  /** v0.6.9 (v0.6.8 후보 3): 확인 기록 실패 분류 필터 키 — 보안 연결(TLS) 실패. */
+  public static final String FILTER_TLS = "tls";
   /** v0.6.6: 확인 기록 실패 분류 필터 키 — 오프라인. */
   public static final String FILTER_OFFLINE = "offline";
   /** v0.6.6: 확인 기록 실패 분류 필터 키 — 그 밖의 실패(위 분류 밖의 모든 실패). */
   public static final String FILTER_OTHER = "other";
   private static final String[] CATEGORY_FILTER_KEYS = {
-    FILTER_HTTP_403, FILTER_HTTP_5XX, FILTER_TIMEOUT, FILTER_OFFLINE, FILTER_OTHER
+    FILTER_HTTP_403, FILTER_HTTP_5XX, FILTER_TIMEOUT, FILTER_OFFLINE, FILTER_TLS, FILTER_OTHER
   };
   private static final String[] CATEGORY_LABELS = {
-    "HTTP 403", "HTTP 5xx", "시간 초과", "오프라인", "그 밖의 실패"
+    "HTTP 403", "HTTP 5xx", "시간 초과", "오프라인", "TLS", "그 밖의 실패"
   };
 
   /** v0.5.2: 확인 기록 필터 키 — 전체. */
@@ -339,8 +345,28 @@ public final class UpdateHistory {
     if (!t.isEmpty()) sb.append(" · ").append(t);
     if (rec.elapsedMs > 0L) sb.append(" · ").append(rec.elapsedMs).append("ms");
     // v0.5.7: 시간 초과 기록은 원인 예산을 함께 보여 주고(시간 초과 (16초 예산)), 나머지는 정제·토큰 가린 사유.
-    if (rec.hasError()) sb.append(" — ").append(reasonLabel(rec.error));
+    // v0.6.9 감사(PadCTS v1.3.24 패리티): 120자 카드 라벨(error)이 아니라 저장 상세(최대 400자)를 먼저 본다
+    // — 앞 120자 뒤에 HTTP 503·timed out 단서가 있는 실패도 줄 라벨이 제 분류를 받고, 상세만 남은 실패도 사유가 붙는다.
+    String raw = classifySource(rec);
+    if (!raw.isEmpty()) {
+      String reason = raw.length() > MAX_ERROR_CHARS ? classLabelForLine(raw) : reasonLabel(raw);
+      sb.append(" — ").append(reason);
+    }
     return sb.toString();
+  }
+
+  /**
+   * v0.6.9 감사: 카드 라벨 상한(120자)을 넘는 긴 실패 문구용 줄 라벨 — 저장 상세(400자)에서 분류해
+   * HTTP 코드·오프라인·시간 초과·TLS를 이름으로 줄이고, 그 밖은 정제한 사유(최대 120자)를 그대로 보여 준다.
+   */
+  private static String classLabelForLine(String rawError) {
+    int status = httpStatus(rawError);
+    if (status >= 400 && status <= 599) return "HTTP " + status;
+    int kind = failureKind(rawError);
+    if (kind == KIND_OFFLINE) return "오프라인";
+    if (kind == KIND_TIMEOUT) return timeoutBudgetLabel();
+    if (kind == KIND_TLS) return "보안 연결 실패";
+    return sanitizeError(rawError);
   }
 
   /**
@@ -790,14 +816,16 @@ public final class UpdateHistory {
   }
 
   /**
-   * v0.6.6 (v0.6.5 후보 2): 실패 사유의 실패 분류 필터 키 — HTTP 403·HTTP 5xx·시간 초과·오프라인·그 밖의 실패.
-   * 모든 실패가 정확히 한 분류에 든다(빈 사유도 그 밖의 실패).
+   * v0.6.6 (v0.6.5 후보 2): 실패 사유의 실패 분류 필터 키 — HTTP 403·HTTP 5xx·시간 초과·보안 연결 실패·오프라인·
+   * 그 밖의 실패. 모든 실패가 정확히 한 분류에 든다(빈 사유도 그 밖의 실패).
+   * v0.6.9 (v0.6.8 후보 3): TLS 실패를 그 밖의 실패에서 분리해 자기 칩·건수를 쓴다.
    */
   public static String failureCategory(String rawError) {
     int kind = failureKind(rawError);
     if (kind == KIND_HTTP_403) return FILTER_HTTP_403;
     if (isHttp5xx(rawError)) return FILTER_HTTP_5XX;
     if (kind == KIND_TIMEOUT) return FILTER_TIMEOUT;
+    if (kind == KIND_TLS) return FILTER_TLS;
     if (kind == KIND_OFFLINE) return FILTER_OFFLINE;
     return FILTER_OTHER;
   }
@@ -822,7 +850,8 @@ public final class UpdateHistory {
   /**
    * v0.6.7 (v0.6.6 후보 2): 실패 분류별 다음 행동 한 문장 — 모든 분류에 문장이 있다. HTTP 403 →
    * {@link #NEXT_HTTP_403}, HTTP 5xx → {@link #NEXT_HTTP_5XX}, 시간 초과 → {@link #NEXT_TIMEOUT},
-   * 오프라인 → {@link #NEXT_OFFLINE}, 그 밖의 실패 → {@link #NEXT_OTHER}. 모르는 키·null·기본 필터는 빈 문자열.
+   * 보안 연결 실패 → {@link #NEXT_TLS}, 오프라인 → {@link #NEXT_OFFLINE}, 그 밖의 실패 → {@link #NEXT_OTHER}.
+   * 모르는 키·null·기본 필터는 빈 문자열.
    */
   public static String categoryNextAction(String category) {
     if (category == null) return "";
@@ -830,6 +859,7 @@ public final class UpdateHistory {
     if (FILTER_HTTP_403.equals(c)) return NEXT_HTTP_403;
     if (FILTER_HTTP_5XX.equals(c)) return NEXT_HTTP_5XX;
     if (FILTER_TIMEOUT.equals(c)) return NEXT_TIMEOUT;
+    if (FILTER_TLS.equals(c)) return NEXT_TLS;
     if (FILTER_OFFLINE.equals(c)) return NEXT_OFFLINE;
     if (FILTER_OTHER.equals(c)) return NEXT_OTHER;
     return "";
@@ -979,6 +1009,16 @@ public final class UpdateHistory {
   /** v0.6.6: 되돌리기 완료 안내 — 지운 확인 기록을 그대로 복원했다. */
   public static String undoDoneToast(int count) {
     return count > 0 ? "업데이트 확인 기록 " + count + "건을 되돌렸습니다" : "되돌릴 확인 기록이 없습니다";
+  }
+
+  /**
+   * v0.6.9 (PadGuard v0.3.14 · PadCTS v1.3.24 패리티): 화면이 다시 만들어졌을 때 [되돌리기] 확인 창을 다시
+   * 띄워도 되는지 — 보관한 원문이 있고 건수가 > 0이며, 그사이 새 기록이 들어오지 않아 저장된 기록이 비어 있을 때만 참.
+   * undoClearCheckHistory가 막는 조건(그사이 새 기록이 생겼으면 덮어쓰지 않음)과 같다.
+   */
+  public static boolean canUndo(String stashRaw, int count, String storedRaw) {
+    if (stashRaw == null || stashRaw.isEmpty() || count <= 0) return false;
+    return storedRaw == null || parse(storedRaw).isEmpty();
   }
 
   /**
@@ -1262,9 +1302,10 @@ public final class UpdateHistory {
   }
 
   /**
-   * v0.5.4: 실패 사유에 맞는 한 줄 다음 행동 — 오프라인·HTTP 403·시간 초과 세 가지에만 붙인다.
-   * 그 밖의 사유와 성공 기록은 빈 문자열.
-   * v0.6.6: HTTP 5xx에는 {@link #NEXT_HTTP_5XX}를 붙인다.
+   * v0.5.4: 실패 사유에 맞는 한 줄 다음 행동. v0.6.6: HTTP 5xx에는 {@link #NEXT_HTTP_5XX}.
+   * v0.6.8: TLS에는 {@link #NEXT_TLS}.
+   * v0.6.9 (PadGuard v0.3.14 · PadRemote v0.1.40 패리티): 남은 비어 있지 않은 실패(그 밖의 실패 — 응답 형식·
+   * 차단·403 아닌 4xx·미분류)에도 전용 {@link #NEXT_OTHER}를 붙인다. 빈 사유만 빈 문자열.
    */
   public static String nextAction(String rawError) {
     int kind = failureKind(rawError);
@@ -1274,13 +1315,19 @@ public final class UpdateHistory {
     if (isHttp5xx(rawError)) return NEXT_HTTP_5XX;
     // v0.6.8 (PadCTS v1.3.23 · PadFont v1.3.20 패리티): TLS 실패에 전용 다음 행동.
     if (kind == KIND_TLS) return NEXT_TLS;
-    return "";
+    // v0.6.9 (PadGuard v0.3.14 패리티): 그 밖의 실패 전용 다음 행동 — 사유가 비어 있을 때만 생략한다.
+    if (classifyText(rawError).isEmpty()) return "";
+    return NEXT_OTHER;
   }
 
-  /** v0.5.4: 실패 기록에만 다음 행동을 돌려준다(null·성공 기록은 빈 문자열). v0.6.8: 저장 상세(400자) 우선 분류. */
+  /**
+   * v0.5.4: 실패 기록에만 다음 행동을 돌려준다(null·성공 기록은 빈 문자열). v0.6.8: 저장 상세(400자) 우선 분류.
+   * v0.6.9 (PadGuard v0.3.14 패리티): 사유가 비어 있는 실패 기록에도 {@link #NEXT_OTHER}를 붙인다.
+   */
   public static String nextAction(Record rec) {
     if (rec == null || rec.ok) return "";
-    return nextAction(classifySource(rec));
+    String action = nextAction(classifySource(rec));
+    return action.isEmpty() ? NEXT_OTHER : action;
   }
 
   /**

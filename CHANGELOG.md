@@ -1,5 +1,45 @@
 # PayCal — Changelog
 
+## v0.6.9 — 2026-12-30
+
+`versionCode 69`. **TLS 전용 분류 칩·건수 분리(`FILTER_TLS`, `TLS` 라벨) + 확인 실패 `그 밖의 실패` 전용 다음 행동(`NEXT_OTHER`·`nextAction`·`categoryNextAction` 우선) + `[되돌리기]` 확인 창 화면 재생성 유지(`undoDialogKind`·`canUndo`·`undoable*HistoryCount`·`dialogDismissHook`) + 모르는 다운로드 결과 코드 집계 일관성 점검·`DownloadHistory.countsLine` + 감사 수정(`UpdateHistory.line` 400자 상세 우선 분류·`nextAction(Record)` 그 밖의 실패)** — 확인 실패 6번째·다운로드 실패 7번째 분류로 **`TLS`**가 들어와 칩 배지·`[기록 요약]`·`[진단 공유]` 건수에서 `그 밖의 실패`와 따로 셉니다. 확인 실패의 남은 `그 밖의 실패`(응답 형식·차단·4xx·미분류)에도 전용 다음 행동을 붙이고, 분류 필터를 고르면 `categoryNextAction`을 우선 적용합니다. 기록을 지운 직후 `[되돌리기]` 확인 창은 화면 재생성 뒤에도 유효성을 확인해 다시 뜨고 닫힘 훅이 기억을 지웁니다. `countsLine`을 더하고 모든 다운로드 집계가 미지 결과 코드를 같은 기준으로 건너뛰는 것을 무작위 대조로 고정했습니다. 새 권한 0개(권한 2개 유지)·단색 배경·v3 전용 서명 그대로입니다.
+
+### 1. TLS 전용 분류 칩·건수 분리 (v0.6.8 후보 3)
+
+- **`UpdateHistory.FILTER_TLS = "tls"`** — 분류 키 6개(`403·5xx·timeout·offline·tls·other`), 라벨 `… · 오프라인 · TLS · 그 밖의 실패`. `failureCategory`가 `KIND_TLS`를 `tls`로 분류합니다(시간 초과가 TLS보다 먼저, `HTTP 503 / SSL`은 5xx 먼저). `isValidFilter`·`migrateStoredFilter`·`normalizeFilter`·`isCategoryFilter`가 `tls`를 받습니다.
+- **`DownloadHistory.FILTER_TLS = "tls"`** — 분류 키 7개(`403·5xx·timeout·checksum·space·tls·other`), 라벨에 `TLS` 추가. `RESULT_SHA`·`RESULT_SPACE` 결과 코드가 먼저, `RESULT_FAILED`+TLS 상세는 `tls`.
+- **칩·건수·요약** — `visibleCategoryFilters`·`categoryCountsLine`·`diagShareCheckLine`·`diagShareDownloadLine`·`summaryDialogBody`가 TLS를 따로 셉니다. `categoryNextAction("tls")=NEXT_TLS`, 바로가기 `확인 · TLS 1` / `다운로드 · TLS 1`. 짧은 `TLS` 라벨로 360dp·1.15× 두 칩씩 줄(확인 3줄·다운로드 4줄)이 296dp 안에 들어옵니다.
+
+### 2. 확인 실패 그 밖의 실패 전용 다음 행동 (`NEXT_OTHER`·`categoryNextAction` 우선) — PadGuard v0.3.14·PadRemote v0.1.40 패리티
+
+- **`UpdateHistory.NEXT_OTHER`** = `응답 형식·차단 같은 다른 원인 때문에 확인하지 못했어요. 잠시 뒤 [업데이트 확인]을 다시 눌러 주거나 릴리스 페이지에서 직접 받아 주세요.`
+- **`nextAction(String)`** — 남은 비어 있지 않은 실패(`그 밖의 실패`)에 `NEXT_OTHER`, 빈 사유는 `""`. **`nextAction(Record)`** — 사유 없는 실패 기록에도 `NEXT_OTHER`(`inlineAction(Record)`과 일치).
+- **`categoryNextAction("other")=NEXT_OTHER`·`("tls")=NEXT_TLS`** — 카드 callout은 분류 필터면 `categoryNextAction(histFilter)` 우선, 아니면 `inlineAction(newestFailure)`; 마지막 오류 fallback도 `inlineAction(err)`.
+
+### 3. `[되돌리기]` 확인 창 화면 재생성 유지 (`undoDialogKind`·`canUndo`·`dialogDismissHook`) — PadGuard v0.3.14·PadCTS v1.3.24·PadRemote v0.1.40 패리티
+
+- `MainActivity.undoDialogKind`(`"check"`/`"download"`/`""`)를 `onSaveInstanceState`(`"undoDialog"`)에 저장하고 `onCreate`에서 검증해 복원합니다. `showUndoClearCheckDialog`·`showUndoClearDownloadDialog`가 띄우기 직전 `dialogDismissHook = () -> undoDialogKind = ""`를 걸고 띄운 뒤 종류를 기록하며, `activateDialog`의 `OnDismissListener`가 훅을 한 번 실행합니다.
+- `restoreUndoDialogAfterRecreate()`가 `render()`·`restoreOpenDialogs()` 뒤 `UpdateCenter.undoableCheckHistoryCount`·`undoableDownloadHistoryCount`(각 기록 잠금 안 `UpdateHistory.canUndo`·`DownloadHistory.canUndo` — 보관분·건수>0·저장 기록 비어 있음)를 확인해 다시 띄웁니다. 새 기록이 들어왔으면 띄우지 않습니다.
+
+### 4. 모르는 다운로드 결과 코드 집계 일관성 점검 + `DownloadHistory.countsLine` — PadCTS v1.3.24·PadGuard v0.3.14 패리티
+
+- **`DownloadHistory.countsLine(records)`** — `성공 1 · 취소 1 · 실패 1 · HTTP 5xx ×1, 체크섬 파일 손상 ×1`(사유 처음 본 순서 ×N). 미지 결과·null 건너뜀, 10건 창, 유효 기록 0건은 `""`.
+- **일관성** — `validCount`·`failureCount`·`recordsSummary`·`countsLine`·`statsLine`·`newestFailure`·`newestFailureLabel`·`collapsible`·`visibleRecords`·`toggleA11y`·`trendLine`·`filterStateLine`·`categoryCountsLine`·`visibleCategoryFilters`·`filter`가 모두 `normalizeResult` 유효 결과만 10건 창에 넣습니다. 무작위 대조 300회 불일치 0건.
+
+### 5. 발견·수정한 실제 버그
+
+1. **확인 기록 줄 라벨이 120자 카드 오류만 보던 문제 (`UpdateHistory.line`)**: `rec.error`/`hasError()` → `classifySource(rec)`(400자 상세 우선) + 120자 초과 문구 `classLabelForLine`(HTTP 코드·오프라인·시간 초과 예산·TLS). 테스트: `v069Audit`.
+2. **`nextAction(String)`·`nextAction(Record)`이 그 밖의 실패·사유 없는 실패에 `""`를 돌려주던 불일치**: `inlineAction`과 같은 `NEXT_OTHER`를 돌려주도록 통일. 테스트: `v069Audit`.
+3. **`[되돌리기]` 확인 창이 화면 재생성에서 사라지던 문제**: `undoDialogKind` 저장·복원 + `canUndo`·`undoable*HistoryCount` + `restoreUndoDialogAfterRecreate` + 닫힘 훅. 테스트: `v069Audit`.
+4. **TLS 실패가 `그 밖의 실패` 칩·건수에 섞이던 문제**: `FILTER_TLS` 분리. 테스트: `v069Audit`.
+5. **모르는 다운로드 결과 코드 집계 점검**: `countsLine` 추가·무작위 대조 고정. 테스트: `v069Audit`.
+
+### 6. 저장·검증
+
+- JVM 테스트: 기존 3,531 유지 + `v069Audit` 회귀 — **3,547/3,547 PASS**.
+- 매니페스트 `versionCode 69` / `versionName 0.6.9`, `AppUpdater.USER_AGENT` `PayCal/0.6.9`, `AppFacts.FEATURE_SUMMARY`, `docs/SOURCES.md` 66절, 6개 언어 README v0.6.9, `docs/releases/v0.6.9.md`.
+- 릴리스 자산 `PayCal-0.6.9.apk` 10,024,327 B = 10.02 MB · SHA-256 `6ceb4aa713912ad1d447a6b6e3cf057347bb820346e2e2eb975ed1bc036a5577` — GitHub Releases `Latest`, `/workspace/downloads/PayCal-0.6.9.apk`·`.sha256`, `sha256sum -c` OK. 서명 v3 전용·인증서 `ace365e5d0d614da5116e4d5369a2ee56321d5f61a275a6a19f7b79d67a06470`·권한 2개.
+
 ## v0.6.8 — 2026-12-30
 
 `versionCode 68`. **확인·다운로드 기록 필터 prefs 기억(`update_history_filter`·`download_history_filter`·`migrateStoredFilter`) + 400자 실패 분류(`classifyText`·`classifySource`) + HTTP 5xx·TLS(`보안 연결 실패`) 상세 제목·다음 행동 통일 + 확인 기록 6건 이상 기본 5건 접힘 `[자세히 보기]` + 감사 수정** — 확인·다운로드 기록 필터를 ui prefs에 저장해 앱을 다시 열어도 선택한 칩이 유지되고, 시작 시 손상·미지·앞뒤 공백 값을 1회 정리·이전합니다(`migrateStoredFilter`). `[기록 비우기]`는 필터를 `전체`로 초기화하고 접힘 pref도 지웁니다. 실패 분류는 120자 카드 라벨이 아니라 저장 상세 상한 400자(`classifyText`)를 보고, 기록은 저장 상세 우선(`classifySource`)으로 분류해 120자 뒤의 `HTTP 503`·`timed out`·TLS 단서도 제 칩·전용 다음 행동·상세 제목을 받습니다. TLS 실패는 `보안 연결 실패` 분류(`KIND_TLS`)와 전용 다음 행동(`NEXT_TLS`)을 얻어 `확인 실패 상세 · 보안 연결 실패` / `다운로드 실패 상세 · 보안 연결 실패`로 통일되고 HTTP 5xx는 `HTTP 5xx` 분류 이름 제목을 씁니다. 확인 기록도 필터 결과 6건 이상이면 최신 5건만 접어 보여 주고 `[자세히 보기]`/`[접기]`로 최대 10건을 펼칩니다(`open.update_history`). 감사 수정 — 다운로드 기록을 비운 뒤에도 남던 `open.update_dl_history` 펼침 pref를 정리하고, 사라진 분류 필터의 `effectiveFilter` 복귀와 `[기록 요약]` 바로가기 선택도 prefs에 저장합니다. 새 권한 0개(권한 2개 유지)·단색 배경·v3 전용 서명 그대로입니다.

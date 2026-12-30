@@ -8,7 +8,9 @@
 
 在月曆記錄班次，依工作地點估算韓國的薪資、津貼、扣款和實領金額。
 
-目前版本：**v0.6.8**（`versionCode 68`）
+目前版本：**v0.6.9**（`versionCode 69`）
+
+**v0.6.9 新功能**：TLS（安全連線）失敗從「其他失敗」中分出，成為檢查記錄第 6 個、下載記錄第 7 個失敗分類標籤 **`TLS`**（`FILTER_TLS`），在標籤徽章、`[記錄摘要]` 與 `[診斷分享]` 中單獨計數。其餘「其他失敗」（回應格式、被封鎖、403 以外的 4xx、未分類）也會得到專用下一步（`NEXT_OTHER`），無原因失敗記錄的 `nextAction` 同樣回傳該句，選擇分類篩選時優先套用 `categoryNextAction`。清除記錄後立即出現的 `[復原]` 確認框在介面重建（主題切換 `recreate()`、系統重建）後經 `undoDialogKind`・`canUndo`・`undoable*HistoryCount` 驗證再顯示，`dialogDismissHook` 在任何關閉方式下清除記憶。檢查記錄行標籤先依 400 字儲存詳情分類（`classifySource`），下載統計（`validCount`・`failureCount`・`recordsSummary`・`countsLine`・`statsLine`・`newestFailure`・`collapsible`・`visibleRecords`）在相同 10 條視窗內略過未知結果代碼，並新增依結果的件數列 `countsLine`。
 
 **v0.6.8 新功能**：檢查記錄篩選（`update_history_filter`）與下載記錄篩選（`download_history_filter`）儲存於 ui prefs，重新開啟應用後仍保留所選標籤；啟動時對損壞·未知·前後帶空格的值做一次清理或遷移（`migrateStoredFilter`）。`[기록 비우기]` 會把篩選重設為 `전체`。失敗分類改為查看最長 **400 字**的已存詳情（`classifyText`），記錄優先依已存詳情分類（`classifySource`），因此位於 120 字之後的 `HTTP 503`·`timed out`·TLS 線索也能得到正確的分類標籤·專屬下一步·詳情標題。TLS 失敗擁有 **`보안 연결 실패`** 分類（`KIND_TLS`）與專屬下一步（`NEXT_TLS`），詳情標題統一為 `확인 실패 상세 · 보안 연결 실패` / `다운로드 실패 상세 · 보안 연결 실패`，HTTP 5xx 使用 `HTTP 5xx` 分類名標題。檢查記錄篩選結果達到 6 筆時也會預設摺疊為最新 5 筆，`[자세히 보기]`/`[접기]` 展開至最多 10 筆（`open.update_history`）。
 
@@ -66,8 +68,8 @@
 
 <div align="left">
 
-- Releases：<https://github.com/WaraGe/PayCal/releases/latest> — `PayCal-0.6.8.apk` 與 `PayCal-0.6.8.apk.sha256`
-- 版本說明：[docs/releases/v0.6.8.md](docs/releases/v0.6.8.md)
+- Releases：<https://github.com/WaraGe/PayCal/releases/latest> — `PayCal-0.6.9.apk` 與 `PayCal-0.6.9.apk.sha256`
+- 版本說明：[docs/releases/v0.6.9.md](docs/releases/v0.6.9.md)
 - 安裝前請驗證 SHA-256。簽章：僅 APK Signature Scheme v3（minSdk 28）。
 
 </div>
@@ -143,7 +145,7 @@
 
 ```bash
 ./build.sh                 # → paycal-unsigned.apk（使用 ANDROID_HOME 或 /workspace/.cache/toolchain/sdk）
-sh tests/run-tests.sh      # 桌面 JVM 單元測試（3,531 項檢查）
+sh tests/run-tests.sh      # 桌面 JVM 單元測試（3,547 項檢查）
 ```
 
 </div>
@@ -157,7 +159,7 @@ set -a; . /workspace/paycal-keystore/keystore.env; set +a
 apksigner sign --ks "$PAYCAL_KEYSTORE" --ks-type JKS --ks-key-alias "$PAYCAL_KEY_ALIAS" \
   --ks-pass env:PAYCAL_STORE_PASS --key-pass env:PAYCAL_KEY_PASS \
   --v1-signing-enabled false --v2-signing-enabled false --v3-signing-enabled true \
-  --min-sdk-version 28 --out PayCal-0.6.8.apk paycal-unsigned.apk
+  --min-sdk-version 28 --out PayCal-0.6.9.apk paycal-unsigned.apk
 ```
 
 </div>

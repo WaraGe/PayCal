@@ -83,11 +83,13 @@ public final class DownloadHistory {
   public static final String FILTER_HTTP_5XX = "5xx";
   /** v0.6.5 (PadCTS v1.3.20 parity): 다운로드 기록 실패 분류 필터 키 — 그 밖의 실패(위 분류에 없는 모든 실패). */
   public static final String FILTER_OTHER = "other";
+  /** v0.6.9 (v0.6.8 후보 3): 다운로드 기록 실패 분류 필터 키 — 보안 연결(TLS) 실패. */
+  public static final String FILTER_TLS = "tls";
   private static final String[] CATEGORY_FILTER_KEYS = {
-    FILTER_HTTP_403, FILTER_HTTP_5XX, FILTER_TIMEOUT, FILTER_CHECKSUM, FILTER_SPACE, FILTER_OTHER
+    FILTER_HTTP_403, FILTER_HTTP_5XX, FILTER_TIMEOUT, FILTER_CHECKSUM, FILTER_SPACE, FILTER_TLS, FILTER_OTHER
   };
   private static final String[] CATEGORY_LABELS = {
-    "HTTP 403", "HTTP 5xx", "시간 초과", "체크섬", "저장 공간", "그 밖의 실패"
+    "HTTP 403", "HTTP 5xx", "시간 초과", "체크섬", "저장 공간", "TLS", "그 밖의 실패"
   };
   /** v0.6.3 (PadGuard v0.3.9 parity): 기록 3건 이상 압축 표시 최소 건수. */
   public static final int MIN_COMPRESS_RECORDS = 3;
@@ -509,6 +511,8 @@ public final class DownloadHistory {
     int kind = UpdateHistory.failureKind(rec.detail);
     if (kind == UpdateHistory.KIND_HTTP_403) return FILTER_HTTP_403;
     if (kind == UpdateHistory.KIND_TIMEOUT) return FILTER_TIMEOUT;
+    // v0.6.9 (v0.6.8 후보 3): TLS 실패는 그 밖의 실패와 나눠 자기 칩에 넣는다.
+    if (kind == UpdateHistory.KIND_TLS) return FILTER_TLS;
     // v0.6.5: 서버 오류(HTTP 5xx)는 그 밖의 실패와 나눠 자기 칩에 넣는다(HTTP 500 / timed out도 첫 원인이 5xx).
     int status = UpdateHistory.httpStatus(rec.detail);
     if (status >= 500 && status <= 599) return FILTER_HTTP_5XX;
@@ -657,6 +661,63 @@ public final class DownloadHistory {
   /** v0.6.6: 되돌리기 완료 안내 — 지운 다운로드 기록을 그대로 복원했다. */
   public static String undoDoneToast(int count) {
     return count > 0 ? "다운로드 기록 " + count + "건을 되돌렸습니다" : "되돌릴 다운로드 기록이 없습니다";
+  }
+
+  /**
+   * v0.6.9 (PadGuard v0.3.14 · PadCTS v1.3.24 패리티): 화면이 다시 만들어졌을 때 [되돌리기] 확인 창을 다시
+   * 띄워도 되는지 — 보관한 원문이 있고 건수가 > 0이며, 그사이 새 다운로드 기록이 들어오지 않아 저장된 기록이
+   * 비어 있을 때만 참. undoClearDownloadHistory가 막는 조건과 같다.
+   */
+  public static boolean canUndo(String stashRaw, int count, String storedRaw) {
+    if (stashRaw == null || stashRaw.isEmpty() || count <= 0) return false;
+    return storedRaw == null || parse(storedRaw).isEmpty();
+  }
+
+  /**
+   * v0.6.9 (PadCTS v1.3.18 · PadGuard v0.3.14 패리티): 저장된 다운로드 기록의 결과별 건수 한 줄 —
+   * {@code 성공 1 · 취소 1 · 실패 1 · HTTP 5xx ×1, 체크섬 파일 손상 ×1}. 성공은 {@code ok}, 취소는
+   * {@code canceled}, 나머지는 실패로 세고 실패 사유는 처음 본 순서로 {@code ×N}을 붙인다.
+   * v0.6.9 감사: 모르는 결과 코드(normalizeResult 빈 값)와 null은 건너뛰고 최신 {@link #MAX_RECORDS}건 창만 센다.
+   * 기록이 없으면(유효 기록 0건) 빈 문자열.
+   */
+  public static String countsLine(List<Record> records) {
+    if (records == null) return "";
+    int total = 0;
+    int ok = 0;
+    int canceled = 0;
+    int failed = 0;
+    Map<String, Integer> reasons = new LinkedHashMap<>();
+    for (Record r : records) {
+      if (r == null) continue;
+      String res = normalizeResult(r.result);
+      if (res.isEmpty()) continue;
+      if (total >= MAX_RECORDS) break;
+      total++;
+      if (RESULT_OK.equals(res)) {
+        ok++;
+      } else if (RESULT_CANCELED.equals(res)) {
+        canceled++;
+      } else {
+        failed++;
+        String why = failureLabel(r);
+        if (!why.isEmpty()) {
+          Integer prev = reasons.get(why);
+          reasons.put(why, prev == null ? 1 : prev + 1);
+        }
+      }
+    }
+    if (total == 0) return "";
+    StringBuilder sb = new StringBuilder("성공 " + ok + " · 취소 " + canceled + " · 실패 " + failed);
+    if (!reasons.isEmpty()) {
+      sb.append(" · ");
+      boolean first = true;
+      for (Map.Entry<String, Integer> e : reasons.entrySet()) {
+        if (!first) sb.append(", ");
+        first = false;
+        sb.append(e.getKey()).append(" \u00d7").append(e.getValue());
+      }
+    }
+    return sb.toString();
   }
 
   /** v0.6.3: 최신 실패(성공이 아닌 기록)의 짧은 분류 이름 — 최신이 성공뿐이거나 없으면 빈 문자열. */

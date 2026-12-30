@@ -213,6 +213,13 @@ public final class MainActivity extends Activity {
   private AppUpdater.ReleaseInfo deferredUpdateDialog;
   /** v0.0.8: 열린 다이얼로그를 새 팔레트로 다시 그리는 방법(야간/주간 모드 전환 때 즉시 재적용). */
   private Runnable activeDialogRebuilder;
+  /**
+   * v0.6.9 (PadGuard v0.3.14 · PadCTS v1.3.24 · PadRemote v0.1.40 패리티): 화면에 떠 있는 [되돌리기] 확인 창의
+   * 종류("check" / "download" / ""). 화면 재생성(onSaveInstanceState "undoDialog") 뒤 이어 다시 띄운다.
+   */
+  private String undoDialogKind = "";
+  /** v0.6.9: 다이얼로그가 어떤 경로로 닫힐 때(버튼·뒤로 가기·바깥 탭·다른 창으로 교체) 한 번 실행할 훅. */
+  private Runnable dialogDismissHook;
   /** 마지막으로 본 야간 모드 비트(설정 변경 때 다이얼로그 색이 낡지 않게 닫을지 판단). */
   private int lastNightMode;
   /** v0.3.0: 마지막으로 반영한 시스템 글꼴 배율·밀도 — onConfigurationChanged에서 바뀜을 감지한다. */
@@ -315,6 +322,9 @@ public final class MainActivity extends Activity {
       updateHistoryFilter = UpdateHistory.normalizeFilter(state.getString("updateHistoryFilter", UpdateHistory.FILTER_ALL));
       // v0.6.3: 다운로드 기록 성공/실패 필터 선택도 화면 재생성 뒤 이어 간다.
       downloadHistoryFilter = DownloadHistory.normalizeFilter(state.getString("downloadHistoryFilter", DownloadHistory.FILTER_ALL));
+      // v0.6.9 (PadGuard v0.3.14 패리티): 떠 있던 [되돌리기] 확인 창 종류 — "check"·"download"만 받는다.
+      String undoKind = state.getString("undoDialog", "");
+      undoDialogKind = "check".equals(undoKind) || "download".equals(undoKind) ? undoKind : "";
       activeWorkplaceId = state.getString("activeWorkplaceId", "");
       iconNotice = state.getString("iconNotice");
       iconProblem = state.getString("iconProblem");
@@ -416,6 +426,8 @@ public final class MainActivity extends Activity {
     if (state == null) ScanProvider.clearCapture(this);
     render();
     restoreOpenDialogs();
+    // v0.6.9 (PadGuard v0.3.14 · PadCTS v1.3.24 패리티): 화면이 다시 만들어졌으면 떠 있던 [되돌리기] 확인 창을 다시 띄운다.
+    restoreUndoDialogAfterRecreate();
     maybeAutoUpdateCheck();
     consumePendingShare();
   }
@@ -525,6 +537,8 @@ public final class MainActivity extends Activity {
     out.putString("shiftFilter", ShiftSearch.normalizeFilter(shiftSearchFilter));
     out.putString("updateHistoryFilter", UpdateHistory.normalizeFilter(updateHistoryFilter));
     out.putString("downloadHistoryFilter", DownloadHistory.normalizeFilter(downloadHistoryFilter));
+    // v0.6.9 (PadGuard v0.3.14 패리티): 떠 있던 [되돌리기] 확인 창 종류를 재생성 뒤에도 기억한다.
+    out.putString("undoDialog", undoDialogKind);
     out.putString("activeWorkplaceId", activeWorkplaceId);
     out.putString("iconNotice", iconNotice);
     out.putString("iconProblem", iconProblem);
@@ -5270,6 +5284,10 @@ public final class MainActivity extends Activity {
         shiftEditorDialogRef = null;
         shiftDraftCapture = null;
       }
+      // v0.6.9 (PadGuard v0.3.14 패리티): 일회용 닫힘 훅 — [되돌리기] 확인 창이 어떤 경로로 닫혀도 기억을 지운다.
+      Runnable onDismissed = dialogDismissHook;
+      dialogDismissHook = null;
+      if (onDismissed != null) onDismissed.run();
       main.post(this::flushDeferredUpdateDialog);
     });
     dialog.show();
@@ -11756,8 +11774,7 @@ public final class MainActivity extends Activity {
     final int cleared = UpdateCenter.clearedCheckHistoryCount();
     if (cleared > 0) {
       render();
-      showGlassDialog(UpdateHistory.CLEAR_UNDO_TITLE, UpdateHistory.clearUndoBody(cleared),
-          "되돌리기", "닫기", this::undoClearUpdateHistory, null, false);
+      showUndoClearCheckDialog(cleared);
       return;
     }
     toast("업데이트 확인 기록을 지웠습니다");
@@ -11769,6 +11786,18 @@ public final class MainActivity extends Activity {
     boolean restored = UpdateCenter.undoClearCheckHistory(this);
     toast(UpdateHistory.undoDoneToast(restored ? UpdateCenter.checkHistory(this).size() : 0));
     render();
+  }
+
+  /**
+   * v0.6.9 (PadGuard v0.3.14 · PadCTS v1.3.24 패리티): 확인 기록을 지운 직후의 [되돌리기] 확인 창 —
+   * 띄우기 직전 닫힘 훅을 걸고 띄운 뒤 종류("check")를 기억해 화면 재생성 뒤에도 같은 창을 다시 띄운다.
+   */
+  private void showUndoClearCheckDialog(final int cleared) {
+    if (!alive() || cleared <= 0) return;
+    dialogDismissHook = () -> undoDialogKind = "";
+    showGlassDialog(UpdateHistory.CLEAR_UNDO_TITLE, UpdateHistory.clearUndoBody(cleared),
+        "되돌리기", "닫기", this::undoClearUpdateHistory, null, false);
+    undoDialogKind = "check";
   }
 
   /** v0.5.9: 최근 다운로드 기록 3건만 지운다(받아 둔 업데이트·확인 기록·취소 ms는 그대로).
@@ -11786,8 +11815,7 @@ public final class MainActivity extends Activity {
     final int cleared = UpdateCenter.clearedDownloadHistoryCount();
     if (cleared > 0) {
       render();
-      showGlassDialog(DownloadHistory.CLEAR_UNDO_TITLE, DownloadHistory.clearUndoBody(cleared),
-          "되돌리기", "닫기", this::undoClearDownloadHistory, null, false);
+      showUndoClearDownloadDialog(cleared);
       return;
     }
     toast("다운로드 기록을 지웠습니다");
@@ -11799,6 +11827,35 @@ public final class MainActivity extends Activity {
     boolean restored = UpdateCenter.undoClearDownloadHistory(this);
     toast(DownloadHistory.undoDoneToast(restored ? UpdateCenter.downloadHistory(this).size() : 0));
     render();
+  }
+
+  /**
+   * v0.6.9 (PadGuard v0.3.14 · PadCTS v1.3.24 패리티): 다운로드 기록을 지운 직후의 [되돌리기] 확인 창 —
+   * 띄우기 직전 닫힘 훅을 걸고 띄운 뒤 종류("download")를 기억한다.
+   */
+  private void showUndoClearDownloadDialog(final int cleared) {
+    if (!alive() || cleared <= 0) return;
+    dialogDismissHook = () -> undoDialogKind = "";
+    showGlassDialog(DownloadHistory.CLEAR_UNDO_TITLE, DownloadHistory.clearUndoBody(cleared),
+        "되돌리기", "닫기", this::undoClearDownloadHistory, null, false);
+    undoDialogKind = "download";
+  }
+
+  /**
+   * v0.6.9 (PadGuard v0.3.14 · PadCTS v1.3.24 패리티): 화면이 다시 만들어졌을 때(테마 전환 recreate()·시스템
+   * 재생성) 떠 있던 [되돌리기] 확인 창을 다시 띄운다. 보관분이 아직 유효한지(건수 > 0 · 그사이 새 기록 없음)를
+   * 각 기록 잠금 안의 canUndo로 확인하고, 그사이 새 기록이 들어왔으면 다시 띄우지 않는다.
+   */
+  private void restoreUndoDialogAfterRecreate() {
+    String kind = undoDialogKind;
+    undoDialogKind = "";
+    if ("check".equals(kind)) {
+      int count = UpdateCenter.undoableCheckHistoryCount(this);
+      if (count > 0) showUndoClearCheckDialog(count);
+    } else if ("download".equals(kind)) {
+      int count = UpdateCenter.undoableDownloadHistoryCount(this);
+      if (count > 0) showUndoClearDownloadDialog(count);
+    }
   }
 
   /**

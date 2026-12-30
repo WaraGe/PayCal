@@ -8,7 +8,9 @@
 
 บันทึกกะงานในปฏิทินเพื่อประมาณค่าจ้าง เงินเพิ่ม รายการหัก และรายรับสุทธิแยกตามสถานที่ทำงานในเกาหลีใต้
 
-เวอร์ชันปัจจุบัน: **v0.6.8** (`versionCode 68`)
+เวอร์ชันปัจจุบัน: **v0.6.9** (`versionCode 69`)
+
+**ฟีเจอร์ใหม่ใน v0.6.9**: ความล้มเหลว TLS (การเชื่อมต่อแบบปลอดภัย) แยกเป็นชิปประเภทความล้มเหลว **`TLS`** (`FILTER_TLS`) ลำดับที่ 6 ของประวัติการตรวจสอบและลำดับที่ 7 ของประวัติการดาวน์โหลด นับแยกจาก "ความล้มเหลวอื่น ๆ" ในป้ายจำนวน `[สรุปประวัติ]` และ `[แชร์การวินิจฉัย]` "ความล้มเหลวอื่น ๆ" ที่เหลือ (รูปแบบตอบกลับ ถูกบล็อก 4xx ที่ไม่ใช่ 403 ไม่ระบุประเภท) ได้รับขั้นตอนถัดไปเฉพาะ (`NEXT_OTHER`) และ `nextAction` ของบันทึกที่ไม่มีความเข้าใจก็คืนข้อความเดียวกัน พร้อมใช้ `categoryNextAction` ก่อนเมื่อเลือกตัวกรองประเภท หน้าต่างยืนยัน `[ย้อนกลับ]` หลังล้างบันทึกยังคงอยู่หลังสร้างหน้าจอใหม่ (`recreate()` เปลี่ยนธีม/สร้างใหม่โดยระบบ) โดยตรวจสอบด้วย `undoDialogKind`・`canUndo`・`undoable*HistoryCount` และ `dialogDismissHook` ล้างความจำเมื่อปิดทุกวิธี ป้ายบรรทัดประวัติการตรวจสอบจัดประเภทจากรายละเอียดที่บันทึก 400 ตัวอักษรก่อน (`classifySource`) และการนับดาวน์โหลด (`validCount`・`failureCount`・`recordsSummary`・`countsLine`・`statsLine`・`newestFailure`・`collapsible`・`visibleRecords`) ข้ามรหัสผลลัพธ์ที่ไม่รู้จักในกรอบ 10 รายการเดียวกัน พร้อมเพิ่มบรรทัดจำนวนตามผล `countsLine`
 
 **ฟีเจอร์ใหม่ใน v0.6.8**: ตัวกรองบันทึกการตรวจสอบ (`update_history_filter`) และตัวกรองบันทึกดาวน์โหลด (`download_history_filter`) ถูกบันทึกใน ui prefs ทำให้ชิปที่เลือกคงอยู่แม้เปิดแอปใหม่ และตอนเริ่มต้นจะล้าง/ย้ายค่าที่เสียหาย·ไม่รู้จัก·มีช่องว่างหน้า-หลังหนึ่งครั้ง (`migrateStoredFilter`) ส่วน `[기록 비우기]` จะรีเซ็ตตัวกรองเป็น `전체` การจัดประเภทความล้มเหลวตรวจสอบข้อความรายละเอียดที่บันทึกไว้สูงสุด **400 ตัวอักษร** (`classifyText`) แทนป้ายการ์ด 120 ตัวอักษร และบันทึกจะจัดประเภทจากรายละเอียดที่บันทึกก่อน (`classifySource`) ดังนั้น `HTTP 503`·`timed out`·เบาะแส TLS ที่อยู่หลัง 120 ตัวอักษรก็ยังได้ชิป ข้อแนะนำถัดไป และชื่อเรื่องรายละเอียดของตัวเอง ความล้มเหลว TLS มีประเภท **`보안 연결 실패`** (`KIND_TLS`) และข้อแนะนำ `NEXT_TLS` โดยใช้ชื่อเรื่อง `확인 실패 상세 · 보안 연결 실패` / `다운로드 실패 상세 · 보안 연결 실패` และ HTTP 5xx ใช้ชื่อประเภท `HTTP 5xx` บันทึกการตรวจสอบที่มีผลกรองตั้งแต่ 6 รายการขึ้นไปจะพับเหลือ 5 รายการล่าสุดและขยายได้ถึง 10 รายการด้วย `[자세히 보기]`/`[접기]` (`open.update_history`)
 
@@ -66,8 +68,8 @@
 
 <div align="left">
 
-- Releases: <https://github.com/WaraGe/PayCal/releases/latest> — `PayCal-0.6.8.apk` และ `PayCal-0.6.8.apk.sha256`
-- บันทึกการเปลี่ยนแปลง: [docs/releases/v0.6.8.md](docs/releases/v0.6.8.md)
+- Releases: <https://github.com/WaraGe/PayCal/releases/latest> — `PayCal-0.6.9.apk` และ `PayCal-0.6.9.apk.sha256`
+- บันทึกการเปลี่ยนแปลง: [docs/releases/v0.6.9.md](docs/releases/v0.6.9.md)
 - ตรวจสอบ SHA-256 ก่อนติดตั้ง. ลายเซ็น: APK Signature Scheme v3 เท่านั้น (minSdk 28)
 
 </div>
@@ -143,7 +145,7 @@
 
 ```bash
 ./build.sh                 # → paycal-unsigned.apk (ใช้ ANDROID_HOME หรือ /workspace/.cache/toolchain/sdk)
-sh tests/run-tests.sh      # การทดสอบหน่วย JVM บนเดสก์ท็อป (3,531 การตรวจ)
+sh tests/run-tests.sh      # การทดสอบหน่วย JVM บนเดสก์ท็อป (3,547 การตรวจ)
 ```
 
 </div>
@@ -157,7 +159,7 @@ set -a; . /workspace/paycal-keystore/keystore.env; set +a
 apksigner sign --ks "$PAYCAL_KEYSTORE" --ks-type JKS --ks-key-alias "$PAYCAL_KEY_ALIAS" \
   --ks-pass env:PAYCAL_STORE_PASS --key-pass env:PAYCAL_KEY_PASS \
   --v1-signing-enabled false --v2-signing-enabled false --v3-signing-enabled true \
-  --min-sdk-version 28 --out PayCal-0.6.8.apk paycal-unsigned.apk
+  --min-sdk-version 28 --out PayCal-0.6.9.apk paycal-unsigned.apk
 ```
 
 </div>

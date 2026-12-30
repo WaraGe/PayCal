@@ -346,6 +346,29 @@ final class UpdateCenter {
     return DownloadHistory.parse(str(c, KEY_DOWNLOAD_HISTORY, ""));
   }
 
+  /**
+   * v0.6.9 (PadGuard v0.3.14 · PadCTS v1.3.24 패리티): 화면 재생성 뒤 [되돌리기] 확인 창을 다시 띄워도 되는지 —
+   * 보관분이 있고 건수 > 0 · 그사이 새 다운로드 기록이 없어 저장된 기록이 비어 있을 때만 복원 건수를 돌려준다(아니면 0).
+   * clearDownloadHistory·undoClearDownloadHistory와 같은 {@code DOWNLOAD_HISTORY_LOCK} 안에서 확인한다.
+   */
+  static int undoableDownloadHistoryCount(Context c) {
+    synchronized (DOWNLOAD_HISTORY_LOCK) {
+      try {
+        SharedPreferences sp = prefs(c);
+        if (!DownloadHistory.canUndo(
+            lastClearedDownloadRaw,
+            lastClearedDownloadCount,
+            SafePrefs.getString(sp.getAll(), KEY_DOWNLOAD_HISTORY, ""))) {
+          return 0;
+        }
+        if (!downloadHistory(c).isEmpty()) return 0;
+        return lastClearedDownloadCount;
+      } catch (RuntimeException e) {
+        return 0;
+      }
+    }
+  }
+
   /** v0.5.9: 최근 다운로드 기록만 지운다(받아 둔 업데이트·확인 기록·취소 ms는 그대로). 손상 prefs 가드. */
   static void clearDownloadHistory(Context c) {
     // v0.6.1: 지우기와 worker의 기록 append가 같은 DOWNLOAD_HISTORY_LOCK을 잡아 동시 append로 지운 기록이 되살아나지 않는다.
@@ -884,6 +907,28 @@ final class UpdateCenter {
   /** v0.6.6: 방금 지운 확인 기록 건수(되돌리기 확인 창에 쓴다) — 없으면 0. */
   static int clearedCheckHistoryCount() {
     return lastClearedCheckCount;
+  }
+
+  /**
+   * v0.6.9 (PadGuard v0.3.14 · PadCTS v1.3.24 패리티): 화면 재생성 뒤 [되돌리기] 확인 창을 다시 띄워도 되는지 —
+   * 보관분이 있고 건수 > 0 · 그사이 새 확인 기록이 없어 저장된 기록이 비어 있을 때만 복원 건수를 돌려준다(아니면 0).
+   * clearCheckHistory·undoClearCheckHistory와 같은 {@code CHECK_HISTORY_LOCK} 안에서 확인한다.
+   */
+  static int undoableCheckHistoryCount(Context c) {
+    synchronized (CHECK_HISTORY_LOCK) {
+      try {
+        SharedPreferences sp = prefs(c);
+        if (!UpdateHistory.canUndo(
+            lastClearedCheckRaw,
+            lastClearedCheckCount,
+            SafePrefs.getString(sp.getAll(), KEY_CHECK_HISTORY, ""))) {
+          return 0;
+        }
+        return lastClearedCheckCount;
+      } catch (RuntimeException e) {
+        return 0;
+      }
+    }
   }
 
   // ---------------------------------------------------------------- check
