@@ -1,5 +1,42 @@
 # PayCal — Changelog
 
+## v0.6.5 — 2026-12-30
+
+`versionCode 65`. **다운로드·확인 기록 한도 확대(최근 3건 → 10건) + 기록 지우기 확인 창 + [진단 공유] 머리말 실패 분류·성공률 추세 + HTTP 5xx·그 밖의 실패 필터 칩 + `effectiveFilter` + 심층 감사 수정** — 다운로드·확인 기록을 최근 **10건**까지 남기고 성공률 추세를 최근 10건 기준(`성공률 추세 · 이전 9건 100% → 최신 1건 0% (하락)`)으로 보여 줍니다. `[기록 요약]`의 `[확인 기록 지우기]`·`[다운로드 기록 지우기]`와 카드의 기록 지우기 버튼은 **건수 확인 창**을 한 번 더 띄우고, `[진단 공유]` 머리말 둘째 줄에 다운로드 실패 분류별 건수(HTTP 403·HTTP 5xx·시간 초과·체크섬·저장 공간·그 밖의 실패)와 성공률 추세 한 줄이 붙습니다. 다운로드 기록에 **HTTP 5xx**·**그 밖의 실패** 필터 칩이 생겨 모든 실패가 정확히 한 칩에 들고(0건 분류는 숨김), `effectiveFilter`가 성공 칩(0건)·기록 0건일 때의 복원 필터는 유지하며 사라진 실패 분류만 `전체`로 되돌립니다. 새 권한 0개(권한 2개)·단색 배경·v3 전용 서명 그대로입니다.
+
+### 1. 기록 한도 확대(최근 3건 → 10건) · 성공률 추세 10건 기준 · 저장 JSON 상한
+
+- **`UpdateHistory`·`DownloadHistory`** — `MAX_RECORDS` 3 → **10**, `MAX_RAW_CHARS` 4,096 → **16,384**, `UpdateHistory.MAX_REPORT_CHARS` 2,000 → **4,096**. `MIN_COMPRESS_RECORDS` 3 유지.
+- **기존 3건 데이터 호환** — v0.6.4까지의 3건 JSON이 그대로 3건으로 읽히고 새 기록으로 4건까지 이어집니다. `statsLine`·`trendLine`·`summaryLine`·`checkTrendLine`·`historySummary`·`summaryDialogBody`가 최근 10건 기준으로 계산합니다.
+- **`UpdateHistory.append` 상한 가드** — JSON이 `MAX_RAW_CHARS`를 넘으면 오래된 기록부터 떨어뜨립니다(`DownloadHistory.append` 패리티). 테스트: `v065Audit`.
+
+### 2. [기록 요약]·카드 기록 지우기 확인 창
+
+- **`UpdateHistory.CLEAR_CONFIRM_TITLE`/`clearConfirmBody(count)`**, **`DownloadHistory.CLEAR_CONFIRM_TITLE`/`clearConfirmBody(count)`** — `확인 기록을 지울까요?` / `업데이트 확인 기록 10건을 지울까요?\n\n마지막 확인 결과·받아 둔 업데이트는 그대로 남습니다.` · `다운로드 기록을 지울까요?` / `다운로드 기록 7건을 지울까요?\n\n받아 둔 업데이트 파일·확인 기록은 그대로 남습니다.`(0건 이하면 빈 문자열).
+- **`MainActivity.confirmClearUpdateHistory`·`confirmClearDownloadHistory`** — 건수 확인 뒤 `showGlassDialog(제목, 본문, "지우기", "취소", clear*, null, false)`. [기록 요약] 바로가기와 카드 [기록 지우기]·[다운로드 기록 지우기]가 모두 확인 창을 거칩니다. 테스트: `v065Audit`.
+
+### 3. [진단 공유] 머리말 분류별 실패 건수·성공률 추세
+
+- **`DownloadHistory.categoryCountsLine(records)`** — `HTTP 403 1 · HTTP 5xx 1 · 시간 초과 1 · 체크섬 1 · 저장 공간 1 · 그 밖의 실패 1` · 실패 없으면 `실패 없음` · 기록 없으면 `""`.
+- **`UpdateHistory.diagShareDownloadLine(downloads)`** — `다운로드 실패 분류: … · 성공률 추세 · 이전 7건 0% → 최신 1건 100% (상승)` 한 줄(2건 미만은 추세 생략).
+- **`UpdateHistory.diagShareBody(version, report, filter, records, downloads)`** 5인자 오버로드(4인자는 다운로드 없음과 같음) — 머리말 첫 줄 아래 둘째 줄로 붙입니다. `shareUpdateDiagnostics`가 `UpdateCenter.downloadHistory(this)`를 넘깁니다.
+
+### 4. 패리티 — HTTP 5xx·그 밖의 실패 분류 · `effectiveFilter`
+
+- **`DownloadHistory.FILTER_HTTP_5XX="5xx"`·`FILTER_OTHER="other"`** — 분류 칩 6개(`HTTP 403 · HTTP 5xx · 시간 초과 · 체크섬 · 저장 공간 · 그 밖의 실패`), `categoryFilterCount()` 6. `failureCategory`가 HTTP 500~599를 `5xx`, 나머지 실패를 `other`로 보내 **모든 실패가 정확히 한 칩에 속합니다**(성공·취소만 `""`).
+- **`visibleCategoryFilters(records, selected)`** — 실패가 있을 때만 1건 이상 있는 분류를 두 칩씩 그립니다(0건 분류 숨김·고른 분류 유지).
+- **`effectiveFilter(saved, records)`** — 전체·성공·실패 기본 칩(성공 0건 포함)과 기록 0건일 때의 복원 필터 유지, 사라진 실패 분류만 `전체`로 복귀. `buildUpdateCard`가 `dlFilter`로 쓰고 사라진 분류면 `downloadHistoryFilter`를 `전체`로 되돌립니다. 테스트: `v065Audit`.
+
+### 5. 발견·수정한 실제 버그
+
+1. **`UpdateCenter.clearCheckHistory`·`startCheck` 3곳** — 진행 중 확인 워커의 기록 append(읽기-수정-쓰기)와 [기록 지우기]가 잠금 없이 경합해 지운 확인 기록이 되살아날 수 있음 → `CHECK_HISTORY_LOCK`으로 clear와 실패·성공·예외 실패 기록 쓰기 3곳을 직렬화(`DOWNLOAD_HISTORY_LOCK` 패리티). 테스트: `v065Audit`.
+2. **`UpdateHistory.append`** — 10건 최악 크기(따옴표·역슬래시 120자 + 400자 × 10 ≈ 11 KB)가 기존 `MAX_RAW_CHARS` 4,096을 넘으면 `parse()`가 전체를 거부 → `MAX_RAW_CHARS` 16,384 + 넘치면 오래된 기록부터 떨어뜨리는 가드. 테스트: `v065Audit`.
+
+### 6. 저장·검증
+
+- JVM 테스트: 기존 3,438 + `v065Audit` 회귀 — **3,460/3,460 PASS**.
+- 릴리스 자산 `PayCal-0.6.5.apk` 10,012,039 B = 10.01 MB · SHA-256 `0b1659aac8d388bfb81e75526eed934bbc493d8040fe97b36dc92f3c5d8d809e` — GitHub Releases `Latest`, `/workspace/downloads/PayCal-0.6.5.apk`·`.sha256`, `sha256sum -c` OK.
+
 ## v0.6.4 — 2026-12-30
 
 `versionCode 64`. **다운로드 기록 실패 분류별 필터 칩 + 대기 APK 서명 키 캐시 + [기록 요약] 지우기 바로가기·성공률 추세 + 보관 근무지 선택 감사** — 다운로드 기록에 HTTP 403·시간 초과·체크섬·저장 공간 실패 분류별 건수 배지 필터 칩(실패가 있을 때만 두 줄)이 생기고, `[기록 요약]` 다이얼로그가 현재 기록 한도(최근 3건) 안의 `성공률 추세 · 이전 2건 50% → 최신 1건 100% (상승)`과 `[확인 기록 지우기]`·`[다운로드 기록 지우기]` 바로가기를 제공합니다. 대기 APK 서명 키 지문·일치 상태는 경로·크기·수정 시각 키로 캐시(`AppUpdater.SignerCache`)합니다. 심층 감사로 보관 근무지가 앞에 있을 때 휴무·휴가 편집 근무지 칩의 선택 어긋남, 날짜 상세 새 휴가·휴무의 보관 활성 근무지 기본 선택, 출근 표시·스캔 기본 대상의 보관 근무지 대체, 위젯 되돌리기 특근 표시 경합, `launchInstall`의 심볼릭 링크 추적을 고쳤습니다. 새 권한 0개(권한 2개 유지)·단색 `#FFFFFF`/`#000000` 배경·선명한 크리스탈 유리 하단바·아이콘 5종·서명키(v3 전용)는 그대로입니다.

@@ -4,6 +4,8 @@
 // v0.6.0 — tap a failed/canceled record for the detail dialog: full sanitized reason + next action.
 // v0.6.1 — stats line (success rate · average ms), expected/actual SHA prefix summary, pending APK
 //          summary + detail copy text (PadCTS v1.3.16 · SmoothOS v0.5.5 parity).
+// v0.6.5 — record limit 10, HTTP 5xx · other failure classes (every failure in exactly one chip),
+//          effectiveFilter (a lost failure class returns to 전체), category count line.
 package dev.warage.paycal;
 
 import java.util.ArrayList;
@@ -35,8 +37,8 @@ import java.util.Map;
 public final class DownloadHistory {
   private DownloadHistory() {}
 
-  /** 카드·진단에 남기는 최대 기록 수(최근 3건). */
-  public static final int MAX_RECORDS = 3;
+  /** v0.6.5: 카드·진단에 남기는 최대 기록 수(최근 10건 — v0.6.4까지 3건). */
+  public static final int MAX_RECORDS = 10;
   /** 결과 코드 — 검증까지 끝낸 성공. */
   public static final String RESULT_OK = "ok";
   /** 결과 코드 — 사용자가 [다운로드 취소]로 중단. */
@@ -47,8 +49,8 @@ public final class DownloadHistory {
   public static final String RESULT_SHA = "sha";
   /** 결과 코드 — 그 밖의 실패(네트워크·HTTP·응답 형식 등). */
   public static final String RESULT_FAILED = "failed";
-  /** 저장된 JSON 문자열 최대 길이(3건이 충분히 들어가는 크기). 이보다 길면 손상으로 본다. */
-  public static final int MAX_RAW_CHARS = 4096;
+  /** v0.6.5: 저장된 JSON 문자열 최대 길이(10건이 최악 크기로도 들어가는 크기, 4096 → 16384). 이보다 길면 손상으로 본다. */
+  public static final int MAX_RAW_CHARS = 16384;
   /** 한 기록에 남기는 파일 이름 최대 글자 수. */
   public static final int MAX_FILE_CHARS = 80;
   /** 한 기록에 남기는 사유 최대 글자 수. */
@@ -77,10 +79,16 @@ public final class DownloadHistory {
   public static final String FILTER_CHECKSUM = "checksum";
   /** v0.6.4: 다운로드 기록 실패 분류 필터 키 — 저장 공간 부족. */
   public static final String FILTER_SPACE = "space";
+  /** v0.6.5 (PadCTS v1.3.20 parity): 다운로드 기록 실패 분류 필터 키 — HTTP 5xx(500~599). */
+  public static final String FILTER_HTTP_5XX = "5xx";
+  /** v0.6.5 (PadCTS v1.3.20 parity): 다운로드 기록 실패 분류 필터 키 — 그 밖의 실패(위 분류에 없는 모든 실패). */
+  public static final String FILTER_OTHER = "other";
   private static final String[] CATEGORY_FILTER_KEYS = {
-    FILTER_HTTP_403, FILTER_TIMEOUT, FILTER_CHECKSUM, FILTER_SPACE
+    FILTER_HTTP_403, FILTER_HTTP_5XX, FILTER_TIMEOUT, FILTER_CHECKSUM, FILTER_SPACE, FILTER_OTHER
   };
-  private static final String[] CATEGORY_LABELS = {"HTTP 403", "시간 초과", "체크섬", "저장 공간"};
+  private static final String[] CATEGORY_LABELS = {
+    "HTTP 403", "HTTP 5xx", "시간 초과", "체크섬", "저장 공간", "그 밖의 실패"
+  };
   /** v0.6.3 (PadGuard v0.3.9 parity): 기록 3건 이상 압축 표시 최소 건수. */
   public static final int MIN_COMPRESS_RECORDS = 3;
 
@@ -444,7 +452,9 @@ public final class DownloadHistory {
 
   /**
    * v0.6.4: 기록 한 건의 실패 분류 필터 키 — 체크섬({@link #RESULT_SHA})·저장 공간 부족({@link #RESULT_SPACE})은
-   * 결과 코드로, 그 밖의 실패는 사유의 분류(HTTP 403·시간 초과)로 고른다. 성공·취소·분류 없는 실패·null은 빈 문자열.
+   * 결과 코드로, 그 밖의 실패는 사유의 분류(HTTP 403·시간 초과)로 고른다.
+   * v0.6.5 (PadCTS v1.3.20 parity): HTTP 5xx(500~599)와 그 밖의 실패({@link #FILTER_OTHER})를 더해
+   * 성공·취소가 아닌 모든 기록이 정확히 한 분류에 든다. 성공·취소·null만 빈 문자열.
    */
   public static String failureCategory(Record rec) {
     if (rec == null) return "";
@@ -455,7 +465,10 @@ public final class DownloadHistory {
     int kind = UpdateHistory.failureKind(rec.detail);
     if (kind == UpdateHistory.KIND_HTTP_403) return FILTER_HTTP_403;
     if (kind == UpdateHistory.KIND_TIMEOUT) return FILTER_TIMEOUT;
-    return "";
+    // v0.6.5: 서버 오류(HTTP 5xx)는 그 밖의 실패와 나눠 자기 칩에 넣는다(HTTP 500 / timed out도 첫 원인이 5xx).
+    int status = UpdateHistory.httpStatus(rec.detail);
+    if (status >= 500 && status <= 599) return FILTER_HTTP_5XX;
+    return FILTER_OTHER;
   }
 
   /** v0.6.4: 최근 기록(최대 {@link #MAX_RECORDS}건) 중 실패(성공·취소 제외) 기록 수 — 실패 분류 칩 줄 표시 판단. */
@@ -477,6 +490,65 @@ public final class DownloadHistory {
   /** v0.6.4: 실패 분류 칩 줄을 보여야 하는지 — 유효 기록 중 실패(성공·취소 제외)가 하나라도 있을 때. */
   public static boolean hasFailure(List<Record> records) {
     return failureCount(records) > 0;
+  }
+
+  /**
+   * v0.6.5 (PadCTS v1.3.20 parity): 화면에 실제로 보여 줄 다운로드 기록 필터 — 전체·성공·실패 3개 기본
+   * 칩(늘 보이는 칩)은 사용자가 고른 대로 유지한다(성공 칩이 0건이어도 그대로). 유효 기록이 하나도 없으면
+   * 복원한 필터를 그대로 둔다. 실패 분류 칩만, 그 분류 기록이 최근 {@link #MAX_RECORDS}건 안에서 사라졌으면
+   * {@link #FILTER_ALL}(전체)로 되돌린다 — 예전 기록에 고른 분류 뒤로 새 기록이 숨지 않게 한다.
+   */
+  public static String effectiveFilter(String saved, List<Record> records) {
+    String f = normalizeFilter(saved);
+    if (FILTER_ALL.equals(f) || FILTER_OK.equals(f) || FILTER_FAIL.equals(f)) return f;
+    if (validCount(records) == 0) return f;
+    if (countFilter(records, f) > 0) return f;
+    return FILTER_ALL;
+  }
+
+  /**
+   * v0.6.5: 다운로드 기록의 실패 분류별 건수 한 줄 —
+   * {@code HTTP 403 1 · HTTP 5xx 0 · 시간 초과 1 · 체크섬 0 · 저장 공간 0 · 그 밖의 실패 0}.
+   * 유효 기록이 없으면 빈 문자열, 실패(성공·취소 제외)가 없으면 {@code 실패 없음}.
+   * 칩과 같은 분류 순서·같은 이름을 쓴다.
+   */
+  public static String categoryCountsLine(List<Record> records) {
+    if (validCount(records) == 0) return "";
+    if (failureCount(records) == 0) return "실패 없음";
+    StringBuilder sb = new StringBuilder();
+    for (int i = 0; i < CATEGORY_FILTER_KEYS.length; i++) {
+      if (i > 0) sb.append(" \u00b7 ");
+      sb.append(CATEGORY_LABELS[i]).append(' ').append(countFilter(records, CATEGORY_FILTER_KEYS[i]));
+    }
+    return sb.toString();
+  }
+
+  /**
+   * v0.6.5 (PadCTS v1.3.20 parity): 카드에 그릴 실패 분류 칩 키 — 실패(성공·취소 제외)가 하나라도 있을 때만,
+   * 최근 {@link #MAX_RECORDS}건 안에서 1건 이상 있는 분류를 칩 순서(HTTP 403 · HTTP 5xx · 시간 초과 ·
+   * 체크섬 · 저장 공간 · 그 밖의 실패)대로 돌려준다. 지금 고른 분류 칩(selected)은 0건이어도 남긴다.
+   * 실패가 없으면 빈 목록.
+   */
+  public static List<String> visibleCategoryFilters(List<Record> records, String selected) {
+    List<String> out = new ArrayList<>();
+    if (!hasFailure(records)) return out;
+    String cur = isCategoryFilter(selected) ? normalizeFilter(selected) : "";
+    for (String k : CATEGORY_FILTER_KEYS) {
+      if (k.equals(cur) || countFilter(records, k) > 0) out.add(k);
+    }
+    return out;
+  }
+
+  /** v0.6.5 (PadCTS v1.3.20 parity): [다운로드 기록 지우기] 확인 창 제목. */
+  public static final String CLEAR_CONFIRM_TITLE = "다운로드 기록을 지울까요?";
+
+  /**
+   * v0.6.5: [다운로드 기록 지우기] 확인 창 본문 — 지울 건수를 보여 주고 한 번 더 누르게 한다(오조작 방지).
+   * 확인해도 받아 둔 업데이트 파일·확인 기록은 그대로 남는다. 0건 이하면 빈 문자열.
+   */
+  public static String clearConfirmBody(int count) {
+    if (count <= 0) return "";
+    return "다운로드 기록 " + count + "건을 지울까요?\n\n받아 둔 업데이트 파일·확인 기록은 그대로 남습니다.";
   }
 
   /**

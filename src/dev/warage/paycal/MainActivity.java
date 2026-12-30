@@ -11025,7 +11025,7 @@ public final class MainActivity extends Activity {
     // v0.5.2: [진단 공유] — OS 공유 시트로 같은 진단 본문을 보내고, 공유 화면을 열지 못하면 클립보드로 대신한다(새 권한 없음).
     LinearLayout histActions = Views.actions(card);
     if (!checkHistory.isEmpty()) {
-      Views.button(histActions, "기록 지우기", this::clearUpdateHistory);
+      Views.button(histActions, "기록 지우기", this::confirmClearUpdateHistory);
     }
     Button diagBtn = Views.button(histActions, "진단 복사", this::copyUpdateDiagnostics);
     diagBtn.setContentDescription("업데이트 확인 기록과 오류 사유·소요 시간을 클립보드에 복사");
@@ -11039,7 +11039,12 @@ public final class MainActivity extends Activity {
 
     if (!recordsCompressed && !dlHistory.isEmpty()) {
       // v0.6.3: 다운로드 기록에도 전체/성공/실패 필터 칩 + 건수 배지(확인 기록 패리티).
-      final String dlFilter = DownloadHistory.normalizeFilter(downloadHistoryFilter);
+      // v0.6.5 (PadCTS v1.3.20 · PadFont v1.3.17 parity): effectiveFilter — 사라진 실패 분류 필터만
+      // 전체로 되돌린다. 전체·성공·실패 기본 칩(성공 0건 포함)과 기록 0건일 때의 복원 필터는 유지한다.
+      final String dlFilter = DownloadHistory.effectiveFilter(downloadHistoryFilter, dlHistory);
+      if (!dlFilter.equals(DownloadHistory.normalizeFilter(downloadHistoryFilter))) {
+        downloadHistoryFilter = dlFilter;
+      }
       LinearLayout dlFilterRow = horizontal();
       for (int i = 0; i < DownloadHistory.filterCount(); i++) {
         final String key = DownloadHistory.filterKeyAt(i);
@@ -11055,12 +11060,15 @@ public final class MainActivity extends Activity {
       }
       card.addView(dlFilterRow);
       // v0.6.4: 실패 분류별 필터 칩(HTTP 403·시간 초과·체크섬·저장 공간 건수 배지) — 실패가 있을 때만
-      // 두 줄(두 칩씩)로 나눠 360dp 카드 안쪽 296dp를 넘지 않게 한다.
+      // 두 칩씩 줄을 나눠 360dp 카드 안쪽 296dp를 넘지 않게 한다.
+      // v0.6.5 (PadCTS v1.3.20 parity): HTTP 5xx·그 밖의 실패까지 6개 분류 — 0건 분류는 숨기고(고른 칩은 유지),
+      // effectiveFilter가 사라진 분류를 이미 전체로 돌렸으므로 보이는 칩은 모두 고를 수 있다.
       if (DownloadHistory.hasFailure(dlHistory)) {
-        for (int r = 0; r < DownloadHistory.categoryFilterCount(); r += 2) {
+        List<String> visibleCats = DownloadHistory.visibleCategoryFilters(dlHistory, dlFilter);
+        for (int r = 0; r < visibleCats.size(); r += 2) {
           LinearLayout catRow = horizontal();
-          for (int i = r; i < Math.min(r + 2, DownloadHistory.categoryFilterCount()); i++) {
-            final String key = DownloadHistory.categoryFilterKeyAt(i);
+          for (int i = r; i < Math.min(r + 2, visibleCats.size()); i++) {
+            final String key = visibleCats.get(i);
             final boolean active = key.equals(dlFilter);
             TextView catChip = choiceChip(DownloadHistory.chipLabel(key, dlHistory), active, () -> {
               if (key.equals(downloadHistoryFilter)) return;
@@ -11103,7 +11111,7 @@ public final class MainActivity extends Activity {
                   pendingSizeNow, pendingShaNow, pendingFpNow, pendingSignerNow)));
         }
       }
-      Button clearDlBtn = Views.button(Views.actions(card), "다운로드 기록 지우기", this::clearDownloadHistory);
+      Button clearDlBtn = Views.button(Views.actions(card), "다운로드 기록 지우기", this::confirmClearDownloadHistory);
       clearDlBtn.setContentDescription("다운로드 기록 " + dlHistory.size() + "건 지우기");
       if (recordsCompressible && recordsExpanded) {
         Button recordsToggleBottom = Views.button(Views.actions(card), UpdateHistory.recordsToggleLabel(true), () -> {
@@ -11355,13 +11363,14 @@ public final class MainActivity extends Activity {
       boolean copied = copyToClipboard(body, "PayCal 업데이트 기록 요약");
       toastCopied(copied, "기록 요약을 복사했습니다");
     });
+    // v0.6.5: [확인 기록 지우기]·[다운로드 기록 지우기]는 바로 지우지 않고 건수 확인 창을 먼저 띄운다(오조작 방지).
     if (!checks.isEmpty()) {
       extraLabels.add("확인 기록 지우기");
-      extraActions.add(this::clearUpdateHistory);
+      extraActions.add(this::confirmClearUpdateHistory);
     }
     if (!downloads.isEmpty()) {
       extraLabels.add("다운로드 기록 지우기");
-      extraActions.add(this::clearDownloadHistory);
+      extraActions.add(this::confirmClearDownloadHistory);
     }
     showGlassDialog(UpdateHistory.SUMMARY_DIALOG_TITLE, body, "확인", "공유",
         null, () -> shareText(subject, body), true,
@@ -11528,6 +11537,30 @@ public final class MainActivity extends Activity {
     render();
   }
 
+  /**
+   * v0.6.5 (PadCTS v1.3.20 parity): [확인 기록 지우기] 확인 창 — 지울 건수를 보여 주고 [지우기]를 한 번 더
+   * 누르게 한다(오조작 방지). 카드의 [기록 지우기]와 [기록 요약] 다이얼로그 바로가기가 함께 쓴다.
+   */
+  private void confirmClearUpdateHistory() {
+    if (!alive()) return;
+    final int count = UpdateCenter.checkHistory(this).size();
+    if (count <= 0) return;
+    showGlassDialog(UpdateHistory.CLEAR_CONFIRM_TITLE, UpdateHistory.clearConfirmBody(count),
+        "지우기", "취소", this::clearUpdateHistory, null, false);
+  }
+
+  /**
+   * v0.6.5 (PadCTS v1.3.20 parity): [다운로드 기록 지우기] 확인 창 — 지울 건수를 보여 주고 [지우기]를 한 번 더
+   * 누르게 한다(오조작 방지). 카드의 [다운로드 기록 지우기]와 [기록 요약] 다이얼로그 바로가기가 함께 쓴다.
+   */
+  private void confirmClearDownloadHistory() {
+    if (!alive()) return;
+    final int count = UpdateCenter.downloadHistory(this).size();
+    if (count <= 0) return;
+    showGlassDialog(DownloadHistory.CLEAR_CONFIRM_TITLE, DownloadHistory.clearConfirmBody(count),
+        "지우기", "취소", this::clearDownloadHistory, null, false);
+  }
+
   /** v0.5.1: 확인 기록 3줄만 지운다(마지막 확인 결과·최신 버전 정보는 그대로).
    * v0.5.2: 기록이 비면 필터 칩도 사라지므로 필터도 전체로 되돌린다 — 예전 필터(성공/실패)가 남아
    * 다음 확인 기록을 숨기는 일이 없게. */
@@ -11624,10 +11657,12 @@ public final class MainActivity extends Activity {
     }
     // v0.5.7 (SmoothOS v0.5.1 · PadCTS v1.3.12 교차 패치): 제목은 "PayCal v0.5.7 진단", 본문에는 머리말 한 줄
     // (버전 · 필터 선택: … · 최근 성공률)을 붙인 뒤 마스킹된 보고서를 보낸다. [진단 복사]는 맨 보고서 그대로.
+    // v0.6.5: 머리말 둘째 줄에 다운로드 실패 분류별 건수와 성공률 추세 한 줄을 덧붙인다(diagShareBody 5인자).
     String curVersion = UpdateCenter.currentVersion(this);
     List<UpdateHistory.Record> shareHist = UpdateCenter.checkHistory(this);
+    List<DownloadHistory.Record> shareDownloads = UpdateCenter.downloadHistory(this);
     String body = UpdateHistory.diagShareBody(curVersion, report,
-        UpdateHistory.normalizeFilter(updateHistoryFilter), shareHist);
+        UpdateHistory.normalizeFilter(updateHistoryFilter), shareHist, shareDownloads);
     if (body.isEmpty()) {
       toast("공유할 진단 정보가 없습니다");
       return;

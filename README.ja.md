@@ -8,7 +8,11 @@
 
 カレンダーに勤務時間を記録し、韓国での給与・手当・控除額・手取りの目安を勤務先ごとに確認できます。
 
-現在のバージョン：**v0.6.4**（`versionCode 64`）
+現在のバージョン：**v0.6.5**（`versionCode 65`）
+
+**v0.6.5 の新機能**：ダウンロード・確認履歴の上限が**直近 3 件 → 10 件**に増え、成功率の推移も直近 10 件基準（`성공률 추세 · 이전 9건 100% → 최신 1건 0% (하락)`）で表示します。**[기록 요약]** とカードの **[확인 기록 지우기]·[다운로드 기록 지우기]** はすぐには消さず、件数の確認ダイアログ（`업데이트 확인 기록 10건을 지울까요?`）をもう一度開きます。**[진단 공유]** の見出しの 2 行目には、ダウンロード失敗の分類別件数（HTTP 403·HTTP 5xx·タイムアウト·チェックサム·保存容量不足·その他の失敗）と成功率の推移を 1 行で追加します。ダウンロード履歴に **HTTP 5xx**・**その他の失敗**フィルターチップが加わり、すべての失敗がちょうど 1 つのチップに属します（0 件の分類は非表示）。`effectiveFilter` は成功チップ（0 件でも）と記録 0 件のときの復元フィルターを維持し、消えた失敗分類だけを `전체` に戻します。
+
+**v0.6.5 追加**：監査修正 — 確認中に [기록 지우기] を押すと、実行中の確認ワーカーが削除前に読んだ一覧を新しい記録とともに復活させていた競合（`CHECK_HISTORY_LOCK`）と、記録 10 件の保存 JSON が上限を超えると確認履歴が丸ごと失われる可能性があった問題（`MAX_RAW_CHARS` 4096 → 16384、超えたら古い記録から破棄）を修正しました。
 
 **v0.6.4 の新機能**：ダウンロード履歴に**失敗分類フィルターチップ**が加わりました — **HTTP 403・タイムアウト・チェックサム・保存容量不足**の分類別件数バッジ付きチップで、失敗があるときだけ2行に分けて表示し、その失敗だけを絞り込めます。**[기록 요약]** ダイアログは現在の記録上限（直近3件）内の**成功率トレンド**（`성공률 추세 · 이전 2건 50% → 최신 1건 100% (상승)`）を示し、**[확인 기록 지우기]・[다운로드 기록 지우기]** ショートカットを併置します。待機中 APK の署名キー指紋と一致状態はパス・サイズ・更新時刻キーでキャッシュし、カード再描画ごとの PackageManager アーカイブ照会を減らします（新規待機 APK・[파일 지우기] の後でキャッシュを消去）。新しい権限 0 個（権限 2 個維持）・純粋な `#FFFFFF`/`#000000` 背景・鮮明なクリスタルガラス下部バーはそのままです。
 
@@ -50,8 +54,8 @@
 
 <div align="left">
 
-- リリース：<https://github.com/WaraGe/PayCal/releases/latest> — `PayCal-0.6.4.apk` と `PayCal-0.6.4.apk.sha256`
-- リリースノート：[docs/releases/v0.6.4.md](docs/releases/v0.6.4.md)
+- リリース：<https://github.com/WaraGe/PayCal/releases/latest> — `PayCal-0.6.5.apk` と `PayCal-0.6.5.apk.sha256`
+- リリースノート：[docs/releases/v0.6.5.md](docs/releases/v0.6.5.md)
 - インストール前に SHA-256 を確認してください。署名：APK Signature Scheme v3 のみ（minSdk 28）。
 
 </div>
@@ -127,7 +131,7 @@
 
 ```bash
 ./build.sh                 # → paycal-unsigned.apk（ANDROID_HOME か /workspace/.cache/toolchain/sdk を使用）
-sh tests/run-tests.sh      # デスクトップ JVM 単体テスト（3,396 チェック）
+sh tests/run-tests.sh      # デスクトップ JVM 単体テスト（3,460 チェック）
 ```
 
 </div>
@@ -141,7 +145,7 @@ set -a; . /workspace/paycal-keystore/keystore.env; set +a
 apksigner sign --ks "$PAYCAL_KEYSTORE" --ks-type JKS --ks-key-alias "$PAYCAL_KEY_ALIAS" \
   --ks-pass env:PAYCAL_STORE_PASS --key-pass env:PAYCAL_KEY_PASS \
   --v1-signing-enabled false --v2-signing-enabled false --v3-signing-enabled true \
-  --min-sdk-version 28 --out PayCal-0.6.4.apk paycal-unsigned.apk
+  --min-sdk-version 28 --out PayCal-0.6.5.apk paycal-unsigned.apk
 ```
 
 </div>

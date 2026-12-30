@@ -39,18 +39,18 @@ import java.util.regex.Pattern;
 public final class UpdateHistory {
   private UpdateHistory() {}
 
-  /** 카드에 남기는 최대 기록 수(3줄). */
-  public static final int MAX_RECORDS = 3;
+  /** v0.6.5: 카드에 남기는 최대 기록 수(10줄 — v0.6.4까지 3줄). */
+  public static final int MAX_RECORDS = 10;
   /** 실패 사유 한 줄의 최대 글자 수(서로게이트 안전, 자르면 말줄임 …). */
   public static final int MAX_ERROR_CHARS = 120;
-  /** 저장된 이력 문자열의 최대 길이 — 이보다 길면 손상된 값으로 보고 읽지 않는다. */
-  public static final int MAX_RAW_CHARS = 4096;
+  /** v0.6.5: 저장된 이력 문자열의 최대 길이(10건이 최악 크기로도 들어가는 크기, 4096 → 16384). 이보다 길면 손상된 값으로 보고 읽지 않는다. */
+  public static final int MAX_RAW_CHARS = 16384;
   /** v0.5.1: 소요 시간으로 인정하는 최대 값(ms, 1시간). 이 밖(음수·거대값)은 0(모름)으로 본다. */
   public static final long MAX_ELAPSED_MS = 3_600_000L;
   /** v0.5.1: 진단 복사 본문 한 줄의 최대 글자 수. */
   public static final int MAX_LINE_CHARS = 200;
-  /** v0.5.1: 진단 복사 본문 전체의 최대 글자 수. */
-  public static final int MAX_REPORT_CHARS = 2000;
+  /** v0.6.5: 진단 복사 본문 전체의 최대 글자 수(확인·다운로드 기록 각각 최대 10줄이 들어가게 2000 → 4096). */
+  public static final int MAX_REPORT_CHARS = 4096;
   /** v0.5.2 감사: 확인 기록 시각으로 인정하는 최대 값(ms, 2100-01-01T00:00:00Z). 이보다 먼 미래·무한대는
    * 손상된 값으로 보고 버린다 — 예전에는 {@code "at":1e300}이 Long.MAX_VALUE로 읽혀 카드에 엉뚱한 시각이 찍혔다. */
   public static final long MAX_AT_MS = 4_102_444_800_000L;
@@ -237,6 +237,8 @@ public final class UpdateHistory {
   /**
    * v0.5.1: 새 확인 결과(소요 시간 ms 포함)를 맨 앞에 넣어 최신 {@link #MAX_RECORDS}건으로 직렬화한다.
    * 시각이 0 이하인 새 기록은 버리고, 이전 이력이 손상됐으면 빈 이력에서 시작한다.
+   * v0.6.5: 정제 덕분에 10건은 {@link #MAX_RAW_CHARS} 안에 들어가지만, 예외적으로 넘치면
+   * {@link #parse}가 통째로 거부하지 않도록 오래된 기록부터 떨어뜨린다({@link DownloadHistory#append}와 같다).
    */
   public static String append(String raw, boolean ok, long atMs, String error, long elapsedMs) {
     List<Record> prev = parse(raw);
@@ -249,6 +251,16 @@ public final class UpdateHistory {
       if (r != null) all.add(r);
     }
     if (all.isEmpty()) return "";
+    String json = toJson(all);
+    while (json.length() > MAX_RAW_CHARS && all.size() > 1) {
+      all.remove(all.size() - 1);
+      json = toJson(all);
+    }
+    return json.length() <= MAX_RAW_CHARS ? json : "";
+  }
+
+  /** v0.6.5: 기록 목록을 저장용 JSON 배열로 바꾸는 한 곳 — 모든 필드를 여기서만 직렬화한다. */
+  private static String toJson(List<Record> all) {
     List<Map<String, Object>> list = new ArrayList<>(all.size());
     for (Record r : all) {
       Map<String, Object> m = new LinkedHashMap<>();
@@ -702,6 +714,18 @@ public final class UpdateHistory {
         + chipLabel(FILTER_FAIL, top) + " · " + summaryLine(top);
   }
 
+  /** v0.6.5 (PadCTS v1.3.20 parity): [확인 기록 지우기] 확인 창 제목. */
+  public static final String CLEAR_CONFIRM_TITLE = "확인 기록을 지울까요?";
+
+  /**
+   * v0.6.5: [확인 기록 지우기] 확인 창 본문 — 지울 건수를 보여 주고 한 번 더 누르게 한다(오조작 방지).
+   * 확인해도 마지막 확인 결과·받아 둔 업데이트는 그대로 남는다. 0건 이하면 빈 문자열.
+   */
+  public static String clearConfirmBody(int count) {
+    if (count <= 0) return "";
+    return "업데이트 확인 기록 " + count + "건을 지울까요?\n\n마지막 확인 결과·받아 둔 업데이트는 그대로 남습니다.";
+  }
+
   /**
    * v0.5.7 (SmoothOS v0.5.1 · PadCTS v1.3.12 교차 패치): [진단 공유]가 OS 공유 시트를 열지 못해
    * 클립보드로 대신할 때의 안내 문장 — 공유 앱이 없을 때는 {@code 공유 앱이 없어 복사했습니다}.
@@ -727,6 +751,16 @@ public final class UpdateHistory {
    * 기록이 없으면 필터·요약 조각은 뺀다.
    */
   public static String diagShareBody(String version, String report, String filter, List<Record> records) {
+    return diagShareBody(version, report, filter, records, null);
+  }
+
+  /**
+   * v0.6.5 (v0.6.4 후보 3): [진단 공유] 머리말에 다운로드 실패 분류별 건수와 다운로드 성공률 추세 한 줄을
+   * 덧붙이는 오버로드 — 머리말은 첫 줄(버전·필터 선택·확인 요약), 둘째 줄(다운로드 실패 분류: … · 성공률 추세 …)이다.
+   * 다운로드 기록이 없으면(또는 null) 첫 줄만 있는 4인자 결과와 같다.
+   */
+  public static String diagShareBody(String version, String report, String filter, List<Record> records,
+      List<DownloadHistory.Record> downloads) {
     String rep = report == null ? "" : report.trim();
     if (rep.isEmpty()) return "";
     String v = safeShareVersion(version);
@@ -747,7 +781,24 @@ public final class UpdateHistory {
         if (!sum.isEmpty()) header.append(" \u00b7 ").append(cleanLine(sum));
       }
     }
+    String dlLine = diagShareDownloadLine(downloads);
+    if (!dlLine.isEmpty()) header.append("\n").append(cleanLine(dlLine));
     return header + "\n\n" + rep;
+  }
+
+  /**
+   * v0.6.5: [진단 공유] 머리말의 다운로드 요약 한 줄 —
+   * {@code 다운로드 실패 분류: HTTP 403 1 · HTTP 5xx 0 · 시간 초과 1 · 체크섬 0 · 저장 공간 0 · 그 밖의 실패 0 · 성공률 추세 · 이전 9건 89% → 최신 1건 0% (하락)}.
+   * 다운로드 기록이 없으면 빈 문자열. 실패가 없으면 분류 자리를 {@code 실패 없음}으로, 추세는 기록이
+   * 2건 미만이면 붙이지 않는다.
+   */
+  public static String diagShareDownloadLine(List<DownloadHistory.Record> downloads) {
+    String counts = DownloadHistory.categoryCountsLine(downloads);
+    if (counts.isEmpty()) return "";
+    String line = "다운로드 실패 분류: " + counts;
+    String trend = DownloadHistory.trendLine(downloads);
+    if (!trend.isEmpty()) line += " \u00b7 " + trend;
+    return line;
   }
 
   /**

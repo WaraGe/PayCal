@@ -147,6 +147,12 @@ final class UpdateCenter {
   /** v0.6.1: 다운로드 기록 읽기-수정-쓰기와 clearDownloadHistory가 함께 쓰는 잠금 — 지우기가 동시 append로 되살아나지 않는다. */
   private static final Object DOWNLOAD_HISTORY_LOCK = new Object();
   /**
+   * v0.6.5 감사(DOWNLOAD_HISTORY_LOCK 패리티): 확인 기록 읽기-수정-쓰기(진행 중 확인 워커의 append 3곳)와
+   * clearCheckHistory가 함께 쓰는 잠금 — 진행 중 확인이 끝나는 순간 [기록 지우기]를 누르면 워커가 지우기 전에 읽은
+   * 이전 목록을 새 기록과 함께 다시 쓰여 지운 기록이 되살아나던 경합을 막는다.
+   */
+  private static final Object CHECK_HISTORY_LOCK = new Object();
+  /**
    * v0.6.3 (SmoothOS v0.5.7 parity): 대기 APK의 SHA-256 검증 결과 캐시 — 카드를 다시 그릴 때마다
    * 10 MB 파일을 다시 해시하지 않는다(경로·크기·수정 시각이 그대로면 기억한 결과를 재사용).
    */
@@ -735,11 +741,15 @@ final class UpdateCenter {
   /**
    * v0.5.1: 확인 기록 3줄만 지운다 — 마지막 확인 시각·결과·최신 버전 정보는 그대로 둔다.
    * v0.5.8 감사: 손상된 prefs 파일이 edit()에서 던져도 [기록 지우기]가 앱을 죽이지 않게 가드한다.
+   * v0.6.5 감사: 진행 중 확인 워커의 기록 append와 같은 {@link #CHECK_HISTORY_LOCK}을 잡는다 —
+   * 지우기 직전에 워커가 읽은 이전 목록이 새 기록과 함께 되살아나지 않는다(DOWNLOAD_HISTORY_LOCK 패리티).
    */
   static void clearCheckHistory(Context c) {
-    try {
-      prefs(c).edit().remove(KEY_CHECK_HISTORY).apply();
-    } catch (RuntimeException ignored) {
+    synchronized (CHECK_HISTORY_LOCK) {
+      try {
+        prefs(c).edit().remove(KEY_CHECK_HISTORY).apply();
+      } catch (RuntimeException ignored) {
+      }
     }
   }
 
@@ -800,14 +810,16 @@ final class UpdateCenter {
                 if (!r.ok) {
                   error = r.error;
                   try {
-                    prefs(app)
-                        .edit()
-                        .putLong(KEY_LAST_CHECK, now)
-                        .putBoolean(KEY_LAST_OK, false)
-                        .putString(KEY_LAST_ERROR, r.error)
-                        .putLong(KEY_LAST_ELAPSED, UpdateHistory.cleanElapsed(elapsed))
-                        .putString(KEY_CHECK_HISTORY, UpdateHistory.append(str(app, KEY_CHECK_HISTORY, ""), false, now, r.error, elapsed))
-                        .apply();
+                    synchronized (CHECK_HISTORY_LOCK) {
+                      prefs(app)
+                          .edit()
+                          .putLong(KEY_LAST_CHECK, now)
+                          .putBoolean(KEY_LAST_OK, false)
+                          .putString(KEY_LAST_ERROR, r.error)
+                          .putLong(KEY_LAST_ELAPSED, UpdateHistory.cleanElapsed(elapsed))
+                          .putString(KEY_CHECK_HISTORY, UpdateHistory.append(str(app, KEY_CHECK_HISTORY, ""), false, now, r.error, elapsed))
+                          .apply();
+                    }
                   } catch (RuntimeException ignored) {
                     // v0.5.3 (PadRemote v0.1.25·NextStop v0.1.27 교차 패치): 실패 기록 쓰기가 던져도 실제 사유(r.error)를
                     // 잃거나 바깥 catch로 튀지 않게 여기서 삼킨다 — 확인 슬롯은 아래 CHECK.complete()로 항상 풀린다.
@@ -820,20 +832,22 @@ final class UpdateCenter {
                   AppUpdater.Asset apkAsset = AppUpdater.pickApkAsset(r.release, r.release.version);
                   long apkSize = apkAsset == null ? 0L : AppUpdater.cleanAssetSize(apkAsset.size);
                   try {
-                    prefs(app)
-                        .edit()
-                        .putLong(KEY_LAST_CHECK, now)
-                        .putString(KEY_LATEST_VERSION, r.release.version)
-                        .putString(KEY_LATEST_NAME, r.release.name)
-                        .putString(KEY_LATEST_BODY, r.release.body)
-                        .putString(KEY_LATEST_URL, r.release.htmlUrl)
-                        .putLong(KEY_LATEST_SIZE, apkSize)
-                        .putBoolean(KEY_AVAILABLE, newer)
-                        .putBoolean(KEY_LAST_OK, true)
-                        .putString(KEY_LAST_ERROR, "")
-                        .putLong(KEY_LAST_ELAPSED, UpdateHistory.cleanElapsed(elapsed))
-                        .putString(KEY_CHECK_HISTORY, UpdateHistory.append(str(app, KEY_CHECK_HISTORY, ""), true, now, "", elapsed))
-                        .apply();
+                    synchronized (CHECK_HISTORY_LOCK) {
+                      prefs(app)
+                          .edit()
+                          .putLong(KEY_LAST_CHECK, now)
+                          .putString(KEY_LATEST_VERSION, r.release.version)
+                          .putString(KEY_LATEST_NAME, r.release.name)
+                          .putString(KEY_LATEST_BODY, r.release.body)
+                          .putString(KEY_LATEST_URL, r.release.htmlUrl)
+                          .putLong(KEY_LATEST_SIZE, apkSize)
+                          .putBoolean(KEY_AVAILABLE, newer)
+                          .putBoolean(KEY_LAST_OK, true)
+                          .putString(KEY_LAST_ERROR, "")
+                          .putLong(KEY_LAST_ELAPSED, UpdateHistory.cleanElapsed(elapsed))
+                          .putString(KEY_CHECK_HISTORY, UpdateHistory.append(str(app, KEY_CHECK_HISTORY, ""), true, now, "", elapsed))
+                          .apply();
+                    }
                   } catch (RuntimeException ignored) {
                     // v0.5.5 감사: 성공 확인의 기록 쓰기가 던져도 성공 결과를 실패로 뒤집지 않는다.
                   }
@@ -852,14 +866,16 @@ final class UpdateCenter {
                   // 확인 기록 3줄 이력에도 같은 결과를 더한다(성공 이력만 남아 오해를 사지 않게).
                   // v0.5.3 (PadRemote v0.1.25·NextStop v0.1.27 교차 패치): 이 실패 기록 쓰기의 RuntimeException도
                   // 여기서 삼킨다 — 밖으로 튀면 CHECK.complete()를 건너뛰어 확인 슬롯이 영구히 잠긴다.
-                  prefs(app)
-                    .edit()
-                    .putLong(KEY_LAST_CHECK, failedAt)
-                    .putBoolean(KEY_LAST_OK, false)
-                    .putString(KEY_LAST_ERROR, error)
-                    .putLong(KEY_LAST_ELAPSED, UpdateHistory.cleanElapsed(failedElapsed))
-                    .putString(KEY_CHECK_HISTORY, UpdateHistory.append(str(app, KEY_CHECK_HISTORY, ""), false, failedAt, error, failedElapsed))
-                    .apply();
+                  synchronized (CHECK_HISTORY_LOCK) {
+                    prefs(app)
+                      .edit()
+                      .putLong(KEY_LAST_CHECK, failedAt)
+                      .putBoolean(KEY_LAST_OK, false)
+                      .putString(KEY_LAST_ERROR, error)
+                      .putLong(KEY_LAST_ELAPSED, UpdateHistory.cleanElapsed(failedElapsed))
+                      .putString(KEY_CHECK_HISTORY, UpdateHistory.append(str(app, KEY_CHECK_HISTORY, ""), false, failedAt, error, failedElapsed))
+                      .apply();
+                  }
                 } catch (RuntimeException ignored) {
                 }
               }

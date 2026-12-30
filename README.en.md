@@ -8,7 +8,11 @@
 
 Record shifts on a calendar to estimate wages, allowances, deductions and take-home pay for each workplace in South Korea.
 
-Current version: **v0.6.4** (`versionCode 64`)
+Current version: **v0.6.5** (`versionCode 65`)
+
+**New in v0.6.5**: The download and check history limits grow from **3 to 10 records**, and the success-rate trend now uses the latest 10 (`성공률 추세 · 이전 9건 100% → 최신 1건 0% (하락)`). The **[기록 요약]** shortcuts and the card's **[확인 기록 지우기]·[다운로드 기록 지우기]** now ask first with a count confirmation dialog (`업데이트 확인 기록 10건을 지울까요?`). The **[진단 공유]** header adds a second line with download failure-class counts (HTTP 403 · HTTP 5xx · timeout · checksum · low storage · other) and the success-rate trend. Download records gain **HTTP 5xx** and **other** filter chips so every failure falls in exactly one chip (zero-count classes are hidden), and `effectiveFilter` keeps the success chip (even with 0 records) and a restored filter while there are no records, returning only a vanished failure class to 전체.
+
+**Also in v0.6.5**: Audit fixes — clearing the check history while a check was in flight could bring the cleared records back (`CHECK_HISTORY_LOCK`); and a 10-record check history whose stored JSON exceeded the old 4,096-char cap would have been dropped entirely (`MAX_RAW_CHARS` 4096 → 16384, oldest dropped when over).
 
 **New in v0.6.4**: The download history gains **failure-class filter chips** — **HTTP 403 · timeout · checksum · low storage** with count badges, shown in two rows only when a failure exists, so you can filter to just that class. The **[기록 요약]** dialog now shows the **success-rate trend** within the current record limit (last 3): `성공률 추세 · 이전 2건 50% → 최신 1건 100% (상승)`, plus **[확인 기록 지우기] · [다운로드 기록 지우기]** shortcuts. The waiting APK's signing-key fingerprint and match state are cached by path · size · mtime so card redraws skip repeated PackageManager archive queries (cleared on a new pending APK or [파일 지우기]). No new permissions (still 2) · pure `#FFFFFF`/`#000000` backgrounds · crystal-glass tab bar unchanged.
 
@@ -50,8 +54,8 @@ Current version: **v0.6.4** (`versionCode 64`)
 
 <div align="left">
 
-- Releases: <https://github.com/WaraGe/PayCal/releases/latest> — `PayCal-0.6.4.apk` and `PayCal-0.6.4.apk.sha256`
-- Release notes: [docs/releases/v0.6.4.md](docs/releases/v0.6.4.md)
+- Releases: <https://github.com/WaraGe/PayCal/releases/latest> — `PayCal-0.6.5.apk` and `PayCal-0.6.5.apk.sha256`
+- Release notes: [docs/releases/v0.6.5.md](docs/releases/v0.6.5.md)
 - Verify SHA-256 before installing. Signature: APK Signature Scheme v3 only (minSdk 28).
 
 </div>
@@ -128,7 +132,7 @@ Requirements: JDK 17, Android SDK platform 35 + build-tools 35.0.0 (`aapt2`, `d8
 
 ```bash
 ./build.sh                 # → paycal-unsigned.apk (uses ANDROID_HOME or /workspace/.cache/toolchain/sdk)
-sh tests/run-tests.sh      # desktop JVM unit tests (3,396 checks)
+sh tests/run-tests.sh      # desktop JVM unit tests (3,460 checks)
 ```
 
 </div>
@@ -142,7 +146,7 @@ set -a; . /workspace/paycal-keystore/keystore.env; set +a
 apksigner sign --ks "$PAYCAL_KEYSTORE" --ks-type JKS --ks-key-alias "$PAYCAL_KEY_ALIAS" \
   --ks-pass env:PAYCAL_STORE_PASS --key-pass env:PAYCAL_KEY_PASS \
   --v1-signing-enabled false --v2-signing-enabled false --v3-signing-enabled true \
-  --min-sdk-version 28 --out PayCal-0.6.4.apk paycal-unsigned.apk
+  --min-sdk-version 28 --out PayCal-0.6.5.apk paycal-unsigned.apk
 ```
 
 </div>
