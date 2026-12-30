@@ -41,7 +41,7 @@
 
 - JVM 테스트: 기존 3,493 유지 + `v067Audit` 회귀 — **3,514/3,514 PASS**.
 - 매니페스트 `versionCode 67` / `versionName 0.6.7`, `AppUpdater.USER_AGENT` `PayCal/0.6.7`, `AppFacts.FEATURE_SUMMARY`, `docs/SOURCES.md` 64절, 6개 언어 README v0.6.7, `docs/releases/v0.6.7.md`.
-- 릴리스 자산 `PayCal-0.6.7.apk` `@@APK_BYTES@@` B = `@@APK_MB@@` MB · SHA-256 `@@APK_SHA@@` — GitHub Releases `Latest`, `/workspace/downloads/PayCal-0.6.7.apk`·`.sha256`, `sha256sum -c` OK. `@@RELEASE_LINE@@`.
+- 릴리스 자산 `PayCal-0.6.7.apk` 10,020,231 B = 10.02 MB · SHA-256 `eb07e7756c55de796b30f5a81fa2120f65dfffa40b3023d6793d0ef848256c11` — GitHub Releases `Latest` (릴리스 id `503480309`, 자산 id apk `969680877` · sha256 `969681000`), `/workspace/downloads/PayCal-0.6.7.apk`·`.sha256`, `sha256sum -c` OK. 커밋 `5e483aa2628b9ad4268c6853dd01feef7bdcabd3` · annotated tag `v0.6.7` 객체 `c38bd4d5b8f4afc55c1cf15cc4f714fb8d451567`.
 
 ## v0.6.6 — 2026-12-30
 
