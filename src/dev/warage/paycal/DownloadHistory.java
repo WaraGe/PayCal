@@ -532,9 +532,10 @@ public final class DownloadHistory {
   public static List<String> visibleCategoryFilters(List<Record> records, String selected) {
     List<String> out = new ArrayList<>();
     if (!hasFailure(records)) return out;
-    String cur = isCategoryFilter(selected) ? normalizeFilter(selected) : "";
+    // v0.6.6: 0건 분류는 고른 상태여도 그리지 않는다 — 사라진 분류는 effectiveFilter가 이미 전체로 되돌렸고,
+    // 빈 기록에서 복원된 분류가 고아 칩(0건 배지)으로 보이지 않게 한다.
     for (String k : CATEGORY_FILTER_KEYS) {
-      if (k.equals(cur) || countFilter(records, k) > 0) out.add(k);
+      if (countFilter(records, k) > 0) out.add(k);
     }
     return out;
   }
@@ -589,6 +590,24 @@ public final class DownloadHistory {
       if (++n >= MAX_RECORDS) break;
     }
     return n;
+  }
+
+  /**
+   * v0.6.6: [다운로드 기록 지우기] 확인 창 제목.
+   */
+  public static final String CLEAR_UNDO_TITLE = "다운로드 기록을 지웠습니다";
+
+  /**
+   * v0.6.6 (v0.6.5 후보 3): 지운 다운로드 기록 건수와 한 번만 되돌릴 수 있다는 안내. 0건 이하면 빈 문자열.
+   */
+  public static String clearUndoBody(int count) {
+    if (count <= 0) return "";
+    return "다운로드 기록 " + count + "건을 지웠어요. 지금 [되돌리기]를 누르면 지운 기록이 그대로 돌아옵니다(한 번만 되돌릴 수 있어요).";
+  }
+
+  /** v0.6.6: 되돌리기 완료 안내 — 지운 다운로드 기록을 그대로 복원했다. */
+  public static String undoDoneToast(int count) {
+    return count > 0 ? "다운로드 기록 " + count + "건을 되돌렸습니다" : "되돌릴 다운로드 기록이 없습니다";
   }
 
   /** v0.6.3: 최신 실패(성공이 아닌 기록)의 짧은 분류 이름 — 최신이 성공·취소뿐이거나 없으면 빈 문자열. */
@@ -678,6 +697,10 @@ public final class DownloadHistory {
   public static final String NEXT_TIMEOUT = "네트워크가 느려 시간이 초과됐어요. 연결을 확인한 뒤 [다시 받기]를 눌러 주세요.";
   /** v0.6.0: 그 밖의 실패 기록의 다음 행동. */
   public static final String NEXT_OTHER = "일시적인 오류일 수 있어요. 잠시 뒤 [다시 받기]를 눌러 주세요.";
+  /**
+   * v0.6.6 (v0.6.5 후보 1): 서버 오류(HTTP 5xx) 전용 다음 행동 — 그 밖의 실패({@link #NEXT_OTHER})와 문구를 나눈다.
+   */
+  public static final String NEXT_HTTP_5XX = "서버가 잠시 응답하지 않았어요(HTTP 5xx). 잠시 뒤 [다시 받기]를 눌러 주세요.";
 
   /** v0.6.0: 이 기록 줄을 탭해 상세를 볼 수 있는지 — 실패·취소 기록만 탭한다(성공·null·모르는 코드는 false). */
   public static boolean tappable(Record rec) {
@@ -714,6 +737,8 @@ public final class DownloadHistory {
     if (kind == UpdateHistory.KIND_OFFLINE) return "실패 · 오프라인";
     if (kind == UpdateHistory.KIND_HTTP_403) return "실패 · HTTP 403";
     if (kind == UpdateHistory.KIND_TIMEOUT) return "실패 · " + UpdateHistory.timeoutBudgetLabel();
+    // v0.6.6 (v0.6.5 후보 1): HTTP 5xx는 "실패"로만 보여 주지 않고 전용 라벨을 붙인다.
+    if (UpdateHistory.isHttp5xx(rec.detail)) return "실패 · HTTP 5xx";
     return "실패";
   }
 
@@ -736,6 +761,8 @@ public final class DownloadHistory {
     if (kind == UpdateHistory.KIND_OFFLINE) return NEXT_OFFLINE;
     if (kind == UpdateHistory.KIND_HTTP_403) return NEXT_HTTP_403;
     if (kind == UpdateHistory.KIND_TIMEOUT) return NEXT_TIMEOUT;
+    // v0.6.6 (v0.6.5 후보 1): HTTP 5xx는 전용 다음 행동(잠시 뒤 다시 받기).
+    if (UpdateHistory.isHttp5xx(rec.detail)) return NEXT_HTTP_5XX;
     return NEXT_OTHER;
   }
 

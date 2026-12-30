@@ -116,6 +116,124 @@ public final class UpdateProgress {
     return secs > 0L ? "남은 시간 약 " + secs + "초" : "";
   }
 
+  // ---- v0.6.6: recent-window (4 s) remaining time (PadFont v1.3.18 · PadCTS v1.3.21 parity)
+
+  /**
+   * v0.6.6 (PadFont v1.3.18 · PadCTS v1.3.21 · PadGuard v0.3.11 parity): 최근 구간 창의 길이(ms) —
+   * 4초. v0.6.2의 평균 속도는 시도 시작부터의 전체 평균이라 시작 직후 한 번 멈추거나 몰아 받은 1초가
+   * 뒤의 모든 남은 시간 추정을 왜곡했다. 최근 4초의 받은 양 변화로 속도를 내면 그 왜곡이 사라진다.
+   */
+  public static final long ETA_WINDOW_MS = 4_000L;
+  /** v0.6.6: 창이 기억하는 최대 표본 수(진행 콜백은 퍼센트가 바뀔 때·최소 150 ms 간격으로 온다). */
+  public static final int ETA_WINDOW_MAX_SAMPLES = 32;
+
+  /**
+   * v0.6.6 (PadFont v1.3.18 parity): 최근 {@link #ETA_WINDOW_MS}(4초) 구간의 (경과 ms, 받은 양) 표본으로
+   * 남은 시간을 내는 창. {@code rate = (doneNow - doneOld) / (elapsedNow - elapsedOld)}이고, 구간은 항상
+   * 최소 {@link #ETA_MIN_ELAPSED_MS}(1초) — 창 안 표본이 1초보다 촘촘하면 더 오래된 표본까지 끌어온다.
+   * 1시간({@link #ETA_MAX_SECONDS}) 초과·멈춤(구간 동안 받은 양 0)·전체 크기를 모름·완료는 -1(생략).
+   * 다운로드 워커가 표본을 넣고 메인 스레드가 추정을 읽으므로 표본 접근은 동기화한다. 음수·순서가
+   * 거꾸로인 표본은 무시하고 최대 {@link #ETA_WINDOW_MAX_SAMPLES}개만 남긴다.
+   */
+  public static final class EtaWindow {
+    private final long[] elapsed = new long[ETA_WINDOW_MAX_SAMPLES];
+    private final long[] done = new long[ETA_WINDOW_MAX_SAMPLES];
+    private int count;
+
+    /** 모든 표본을 버린다(새 다운로드·재시도·진행 재시작). */
+    public synchronized void reset() {
+      count = 0;
+    }
+
+    /** 진행 표본 하나를 넣는다. 단조(경과 시간이 뒤로 가지 않음, 받은 양이 줄지 않음)가 아니면 무시한다. */
+    public synchronized void add(long doneBytes, long elapsedMs) {
+      if (doneBytes < 0L || elapsedMs < 0L) return;
+      if (count > 0) {
+        int last = count - 1;
+        if (elapsedMs < elapsed[last] || doneBytes < done[last]) return;
+        if (elapsedMs == elapsed[last] && doneBytes == done[last]) return;
+      }
+      if (count == ETA_WINDOW_MAX_SAMPLES) {
+        System.arraycopy(elapsed, 1, elapsed, 0, count - 1);
+        System.arraycopy(done, 1, done, 0, count - 1);
+        count--;
+      }
+      elapsed[count] = elapsedMs;
+      done[count] = doneBytes;
+      count++;
+    }
+
+    /** 지금 창에 든 표본 수(0..{@link #ETA_WINDOW_MAX_SAMPLES}). */
+    public synchronized int size() {
+      return count;
+    }
+
+    /**
+     * 최근 창의 속도로 남은 초(올림), 생략하면 -1: 표본 없음·전체 크기를 모름·이미 완료·구간이
+     * {@link #ETA_MIN_ELAPSED_MS}보다 짧음·구간 동안 받은 양 0(멈춤 — 무한대 추정 금지)·
+     * {@link #ETA_MAX_SECONDS} 초과. 실수 비율이라 거대한 바이트 수에도 오버플로가 없다. 시간은
+     * 마지막 표본의 경과 시각까지 센다 — 멈춤 중 추정은 {@link #etaSeconds(long, long)}.
+     */
+    public synchronized long etaSeconds(long total) {
+      return etaSeconds(total, count < 1 ? 0L : elapsed[count - 1]);
+    }
+
+    /**
+     * v0.6.6: 시도 현재 경과 시간({@code nowElapsedMs})을 넣은 같은 추정 — 새 표본 없이 흐른 멈춤 시간이
+     * 속도를 떨어뜨려 남은 시간이 마지막 표본 값에 얼어붙지 않고 늘어난다. 마지막 표본보다 이전 시각은
+     * 무시한다(마지막 표본 시각으로 대신한다).
+     */
+    public synchronized long etaSeconds(long total, long nowElapsedMs) {
+      if (count < 1 || total <= 0L) return -1L;
+      int last = count - 1;
+      long dNow = done[last];
+      long eNow = Math.max(elapsed[last], nowElapsedMs);
+      if (dNow <= 0L || dNow >= total) return -1L;
+      int first = last;
+      while (first > 0 && eNow - elapsed[first - 1] <= ETA_WINDOW_MS) first--;
+      while (first > 0 && eNow - elapsed[first] < ETA_MIN_ELAPSED_MS) first--;
+      long span = eNow - elapsed[first];
+      long bytes = dNow - done[first];
+      if (span < ETA_MIN_ELAPSED_MS || bytes <= 0L) return -1L;
+      double rate = (double) bytes / (double) span; // bytes per ms
+      if (!(rate > 0.0) || Double.isNaN(rate) || Double.isInfinite(rate)) return -1L;
+      double remainMs = (double) (total - dNow) / rate;
+      if (Double.isNaN(remainMs) || Double.isInfinite(remainMs) || remainMs <= 0.0) return -1L;
+      double secs = Math.ceil(remainMs / 1000.0);
+      if (secs > (double) ETA_MAX_SECONDS) return -1L;
+      long out = (long) secs;
+      return out <= 0L ? 1L : out;
+    }
+
+    /** 창의 남은 시간 문구({@code 남은 시간 약 2초}) 또는 빈 문자열. */
+    public synchronized String etaText(long total) {
+      return etaText(total, count < 1 ? 0L : elapsed[count - 1]);
+    }
+
+    /** v0.6.6: 시도 현재 경과 시간을 넣은 문구(멈춤 반영) — 계산할 수 없으면 빈 문자열. */
+    public synchronized String etaText(long total, long nowElapsedMs) {
+      long secs = etaSeconds(total, nowElapsedMs);
+      return secs > 0L ? "남은 시간 약 " + secs + "초" : "";
+    }
+  }
+
+  /**
+   * v0.6.6 (PadFont v1.3.18 · PadCTS v1.3.21 parity): 최근 4초 창의 남은 시간을 함께 붙이는 진행 줄 —
+   * {@code 업데이트 내려받는 중… 45% · 1.0 / 2.0 MB · 남은 시간 약 2초}. 전체 크기를 아는 일반 다운로드에서
+   * 창에 추정이 있을 때만 붙고(아직 1초가 안 됐거나 전체 크기를 모르면 6인자와 같은 문구), 취소 중에는
+   * {@link #cancelLine()} 고정. 끝난 전송(100%)·0바이트 전송에는 남은 시간을 붙이지 않는다. 재시도 중에도
+   * 창이 재시도 시작 때 비워지므로 그 시도의 전송이 1초를 넘기면 남은 시간이 붙는다.
+   */
+  public static String progressLine(boolean canceling, int retry, int totalRetries, long done, long total,
+      EtaWindow window, long nowElapsedMs) {
+    String base = progressLine(canceling, retry, totalRetries, done, total);
+    if (canceling || window == null) return base;
+    if (done <= 0L || done >= total || !isDeterminate(total)) return base;
+    String eta = window.etaText(total, nowElapsedMs);
+    if (eta.isEmpty()) return base;
+    return base + " \u00b7 " + eta;
+  }
+
   // ---- v0.6.2: TalkBack announcement bucket (PadCTS v1.3.15 parity)
 
   /**

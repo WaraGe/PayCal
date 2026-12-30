@@ -2274,6 +2274,10 @@ public final class MainActivity extends Activity {
         if (child.getVisibility() == GONE) continue;
         if (child instanceof CappedScrollView) {
           scroll = (CappedScrollView) child;
+          // v0.6.6 (PadCTS v1.3.21 audit 패리티): 스크롤 영역 자신의 위아래 여백도 스크롤 밖 고정 높이로 센다 —
+          // 예전에는 이 여백을 빼고 예산을 잡아 상자가 화면의 85%를 그만큼 넘칠 수 있었다.
+          LinearLayout.LayoutParams slp = (LinearLayout.LayoutParams) child.getLayoutParams();
+          chrome += slp.topMargin + slp.bottomMargin;
           continue;
         }
         LinearLayout.LayoutParams lp = (LinearLayout.LayoutParams) child.getLayoutParams();
@@ -10933,7 +10937,12 @@ public final class MainActivity extends Activity {
     }
     // v0.5.8 교차 패치(PadCTS v1.3.13 · PadFont v1.3.10): 기록이 빈 렌더는 기억해 둔 필터 선택을 지우지
     // 않는다 — 필터 선택은 다음 기록이 들어올 때까지 살아 있어야 하고, 지우는 곳은 명시적 [기록 지우기]뿐이다.
-    final String histFilter = UpdateHistory.normalizeFilter(updateHistoryFilter);
+    // v0.6.6 (v0.6.5 후보 2): 확인 기록에도 실패 분류 칩(HTTP 403·HTTP 5xx·시간 초과·오프라인·그 밖의 실패) —
+    // effectiveFilter가 사라진 분류만 전체로 되돌리고, 기본 3칩(전체·성공·실패)과 기록 0건의 복원 필터는 유지한다.
+    final String histFilter = UpdateHistory.effectiveFilter(updateHistoryFilter, checkHistory);
+    if (!histFilter.equals(UpdateHistory.normalizeFilter(updateHistoryFilter))) {
+      updateHistoryFilter = histFilter;
+    }
     final String histOpenKey = AccordionPrefs.openPref(UpdateHistory.PREF_KEY);
     if (checkHistory.isEmpty() && uiPrefsHist.contains(histOpenKey)) {
       // v0.5.4 pref 위생: 기록이 비면 펼침 상태도 남기지 않는다.
@@ -10958,6 +10967,26 @@ public final class MainActivity extends Activity {
         filterRow.addView(chip);
       }
       card.addView(filterRow);
+      // v0.6.6: 실패 분류별 칩 — 실패가 있을 때만 1건 이상 있는 분류를 두 칩씩 줄지어 그린다(0건 분류는 숨김).
+      if (UpdateHistory.failureCount(checkHistory) > 0) {
+        List<String> visibleCheckCats = UpdateHistory.visibleCategoryFilters(checkHistory, histFilter);
+        for (int r = 0; r < visibleCheckCats.size(); r += 2) {
+          LinearLayout catRow = horizontal();
+          for (int i = r; i < Math.min(r + 2, visibleCheckCats.size()); i++) {
+            final String key = visibleCheckCats.get(i);
+            final boolean active = key.equals(histFilter);
+            TextView catChip = choiceChip(UpdateHistory.chipLabel(key, checkHistory), active, () -> {
+              if (key.equals(updateHistoryFilter)) return;
+              updateHistoryFilter = key;
+              render();
+            });
+            catChip.setSelected(active);
+            catChip.setContentDescription(UpdateHistory.chipDesc(key, checkHistory, active));
+            catRow.addView(catChip);
+          }
+          card.addView(catRow);
+        }
+      }
       List<UpdateHistory.Record> shownHistory = UpdateHistory.filter(checkHistory, histFilter);
       String histHead = UpdateHistory.FILTER_ALL.equals(histFilter)
           ? "확인 기록 (최근 " + checkHistory.size() + "건)"
@@ -11563,20 +11592,50 @@ public final class MainActivity extends Activity {
 
   /** v0.5.1: 확인 기록 3줄만 지운다(마지막 확인 결과·최신 버전 정보는 그대로).
    * v0.5.2: 기록이 비면 필터 칩도 사라지므로 필터도 전체로 되돌린다 — 예전 필터(성공/실패)가 남아
-   * 다음 확인 기록을 숨기는 일이 없게. */
+   * 다음 확인 기록을 숨기는 일이 없게.
+   * v0.6.6 (v0.6.5 후보 3): 지운 직후 한 번만 [되돌리기] 확인 창을 띄운다. */
   private void clearUpdateHistory() {
     UpdateCenter.clearCheckHistory(this);
     updateHistoryFilter = UpdateHistory.FILTER_ALL;
+    final int cleared = UpdateCenter.clearedCheckHistoryCount();
+    if (cleared > 0) {
+      render();
+      showGlassDialog(UpdateHistory.CLEAR_UNDO_TITLE, UpdateHistory.clearUndoBody(cleared),
+          "되돌리기", "닫기", this::undoClearUpdateHistory, null, false);
+      return;
+    }
     toast("업데이트 확인 기록을 지웠습니다");
     render();
   }
 
+  /** v0.6.6 (v0.6.5 후보 3): [기록 지우기] 직후 확인 창의 [되돌리기] — 지운 확인 기록을 한 번만 그대로 돌려놓는다. */
+  private void undoClearUpdateHistory() {
+    boolean restored = UpdateCenter.undoClearCheckHistory(this);
+    toast(UpdateHistory.undoDoneToast(restored ? UpdateCenter.checkHistory(this).size() : 0));
+    render();
+  }
+
   /** v0.5.9: 최근 다운로드 기록 3건만 지운다(받아 둔 업데이트·확인 기록·취소 ms는 그대로).
-   * v0.6.3: 기록이 비면 다운로드 필터 칩도 사라지므로 필터를 전체로 되돌린다. */
+   * v0.6.3: 기록이 비면 다운로드 필터 칩도 사라지므로 필터를 전체로 되돌린다.
+   * v0.6.6 (v0.6.5 후보 3): 지운 직후 한 번만 [되돌리기] 확인 창을 띄운다. */
   private void clearDownloadHistory() {
     UpdateCenter.clearDownloadHistory(this);
     downloadHistoryFilter = DownloadHistory.FILTER_ALL;
+    final int cleared = UpdateCenter.clearedDownloadHistoryCount();
+    if (cleared > 0) {
+      render();
+      showGlassDialog(DownloadHistory.CLEAR_UNDO_TITLE, DownloadHistory.clearUndoBody(cleared),
+          "되돌리기", "닫기", this::undoClearDownloadHistory, null, false);
+      return;
+    }
     toast("다운로드 기록을 지웠습니다");
+    render();
+  }
+
+  /** v0.6.6 (v0.6.5 후보 3): [다운로드 기록 지우기] 직후 확인 창의 [되돌리기] — 지운 기록을 한 번만 그대로 돌려놓는다. */
+  private void undoClearDownloadHistory() {
+    boolean restored = UpdateCenter.undoClearDownloadHistory(this);
+    toast(DownloadHistory.undoDoneToast(restored ? UpdateCenter.downloadHistory(this).size() : 0));
     render();
   }
 

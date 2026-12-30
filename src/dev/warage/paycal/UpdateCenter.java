@@ -133,6 +133,12 @@ final class UpdateCenter {
    */
   private static volatile long downloadStartedNanos;
   /**
+   * v0.6.6 (PadFont v1.3.18 · PadCTS v1.3.21 parity): 최근 4초 구간의 (경과, 받은 양) 표본 창 — 남은 시간을
+   * 이번 시도의 평균이 아니라 최근 속도로 낸다. 다운로드·재시도·진행 재시작(받은 양 0)마다 비운다.
+   */
+  private static final UpdateProgress.EtaWindow downloadEtaWindow =
+      new UpdateProgress.EtaWindow();
+  /**
    * v1.1.6/v1.1.7: one release check at a time, with the same callback handover as the download. A
    * screen recreated while a manual check ran used to lose the busy state, the guard and the
    * result (dialog / error) because the result was posted to the destroyed activity's callback.
@@ -153,6 +159,14 @@ final class UpdateCenter {
    */
   private static final Object CHECK_HISTORY_LOCK = new Object();
   /**
+   * v0.6.6 (v0.6.5 후보 3): [기록 지우기]로 지운 직후 한 번만 [되돌리기]로 복원하기 위한 메모리 보관 —
+   * 지운 원문과 건수. 앱 프로세스가 살아 있는 동안만 유지한다(파일·prefs에 쓰지 않는다).
+   */
+  private static volatile String lastClearedCheckRaw = "";
+  private static volatile int lastClearedCheckCount = 0;
+  private static volatile String lastClearedDownloadRaw = "";
+  private static volatile int lastClearedDownloadCount = 0;
+  /**
    * v0.6.3 (SmoothOS v0.5.7 parity): 대기 APK의 SHA-256 검증 결과 캐시 — 카드를 다시 그릴 때마다
    * 10 MB 파일을 다시 해시하지 않는다(경로·크기·수정 시각이 그대로면 기억한 결과를 재사용).
    */
@@ -162,6 +176,12 @@ final class UpdateCenter {
    * PackageManager.getPackageArchiveInfo를 두 번 묻지 않는다(경로·크기·수정 시각 키).
    */
   private static final AppUpdater.SignerCache pendingSignerCache = new AppUpdater.SignerCache();
+  /**
+   * v0.6.6 (PadFont v1.3.18 · PadCTS v1.3.21 parity): 대기 APK의 매니페스트 메타(minSdk·버전 코드·이름·크기)
+   * 캐시 — 카드를 다시 그릴 때마다 PackageManager.getPackageArchiveInfo로 아카이브를 다시 읽지 않는다.
+   * 서명 캐시와 같은 한 번의 아카이브 읽기({@link #readPendingArchive})로 채워지고 함께 비운다.
+   */
+  private static final AppUpdater.PendingMetaCache pendingMetaCache = new AppUpdater.PendingMetaCache();
 
   private static final SingleFlight<CheckCallback> CHECK = new SingleFlight<>();
   /** True when the in-flight check came from a screen that showed the busy state (manual). */
@@ -245,34 +265,53 @@ final class UpdateCenter {
   /** v0.5.9: 새 다운로드 시작 — 진행률 스냅샷을 0바이트·전체 크기 모름·재시도 0으로 되돌린다. */
   static void resetDownloadProgress() {
     downloadStartedNanos = System.nanoTime();
+    // v0.6.6: 새 다운로드는 빈 최근 4초 창에서 시작한다.
+    downloadEtaWindow.reset();
     downloadProgress = new DownloadProgress(0L, -1L, 0, 0);
   }
 
-  /** v0.5.9: 받은 양·전체 크기를 스냅샷에 기록한다(재시도 번호는 그대로 둔다). */
+  /**
+   * v0.5.9: 받은 양·전체 크기를 스냅샷에 기록한다(재시도 번호는 그대로 둔다).
+   * v0.6.6: 진행 이벤트마다 최근 4초 창({@link UpdateProgress.EtaWindow})에 (받은 양, 시도 경과 ms) 표본을
+   * 넣는다 — 받은 양 0으로 다시 시작하면 시계와 창도 비운다.
+   */
   static void noteDownloadProgress(long done, long total) {
     // v0.6.2: 새 시도의 첫 진행(받은 양 0)에서 ETA 기준 시각을 다시 잡는다 — 재시도 대기 시간 제외.
-    if (done <= 0L) downloadStartedNanos = System.nanoTime();
+    if (done <= 0L) {
+      downloadStartedNanos = System.nanoTime();
+      downloadEtaWindow.reset();
+    }
     DownloadProgress p = downloadProgress;
     long d = Math.max(0L, done);
     long t = total > 0L ? total : -1L;
+    long elapsed = UpdateHistory.elapsedSince(downloadStartedNanos, System.nanoTime());
+    downloadEtaWindow.add(d, elapsed);
     downloadProgress = new DownloadProgress(d, t, p.retry, p.retryMax);
   }
 
-  /** v0.5.9: 재시도 시작 전 — 받은 양을 0으로 되돌리고 재시도 번호(retry/total)를 기억한다. */
+  /**
+   * v0.5.9: 재시도 시작 전 — 받은 양을 0으로 되돌리고 재시도 번호(retry/total)를 기억한다.
+   * v0.6.6: 재시도 대기 시간은 전송 시간이 아니다 — 남은 시간 시계와 최근 4초 창을 이번 시도 것으로 비운다.
+   */
   static void noteDownloadRetry(int retry, int totalRetries) {
     int tries = Math.max(1, totalRetries);
     int r = Math.max(1, Math.min(retry, tries));
     downloadProgress = new DownloadProgress(0L, -1L, r, tries);
+    downloadStartedNanos = System.nanoTime();
+    downloadEtaWindow.reset();
   }
 
   /**
    * v0.5.9: UPDATE 카드 진행 줄 — 취소 중이면 "취소하는 중…", 아니면 스냅샷의 진행률·재시도 번호를
    * {@link UpdateProgress#progressLine}으로 만든다. 화면이 재생성돼도 이 값을 그대로 읽어 이어 보여 준다.
+   * v0.6.6: 남은 시간은 최근 4초 창({@link UpdateProgress.EtaWindow})에 이번 시도의 현재 경과 시간을 넘겨
+   * 낸다 — 진행 표본 없이 멈춰 있어도 남은 시간이 늘어난다(멈춤 반영).
    */
   static String downloadProgressText() {
     DownloadProgress p = downloadProgress;
-    long elapsedMs = UpdateHistory.elapsedSince(downloadStartedNanos, System.nanoTime());
-    return UpdateProgress.progressLine(downloadCanceling, p.retry, p.retryMax, p.done, p.total, elapsedMs);
+    long start = downloadStartedNanos;
+    long elapsedNow = start == 0L ? 0L : UpdateHistory.elapsedSince(start, System.nanoTime());
+    return UpdateProgress.progressLine(downloadCanceling, p.retry, p.retryMax, p.done, p.total, downloadEtaWindow, elapsedNow);
   }
 
   /**
@@ -305,10 +344,40 @@ final class UpdateCenter {
     // v0.6.1: 지우기와 worker의 기록 append가 같은 DOWNLOAD_HISTORY_LOCK을 잡아 동시 append로 지운 기록이 되살아나지 않는다.
     synchronized (DOWNLOAD_HISTORY_LOCK) {
       try {
+        // v0.6.6 (v0.6.5 후보 3): 지우기 전 원문을 메모리에 한 번만 보관해 [되돌리기]로 복원할 수 있게 한다.
+        String before = str(c, KEY_DOWNLOAD_HISTORY, "");
+        lastClearedDownloadRaw = before;
+        lastClearedDownloadCount = before.isEmpty() ? 0 : DownloadHistory.parse(before).size();
         prefs(c).edit().remove(KEY_DOWNLOAD_HISTORY).apply();
       } catch (RuntimeException ignored) {
       }
     }
+  }
+
+  /**
+   * v0.6.6 (v0.6.5 후보 3): [다운로드 기록 지우기]로 지운 기록을 한 번만 되돌린다 — 그사이 새 기록이 생겼으면
+   * 덮어쓰지 않고 false. 성공하면 true.
+   */
+  static boolean undoClearDownloadHistory(Context c) {
+    synchronized (DOWNLOAD_HISTORY_LOCK) {
+      String stash = lastClearedDownloadRaw;
+      lastClearedDownloadRaw = "";
+      lastClearedDownloadCount = 0;
+      if (c == null || stash == null || stash.isEmpty()) return false;
+      try {
+        SharedPreferences sp = prefs(c);
+        if (!SafePrefs.getString(sp.getAll(), KEY_DOWNLOAD_HISTORY, "").isEmpty()) return false;
+        sp.edit().putString(KEY_DOWNLOAD_HISTORY, stash).apply();
+        return true;
+      } catch (RuntimeException ignored) {
+        return false;
+      }
+    }
+  }
+
+  /** v0.6.6: 방금 지운 다운로드 기록 건수(되돌리기 확인 창에 쓴다) — 없으면 0. */
+  static int clearedDownloadHistoryCount() {
+    return lastClearedDownloadCount;
   }
 
   /**
@@ -450,32 +519,26 @@ final class UpdateCenter {
    * v0.4.6 (PadCTS v1.3.0·NextStop v0.1.22 교차 패치): 대기 APK의 매니페스트 메타(minSdk·버전 코드·이름)와
    * 바이트 크기를 PackageManager.getPackageArchiveInfo로 읽는다. 안전한 이름이 아니거나 파일이 없으면
    * null, 플랫폼이 읽지 못한 항목은 0/""로 둔다.
+   * v0.6.6 (PadFont v1.3.18 · PadCTS v1.3.21 parity): 결과를 {@link #pendingMetaCache}(경로·크기·수정 시각 키)에
+   * 기억하고, 캐시 미스에서는 {@link #pendingSignerCache}와 같은 한 번의 아카이브 읽기를 나눠 쓴다 —
+   * 카드 한 번 그리기에 아카이브를 지문·서명 비교·메타로 세 번 읽던 것을 한 번으로 줄인다.
    */
   static PendingMeta pendingMeta(Context c, String fileName) {
-    if (fileName == null || !UpdateProvider.isSafeName(fileName)) return null;
+    if (c == null || !UpdateProvider.isSafeName(fileName)) return null;
     File f = new File(UpdateProvider.updatesDir(c), fileName);
+    AppUpdater.PendingMeta hit = pendingMetaCache.get(f);
+    if (hit != null) return new PendingMeta(hit.minSdk, hit.versionCode, hit.versionName, hit.sizeBytes);
     // v0.6.3: 링크·특수 파일은 PackageManager에 넘기지 않는다(NOFOLLOW 속성 확인).
-    if (!AppUpdater.isRegularNoFollow(f)) return null;
-    long size = f.length();
-    int minSdk = 0;
-    long code = 0L;
-    String versionName = "";
-    try {
-      PackageManager pm = c.getPackageManager();
-      PackageInfo info =
-          Build.VERSION.SDK_INT >= 33
-              ? pm.getPackageArchiveInfo(
-                  f.getAbsolutePath(), PackageManager.PackageInfoFlags.of(0))
-              : pm.getPackageArchiveInfo(f.getAbsolutePath(), 0);
-      if (info != null) {
-        if (info.applicationInfo != null) minSdk = info.applicationInfo.minSdkVersion;
-        if (Build.VERSION.SDK_INT >= 28) code = info.getLongVersionCode();
-        else code = info.versionCode;
-        versionName = info.versionName == null ? "" : info.versionName.trim();
-      }
-    } catch (RuntimeException ignored) {
+    if (AppUpdater.isSymlink(f) || !AppUpdater.isRegularNoFollow(f)) {
+      pendingSignerCache.clear();
+      pendingMetaCache.clear();
+      return null;
     }
-    return new PendingMeta(minSdk, code, versionName, size);
+    PendingArchive archive = readPendingArchive(c, f);
+    pendingSignerCache.put(f, archive.fingerprint, archive.state);
+    pendingMetaCache.put(f, archive.meta);
+    return new PendingMeta(
+        archive.meta.minSdk, archive.meta.versionCode, archive.meta.versionName, archive.meta.sizeBytes);
   }
 
   static String latestUrl(Context c) {
@@ -624,6 +687,7 @@ final class UpdateCenter {
       pendingShaCache.clear();
       // v0.6.4: 서명 캐시도 함께 비운다.
       pendingSignerCache.clear();
+      pendingMetaCache.clear();
       // v0.0.8: 설치한 버전의 APK·안전하지 않은 이름·사라진 파일 → 남은 오래된 APK·.part도 정리한다.
       cleanupStaleApks(c);
       return "";
@@ -640,6 +704,7 @@ final class UpdateCenter {
         pending.delete();
         pendingShaCache.clear();
         pendingSignerCache.clear();
+        pendingMetaCache.clear();
         try {
           prefs(c).edit().remove(KEY_PENDING_APK).remove(KEY_PENDING_SHA).apply();
         } catch (RuntimeException ignored) {
@@ -721,6 +786,7 @@ final class UpdateCenter {
       }
       pendingShaCache.clear();
       pendingSignerCache.clear();
+      pendingMetaCache.clear();
       cleanupStaleApks(c);
       return gone;
     } catch (RuntimeException e) {
@@ -747,10 +813,41 @@ final class UpdateCenter {
   static void clearCheckHistory(Context c) {
     synchronized (CHECK_HISTORY_LOCK) {
       try {
+        // v0.6.6 (v0.6.5 후보 3): 지우기 전 원문을 메모리에 한 번만 보관해 [되돌리기]로 복원할 수 있게 한다.
+        String before = str(c, KEY_CHECK_HISTORY, "");
+        lastClearedCheckRaw = before;
+        lastClearedCheckCount = before.isEmpty() ? 0 : UpdateHistory.parse(before).size();
         prefs(c).edit().remove(KEY_CHECK_HISTORY).apply();
       } catch (RuntimeException ignored) {
       }
     }
+  }
+
+  /**
+   * v0.6.6 (v0.6.5 후보 3): [기록 지우기]로 지운 확인 기록을 한 번만 되돌린다 — 지운 뒤 새 확인 기록이
+   * 쌓이지 않았고 보관한 원문이 있으면 그대로 다시 쓴다. 성공하면 true.
+   */
+  static boolean undoClearCheckHistory(Context c) {
+    synchronized (CHECK_HISTORY_LOCK) {
+      String stash = lastClearedCheckRaw;
+      lastClearedCheckRaw = "";
+      lastClearedCheckCount = 0;
+      if (c == null || stash == null || stash.isEmpty()) return false;
+      try {
+        SharedPreferences sp = prefs(c);
+        // 그사이 새 기록이 생겼으면 덮어쓰지 않는다.
+        if (!SafePrefs.getString(sp.getAll(), KEY_CHECK_HISTORY, "").isEmpty()) return false;
+        sp.edit().putString(KEY_CHECK_HISTORY, stash).apply();
+        return true;
+      } catch (RuntimeException ignored) {
+        return false;
+      }
+    }
+  }
+
+  /** v0.6.6: 방금 지운 확인 기록 건수(되돌리기 확인 창에 쓴다) — 없으면 0. */
+  static int clearedCheckHistoryCount() {
+    return lastClearedCheckCount;
   }
 
   // ---------------------------------------------------------------- check
@@ -1109,6 +1206,7 @@ final class UpdateCenter {
                     // v0.6.3: 새 대기 APK를 저장했으니 해시 캐시를 비운다.
                     pendingShaCache.clear();
                     pendingSignerCache.clear();
+                    pendingMetaCache.clear();
                   }
                 }
               }
@@ -1216,50 +1314,89 @@ final class UpdateCenter {
    * v0.6.4 (v0.6.3 후보 2): 대기 APK의 서명 지문과 설치된 앱과의 일치 상태를 한 번에 조회하고 파일 키
    * (경로·크기·수정 시각)로 캐시한다 — 카드를 다시 그릴 때마다 두 번 묻던 PackageManager 아카이브 조회를
    * 같은 파일이면 캐시로 답한다. 안전하지 않은 이름·심볼릭 링크·특수 파일·없는 파일은 null.
+   * v0.6.6 (PadFont v1.3.18 · PadCTS v1.3.21 parity): 캐시 미스에서는 {@link #readPendingArchive} 한 번으로
+   * 서명 지문·일치 상태·매니페스트 메타를 함께 읽어 {@link #pendingSignerCache}와 {@link #pendingMetaCache}를
+   * 모두 채운다 — 뒤이은 pendingMeta()는 아카이브를 다시 읽지 않는 캐시 적중이다.
    */
   private static AppUpdater.SignerCache.Entry pendingSignerInfo(Context c, String fileName) {
     if (c == null || !UpdateProvider.isSafeName(fileName)) return null;
     File f = new File(UpdateProvider.updatesDir(c), fileName);
     // v0.6.3: 심볼릭 링크·특수 파일은 서명을 읽거나 비교하지 않는다.
-    if (AppUpdater.isSymlink(f) || !AppUpdater.isRegularNoFollow(f)) return null;
+    if (AppUpdater.isSymlink(f) || !AppUpdater.isRegularNoFollow(f)) {
+      pendingSignerCache.clear();
+      pendingMetaCache.clear();
+      return null;
+    }
     AppUpdater.SignerCache.Entry hit = pendingSignerCache.get(f);
     if (hit != null) return hit;
-    String fingerprint = readArchiveSignerFingerprint(c, f);
-    int state = compareSignerState(c, f);
-    AppUpdater.SignerCache.Entry entry = new AppUpdater.SignerCache.Entry(fingerprint, state);
-    pendingSignerCache.put(f, fingerprint, state);
-    return entry;
+    PendingArchive archive = readPendingArchive(c, f);
+    pendingSignerCache.put(f, archive.fingerprint, archive.state);
+    pendingMetaCache.put(f, archive.meta);
+    return new AppUpdater.SignerCache.Entry(archive.fingerprint, archive.state);
   }
 
-  /** v0.6.4: 대기 APK 아카이브의 서명 인증서 짧은 지문 — 읽지 못하면 빈 문자열. */
-  private static String readArchiveSignerFingerprint(Context c, File f) {
-    try {
-      PackageManager pm = c.getPackageManager();
-      PackageInfo info =
-          Build.VERSION.SDK_INT >= 33
-              ? pm.getPackageArchiveInfo(
-                  f.getAbsolutePath(),
-                  PackageManager.PackageInfoFlags.of(PackageManager.GET_SIGNING_CERTIFICATES))
-              : pm.getPackageArchiveInfo(
-                  f.getAbsolutePath(), PackageManager.GET_SIGNING_CERTIFICATES);
-      return currentSignerFingerprint(info);
-    } catch (RuntimeException e) {
-      return "";
+  /** v0.6.6: 대기 APK 아카이브를 한 번 읽은 결과 — 짧은 서명 지문·일치 상태·매니페스트 메타. */
+  private static final class PendingArchive {
+    final String fingerprint;
+    final int state;
+    final AppUpdater.PendingMeta meta;
+
+    PendingArchive(String fingerprint, int state, AppUpdater.PendingMeta meta) {
+      this.fingerprint = fingerprint == null ? "" : fingerprint;
+      this.state = state;
+      this.meta = meta;
     }
   }
 
-  /** v0.6.4: 설치된 앱과 대기 APK의 서명을 비교한 상태(SIGNER_MATCH·SIGNER_MISMATCH·SIGNER_UNKNOWN). */
-  private static int compareSignerState(Context c, File f) {
+  /**
+   * v0.6.6 (PadFont v1.3.18 · PadCTS v1.3.21 parity): PackageManager.getPackageArchiveInfo
+   * (GET_SIGNING_CERTIFICATES) 한 번으로 짧은 서명 지문·설치된 앱과의 일치 상태·매니페스트 메타
+   * (minSdk·버전 코드·이름·바이트 크기)를 함께 읽는다 — 카드 한 번 그리기에 아카이브를 지문·서명 비교·
+   * 메타로 세 번 읽던 것을 한 번으로 줄인다. 플랫폼이 읽지 못한 항목은 0/""로 둔다.
+   */
+  private static PendingArchive readPendingArchive(Context c, File f) {
+    PackageInfo info = archiveSignerInfo(c, f);
     String[] installed = installedSignerDigests(c);
-    String[] apk = archiveSignerDigests(c, f);
-    if (installed == null || apk == null) return SIGNER_UNKNOWN;
-    // v1.1.3: with signing-key rotation the APK's history (getSigningCertificateHistory) also
-    // lists the previous key that signed the installed app, so the installed set can be a strict
-    // subset of the archive's. Parity with PadFont's InstallCheck.signersCoverInstalled.
-    boolean compatible =
-        AppUpdater.sameSignerSets(installed, apk)
-            || AppUpdater.signerSetCoveredBy(installed, apk);
-    return compatible ? SIGNER_MATCH : SIGNER_MISMATCH;
+    String[] apk = signerDigests(info);
+    int state = SIGNER_UNKNOWN;
+    if (installed != null && apk != null) {
+      // v1.1.3: 서명 키 교체 회전이면 아카이브의 이력에 설치된 앱을 서명한 이전 키도 들어 있어
+      // 설치된 집합이 아카이브 집합의 부분집합일 수 있다 — 회전 이력도 호환으로 본다.
+      boolean compatible =
+          AppUpdater.sameSignerSets(installed, apk)
+              || AppUpdater.signerSetCoveredBy(installed, apk);
+      state = compatible ? SIGNER_MATCH : SIGNER_MISMATCH;
+    }
+    String fp = currentSignerFingerprint(info);
+    int minSdk = 0;
+    long code = 0L;
+    String versionName = "";
+    if (info != null) {
+      if (info.applicationInfo != null) minSdk = info.applicationInfo.minSdkVersion;
+      if (Build.VERSION.SDK_INT >= 28) code = info.getLongVersionCode();
+      else code = info.versionCode;
+      versionName = info.versionName == null ? "" : info.versionName.trim();
+    }
+    long size = 0L;
+    try {
+      size = Math.max(0L, f.length());
+    } catch (RuntimeException ignored) {
+    }
+    return new PendingArchive(fp, state, new AppUpdater.PendingMeta(minSdk, code, versionName, size));
+  }
+
+  /** v0.6.6: 대기 APK 아카이브를 서명 인증서 포함으로 한 번 읽는다 — 읽지 못하면 null. */
+  private static PackageInfo archiveSignerInfo(Context c, File apk) {
+    try {
+      PackageManager pm = c.getPackageManager();
+      return Build.VERSION.SDK_INT >= 33
+          ? pm.getPackageArchiveInfo(
+              apk.getAbsolutePath(),
+              PackageManager.PackageInfoFlags.of(PackageManager.GET_SIGNING_CERTIFICATES))
+          : pm.getPackageArchiveInfo(apk.getAbsolutePath(), PackageManager.GET_SIGNING_CERTIFICATES);
+    } catch (RuntimeException e) {
+      return null;
+    }
   }
 
   private static String[] installedSignerDigests(Context c) {
@@ -1273,21 +1410,6 @@ final class UpdateCenter {
               : pm.getPackageInfo(c.getPackageName(), PackageManager.GET_SIGNING_CERTIFICATES);
       return signerDigests(info);
     } catch (PackageManager.NameNotFoundException | RuntimeException e) {
-      return null;
-    }
-  }
-
-  private static String[] archiveSignerDigests(Context c, File apk) {
-    try {
-      PackageManager pm = c.getPackageManager();
-      PackageInfo info =
-          Build.VERSION.SDK_INT >= 33
-              ? pm.getPackageArchiveInfo(
-                  apk.getAbsolutePath(),
-                  PackageManager.PackageInfoFlags.of(PackageManager.GET_SIGNING_CERTIFICATES))
-              : pm.getPackageArchiveInfo(apk.getAbsolutePath(), PackageManager.GET_SIGNING_CERTIFICATES);
-      return signerDigests(info);
-    } catch (RuntimeException e) {
       return null;
     }
   }

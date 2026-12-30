@@ -47,7 +47,7 @@ public final class AppUpdater {
   public static final String RELEASES_DOWNLOAD_BASE =
       "https://github.com/" + REPO + "/releases/download/";
   /** User-Agent sent with every update request. */
-  public static final String USER_AGENT = "PayCal/0.6.5";
+  public static final String USER_AGENT = "PayCal/0.6.6";
   /** v0.4.6: 리다이렉트를 직접 따라갈 때 최대 홉 수 — API 확인·태그 확인·다운로드 모두 같은 상한(5홉). */
   public static final int MAX_REDIRECT_HOPS = 5;
   /**
@@ -2406,6 +2406,81 @@ public final class AppUpdater {
       } catch (RuntimeException e) {
         return "";
       }
+    }
+  }
+
+  /**
+   * v0.6.6 (PadFont v1.3.18 · PadCTS v1.3.21 parity): 대기 APK의 매니페스트 메타데이터 — minSdk·버전 코드·
+   * 버전 이름·바이트 크기. 음수·null은 0/""로 정제해 기억한다.
+   */
+  public static final class PendingMeta {
+    public final int minSdk;
+    public final long versionCode;
+    public final String versionName;
+    public final long sizeBytes;
+
+    public PendingMeta(int minSdk, long versionCode, String versionName, long sizeBytes) {
+      this.minSdk = Math.max(0, minSdk);
+      this.versionCode = Math.max(0L, versionCode);
+      this.versionName = versionName == null ? "" : versionName.trim();
+      this.sizeBytes = Math.max(0L, sizeBytes);
+    }
+  }
+
+  /**
+   * v0.6.6 (PadFont v1.3.18 · PadCTS v1.3.21 parity): 대기 APK의 매니페스트 메타({@link PendingMeta})를
+   * 경로·바이트 크기·수정 시각 키로 기억한다 — 카드 재그리기·진단 보고서·업데이트 안내가 아카이브를
+   * PackageManager로 다시 파싱하지 않고 기억한 버전·minSdk·크기를 재사용한다. 심볼릭 링크·디렉터리·
+   * 특수 파일은 캐시하지 않고(기억한 값도 지운다), 파일이 바뀌면 바로 미스다. {@link #hits}는 다시 읽지 않고
+   * 재사용한 횟수, {@link #misses}는 새로 저장한 횟수다.
+   */
+  public static final class PendingMetaCache {
+    private String key = "";
+    private PendingMeta meta;
+    /** 아카이브를 다시 읽지 않고 기억한 메타를 재사용한 횟수. */
+    public int hits;
+    /** 새로 읽은 메타를 저장한 횟수. */
+    public int misses;
+
+    /**
+     * 파일 키가 그대로인 기억이 있으면 돌려준다. 없으면 null(호출부가 아카이브를 읽어 {@link #put} 한다).
+     * 다른 파일이거나 잘못된 경로(null·링크·디렉터리·없는 파일·0바이트)면 기억한 값을 지우고 null.
+     */
+    public synchronized PendingMeta get(File file) {
+      String k = SignerCache.cacheKey(file);
+      if (k.isEmpty()) {
+        key = "";
+        meta = null;
+        return null;
+      }
+      if (k.equals(key) && meta != null) {
+        hits++;
+        return meta;
+      }
+      if (!k.equals(key)) {
+        key = "";
+        meta = null;
+      }
+      return null;
+    }
+
+    /** 새 메타를 파일 키와 함께 기억한다. null 값·키를 만들 수 없는 링크·비정상 파일이면 기억을 지운다. */
+    public synchronized void put(File file, PendingMeta value) {
+      String k = SignerCache.cacheKey(file);
+      if (k.isEmpty() || value == null) {
+        key = "";
+        meta = null;
+        return;
+      }
+      misses++;
+      key = k;
+      meta = value;
+    }
+
+    /** 기억한 메타를 버린다(대기 APK 없음·[파일 지우기]·새 다운로드·설치 뒤 호출). */
+    public synchronized void clear() {
+      key = "";
+      meta = null;
     }
   }
 

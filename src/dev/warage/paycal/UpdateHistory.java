@@ -75,6 +75,27 @@ public final class UpdateHistory {
   public static final String NEXT_TIMEOUT = "네트워크가 느려요. 연결을 확인한 뒤 [업데이트 확인]을 다시 눌러 주세요.";
   /** v0.5.8: 그 밖(HTTP 5xx·TLS·응답 형식 등) 실패의 다음 행동 안내 — 인라인 caption·상세 다이얼로그에 쓴다. */
   public static final String NEXT_OTHER = "일시적인 오류일 수 있어요. 잠시 뒤 [업데이트 확인]을 다시 눌러 주세요.";
+  /**
+   * v0.6.6 (v0.6.5 후보 1): 서버 오류(HTTP 500~599) 전용 다음 행동 — 그 밖의 실패({@link #NEXT_OTHER})와 나눈다.
+   */
+  public static final String NEXT_HTTP_5XX = "서버가 잠시 응답하지 않았어요(HTTP 5xx). 잠시 뒤 [업데이트 확인]을 다시 눌러 주세요.";
+
+  /** v0.6.6 (v0.6.5 후보 2): 확인 기록 실패 분류 필터 키 — HTTP 403. */
+  public static final String FILTER_HTTP_403 = "403";
+  /** v0.6.6: 확인 기록 실패 분류 필터 키 — HTTP 5xx(500~599). */
+  public static final String FILTER_HTTP_5XX = "5xx";
+  /** v0.6.6: 확인 기록 실패 분류 필터 키 — 시간 초과. */
+  public static final String FILTER_TIMEOUT = "timeout";
+  /** v0.6.6: 확인 기록 실패 분류 필터 키 — 오프라인. */
+  public static final String FILTER_OFFLINE = "offline";
+  /** v0.6.6: 확인 기록 실패 분류 필터 키 — 그 밖의 실패(위 분류 밖의 모든 실패). */
+  public static final String FILTER_OTHER = "other";
+  private static final String[] CATEGORY_FILTER_KEYS = {
+    FILTER_HTTP_403, FILTER_HTTP_5XX, FILTER_TIMEOUT, FILTER_OFFLINE, FILTER_OTHER
+  };
+  private static final String[] CATEGORY_LABELS = {
+    "HTTP 403", "HTTP 5xx", "시간 초과", "오프라인", "그 밖의 실패"
+  };
 
   /** v0.5.2: 확인 기록 필터 키 — 전체. */
   public static final String FILTER_ALL = "all";
@@ -606,33 +627,47 @@ public final class UpdateHistory {
     return index < 0 || index >= FILTER_KEYS.length ? "" : FILTER_KEYS[index];
   }
 
-  /** v0.5.2: 알려진 필터 키만 인정한다. null·빈 값·모르는 값은 {@link #FILTER_ALL}(전체). */
+  /**
+   * v0.5.2: 알려진 필터 키만 인정한다. null·빈 값·모르는 값은 {@link #FILTER_ALL}(전체).
+   * v0.6.6 (v0.6.5 후보 2): 실패 분류 키(HTTP 403·HTTP 5xx·시간 초과·오프라인·그 밖의 실패)도 인정한다.
+   */
   public static String normalizeFilter(String raw) {
     if (raw == null) return FILTER_ALL;
     String v = raw.trim();
     for (String k : FILTER_KEYS) if (k.equals(v)) return k;
+    for (String k : CATEGORY_FILTER_KEYS) if (k.equals(v)) return k;
     return FILTER_ALL;
   }
 
-  /** v0.5.2: 필터 칩 이름 — 전체·성공·실패. 모르는 값은 전체. */
+  /** v0.5.2: 필터 칩 이름 — 전체·성공·실패. v0.6.6: 실패 분류 이름(HTTP 403·HTTP 5xx·시간 초과·오프라인·그 밖의 실패). */
   public static String filterLabel(String filter) {
     String f = normalizeFilter(filter);
     for (int i = 0; i < FILTER_KEYS.length; i++) if (FILTER_KEYS[i].equals(f)) return FILTER_LABELS[i];
+    for (int i = 0; i < CATEGORY_FILTER_KEYS.length; i++) {
+      if (CATEGORY_FILTER_KEYS[i].equals(f)) return CATEGORY_LABELS[i];
+    }
     return FILTER_LABELS[0];
   }
 
   /**
    * v0.5.2: 확인 기록에서 성공만·실패만 고른다. 순서는 그대로(최신순)이고, 모르는 필터는 전체와 같다.
    * null 목록·null 항목은 안전하게 건너뛴다.
+   * v0.6.6: 최신 {@link #MAX_RECORDS}건(10건) 창 안의 기록만 본다 — 칩 건수·통계·요약이 같은 10건 창을
+   * 쓰도록 했고, 실패 분류 키면 그 분류의 실패 기록만 남긴다(성공 기록은 어느 분류에도 들지 않는다).
    */
   public static List<Record> filter(List<Record> records, String filter) {
     List<Record> out = new ArrayList<>();
     if (records == null) return out;
     String f = normalizeFilter(filter);
+    boolean category = isCategoryFilter(f);
+    int n = 0;
     for (Record r : records) {
       if (r == null) continue;
+      if (n >= MAX_RECORDS) break;
+      n++;
       if (FILTER_OK.equals(f) && !r.ok) continue;
       if (FILTER_FAIL.equals(f) && r.ok) continue;
+      if (category && !f.equals(failureCategory(r))) continue;
       out.add(r);
     }
     return out;
@@ -664,6 +699,115 @@ public final class UpdateHistory {
     return chipLabel(filter, records) + " 필터" + (selected ? ", 선택됨" : "");
   }
 
+  /** v0.6.6 (v0.6.5 후보 2): 확인 기록 실패 분류 필터 칩 수(5 — HTTP 403·HTTP 5xx·시간 초과·오프라인·그 밖의 실패). */
+  public static int categoryFilterCount() {
+    return CATEGORY_FILTER_KEYS.length;
+  }
+
+  /** v0.6.6: 확인 기록 실패 분류 필터 칩 키(순서: 403·5xx·timeout·offline·other). 범위 밖은 빈 문자열. */
+  public static String categoryFilterKeyAt(int index) {
+    return index < 0 || index >= CATEGORY_FILTER_KEYS.length ? "" : CATEGORY_FILTER_KEYS[index];
+  }
+
+  /** v0.6.6: 실패 분류 필터 키인지(전체·성공·실패 3개 기본 필터는 거짓). */
+  public static boolean isCategoryFilter(String filter) {
+    if (filter == null) return false;
+    String v = filter.trim();
+    for (String k : CATEGORY_FILTER_KEYS) if (k.equals(v)) return true;
+    return false;
+  }
+
+  /**
+   * v0.6.6 (v0.6.5 후보 1): 실패 사유가 HTTP 5xx(500~599)인지 — {@code HTTP 500 / timed out}도 첫 원인이 HTTP라
+   * 5xx다. 단어 경계 밖의 "myhttp 500"이나 4xx는 거짓({@link #httpStatus} 규칙 그대로).
+   */
+  public static boolean isHttp5xx(String rawError) {
+    int code = httpStatus(rawError);
+    return code >= 500 && code <= 599;
+  }
+
+  /**
+   * v0.6.6 (v0.6.5 후보 2): 실패 사유의 실패 분류 필터 키 — HTTP 403·HTTP 5xx·시간 초과·오프라인·그 밖의 실패.
+   * 모든 실패가 정확히 한 분류에 든다(빈 사유도 그 밖의 실패).
+   */
+  public static String failureCategory(String rawError) {
+    int kind = failureKind(rawError);
+    if (kind == KIND_HTTP_403) return FILTER_HTTP_403;
+    if (isHttp5xx(rawError)) return FILTER_HTTP_5XX;
+    if (kind == KIND_TIMEOUT) return FILTER_TIMEOUT;
+    if (kind == KIND_OFFLINE) return FILTER_OFFLINE;
+    return FILTER_OTHER;
+  }
+
+  /** v0.6.6: 확인 기록 한 건의 실패 분류 키 — 성공 기록·null은 빈 문자열. */
+  public static String failureCategory(Record rec) {
+    if (rec == null || rec.ok) return "";
+    return failureCategory(rec.error);
+  }
+
+  /** v0.6.6: 실패 분류 키의 칩 이름 — HTTP 403 · HTTP 5xx · 시간 초과 · 오프라인 · 그 밖의 실패. 모르는 키는 빈 문자열. */
+  public static String categoryLabel(String category) {
+    if (category == null) return "";
+    String v = category.trim();
+    for (int i = 0; i < CATEGORY_FILTER_KEYS.length; i++) {
+      if (CATEGORY_FILTER_KEYS[i].equals(v)) return CATEGORY_LABELS[i];
+    }
+    return "";
+  }
+
+  /**
+   * v0.6.6: 확인 기록의 실패 분류별 건수 한 줄 —
+   * {@code HTTP 403 1 · HTTP 5xx 0 · 시간 초과 1 · 오프라인 0 · 그 밖의 실패 0}. 유효 기록이 없으면 빈 문자열,
+   * 실패가 없으면 {@code 실패 없음}. 칩과 같은 분류 순서·같은 이름을 쓰고 최근 {@link #MAX_RECORDS}건만 센다.
+   */
+  public static String categoryCountsLine(List<Record> records) {
+    if (validCheckCount(records) == 0) return "";
+    if (failureCount(records) == 0) return "실패 없음";
+    StringBuilder sb = new StringBuilder();
+    for (int i = 0; i < CATEGORY_FILTER_KEYS.length; i++) {
+      if (i > 0) sb.append(" \u00b7 ");
+      sb.append(CATEGORY_LABELS[i]).append(' ').append(countFilter(records, CATEGORY_FILTER_KEYS[i]));
+    }
+    return sb.toString();
+  }
+
+  /**
+   * v0.6.6: [진단 공유] 머리말의 확인 기록 실패 분류 한 줄 — {@code 확인 실패 분류: HTTP 403 0 · HTTP 5xx 1 · …}.
+   * 확인 기록이 없으면 빈 문자열.
+   */
+  public static String diagShareCheckLine(List<Record> records) {
+    String counts = categoryCountsLine(records);
+    if (counts.isEmpty()) return "";
+    return "확인 실패 분류: " + counts;
+  }
+
+  /**
+   * v0.6.6 (PadCTS v1.3.20 · PadFont v1.3.17 effectiveFilter 패리티): 화면에 실제로 쓰는 확인 기록 필터 —
+   * 전체·성공·실패 기본 칩은 사용자가 고른 대로 유지하고, 유효 기록이 없으면 복원한 필터를 그대로 둔다.
+   * 실패 분류 칩만, 그 분류 기록이 최근 {@link #MAX_RECORDS}건 안에서 사라졌으면 {@link #FILTER_ALL}로 되돌린다.
+   */
+  public static String effectiveFilter(String saved, List<Record> records) {
+    String f = normalizeFilter(saved);
+    if (FILTER_ALL.equals(f) || FILTER_OK.equals(f) || FILTER_FAIL.equals(f)) return f;
+    if (validCheckCount(records) == 0) return f;
+    if (countFilter(records, f) > 0) return f;
+    return FILTER_ALL;
+  }
+
+  /**
+   * v0.6.6: 카드에 그릴 확인 기록 실패 분류 칩 키 — 실패가 하나라도 있을 때만, 최근 {@link #MAX_RECORDS}건 안에서
+   * 1건 이상 있는 분류만 칩 순서대로 돌려준다. 0건 분류는 숨긴다(고른 분류가 사라졌으면 effectiveFilter가 이미
+   * 전체로 되돌렸으므로 고아 칩이 생기지 않는다). 실패가 없으면 빈 목록.
+   */
+  public static List<String> visibleCategoryFilters(List<Record> records, String selected) {
+    List<String> out = new ArrayList<>();
+    if (failureCount(records) == 0) return out;
+    for (String k : CATEGORY_FILTER_KEYS) {
+      if (countFilter(records, k) > 0) out.add(k);
+    }
+    return out;
+  }
+
   /**
    * v0.5.5: 최근 기록(최신 순, 최대 {@link #MAX_RECORDS}건)의 성공률 한 줄 —
    * {@code 최근 3건 중 성공 2건 (67%)}. 기록이 없으면 빈 문자열(null 기록은 건너뜀).
@@ -686,11 +830,15 @@ public final class UpdateHistory {
     return "최근 " + total + "건 중 성공 " + ok + "건 (" + pct + "%)";
   }
 
-  /** v0.5.5: 목록에서 가장 최근(앞쪽)의 실패 기록 — 없으면 null. null 목록·null 항목은 건너뛴다. */
+  /** v0.5.5: 목록에서 가장 최근(앞쪽)의 실패 기록 — 없으면 null. null 목록·null 항목은 건너뛰고 최근 MAX_RECORDS건만 본다. */
   public static Record newestFailure(List<Record> records) {
     if (records == null) return null;
+    int n = 0;
     for (Record r : records) {
-      if (r != null && !r.ok) return r;
+      if (r == null) continue;
+      if (n >= MAX_RECORDS) break;
+      n++;
+      if (!r.ok) return r;
     }
     return null;
   }
@@ -724,6 +872,24 @@ public final class UpdateHistory {
   public static String clearConfirmBody(int count) {
     if (count <= 0) return "";
     return "업데이트 확인 기록 " + count + "건을 지울까요?\n\n마지막 확인 결과·받아 둔 업데이트는 그대로 남습니다.";
+  }
+
+  /**
+   * v0.6.6 (v0.6.5 후보 3): [기록 지우기] 뒤 한 번만 되돌리기 확인 창 제목.
+   */
+  public static final String CLEAR_UNDO_TITLE = "확인 기록을 지웠습니다";
+
+  /**
+   * v0.6.6 (v0.6.5 후보 3): 지운 확인 기록 건수와 한 번만 되돌릴 수 있다는 안내. 0건 이하면 빈 문자열.
+   */
+  public static String clearUndoBody(int count) {
+    if (count <= 0) return "";
+    return "업데이트 확인 기록 " + count + "건을 지웠어요. 지금 [되돌리기]를 누르면 지운 기록이 그대로 돌아옵니다(한 번만 되돌릴 수 있어요).";
+  }
+
+  /** v0.6.6: 되돌리기 완료 안내 — 지운 확인 기록을 그대로 복원했다. */
+  public static String undoDoneToast(int count) {
+    return count > 0 ? "업데이트 확인 기록 " + count + "건을 되돌렸습니다" : "되돌릴 확인 기록이 없습니다";
   }
 
   /**
@@ -782,6 +948,9 @@ public final class UpdateHistory {
       }
     }
     String dlLine = diagShareDownloadLine(downloads);
+    // v0.6.6 (v0.6.5 후보 2): 확인 기록의 실패 분류별 건수도 머리말에 한 줄로 붙인다.
+    String checkLine = diagShareCheckLine(records);
+    if (!checkLine.isEmpty()) header.append("\n").append(cleanLine(checkLine));
     if (!dlLine.isEmpty()) header.append("\n").append(cleanLine(dlLine));
     return header + "\n\n" + rep;
   }
@@ -983,24 +1152,28 @@ public final class UpdateHistory {
   /**
    * v0.5.4: 실패 분류의 짧은 이름 — "오프라인"·"HTTP 403"·시간 초과 라벨({@code 시간 초과 (16초 예산)}),
    * 그 밖은 빈 문자열. v0.5.7: 시간 초과에는 확인 전체 예산을 함께 붙인다.
+   * v0.6.6 (v0.6.5 후보 1): HTTP 5xx(500~599)는 "HTTP 5xx"로 따로 이름을 붙인다.
    */
   public static String failureLabel(String rawError) {
     int kind = failureKind(rawError);
     if (kind == KIND_OFFLINE) return "오프라인";
     if (kind == KIND_HTTP_403) return "HTTP 403";
     if (kind == KIND_TIMEOUT) return timeoutBudgetLabel();
+    if (isHttp5xx(rawError)) return "HTTP 5xx";
     return "";
   }
 
   /**
    * v0.5.4: 실패 사유에 맞는 한 줄 다음 행동 — 오프라인·HTTP 403·시간 초과 세 가지에만 붙인다.
    * 그 밖의 사유와 성공 기록은 빈 문자열.
+   * v0.6.6: HTTP 5xx에는 {@link #NEXT_HTTP_5XX}를 붙인다.
    */
   public static String nextAction(String rawError) {
     int kind = failureKind(rawError);
     if (kind == KIND_OFFLINE) return NEXT_OFFLINE;
     if (kind == KIND_HTTP_403) return NEXT_HTTP_403;
     if (kind == KIND_TIMEOUT) return NEXT_TIMEOUT;
+    if (isHttp5xx(rawError)) return NEXT_HTTP_5XX;
     return "";
   }
 
@@ -1021,6 +1194,8 @@ public final class UpdateHistory {
     if (kind == KIND_OFFLINE) return NEXT_OFFLINE;
     if (kind == KIND_HTTP_403) return NEXT_HTTP_403;
     if (kind == KIND_TIMEOUT) return NEXT_TIMEOUT;
+    // v0.6.6: 서버 오류(HTTP 5xx)는 그 밖의 실패(NEXT_OTHER)와 문구를 나눈다.
+    if (isHttp5xx(error)) return NEXT_HTTP_5XX;
     return NEXT_OTHER;
   }
 
@@ -1040,14 +1215,18 @@ public final class UpdateHistory {
     return action.isEmpty() ? "" : "다음 행동: " + action;
   }
 
-  /** v0.5.8: 보이는 목록의 실패 기록 수 — null 목록·null 기록은 세지 않는다. */
+  /** v0.5.8: 보이는 목록의 실패 기록 수 — null 목록·null 기록은 세지 않는다. v0.6.6: 최근 {@link #MAX_RECORDS}건 창만 센다. */
   public static int failureCount(List<Record> records) {
     if (records == null) return 0;
     int n = 0;
+    int f = 0;
     for (Record r : records) {
-      if (r != null && !r.ok) n++;
+      if (r == null) continue;
+      if (n >= MAX_RECORDS) break;
+      n++;
+      if (!r.ok) f++;
     }
-    return n;
+    return f;
   }
 
   /** v0.5.8: 실패가 2건 이상인 목록이면 각 실패 줄 아래 분류별 다음 행동 caption을 보여 준다. */
@@ -1247,6 +1426,10 @@ public final class UpdateHistory {
       if (!cTrend.isEmpty()) sb.append("\n").append(cTrend);
       Record fail = newestFailure(checks);
       sb.append("\n최신 확인 실패 · ").append(fail == null ? "없음" : cleanLine(checkFailureSummary(fail)));
+      // v0.6.6 (v0.6.5 후보 2): 확인 기록의 실패 분류별 건수 요약 — 실패가 있을 때만 붙인다.
+      if (failureCount(checks) > 0) {
+        sb.append("\n확인 실패 분류 · ").append(categoryCountsLine(checks));
+      }
     }
     sb.append("\n\n");
     String dlSummary = DownloadHistory.statsLine(downloads);
@@ -1258,6 +1441,10 @@ public final class UpdateHistory {
       if (!dTrend.isEmpty()) sb.append("\n").append(dTrend);
       String dlFail = DownloadHistory.newestFailureLabel(downloads);
       sb.append("\n최신 다운로드 실패 · ").append(dlFail.isEmpty() ? "없음" : cleanLine(dlFail));
+      // v0.6.6: 다운로드 기록의 실패 분류별 건수 요약 — 실패(성공·취소 제외)가 있을 때만 붙인다.
+      if (DownloadHistory.failureCount(downloads) > 0) {
+        sb.append("\n다운로드 실패 분류 · ").append(DownloadHistory.categoryCountsLine(downloads));
+      }
     }
     return sb.toString();
   }

@@ -1,5 +1,57 @@
 # PayCal — Changelog
 
+## v0.6.6 — 2026-12-30
+
+`versionCode 66`. **HTTP 5xx 전용 라벨·다음 행동 + 확인 기록 실패 분류 필터 칩 + 지운 기록 1회 되돌리기 + 최근 4초 창 남은 시간(`EtaWindow`) + 대기 APK 메타 캐시(`PendingMetaCache`)·아카이브 1회 읽기 공유 + 요약 다이얼로그 스크롤 상한 + 10건 창 정합 감사** — 다운로드·확인의 HTTP 5xx 실패가 `실패 · HTTP 5xx` 라벨과 `NEXT_HTTP_5XX`(잠시 뒤 다시 받기·다시 확인) 문구로 나뉘고, 확인 기록에도 **HTTP 403·HTTP 5xx·시간 초과·오프라인·그 밖의 실패** 실패 분류 필터 칩(건수 배지·`effectiveFilter`)이 생기며 **[진단 공유]** 머리말·**[기록 요약]**에 확인 기록의 실패 분류별 건수 한 줄이 붙습니다. 기록을 지우면 **한 번만 [되돌리기]**로 그대로 복원하고, 업데이트 다운로드 남은 시간은 최근 4초 구간 평균(`EtaWindow`, 멈춤 시간 반영·재시도 시 창/시계 리셋)으로 계산합니다. 대기 APK의 매니페스트 메타는 경로·크기·수정 시각 키 캐시(`PendingMetaCache`)로 기억하며 서명 캐시(`SignerCache`)와 `getPackageArchiveInfo` 한 번 읽기를 공유합니다. **[기록 요약]** 다이얼로그는 버튼 5개 이상 세로 열에서도 본문 최대 높이 제한 + 스크롤로 버튼을 밀어내지 않으며(스크롤 영역 여백도 높이 예산에 포함), 0건 분류 고아 칩·10건 창 밖 통계를 정리했습니다. 새 권한 0개(권한 2개 유지)·단색 배경·v3 전용 서명 그대로입니다.
+
+### 1. HTTP 5xx 전용 라벨·다음 행동 (v0.6.5 후보 1)
+
+- **`UpdateHistory.NEXT_HTTP_5XX`·`isHttp5xx`** — `HTTP 500~599`(HTTP 403 아니고 `HTTP 500 / timed out`처럼 첫 원인이 HTTP인 경우 포함)는 `HTTP 5xx` 라벨(`failureLabel`·`detailTitle`)과 `NEXT_HTTP_5XX` 다음 행동(`nextAction`·`inlineAction`)을 씁니다. `myhttp 500 / timed out`처럼 단어 경계 밖이면 시간 초과 그대로입니다.
+- **`DownloadHistory.resultDetail`·`nextAction`·`detailTitle`·`NEXT_HTTP_5XX`** — `실패 · HTTP 5xx` / `다운로드 실패 상세 · HTTP 5xx` / `서버가 잠시 응답하지 않았어요(HTTP 5xx). 잠시 뒤 [다시 받기]를 눌러 주세요.`(그 밖의 실패 `NEXT_OTHER`와 분리). `failureLabel(rec)`·`newestFailureLabel`도 `HTTP 5xx`를 돌려줍니다. 테스트: `v066Audit`.
+
+### 2. 확인 기록 실패 분류 필터 칩 · [진단 공유]·[기록 요약] 건수 (v0.6.5 후보 2)
+
+- **`UpdateHistory`** — `FILTER_HTTP_403="403"`·`FILTER_HTTP_5XX="5xx"`·`FILTER_TIMEOUT="timeout"`·`FILTER_OFFLINE="offline"`·`FILTER_OTHER="other"`, 라벨 `HTTP 403 · HTTP 5xx · 시간 초과 · 오프라인 · 그 밖의 실패`, `categoryFilterCount()` 5·`categoryFilterKeyAt`·`isCategoryFilter`·`failureCategory(rawError/rec)`·`categoryLabel`·`categoryCountsLine`·`diagShareCheckLine`·`visibleCategoryFilters`·`effectiveFilter`. `normalizeFilter`·`filterLabel`·`filter`가 분류 키를 처리합니다(기본 3필터 `filterCount()==3` 유지).
+- **[진단 공유] 머리말** — `diagShareCheckLine(records)` = `확인 실패 분류: HTTP 403 0 · HTTP 5xx 1 · 시간 초과 0 · 오프라인 0 · 그 밖의 실패 0`(기록 없으면 빈 문자열, 실패 없으면 `확인 실패 없음`)이 첫 줄 아래 한 줄로 붙고, 다운로드 줄은 그 아래 셋째 줄입니다.
+- **[기록 요약]** — 실패가 있는 쪽에만 `확인 실패 분류 · …` / `다운로드 실패 분류 · …` 줄을 더합니다.
+- **`MainActivity.buildUpdateCard`** — 확인 기록 기본 3칩 아래에 실패가 있을 때만 두 칩씩 분류 칩을 그리고 `effectiveFilter(updateHistoryFilter, checkHistory)`를 씁니다. 테스트: `v066Audit`·`v066Auth`.
+
+### 3. 지운 기록 1회 되돌리기 (v0.6.5 후보 3)
+
+- **`UpdateCenter.clearCheckHistory`·`clearDownloadHistory`** — 지우기 전 원문과 건수를 메모리(`lastClearedCheckRaw`/`lastClearedDownloadRaw`)에 한 번만 보관하고, `undoClearCheckHistory`·`undoClearDownloadHistory`가 그사이 새 기록이 없으면 그대로 다시 씁니다(한 번 쓰면 보관 지움). `clearedCheckHistoryCount`·`clearedDownloadHistoryCount`.
+- **`UpdateHistory.CLEAR_UNDO_TITLE`·`clearUndoBody(count)`·`undoDoneToast(count)`**, **`DownloadHistory.CLEAR_UNDO_TITLE`·`clearUndoBody(count)`·`undoDoneToast(count)`** — 지운 직후 `showGlassDialog(제목, 본문, "되돌리기", "닫기", undo*)` 확인 창(`confirmClear*`의 건수 확인 창 뒤에 한 번 더).
+
+### 4. 패리티 — 최근 4초 창 남은 시간 `EtaWindow` (PadFont v1.3.18 · PadCTS v1.3.21)
+
+- **`UpdateProgress.ETA_WINDOW_MS=4_000L`·`ETA_WINDOW_MAX_SAMPLES=32`·`EtaWindow`** — `reset`·`add(done, elapsedMs)`(단조·중복 무시, 최대 32표본)·`size`·`etaSeconds(total[, nowElapsedMs])`·`etaText(total[, nowElapsedMs])`. 최소 1초 구간, 구간 동안 받은 양 0(멈춤)·1시간 초과·완료·전체 크기 모름은 -1(생략), `nowElapsedMs`로 멈춤 시간이 남은 시간을 늘립니다.
+- **`UpdateProgress.progressLine(…, EtaWindow, nowElapsedMs)`** 7인자 오버로드(기존 6인자 유지) — `… · 남은 시간 약 N초`, 완료(100%)·0바이트·미상 총량은 붙이지 않습니다.
+- **`UpdateCenter.downloadEtaWindow`** — `resetDownloadProgress`·받은 양 0 재시작·`noteDownloadRetry`에서 창과 시계(`downloadStartedNanos`)를 함께 비우고, `noteDownloadProgress`가 진행 이벤트마다 `(done, elapsed)` 표본을 넣습니다. `downloadProgressText`가 이번 시도 현재 경과 시간을 넘깁니다.
+
+### 5. 패리티 — 대기 APK 메타 캐시 `PendingMetaCache` · 아카이브 1회 읽기 공유 (PadFont v1.3.18 · PadCTS v1.3.21)
+
+- **`AppUpdater.PendingMeta`·`PendingMetaCache`** — 경로·크기·수정 시각 키(`SignerCache.cacheKey`), `get`/`put`/`clear`, `hits`/`misses`, 음수 정제·버전 이름 trim, 링크·특수 파일 거부.
+- **`UpdateCenter.pendingMeta`·`pendingSignerInfo`·`readPendingArchive`·`PendingArchive`** — `getPackageArchiveInfo(GET_SIGNING_CERTIFICATES)` 한 번으로 서명 지문·일치 상태·매니페스트 메타를 함께 읽어 두 캐시를 채웁니다(카드 한 번 그리기에 아카이브 3회 → 1회). `PENDING_CLEAR`·손상 SHA 삭제·`deletePendingApk`·다운로드 성공에서 `pendingSignerCache`와 함께 비웁니다.
+
+### 6. 요약 다이얼로그 스크롤 상한 · 10건 창 정합 (교차 패치·감사)
+
+- **`FormDialogBox`** — 높이 예산에서 스크롤 영역(`CappedScrollView`) 자신의 위아래 여백도 스크롤 밖 고정 높이로 셉니다(PadCTS v1.3.21 감사 패리티). 버튼 5개 이상 세로 열의 **[기록 요약]** 다이얼로그도 `FormDialogBox`+`CappedScrollView`가 본문 최대 높이를 제한하고 스크롤합니다.
+- **`DownloadHistory.visibleCategoryFilters(records, selected)`** — 0건인 선택 분류를 억지로 칩에 넣지 않습니다(0건 분류는 숨김·고아 칩 없음). 사라진 분류는 `effectiveFilter`가 이미 `전체`로 되돌립니다.
+- **10건 창 정합** — `UpdateHistory.filter`·`countFilter`·`failureCount`·`newestFailure`가 모두 최근 `MAX_RECORDS`(10)건만 봅니다(칩 건수·통계·요약이 같은 창). `DownloadHistory.visibleCategoryFilters`·`categoryCountsLine`도 10건 창 기준 그대로.
+
+### 7. 발견·수정한 실제 버그
+
+1. **대기 APK 카드 한 번 그리기에 `getPackageArchiveInfo` 3회** (`UpdateCenter.pendingSignerInfo`·`pendingMeta`·`readArchiveSignerFingerprint`/`compareSignerState`/`archiveSignerDigests`): 지문용 1회 + 서명 비교용 1회 + 메타용 1회를 매 렌더마다 읽었습니다 → `readPendingArchive` 한 번으로 합치고 `PendingMetaCache`로 재사용. 테스트: `v066Audit` 소스 계약·`PendingMetaCache` 실동작.
+2. **재시도 시작 때 남은 시간 창을 비우지 않던 문제** (`UpdateCenter.noteDownloadRetry`): 재시도 번호만 되돌리고 ETA 시계·창을 그대로 둬 이전 시도의 표본이 섞였습니다 → `downloadStartedNanos` 재설정 + `downloadEtaWindow.reset()`. 테스트: `v066Audit`.
+3. **`visibleCategoryFilters`가 0건 선택 분류를 칩으로 남기던 문제** (`DownloadHistory.visibleCategoryFilters`): 선택 분류의 기록이 0건이어도(오래된 선택 상태) 0건 배지 칩이 그려졌습니다 → 1건 이상 분류만. 테스트: `v066Audit`.
+4. **`UpdateHistory.filter`·`countFilter`·`failureCount`·`newestFailure`가 10건 창 밖 기록까지 세던 문제**: `summaryLine`·`historySummary`는 10건 창인데 칩 건수·실패 수는 목록 전체를 셌습니다 → `MAX_RECORDS` 창 제한. 테스트: `v066Audit`.
+5. **다이얼로그 높이 예산이 스크롤 영역 여백을 빼고 계산하던 문제** (`FormDialogBox.onMeasure`): `cappedScroll(content, 10)`의 위 여백이 chrome에 안 들어가 상자가 85%를 최대 10dp 넘칠 수 있었습니다 → 스크롤 영역 `topMargin+bottomMargin` 합산. 테스트: `v066Audit`.
+
+### 8. 저장·검증
+
+- JVM 테스트: 기존 3,460 유지 + `v066Audit` 회귀 — **3,493/3,493 PASS**.
+- 릴리스 자산 `PayCal-0.6.6.apk` @BYTES@ B = @MB@ MB · SHA-256 `@SHA@` — GitHub Releases `Latest` (릴리스 id `@RELID@`, 자산 id apk `@APKID@` · sha256 `@SHAID@`), `/workspace/downloads/PayCal-0.6.6.apk`·`.sha256`, `sha256sum -c` OK. 커밋 `@COMMIT@` · annotated tag `v0.6.6` 객체 `@TAGOBJ@`.
+- 라이브 `AppUpdater` 확인(@MS@ ms, 2026-12-30 실제 GitHub 응답): `fetchLatest()` ok·tag `v0.6.6`·`isNewer("0.6.5")=true`·`isNewer("0.6.6")=false`, 실제 GitHub 302 `Location` @LOC@자(서명 쿼리 @SQ@자, `release-assets.githubusercontent.com`)·`isAllowedDownloadUrl(location)=true`·`downloadVerified` @BYTES@ B · @DLMS@ ms · `.part` 없음 · SHA/구조 일치 · 재시도 0회, `EtaWindow`·`PendingMetaCache`·확인 분류 칩·되돌리기·10건 창 실측.
+
 ## v0.6.5 — 2026-12-30
 
 `versionCode 65`. **다운로드·확인 기록 한도 확대(최근 3건 → 10건) + 기록 지우기 확인 창 + [진단 공유] 머리말 실패 분류·성공률 추세 + HTTP 5xx·그 밖의 실패 필터 칩 + `effectiveFilter` + 심층 감사 수정** — 다운로드·확인 기록을 최근 **10건**까지 남기고 성공률 추세를 최근 10건 기준(`성공률 추세 · 이전 9건 100% → 최신 1건 0% (하락)`)으로 보여 줍니다. `[기록 요약]`의 `[확인 기록 지우기]`·`[다운로드 기록 지우기]`와 카드의 기록 지우기 버튼은 **건수 확인 창**을 한 번 더 띄우고, `[진단 공유]` 머리말 둘째 줄에 다운로드 실패 분류별 건수(HTTP 403·HTTP 5xx·시간 초과·체크섬·저장 공간·그 밖의 실패)와 성공률 추세 한 줄이 붙습니다. 다운로드 기록에 **HTTP 5xx**·**그 밖의 실패** 필터 칩이 생겨 모든 실패가 정확히 한 칩에 들고(0건 분류는 숨김), `effectiveFilter`가 성공 칩(0건)·기록 0건일 때의 복원 필터는 유지하며 사라진 실패 분류만 `전체`로 되돌립니다. 새 권한 0개(권한 2개)·단색 배경·v3 전용 서명 그대로입니다.
