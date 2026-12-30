@@ -49,8 +49,8 @@
 ### 8. 저장·검증
 
 - JVM 테스트: 기존 3,460 유지 + `v066Audit` 회귀 — **3,493/3,493 PASS**.
-- 릴리스 자산 `PayCal-0.6.6.apk` @BYTES@ B = @MB@ MB · SHA-256 `@SHA@` — GitHub Releases `Latest` (릴리스 id `@RELID@`, 자산 id apk `@APKID@` · sha256 `@SHAID@`), `/workspace/downloads/PayCal-0.6.6.apk`·`.sha256`, `sha256sum -c` OK. 커밋 `@COMMIT@` · annotated tag `v0.6.6` 객체 `@TAGOBJ@`.
-- 라이브 `AppUpdater` 확인(@MS@ ms, 2026-12-30 실제 GitHub 응답): `fetchLatest()` ok·tag `v0.6.6`·`isNewer("0.6.5")=true`·`isNewer("0.6.6")=false`, 실제 GitHub 302 `Location` @LOC@자(서명 쿼리 @SQ@자, `release-assets.githubusercontent.com`)·`isAllowedDownloadUrl(location)=true`·`downloadVerified` @BYTES@ B · @DLMS@ ms · `.part` 없음 · SHA/구조 일치 · 재시도 0회, `EtaWindow`·`PendingMetaCache`·확인 분류 칩·되돌리기·10건 창 실측.
+- 릴리스 자산 `PayCal-0.6.6.apk` 10,016,135 B = 10.02 MB · SHA-256 `188ef7895a9bd48ac6c192f97256e78d52827e39b88666d95c9c6869fbd4239d` — GitHub Releases `Latest` (릴리스 id `503435110`, 자산 id apk `969456121` · sha256 `969456240`), `/workspace/downloads/PayCal-0.6.6.apk`·`.sha256`, `sha256sum -c` OK. 커밋 `542c8e8f0dc35a36fbb2ea18617e554fb4176ffe` · annotated tag `v0.6.6` 객체 `8aca62a4e71618d511248c92f1961ba1adca2fb5`.
+- 라이브 `AppUpdater` 확인(789 ms, 2026-12-30 실제 GitHub 응답): `fetchLatest()` ok·tag `v0.6.6`·`isNewer("0.6.5")=true`·`isNewer("0.6.6")=false`, 실제 GitHub 302 `Location` 943자(서명 쿼리 819자, `release-assets.githubusercontent.com`)·`isAllowedDownloadUrl(location)=true`·`downloadVerified` 10,016,135 B · 381 ms · `.part` 없음 · SHA/구조 일치 · 재시도 0회, `EtaWindow`·`PendingMetaCache`·확인 분류 칩·되돌리기·10건 창 실측.
 
 ## v0.6.5 — 2026-12-30
 
