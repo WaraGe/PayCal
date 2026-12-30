@@ -69,6 +69,18 @@ public final class DownloadHistory {
   public static final String FILTER_FAIL = "fail";
   private static final String[] FILTER_KEYS = {FILTER_ALL, FILTER_OK, FILTER_FAIL};
   private static final String[] FILTER_LABELS = {"전체", "성공", "실패"};
+  /** v0.6.4: 다운로드 기록 실패 분류 필터 키 — HTTP 403. */
+  public static final String FILTER_HTTP_403 = "403";
+  /** v0.6.4: 다운로드 기록 실패 분류 필터 키 — 시간 초과. */
+  public static final String FILTER_TIMEOUT = "timeout";
+  /** v0.6.4: 다운로드 기록 실패 분류 필터 키 — 체크섬(SHA-256 검증 실패·다이제스트 불일치·체크섬 파일 손상). */
+  public static final String FILTER_CHECKSUM = "checksum";
+  /** v0.6.4: 다운로드 기록 실패 분류 필터 키 — 저장 공간 부족. */
+  public static final String FILTER_SPACE = "space";
+  private static final String[] CATEGORY_FILTER_KEYS = {
+    FILTER_HTTP_403, FILTER_TIMEOUT, FILTER_CHECKSUM, FILTER_SPACE
+  };
+  private static final String[] CATEGORY_LABELS = {"HTTP 403", "시간 초과", "체크섬", "저장 공간"};
   /** v0.6.3 (PadGuard v0.3.9 parity): 기록 3건 이상 압축 표시 최소 건수. */
   public static final int MIN_COMPRESS_RECORDS = 3;
 
@@ -352,18 +364,22 @@ public final class DownloadHistory {
     return index < 0 || index >= FILTER_KEYS.length ? "" : FILTER_KEYS[index];
   }
 
-  /** v0.6.3: 알려진 필터 키만 인정하고 모르는 값·null은 전체로 돌린다. */
+  /** v0.6.3: 알려진 필터 키만 인정하고 모르는 값·null은 전체로 돌린다. v0.6.4: 실패 분류 키도 인정. */
   public static String normalizeFilter(String raw) {
     if (raw == null) return FILTER_ALL;
     String v = raw.trim();
     for (String k : FILTER_KEYS) if (k.equals(v)) return k;
+    for (String k : CATEGORY_FILTER_KEYS) if (k.equals(v)) return k;
     return FILTER_ALL;
   }
 
-  /** v0.6.3: 필터 칩 이름 — 전체·성공·실패. */
+  /** v0.6.3: 필터 칩 이름 — 전체·성공·실패. v0.6.4: 실패 분류 이름(HTTP 403·시간 초과·체크섬·저장 공간). */
   public static String filterLabel(String filter) {
     String f = normalizeFilter(filter);
     for (int i = 0; i < FILTER_KEYS.length; i++) if (FILTER_KEYS[i].equals(f)) return FILTER_LABELS[i];
+    for (int i = 0; i < CATEGORY_FILTER_KEYS.length; i++) {
+      if (CATEGORY_FILTER_KEYS[i].equals(f)) return CATEGORY_LABELS[i];
+    }
     return FILTER_LABELS[0];
   }
 
@@ -375,16 +391,18 @@ public final class DownloadHistory {
     List<Record> out = new ArrayList<>();
     if (records == null) return out;
     String f = normalizeFilter(filter);
+    boolean category = isCategoryFilter(f);
     int n = 0;
     for (Record r : records) {
       if (r == null) continue;
-      if (n >= MAX_RECORDS) break;
       String res = normalizeResult(r.result);
       if (res.isEmpty()) continue;
+      if (n >= MAX_RECORDS) break;
       n++;
       boolean ok = RESULT_OK.equals(res);
       if (FILTER_OK.equals(f) && !ok) continue;
       if (FILTER_FAIL.equals(f) && ok) continue;
+      if (category && !f.equals(failureCategory(r))) continue;
       out.add(r);
     }
     return out;
@@ -404,6 +422,90 @@ public final class DownloadHistory {
   /** v0.6.3: 필터 칩 TalkBack 설명 — {@code 전체 3 필터, 선택됨} · {@code 성공 1 필터}. */
   public static String chipDesc(String filter, List<Record> records, boolean selected) {
     return chipLabel(filter, records) + " 필터" + (selected ? ", 선택됨" : "");
+  }
+
+  /** v0.6.4: 실패 분류 필터 칩 수(4 — HTTP 403·시간 초과·체크섬·저장 공간). */
+  public static int categoryFilterCount() {
+    return CATEGORY_FILTER_KEYS.length;
+  }
+
+  /** v0.6.4: 실패 분류 필터 칩 키(순서: 403·timeout·checksum·space). 범위 밖은 빈 문자열. */
+  public static String categoryFilterKeyAt(int index) {
+    return index < 0 || index >= CATEGORY_FILTER_KEYS.length ? "" : CATEGORY_FILTER_KEYS[index];
+  }
+
+  /** v0.6.4: 실패 분류 필터 키인지(전체·성공·실패 3개 기본 필터는 거짓). */
+  public static boolean isCategoryFilter(String filter) {
+    if (filter == null) return false;
+    String v = filter.trim();
+    for (String k : CATEGORY_FILTER_KEYS) if (k.equals(v)) return true;
+    return false;
+  }
+
+  /**
+   * v0.6.4: 기록 한 건의 실패 분류 필터 키 — 체크섬({@link #RESULT_SHA})·저장 공간 부족({@link #RESULT_SPACE})은
+   * 결과 코드로, 그 밖의 실패는 사유의 분류(HTTP 403·시간 초과)로 고른다. 성공·취소·분류 없는 실패·null은 빈 문자열.
+   */
+  public static String failureCategory(Record rec) {
+    if (rec == null) return "";
+    String r = normalizeResult(rec.result);
+    if (r.isEmpty() || RESULT_OK.equals(r) || RESULT_CANCELED.equals(r)) return "";
+    if (RESULT_SHA.equals(r)) return FILTER_CHECKSUM;
+    if (RESULT_SPACE.equals(r)) return FILTER_SPACE;
+    int kind = UpdateHistory.failureKind(rec.detail);
+    if (kind == UpdateHistory.KIND_HTTP_403) return FILTER_HTTP_403;
+    if (kind == UpdateHistory.KIND_TIMEOUT) return FILTER_TIMEOUT;
+    return "";
+  }
+
+  /** v0.6.4: 최근 기록(최대 {@link #MAX_RECORDS}건) 중 실패(성공·취소 제외) 기록 수 — 실패 분류 칩 줄 표시 판단. */
+  public static int failureCount(List<Record> records) {
+    if (records == null) return 0;
+    int n = 0;
+    int f = 0;
+    for (Record r : records) {
+      if (r == null) continue;
+      String res = normalizeResult(r.result);
+      if (res.isEmpty()) continue;
+      if (n >= MAX_RECORDS) break;
+      n++;
+      if (!RESULT_OK.equals(res) && !RESULT_CANCELED.equals(res)) f++;
+    }
+    return f;
+  }
+
+  /** v0.6.4: 실패 분류 칩 줄을 보여야 하는지 — 유효 기록 중 실패(성공·취소 제외)가 하나라도 있을 때. */
+  public static boolean hasFailure(List<Record> records) {
+    return failureCount(records) > 0;
+  }
+
+  /**
+   * v0.6.4: 현재 기록 한도(최근 {@link #MAX_RECORDS}건) 안의 성공률 추세 — 최신 1건의 성공 여부와 그 이전
+   * 기록들의 성공률을 비교한다. 예: {@code 성공률 추세 · 이전 2건 50% → 최신 1건 100% (상승)}.
+   * 기록이 2건 미만·null이면 빈 문자열.
+   */
+  public static String trendLine(List<Record> records) {
+    List<Record> valid = new ArrayList<>();
+    if (records != null) {
+      for (Record r : records) {
+        if (r == null) continue;
+        if (normalizeResult(r.result).isEmpty()) continue;
+        valid.add(r);
+        if (valid.size() >= MAX_RECORDS) break;
+      }
+    }
+    if (valid.size() < 2) return "";
+    int newestPct = RESULT_OK.equals(normalizeResult(valid.get(0).result)) ? 100 : 0;
+    int olderOk = 0;
+    for (int i = 1; i < valid.size(); i++) {
+      if (RESULT_OK.equals(normalizeResult(valid.get(i).result))) olderOk++;
+    }
+    int olderTotal = valid.size() - 1;
+    int olderPct = (int) Math.round(olderOk * 100.0 / olderTotal);
+    if (olderPct < 0) olderPct = 0;
+    if (olderPct > 100) olderPct = 100;
+    String dir = newestPct > olderPct ? "상승" : (newestPct < olderPct ? "하락" : "유지");
+    return "성공률 추세 · 이전 " + olderTotal + "건 " + olderPct + "% → 최신 1건 " + newestPct + "% (" + dir + ")";
   }
 
   /** v0.6.3: 정상 기록 수(널 아님, 최대 {@link #MAX_RECORDS}건) — 압축 표시 판단에 쓴다. */

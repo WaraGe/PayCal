@@ -4475,7 +4475,8 @@ public final class MainActivity extends Activity {
     long at = clockInAt();
     String wid = clockInWorkplace();
     Workplace w = data.workplace(wid);
-    if (w == null && !data.workplaces.isEmpty()) w = data.workplaces.get(0);
+    // v0.6.4 감사: 출근 기록의 근무지 id가 사라졌을 때 보관된 근무지가 아니라 보관하지 않은 첫 근무지로 보여 줍니다.
+    if (w == null && !data.workplaces.isEmpty()) w = data.workplace(firstOpenWorkplaceId());
     if (at <= 0L) {
       timerStatusView = Views.caption(card, "출근 버튼을 누르면 지금부터 근무 시간과 예상 급여가 쌓입니다.");
       LinearLayout row = Views.actions(card);
@@ -4973,7 +4974,8 @@ public final class MainActivity extends Activity {
       return;
     }
     final String[] wid = {activeWorkplaceId};
-    if (data.workplace(wid[0]) == null) wid[0] = workplaces.get(0).id;
+    // v0.6.4 감사: 활성 근무지가 보관 목록에 남아 있어도 선택 목록에 없으면 보관하지 않은 첫 근무지로 고릅니다.
+    if (!containsWorkplace(workplaces, wid[0])) wid[0] = workplaces.get(0).id;
 
     body.addView(textLabel("기록할 근무지", Views.LABEL, R.color.op_text_secondary, true));
     final LinearLayout wRow = chipRow();
@@ -5163,8 +5165,10 @@ public final class MainActivity extends Activity {
     for (int i = 0; i < wChips.size(); i++) {
       final int idx = i;
       wChips.get(i).setOnClickListener(v -> {
-        wid[0] = data.workplaces.get(idx).id;
-        for (int j = 0; j < wChips.size(); j++) restyleChip(wChips.get(j), data.workplaces.get(j).id.equals(wid[0]));
+        // v0.6.4 감사: 보관 근무지를 숨긴 leaveWorkplaces 기준으로 읽습니다(예전에는 data.workplaces를 써서
+        // 보관 근무지가 앞에 있으면 엉뚱한/보관된 근무지가 선택되고 다른 칩이 강조됐습니다).
+        wid[0] = leaveWorkplaces.get(idx).id;
+        for (int j = 0; j < wChips.size(); j++) restyleChip(wChips.get(j), leaveWorkplaces.get(j).id.equals(wid[0]));
         refreshBal.run();
       });
     }
@@ -5274,17 +5278,28 @@ public final class MainActivity extends Activity {
   private void showGlassDialog(String title, String message, String positiveLabel, String negativeLabel,
       final Runnable onPositive, final Runnable onNegative, final boolean alwaysColumn) {
     showGlassDialog(title, message, positiveLabel, negativeLabel, onPositive, onNegative, alwaysColumn,
-        null, null);
+        (String[]) null, (Runnable[]) null);
   }
 
   /**
    * v0.6.1 (PadCTS v1.3.16 parity): 같은 다이얼로그에 선택적 중립 버튼 하나({@code extraLabel} — 실패 다운로드
    * 상세의 [복사])를 함께 둔다. 버튼이 셋이면 폭과 무관하게 버튼 열(중립 · 닫기 · 주 동작)로 쌓아 360dp·
    * 600dp 1.15×에서 글자가 잘리지 않는다. {@code extraLabel}이 null이면 기존 2버튼 다이얼로그와 같다.
+   * v0.6.4: 중립 버튼 목록(extraLabels/extraActions)으로 일반화 — [기록 요약]의 [복사]·[확인 기록 지우기]·
+   * [다운로드 기록 지우기]를 한 열에 쌓는다.
    */
   private void showGlassDialog(String title, String message, String positiveLabel, String negativeLabel,
       final Runnable onPositive, final Runnable onNegative, final boolean alwaysColumn,
       final String extraLabel, final Runnable onExtra) {
+    showGlassDialog(title, message, positiveLabel, negativeLabel, onPositive, onNegative, alwaysColumn,
+        extraLabel == null ? null : new String[] {extraLabel},
+        extraLabel == null ? null : new Runnable[] {onExtra});
+  }
+
+  /** v0.6.4: 중립 버튼을 여러 개 세로로 쌓는 본체. extraLabels가 비면 기존 2/3버튼 다이얼로그와 같다. */
+  private void showGlassDialog(String title, String message, String positiveLabel, String negativeLabel,
+      final Runnable onPositive, final Runnable onNegative, final boolean alwaysColumn,
+      final String[] extraLabels, final Runnable[] extraActions) {
     if (!alive()) return;
     final Dialog dialog = new Dialog(this);
     dialog.requestWindowFeature(Window.FEATURE_NO_TITLE);
@@ -5319,14 +5334,28 @@ public final class MainActivity extends Activity {
     ScrollView sv = cappedScroll(content, 0);
     box.addView(sv);
 
+    boolean hasExtra = false;
+    if (extraLabels != null) {
+      for (String l : extraLabels) {
+        if (l != null && !l.isEmpty()) {
+          hasExtra = true;
+          break;
+        }
+      }
+    }
     boolean twoButtons = negativeLabel != null;
-    LinearLayout row = (twoButtons && extraLabel == null && !alwaysColumn && !NarrowLayout.stackDialogButtons(getResources().getConfiguration().screenWidthDp))
+    LinearLayout row = (twoButtons && !hasExtra && !alwaysColumn && !NarrowLayout.stackDialogButtons(getResources().getConfiguration().screenWidthDp))
         ? Views.actions(box) : Views.buttonColumn(box);
-    if (extraLabel != null) {
-      Views.button(row, extraLabel, () -> {
-        dialog.dismiss();
-        if (onExtra != null) onExtra.run();
-      });
+    if (hasExtra) {
+      for (int i = 0; i < extraLabels.length; i++) {
+        final String label = extraLabels[i];
+        if (label == null || label.isEmpty()) continue;
+        final Runnable act = extraActions != null && i < extraActions.length ? extraActions[i] : null;
+        Views.button(row, label, () -> {
+          dialog.dismiss();
+          if (act != null) act.run();
+        });
+      }
     }
     if (twoButtons) {
       Views.button(row, negativeLabel, () -> {
@@ -5347,7 +5376,7 @@ public final class MainActivity extends Activity {
       applyDialogWindowWidth(w);
     }
     // v0.0.8: 야간/주간 모드가 바뀌면 같은 문구·같은 동작으로 새 팔레트에 다시 띄운다.
-    activateDialog(dialog, () -> showGlassDialog(title, message, positiveLabel, negativeLabel, onPositive, onNegative, alwaysColumn, extraLabel, onExtra));
+    activateDialog(dialog, () -> showGlassDialog(title, message, positiveLabel, negativeLabel, onPositive, onNegative, alwaysColumn, extraLabels, extraActions));
   }
 
   /** 반환값이 true면 다이얼로그를 닫는다. */
@@ -9112,9 +9141,13 @@ public final class MainActivity extends Activity {
     content.addView(formLabel("반영 대상"));
     final String[] target = {"__new__"};
     if (draft != null && draft.getString("target") != null) target[0] = draft.getString("target");
+    // v0.6.4 감사: 기본 반영 대상을 보관 목록의 첫 근무지가 아니라 활성 근무지(없으면 첫 근무지)로 고릅니다.
+    else if (containsWorkplace(data.workplaces, activeWorkplaceId)) target[0] = activeWorkplaceId;
     else if (!data.workplaces.isEmpty()) target[0] = data.workplaces.get(0).id;
     if (!"__new__".equals(target[0]) && data.workplace(target[0]) == null) {
-      target[0] = data.workplaces.isEmpty() ? "__new__" : data.workplaces.get(0).id;
+      target[0] = data.workplaces.isEmpty() ? "__new__"
+          : (containsWorkplace(data.workplaces, activeWorkplaceId) ? activeWorkplaceId
+              : data.workplaces.get(0).id);
     }
     final LinearLayout targetRow = chipRow();
     final List<TextView> targetChips = new ArrayList<>();
@@ -11021,6 +11054,26 @@ public final class MainActivity extends Activity {
         dlFilterRow.addView(dlChip);
       }
       card.addView(dlFilterRow);
+      // v0.6.4: 실패 분류별 필터 칩(HTTP 403·시간 초과·체크섬·저장 공간 건수 배지) — 실패가 있을 때만
+      // 두 줄(두 칩씩)로 나눠 360dp 카드 안쪽 296dp를 넘지 않게 한다.
+      if (DownloadHistory.hasFailure(dlHistory)) {
+        for (int r = 0; r < DownloadHistory.categoryFilterCount(); r += 2) {
+          LinearLayout catRow = horizontal();
+          for (int i = r; i < Math.min(r + 2, DownloadHistory.categoryFilterCount()); i++) {
+            final String key = DownloadHistory.categoryFilterKeyAt(i);
+            final boolean active = key.equals(dlFilter);
+            TextView catChip = choiceChip(DownloadHistory.chipLabel(key, dlHistory), active, () -> {
+              if (key.equals(downloadHistoryFilter)) return;
+              downloadHistoryFilter = key;
+              render();
+            });
+            catChip.setSelected(active);
+            catChip.setContentDescription(DownloadHistory.chipDesc(key, dlHistory, active));
+            catRow.addView(catChip);
+          }
+          card.addView(catRow);
+        }
+      }
       List<DownloadHistory.Record> shownDl = DownloadHistory.filter(dlHistory, dlFilter);
       if (DownloadHistory.FILTER_ALL.equals(dlFilter)) {
         Views.caption(card, "다운로드 기록 (최근 " + dlHistory.size() + "건)");
@@ -11290,14 +11343,29 @@ public final class MainActivity extends Activity {
    */
   private void showUpdateSummaryDialog() {
     if (!alive()) return;
-    final String body = UpdateHistory.summaryDialogBody(
-        UpdateCenter.checkHistory(this), UpdateCenter.downloadHistory(this));
+    final List<UpdateHistory.Record> checks = UpdateCenter.checkHistory(this);
+    final List<DownloadHistory.Record> downloads = UpdateCenter.downloadHistory(this);
+    final String body = UpdateHistory.summaryDialogBody(checks, downloads);
     final String subject = UpdateHistory.SUMMARY_SHARE_SUBJECT;
+    // v0.6.4: [복사]와 함께 확인·다운로드 기록 지우기 바로가기를 요약 다이얼로그에 둔다.
+    List<String> extraLabels = new ArrayList<>();
+    List<Runnable> extraActions = new ArrayList<>();
+    extraLabels.add("복사");
+    extraActions.add(() -> {
+      boolean copied = copyToClipboard(body, "PayCal 업데이트 기록 요약");
+      toastCopied(copied, "기록 요약을 복사했습니다");
+    });
+    if (!checks.isEmpty()) {
+      extraLabels.add("확인 기록 지우기");
+      extraActions.add(this::clearUpdateHistory);
+    }
+    if (!downloads.isEmpty()) {
+      extraLabels.add("다운로드 기록 지우기");
+      extraActions.add(this::clearDownloadHistory);
+    }
     showGlassDialog(UpdateHistory.SUMMARY_DIALOG_TITLE, body, "확인", "공유",
-        null, () -> shareText(subject, body), true, "복사", () -> {
-          boolean copied = copyToClipboard(body, "PayCal 업데이트 기록 요약");
-          toastCopied(copied, "기록 요약을 복사했습니다");
-        });
+        null, () -> shareText(subject, body), true,
+        extraLabels.toArray(new String[0]), extraActions.toArray(new Runnable[0]));
   }
 
   /**

@@ -47,7 +47,7 @@ public final class AppUpdater {
   public static final String RELEASES_DOWNLOAD_BASE =
       "https://github.com/" + REPO + "/releases/download/";
   /** User-Agent sent with every update request. */
-  public static final String USER_AGENT = "PayCal/0.6.3";
+  public static final String USER_AGENT = "PayCal/0.6.4";
   /** v0.4.6: 리다이렉트를 직접 따라갈 때 최대 홉 수 — API 확인·태그 확인·다운로드 모두 같은 상한(5홉). */
   public static final int MAX_REDIRECT_HOPS = 5;
   /**
@@ -2335,6 +2335,74 @@ public final class AppUpdater {
         long mtime = file.lastModified();
         if (len <= 0L || len > MAX_APK_BYTES || mtime <= 0L) return "";
         return file.getAbsolutePath() + "|" + len + "|" + mtime + "|" + expectedHex.toLowerCase(Locale.ROOT);
+      } catch (RuntimeException e) {
+        return "";
+      }
+    }
+  }
+
+  /**
+   * v0.6.4 (v0.6.3 후보 2): 대기 APK의 서명 키 지문·설치된 앱과의 일치 상태를 경로·크기·수정 시각 키로
+   * 기억한다. 카드를 다시 그릴 때마다 PackageManager.getPackageArchiveInfo를 두 번(지문·서명 비교) 묻던 것을
+   * 같은 파일이면 기억한 결과로 줄인다. 링크·비정상 파일·시각 0은 캐시하지 않는다.
+   */
+  public static final class SignerCache {
+    /** 캐시에 담는 서명 조회 결과 한 벌 — 짧은 지문(없으면 빈 문자열)과 일치 상태 코드. */
+    public static final class Entry {
+      public final String fingerprint;
+      public final int state;
+
+      public Entry(String fingerprint, int state) {
+        this.fingerprint = fingerprint == null ? "" : fingerprint;
+        this.state = state;
+      }
+    }
+
+    private String key = "";
+    private String fingerprint = "";
+    private int state;
+    private boolean has;
+    /** 캐시가 그대로 맞은 횟수(PackageManager 재조회 없음). */
+    public int hits;
+    /** 새로 조회해 캐시에 넣은 횟수. */
+    public int misses;
+
+    /** 파일 키가 그대로인 기억이 있으면 돌려준다. 없으면 null(호출부가 새로 조회해 {@link #put} 한다). */
+    public synchronized Entry get(File file) {
+      String k = cacheKey(file);
+      if (k.isEmpty() || !has || !k.equals(key)) return null;
+      hits++;
+      return new Entry(fingerprint, state);
+    }
+
+    /** 새 조회 결과를 파일 키와 함께 기억한다. 키를 만들 수 없는 링크·비정상 파일은 무시한다. */
+    public synchronized void put(File file, String fingerprint, int state) {
+      String k = cacheKey(file);
+      if (k.isEmpty()) return;
+      key = k;
+      this.fingerprint = fingerprint == null ? "" : fingerprint;
+      this.state = state;
+      has = true;
+      misses++;
+    }
+
+    /** 기억한 결과를 버린다(새 대기 APK 저장·PENDING_CLEAR·[파일 지우기] 뒤 호출). */
+    public synchronized void clear() {
+      key = "";
+      fingerprint = "";
+      state = 0;
+      has = false;
+    }
+
+    /** 캐시 키 — 경로·크기·수정 시각. 링크·비정상 파일·크기 0 이하·시각 0이면 빈 문자열(캐시 안 함). */
+    static String cacheKey(File file) {
+      if (file == null) return "";
+      try {
+        if (isSymlink(file) || !isRegularNoFollow(file)) return "";
+        long len = file.length();
+        long mtime = file.lastModified();
+        if (len <= 0L || len > MAX_APK_BYTES || mtime <= 0L) return "";
+        return file.getAbsolutePath() + "|" + len + "|" + mtime;
       } catch (RuntimeException e) {
         return "";
       }

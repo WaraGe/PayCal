@@ -151,6 +151,11 @@ final class UpdateCenter {
    * 10 MB 파일을 다시 해시하지 않는다(경로·크기·수정 시각이 그대로면 기억한 결과를 재사용).
    */
   private static final AppUpdater.ShaMatchCache pendingShaCache = new AppUpdater.ShaMatchCache();
+  /**
+   * v0.6.4 (v0.6.3 후보 2): 대기 APK의 서명 키 지문·일치 상태 캐시 — 카드 재그리기마다
+   * PackageManager.getPackageArchiveInfo를 두 번 묻지 않는다(경로·크기·수정 시각 키).
+   */
+  private static final AppUpdater.SignerCache pendingSignerCache = new AppUpdater.SignerCache();
 
   private static final SingleFlight<CheckCallback> CHECK = new SingleFlight<>();
   /** True when the in-flight check came from a screen that showed the busy state (manual). */
@@ -611,6 +616,8 @@ final class UpdateCenter {
       }
       // v0.6.3: 남아 있던 대기 기록을 지운 뒤에는 SHA 캐시도 비운다.
       pendingShaCache.clear();
+      // v0.6.4: 서명 캐시도 함께 비운다.
+      pendingSignerCache.clear();
       // v0.0.8: 설치한 버전의 APK·안전하지 않은 이름·사라진 파일 → 남은 오래된 APK·.part도 정리한다.
       cleanupStaleApks(c);
       return "";
@@ -626,6 +633,7 @@ final class UpdateCenter {
         //noinspection ResultOfMethodCallIgnored
         pending.delete();
         pendingShaCache.clear();
+        pendingSignerCache.clear();
         try {
           prefs(c).edit().remove(KEY_PENDING_APK).remove(KEY_PENDING_SHA).apply();
         } catch (RuntimeException ignored) {
@@ -706,6 +714,7 @@ final class UpdateCenter {
       } catch (RuntimeException ignored) {
       }
       pendingShaCache.clear();
+      pendingSignerCache.clear();
       cleanupStaleApks(c);
       return gone;
     } catch (RuntimeException e) {
@@ -1083,6 +1092,7 @@ final class UpdateCenter {
                     sha = expected;
                     // v0.6.3: 새 대기 APK를 저장했으니 해시 캐시를 비운다.
                     pendingShaCache.clear();
+                    pendingSignerCache.clear();
                   }
                 }
               }
@@ -1182,10 +1192,48 @@ final class UpdateCenter {
    * system installer with a cryptic error.
    */
   static int signerState(Context c, String fileName) {
-    if (!UpdateProvider.isSafeName(fileName)) return SIGNER_UNKNOWN;
+    AppUpdater.SignerCache.Entry info = pendingSignerInfo(c, fileName);
+    return info == null ? SIGNER_UNKNOWN : info.state;
+  }
+
+  /**
+   * v0.6.4 (v0.6.3 후보 2): 대기 APK의 서명 지문과 설치된 앱과의 일치 상태를 한 번에 조회하고 파일 키
+   * (경로·크기·수정 시각)로 캐시한다 — 카드를 다시 그릴 때마다 두 번 묻던 PackageManager 아카이브 조회를
+   * 같은 파일이면 캐시로 답한다. 안전하지 않은 이름·심볼릭 링크·특수 파일·없는 파일은 null.
+   */
+  private static AppUpdater.SignerCache.Entry pendingSignerInfo(Context c, String fileName) {
+    if (c == null || !UpdateProvider.isSafeName(fileName)) return null;
     File f = new File(UpdateProvider.updatesDir(c), fileName);
-    // v0.6.3: 심볼릭 링크·특수 파일은 서명을 비교하지 않는다.
-    if (!AppUpdater.isRegularNoFollow(f)) return SIGNER_UNKNOWN;
+    // v0.6.3: 심볼릭 링크·특수 파일은 서명을 읽거나 비교하지 않는다.
+    if (AppUpdater.isSymlink(f) || !AppUpdater.isRegularNoFollow(f)) return null;
+    AppUpdater.SignerCache.Entry hit = pendingSignerCache.get(f);
+    if (hit != null) return hit;
+    String fingerprint = readArchiveSignerFingerprint(c, f);
+    int state = compareSignerState(c, f);
+    AppUpdater.SignerCache.Entry entry = new AppUpdater.SignerCache.Entry(fingerprint, state);
+    pendingSignerCache.put(f, fingerprint, state);
+    return entry;
+  }
+
+  /** v0.6.4: 대기 APK 아카이브의 서명 인증서 짧은 지문 — 읽지 못하면 빈 문자열. */
+  private static String readArchiveSignerFingerprint(Context c, File f) {
+    try {
+      PackageManager pm = c.getPackageManager();
+      PackageInfo info =
+          Build.VERSION.SDK_INT >= 33
+              ? pm.getPackageArchiveInfo(
+                  f.getAbsolutePath(),
+                  PackageManager.PackageInfoFlags.of(PackageManager.GET_SIGNING_CERTIFICATES))
+              : pm.getPackageArchiveInfo(
+                  f.getAbsolutePath(), PackageManager.GET_SIGNING_CERTIFICATES);
+      return currentSignerFingerprint(info);
+    } catch (RuntimeException e) {
+      return "";
+    }
+  }
+
+  /** v0.6.4: 설치된 앱과 대기 APK의 서명을 비교한 상태(SIGNER_MATCH·SIGNER_MISMATCH·SIGNER_UNKNOWN). */
+  private static int compareSignerState(Context c, File f) {
     String[] installed = installedSignerDigests(c);
     String[] apk = archiveSignerDigests(c, f);
     if (installed == null || apk == null) return SIGNER_UNKNOWN;
@@ -1279,25 +1327,10 @@ final class UpdateCenter {
     }
   }
 
-  /** v0.4.8: 검증된 대기 APK의 서명 인증서 짧은 지문 — 읽지 못하면 빈 문자열. */
+  /** v0.4.8: 검증된 대기 APK의 서명 인증서 짧은 지문 — 읽지 못하면 빈 문자열. v0.6.4: 파일 키 캐시. */
   static String pendingSignerFingerprint(Context c, String fileName) {
-    if (!UpdateProvider.isSafeName(fileName)) return "";
-    File f = new File(UpdateProvider.updatesDir(c), fileName);
-    // v0.6.3: 링크는 지문을 읽지 않는다.
-    if (!AppUpdater.isRegularNoFollow(f)) return "";
-    try {
-      PackageManager pm = c.getPackageManager();
-      PackageInfo info =
-          Build.VERSION.SDK_INT >= 33
-              ? pm.getPackageArchiveInfo(
-                  f.getAbsolutePath(),
-                  PackageManager.PackageInfoFlags.of(PackageManager.GET_SIGNING_CERTIFICATES))
-              : pm.getPackageArchiveInfo(
-                  f.getAbsolutePath(), PackageManager.GET_SIGNING_CERTIFICATES);
-      return currentSignerFingerprint(info);
-    } catch (RuntimeException e) {
-      return "";
-    }
+    AppUpdater.SignerCache.Entry info = pendingSignerInfo(c, fileName);
+    return info == null ? "" : info.fingerprint;
   }
 
   /** v0.4.8: APK 내용에 서명한 현재 인증서의 짧은 지문(앞 8…뒤 6 hex), 없으면 빈 문자열. */
@@ -1352,7 +1385,8 @@ final class UpdateCenter {
   static boolean launchInstall(Context c, String fileName) {
     if (!UpdateProvider.isSafeName(fileName)) return false;
     File f = new File(UpdateProvider.updatesDir(c), fileName);
-    if (!f.isFile()) return false;
+    // v0.6.4: 심볼릭 링크·특수 파일은 설치 화면을 열지 않는다(NOFOLLOW 속성 확인 — UpdateProvider와 같은 규칙).
+    if (AppUpdater.isSymlink(f) || !AppUpdater.isRegularNoFollow(f)) return false;
     try {
       Uri uri = UpdateProvider.uriFor(fileName);
       Intent i = new Intent(Intent.ACTION_VIEW);

@@ -2,8 +2,8 @@
 <!-- SPDX-License-Identifier: GPL-3.0-only -->
 <manifest xmlns:android="http://schemas.android.com/apk/res/android"
     package="dev.warage.paycal"
-    android:versionCode="63"
-    android:versionName="0.6.3">
+    android:versionCode="64"
+    android:versionName="0.6.4">
   <uses-sdk android:minSdkVersion="28" android:targetSdkVersion="35"/>
 
   <!-- Minimal permissions only:

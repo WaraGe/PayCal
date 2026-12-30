@@ -1146,14 +1146,40 @@ public final class UpdateHistory {
   }
 
   /**
+   * v0.6.4: 확인 기록 한도(최근 {@link #MAX_RECORDS}건) 안의 성공률 추세 — 최신 1건의 성공 여부와 그 이전
+   * 기록들의 성공률을 비교한다. 예: {@code 확인 성공률 추세 · 이전 2건 50% → 최신 1건 100% (상승)}.
+   * 기록이 2건 미만·null이면 빈 문자열.
+   */
+  public static String checkTrendLine(List<Record> checks) {
+    List<Record> valid = new ArrayList<>();
+    if (checks != null) {
+      for (Record r : checks) {
+        if (r == null) continue;
+        valid.add(r);
+        if (valid.size() >= MAX_RECORDS) break;
+      }
+    }
+    if (valid.size() < 2) return "";
+    int newestPct = valid.get(0).ok ? 100 : 0;
+    int olderOk = 0;
+    for (int i = 1; i < valid.size(); i++) if (valid.get(i).ok) olderOk++;
+    int olderTotal = valid.size() - 1;
+    int olderPct = percentOf(olderOk, olderTotal);
+    String dir = newestPct > olderPct ? "상승" : (newestPct < olderPct ? "하락" : "유지");
+    return "확인 성공률 추세 · 이전 " + olderTotal + "건 " + olderPct + "% → 최신 1건 " + newestPct + "% (" + dir + ")";
+  }
+
+  /**
    * v0.6.3 (v0.6.3 후보 1): 확인 기록·다운로드 기록 요약 다이얼로그 본문 — 한 화면에 최근 성공률·평균
-   * 소요 ms·최신 실패 분류를 모은다.
+   * 소요 ms·최신 실패 분류를 모은다. v0.6.4: 현재 기록 한도(최근 3건) 안의 성공률 추세 줄을 함께 넣는다.
    *
    * <pre>
    * 확인 기록 · 최근 3건 중 성공 2건 (67%)
+   * 확인 성공률 추세 · 이전 2건 50% → 최신 1건 100% (상승)
    * 최신 확인 실패 · 시간 초과 (16초 예산)
    *
    * 다운로드 기록 · 최근 3건 중 성공 1건 (33%) · 평균 447 ms
+   * 성공률 추세 · 이전 2건 0% → 최신 1건 100% (상승)
    * 최신 다운로드 실패 · 체크섬 파일 손상
    * </pre>
    *
@@ -1166,6 +1192,8 @@ public final class UpdateHistory {
       sb.append("확인 기록 · 없음");
     } else {
       sb.append("확인 기록 · ").append(checkSummary);
+      String cTrend = checkTrendLine(checks);
+      if (!cTrend.isEmpty()) sb.append("\n").append(cTrend);
       Record fail = newestFailure(checks);
       sb.append("\n최신 확인 실패 · ").append(fail == null ? "없음" : cleanLine(checkFailureSummary(fail)));
     }
@@ -1175,6 +1203,8 @@ public final class UpdateHistory {
       sb.append("다운로드 기록 · 없음");
     } else {
       sb.append("다운로드 기록 · ").append(dlSummary);
+      String dTrend = DownloadHistory.trendLine(downloads);
+      if (!dTrend.isEmpty()) sb.append("\n").append(dTrend);
       String dlFail = DownloadHistory.newestFailureLabel(downloads);
       sb.append("\n최신 다운로드 실패 · ").append(dlFail.isEmpty() ? "없음" : cleanLine(dlFail));
     }

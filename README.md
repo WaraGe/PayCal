@@ -8,7 +8,11 @@
 
 <img src="docs/icon.png" width="120" alt="PayCal 아이콘">
 
-현재 버전: **v0.6.3** (`versionCode 63`)
+현재 버전: **v0.6.4** (`versionCode 64`)
+
+**v0.6.4 새 기능**: 다운로드 기록에 **실패 분류 필터 칩**이 생겼습니다 — **HTTP 403·시간 초과·체크섬·저장 공간** 분류별 건수 배지 칩으로 그 실패만 걸러 보고, 실패(성공·취소 제외)가 있을 때만 두 줄로 나눠 보여 줍니다. **[기록 요약]** 다이얼로그는 현재 기록 한도(최근 3건) 안의 **성공률 추세**(`성공률 추세 · 이전 2건 50% → 최신 1건 100% (상승)`)를 보여 주고, **[확인 기록 지우기]·[다운로드 기록 지우기]** 바로가기를 함께 둡니다. 대기 APK 서명 키 지문·서명 일치 상태는 경로·크기·수정 시각 키로 캐시해 카드 재그리기마다 PackageManager 아카이브 조회를 줄입니다(새 대기 APK·[파일 지우기] 뒤 캐시 비움). 새 권한 0개(권한 2개 유지)·단색 `#FFFFFF`/`#000000` 배경·선명한 크리스탈 유리 하단바는 그대로입니다.
+
+**v0.6.4 추가**: 감사 수정 — 보관 근무지가 앞에 있을 때 휴무·휴가 편집의 근무지 칩이 엉뚱한/보관된 근무지를 고르고 다른 칩을 강조하던 문제, 날짜 상세의 새 휴가·휴무 기록이 보관된 활성 근무지를 고르던 문제, 출근 기록 직후 사라진 근무지 id의 표시가 보관 근무지로 떨어지던 문제를 고쳤습니다. 설치 화면 진입 전 대기 APK도 NOFOLLOW(일반 파일) 확인을 거치고, 월별 예상 실수령·전월 대비·주차별 예상 급여의 야간·연장·주휴·퇴직금 경계 계산을 재점검했습니다.
 
 **v0.6.3 새 기능**: `.sha256` 체크섬 자산 자체가 손상됐을 때 원인(65자 해시·파일 이름 안 해시·서로 다른 해시 2개·빈 파일·형식 오류)을 구분해 **`체크섬 파일 손상 · 원인: …`** 라벨로 보여 주고, 확인 기록과 다운로드 기록이 둘 다 3건 이상이면 **`확인 N건(성공률 P%) · 다운로드 N건(성공률 P%)`** 한 줄로 접어 **[기록 펼치기]**로 엽니다. 다운로드 기록에 **전체·성공·실패 필터 칩**(건수 배지)이 생기고, **[기록 요약]** 다이얼로그에서 확인·다운로드 성공률·평균 소요 ms·최신 실패 분류를 한 화면에 모아 **[복사]·[공유]**합니다. **[파일 지우기]**는 파일명·십진 크기·SHA-256 앞부분을 확인 창으로 한 번 더 묻고, 성공 기록 상세에 **대기 APK 서명 키** 요약을 붙입니다. 대기 APK SHA-256 검증은 캐시해 다시 해시하지 않고(NOFOLLOW 가드 강화), 새 권한 0개(권한 2개 유지)·단색 `#FFFFFF`/`#000000` 배경은 그대로입니다.
 
@@ -46,8 +50,8 @@
 
 <div align="left">
 
-- 릴리스: <https://github.com/WaraGe/PayCal/releases/latest> — `PayCal-0.6.3.apk` 와 `PayCal-0.6.3.apk.sha256`
-- 릴리스 노트: [docs/releases/v0.6.3.md](docs/releases/v0.6.3.md)
+- 릴리스: <https://github.com/WaraGe/PayCal/releases/latest> — `PayCal-0.6.4.apk` 와 `PayCal-0.6.4.apk.sha256`
+- 릴리스 노트: [docs/releases/v0.6.4.md](docs/releases/v0.6.4.md)
 - SHA-256 확인 후 설치하세요. 서명: APK Signature Scheme v3 전용(minSdk 28).
 - 앱 안 `[근무지 · 설정] → 앱 업데이트`에서 새 버전을 확인할 수 있습니다(GitHub `WaraGe/PayCal`, SHA-256 검증 후 설치 화면).
 
@@ -136,7 +140,7 @@ Gemini OCR은 선택 사항입니다. 본인 API 키를 등록하고 전송을 �
 
 ```bash
 ./build.sh                 # → paycal-unsigned.apk (ANDROID_HOME 또는 /workspace/.cache/toolchain/sdk 사용)
-sh tests/run-tests.sh      # 데스크톱 JVM 단위 테스트 (3,396개 검사)
+sh tests/run-tests.sh      # 데스크톱 JVM 단위 테스트 (3,438개 검사)
 ```
 
 </div>
@@ -150,7 +154,7 @@ set -a; . /workspace/paycal-keystore/keystore.env; set +a
 apksigner sign --ks "$PAYCAL_KEYSTORE" --ks-type JKS --ks-key-alias "$PAYCAL_KEY_ALIAS" \
   --ks-pass env:PAYCAL_STORE_PASS --key-pass env:PAYCAL_KEY_PASS \
   --v1-signing-enabled false --v2-signing-enabled false --v3-signing-enabled true \
-  --min-sdk-version 28 --out PayCal-0.6.3.apk paycal-unsigned.apk
+  --min-sdk-version 28 --out PayCal-0.6.4.apk paycal-unsigned.apk
 ```
 
 </div>
@@ -214,10 +218,11 @@ src/dev/warage/paycal/
 res/                       values(-night) colors/styles, vector icons, 5종 mipmap 아이콘
 assets/tessdata/           번들 OCR 언어 데이터 kor·eng (tessdata_fast, Apache-2.0)
 libs/tesseract4android/   Tesseract4Android 4.9.0 classes.jar + arm64-v8a·armeabi-v7a JNI .so
-tests/                     PayCalTest.java + run-tests.sh (3,396개 검사)
+tests/                     PayCalTest.java + run-tests.sh (3,438개 검사)
 tools/make_icons.py        5종 아이콘 생성 스크립트(PIL)
 docs/SOURCES.md            공식 출처·공휴일 표·벤치마크 기록
 docs/OCR_DECISION.md       OCR 결정: v0.1.1 온디바이스 Tesseract 도입 근거·파일 해시·선택형 Gemini API 키 모드
+docs/releases/v0.6.4.md    v0.6.4 릴리스 노트 (실패 분류 필터 칩·서명 키 캐시·기록 요약 지우기 바로가기·성공률 추세·보관 근무지 선택 감사)
 docs/releases/v0.6.3.md    v0.6.3 릴리스 노트 (체크섬 파일 손상 라벨·기록 3건 압축·다운로드 필터 칩·기록 요약·파일 지우기 확인 창·SHA-256 캐시)
 docs/releases/v0.6.1.md    v0.6.1 릴리스 노트 (다운로드 통계·복사·SHA 요약·파일 지우기·도움말 모두 접기)
 docs/releases/v0.2.2.md    v0.2.2 릴리스 노트 (잔여 TOCTOU·HTML5 숫자 참조·ASCII 대소문자·SHA-256 백업 지문)

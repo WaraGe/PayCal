@@ -8,7 +8,11 @@
 
 在日历中记录排班，按工作地点估算韩国的工资、津贴、扣款和实发金额。
 
-当前版本：**v0.6.3**（`versionCode 63`）
+当前版本：**v0.6.4**（`versionCode 64`）
+
+**v0.6.4 新功能**：下载记录新增**失败分类筛选标签**——按 **HTTP 403·超时·校验和·存储空间不足** 分类并带数量徽章，仅在存在失败时以两行显示，可只筛出该类失败。**[기록 요약]** 对话框显示当前记录上限（最近 3 条）内的**成功率趋势**（`성공률 추세 · 이전 2건 50% → 최신 1건 100% (상승)`），并加入 **[확인 기록 지우기]·[다운로드 기록 지우기]** 快捷按钮。待安装 APK 的签名密钥指纹与匹配状态按路径·大小·修改时间缓存，减少卡片重绘时的 PackageManager 归档查询（新待安装 APK·[파일 지우기] 后清除缓存）。无新增权限（仍为 2 个）· 纯 `#FFFFFF`/`#000000` 背景·清晰水晶玻璃底栏不变。
+
+**v0.6.4 补充**：审计修复——休假编辑中归档工作地排在前面时，工作地标签会选中错误或已归档工作地并高亮另一标签；日期详情的新休假·休息记录可能选中已归档的活动工作地；打卡条在记录的 id 缺失时会回落到已归档工作地。进入安装画面之前，待安装 APK 也会经过 NOFOLLOW（普通文件）检查；夜间·加班·周休津贴·退职金边界计算与月度预估对比已重新核查。
 
 **v0.6.3 新功能**：当 `.sha256` 校验和资产本身损坏时，按原因（65 位十六进制、文件名内哈希、两个不同哈希、空文件、格式错误）以独立的 **`체크섬 파일 손상 · 원인: …`** 标签显示。检查记录与下载记录都达到 3 条以上时，折叠为一行 **`확인 N건(성공률 P%) · 다운로드 N건(성공률 P%)`**，可用 **[기록 펼치기]** 展开。下载记录新增 **全部/成功/失败 筛选标签**（带数量），**[기록 요약]** 对话框汇总检查与下载成功率、平均耗时 ms 及最新失败分类，并支持 **[복사]·[공유]**。**[파일 지우기]** 会先用确认框显示文件名、十进制大小、SHA-256 前缀，成功记录详情还显示**待安装 APK 签名密钥**摘要。待安装 APK 的 SHA-256 校验结果会缓存（不再反复哈希，强化 NOFOLLOW 防护）。无新增权限（仍为 2 个）· 纯 `#FFFFFF`/`#000000` 背景不变。
 
@@ -46,8 +50,8 @@
 
 <div align="left">
 
-- Releases：<https://github.com/WaraGe/PayCal/releases/latest> — `PayCal-0.6.3.apk` 与 `PayCal-0.6.3.apk.sha256`
-- 发行说明：[docs/releases/v0.6.3.md](docs/releases/v0.6.3.md)
+- Releases：<https://github.com/WaraGe/PayCal/releases/latest> — `PayCal-0.6.4.apk` 与 `PayCal-0.6.4.apk.sha256`
+- 发行说明：[docs/releases/v0.6.4.md](docs/releases/v0.6.4.md)
 - 安装前请校验 SHA-256。签名：仅 APK Signature Scheme v3（minSdk 28）。
 
 </div>
@@ -137,7 +141,7 @@ set -a; . /workspace/paycal-keystore/keystore.env; set +a
 apksigner sign --ks "$PAYCAL_KEYSTORE" --ks-type JKS --ks-key-alias "$PAYCAL_KEY_ALIAS" \
   --ks-pass env:PAYCAL_STORE_PASS --key-pass env:PAYCAL_KEY_PASS \
   --v1-signing-enabled false --v2-signing-enabled false --v3-signing-enabled true \
-  --min-sdk-version 28 --out PayCal-0.6.3.apk paycal-unsigned.apk
+  --min-sdk-version 28 --out PayCal-0.6.4.apk paycal-unsigned.apk
 ```
 
 </div>

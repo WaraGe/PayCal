@@ -8,7 +8,11 @@
 
 Record shifts on a calendar to estimate wages, allowances, deductions and take-home pay for each workplace in South Korea.
 
-Current version: **v0.6.3** (`versionCode 63`)
+Current version: **v0.6.4** (`versionCode 64`)
+
+**New in v0.6.4**: The download history gains **failure-class filter chips** — **HTTP 403 · timeout · checksum · low storage** with count badges, shown in two rows only when a failure exists, so you can filter to just that class. The **[기록 요약]** dialog now shows the **success-rate trend** within the current record limit (last 3): `성공률 추세 · 이전 2건 50% → 최신 1건 100% (상승)`, plus **[확인 기록 지우기] · [다운로드 기록 지우기]** shortcuts. The waiting APK's signing-key fingerprint and match state are cached by path · size · mtime so card redraws skip repeated PackageManager archive queries (cleared on a new pending APK or [파일 지우기]). No new permissions (still 2) · pure `#FFFFFF`/`#000000` backgrounds · crystal-glass tab bar unchanged.
+
+**Also in v0.6.4**: Audit fixes — in the leave editor, workplace chips could select the wrong or archived workplace and highlight another chip when an archived workplace came first; the day dialog's new leave/off record could pick an archived active workplace; and the clock-in strip fell back to an archived workplace when the recorded workplace id was missing. Opening the install screen now also checks the pending APK with NOFOLLOW (regular file). Night · overtime · weekly-allowance · severance boundary calculations and monthly estimate comparisons were re-audited.
 
 **New in v0.6.3**: A damaged `.sha256` checksum asset now names its cause (65-char hex, hash inside a file name, two different hashes, empty file, format error) under its own **`체크섬 파일 손상 · 원인: …`** label. When both the check history and the download history hold 3 or more records, the card folds them into one line — **`확인 N건(성공률 P%) · 다운로드 N건(성공률 P%)`** — with **[기록 펼치기]**. The download history gains **All / Success / Failure filter chips** with counts, a **[기록 요약]** dialog gathers check/download success rates, average ms and the latest failure class with **[복사]·[공유]**, **[파일 지우기]** now asks for confirmation (file name, decimal size, SHA-256 prefix), and a success detail shows the **waiting APK signing key** summary. Pending APK SHA-256 checks are cached (no re-hash on every render, stronger NOFOLLOW guards). No new permissions (still 2) · pure `#FFFFFF`/`#000000` backgrounds unchanged.
 
@@ -46,8 +50,8 @@ Current version: **v0.6.3** (`versionCode 63`)
 
 <div align="left">
 
-- Releases: <https://github.com/WaraGe/PayCal/releases/latest> — `PayCal-0.6.3.apk` and `PayCal-0.6.3.apk.sha256`
-- Release notes: [docs/releases/v0.6.3.md](docs/releases/v0.6.3.md)
+- Releases: <https://github.com/WaraGe/PayCal/releases/latest> — `PayCal-0.6.4.apk` and `PayCal-0.6.4.apk.sha256`
+- Release notes: [docs/releases/v0.6.4.md](docs/releases/v0.6.4.md)
 - Verify SHA-256 before installing. Signature: APK Signature Scheme v3 only (minSdk 28).
 
 </div>
@@ -138,7 +142,7 @@ set -a; . /workspace/paycal-keystore/keystore.env; set +a
 apksigner sign --ks "$PAYCAL_KEYSTORE" --ks-type JKS --ks-key-alias "$PAYCAL_KEY_ALIAS" \
   --ks-pass env:PAYCAL_STORE_PASS --key-pass env:PAYCAL_KEY_PASS \
   --v1-signing-enabled false --v2-signing-enabled false --v3-signing-enabled true \
-  --min-sdk-version 28 --out PayCal-0.6.3.apk paycal-unsigned.apk
+  --min-sdk-version 28 --out PayCal-0.6.4.apk paycal-unsigned.apk
 ```
 
 </div>

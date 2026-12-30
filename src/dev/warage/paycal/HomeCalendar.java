@@ -527,9 +527,11 @@ public final class HomeCalendar {
     if (!undo.addedShiftId.isEmpty() && undo.hasNewState) {
       for (int i = data.shifts.size() - 1; i >= 0; i--) {
         Shift s = data.shifts.get(i);
+        // v0.6.4 감사: addedShifts와 같이 특근 표시 변화도 경합으로 봅니다 — [휴무]가 특근 표시를 켠 뒤
+        // 위젯 되돌리기가 그 근무를 통째로 지우지 않게 합니다.
         if (s != null && undo.addedShiftId.equals(s.id)
             && (s.startMin != undo.newStartMin || s.endMin != undo.newEndMin
-                || s.breakMinutes != undo.newBreakMinutes)) {
+                || s.breakMinutes != undo.newBreakMinutes || s.specialWork != undo.newSpecialWork)) {
           return false;
         }
       }

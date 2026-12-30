@@ -1,5 +1,38 @@
 # PayCal — Changelog
 
+## v0.6.4 — 2026-12-30
+
+`versionCode 64`. **다운로드 기록 실패 분류별 필터 칩 + 대기 APK 서명 키 캐시 + [기록 요약] 지우기 바로가기·성공률 추세 + 보관 근무지 선택 감사** — 다운로드 기록에 HTTP 403·시간 초과·체크섬·저장 공간 실패 분류별 건수 배지 필터 칩(실패가 있을 때만 두 줄)이 생기고, `[기록 요약]` 다이얼로그가 현재 기록 한도(최근 3건) 안의 `성공률 추세 · 이전 2건 50% → 최신 1건 100% (상승)`과 `[확인 기록 지우기]`·`[다운로드 기록 지우기]` 바로가기를 제공합니다. 대기 APK 서명 키 지문·일치 상태는 경로·크기·수정 시각 키로 캐시(`AppUpdater.SignerCache`)합니다. 심층 감사로 보관 근무지가 앞에 있을 때 휴무·휴가 편집 근무지 칩의 선택 어긋남, 날짜 상세 새 휴가·휴무의 보관 활성 근무지 기본 선택, 출근 표시·스캔 기본 대상의 보관 근무지 대체, 위젯 되돌리기 특근 표시 경합, `launchInstall`의 심볼릭 링크 추적을 고쳤습니다. 새 권한 0개(권한 2개 유지)·단색 `#FFFFFF`/`#000000` 배경·선명한 크리스탈 유리 하단바·아이콘 5종·서명키(v3 전용)는 그대로입니다.
+
+### 1. 다운로드 기록 실패 분류별 필터 칩 (v0.6.3 후보 1)
+
+- **`DownloadHistory`** — `FILTER_HTTP_403`·`FILTER_TIMEOUT`·`FILTER_CHECKSUM`·`FILTER_SPACE`, `categoryFilterCount`·`categoryFilterKeyAt`·`isCategoryFilter`·`failureCategory`·`failureCount`·`hasFailure`. `normalizeFilter`·`filterLabel`·`filter`가 분류 키를 함께 처리합니다(기본 줄 `filterCount()==3` 유지).
+- **`MainActivity.buildUpdateCard`** — 실패가 있을 때만 분류 칩을 두 줄(두 칩씩)로 그리고 `downloadHistoryFilter`에 저장·복원합니다. 테스트: `v064Audit`.
+
+### 2. 대기 APK 서명 키 캐시 (v0.6.3 후보 2)
+
+- **`AppUpdater.SignerCache`** — `Entry { fingerprint, state }`·`get`·`put`·`clear`·`cacheKey`(경로·크기·수정 시각, 링크·비정상 파일 제외).
+- **`UpdateCenter.pendingSignerInfo`** — 지문·일치 상태를 한 번에 조회해 `pendingSignerCache`에 저장하고 `signerState`·`pendingSignerFingerprint`가 읽습니다. 새 대기 APK·`PENDING_CLEAR`·손상 SHA 삭제·`deletePendingApk`에서 비웁니다. 테스트: `v064Audit`.
+
+### 3. [기록 요약] 지우기 바로가기·성공률 추세 (v0.6.3 후보 1·3)
+
+- **`showGlassDialog` 중립 버튼 목록** — `String[] extraLabels`·`Runnable[] extraActions` 오버로드(기존 9인자·7인자 위임 유지). `showUpdateSummaryDialog`가 [복사]·조건부 [확인 기록 지우기]·[다운로드 기록 지우기]를 같은 버튼 열에 둡니다.
+- **`DownloadHistory.trendLine`·`UpdateHistory.checkTrendLine`** — `성공률 추세 · 이전 N건 P% → 최신 1건 Q% (상승/하락/유지)`, `summaryDialogBody`에 두 줄 추가. 테스트: `v064Audit`.
+
+### 4. 발견·수정한 실제 버그
+
+1. `MainActivity.openLeaveEditor` — 보관 근무지가 앞에 있으면 `data.workplaces.get(idx)`를 읽어 엉뚱한/보관된 근무지가 선택되고 다른 칩이 강조됨 → `leaveWorkplaces` 기준으로 수정.
+2. `MainActivity.showDayDialog` — 새 휴가·휴무 기록 기본 근무지가 보관된 활성 근무지일 수 있음 → `containsWorkplace(workplaces, wid[0])`로 확인.
+3. `MainActivity.buildTimerStrip` — 사라진 출근 근무지 id 대체가 `data.workplaces.get(0)`라 보관 근무지가 출근 중으로 보일 수 있음 → `firstOpenWorkplaceId()`로 대체.
+4. `MainActivity.showScanConfirmDialog` — 기본 반영 대상이 활성 근무지가 아니라 첫 근무지(보관 가능) → 활성 근무지 우선.
+5. `HomeCalendar.undo` — `addedShiftId` 경합 검사에 `specialWork` 변화 누락 → `addedShifts`와 같이 비교.
+6. `UpdateCenter.launchInstall` — `f.isFile()`이 심볼릭 링크를 따라감 → `isSymlink || !isRegularNoFollow` 거절.
+
+### 5. 저장·검증
+
+- JVM 테스트: 기존 3,418 + `v064Audit` 회귀 — **3,438/3,438 PASS** (3,418 유지 + `v064Audit` 20개).
+- 릴리스 자산 `PayCal-0.6.4.apk` 10,012,039 B = 10.01 MB · SHA-256 `7b89277ea7ea6867d8df17b53b81aadd9a2c3d2079f9b5ed08e90ca285ce0e28` · v3 전용 서명 · 권한 2개 · `zipalign -c 4` OK · 302 `Location` 라이브 검증.
+
 ## v0.6.3 — 2026-12-30
 
 `versionCode 63`. **`.sha256` 자산 자체 손상 원인 세분화 + 기록 3건 이상 압축 표시 + 다운로드 필터 칩·[기록 요약] + `[파일 지우기]` 확인 창 + 성공 상세 서명 키 요약 + 대기 APK SHA-256 캐시·NOFOLLOW 가드 강화 + 심층 감사 수정** — 발행된 `.sha256` 체크섬 파일 내용이 손상됐을 때 원인(65자 해시·파일 이름 안 해시·서로 다른 해시 2개·빈 파일·형식 오류)을 구분해 `체크섬 파일 손상 · 원인: …` 라벨·`NEXT_SHA_ASSET`으로 보여 주고 파일 SHA-256 불일치·API 다이제스트 불일치와 나눕니다. 확인 기록과 다운로드 기록이 둘 다 3건 이상이면 카드의 기록 영역을 `확인 N건(성공률 P%) · 다운로드 N건(성공률 P%)` 한 줄로 접어 `[기록 펼치기]`/`[기록 접기]`(open.update_records)로 엽니다. 다운로드 기록에는 전체/성공/실패 필터 칩과 건수 배지, `[기록 요약]` 다이얼로그([복사]·[공유])가 생겼고, `[파일 지우기]`는 파일명·십진 크기·SHA-256 앞부분을 확인 창으로 한 번 더 묻습니다. 성공 기록 상세에는 대기 APK 서명 키 요약이 붙고, 대기 APK SHA-256 검증은 경로·크기·수정 시각 키로 캐시합니다. 심층 감사로 보관 근무지의 급여일이 D-day로 보이던 문제, 다운로드 기록 지우기 뒤 남은 필터, 대기 파일 메타·서명 경로의 심볼릭 링크 추적을 고쳤습니다. 새 권한 0개(권한 2개 유지)·단색 `#FFFFFF`/`#000000` 배경·선명한 크리스탈 유리 하단바·아이콘 5종·서명키(v3 전용)는 그대로입니다.
