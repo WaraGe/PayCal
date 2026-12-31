@@ -98,7 +98,8 @@ public final class MoneyInput {
     int i = 0;
     boolean neg = false;
     char first = s.charAt(0);
-    if (first == '-' || first == '+') {
+    boolean signed = first == '-' || first == '+';
+    if (signed) {
       neg = first == '-';
       i = 1;
     }
@@ -131,7 +132,7 @@ public final class MoneyInput {
       out.value = neg ? Long.MIN_VALUE : Long.MAX_VALUE;
       return out;
     }
-    if (rejectSignedZero(neg, v, out)) return out;
+    if (rejectSignedZero(signed, v, out)) return out;
     if (neg) v = -v;
     out.value = v;
     out.negative = v < 0L;
@@ -153,9 +154,11 @@ public final class MoneyInput {
   /**
    * v0.4.8 (PadGuard v0.2.7 교차 패치): "-0" / "-000"처럼 부호를 붙인 0은 금액이 아니다 — 예전에는
    * 0원으로 읽혀 0원 이상 칸에서 유효한 금액으로 통과했다. 참이면 out.state가 INVALID로 바뀐다.
+   * v1.0.0 감사: "+0" / "+000"도 같은 규칙으로 거부한다(NumberInput.parse가 "-0"·"+0"을 모두
+   * 정수가 아닌 INVALID로 보는 것과 통일 — 예전에는 금액 칸만 "+0"을 유효한 0원으로 받아 주었다).
    */
-  private static boolean rejectSignedZero(boolean neg, long v, Scan out) {
-    if (neg && v == 0L) {
+  private static boolean rejectSignedZero(boolean signed, long v, Scan out) {
+    if (signed && v == 0L) {
       out.state = STATE_INVALID;
       return true;
     }

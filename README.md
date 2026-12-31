@@ -8,7 +8,9 @@
 
 <img src="docs/icon.png" width="120" alt="PayCal 아이콘">
 
-현재 버전: **v0.6.11** (`versionCode 71`)
+현재 버전: **v1.0.0** (`versionCode 72`)
+
+**v1.0.0 최종 안정화**: 새 기능 없이 전체 코드·UI·로직을 마지막으로 꼼꼼히 감사하고 문서를 정리한 **최종 정식 메이저 릴리스**입니다. 감사에서 찾은 실제 버그 둘을 고쳤습니다 — 금액 입력칸이 부호 붙은 0(`+0`)을 유효한 0원으로 받던 문제(숫자 칸과 같은 규칙으로 인라인 오류·저장 차단), `PayCalculator`가 직접 받은 월 기본급을 저장 한도(`MAX_BASE_SALARY`, 10억 원)로 자르지 않아 극단값에서 합계가 long을 넘어 세전·실수령이 0원으로 떨어지던 문제. 핵심 급여·연장(1.5배)·야간·휴일·연차수당·퇴직금 계산기, 근무지 보관/복원, 홈 화면 위젯 5초 되돌리기 경합, 백업/복원, 업데이트 기록 10건·필터 칩(`TLS` 포함)·`[되돌리기]`·진단 보고서·저장 공간 정리(`UpdateStorage`)·대기 APK 차단/삭제·캐시를 경계값·NULL·경합 관점에서 다시 확인했고, 순수 화이트/블랙 단색 배경·선명한 크리스탈 유리·8·16·24dp 여백·48dp 터치·둥근 `ⓘ` 아이콘·날짜·시간·숫자 직접 편집·오류 차단은 그대로입니다. 새 권한 0개(권한 2개 유지)·v3 전용 서명 그대로이며, README 6개 언어와 릴리스 노트를 v1.0.0으로 정리했습니다.
 
 **v0.6.11 새 기능**: 대기 APK 정보가 **한 줄로** 짧아져 360dp·1.15× 글꼴에서도 접히지 않습니다 — 카드 대기 줄이 `대기 APK: v0.6.11 · 코드 71 · SDK 28`(`pendingMetaInfoLine`)로 470dp → 279dp(카드 안쪽 296dp 예산의 94%)가 되고, 용량은 릴리스의 `APK 크기` 줄·[파일 지우기] 확인 창·다운로드 상세에 그대로 남습니다. **저장 공간 정리 안내**(`UpdateStorage`) — `cache/updates`의 받아 둔 업데이트 파일과 오래된 `.idsig`/`.part` 잔존을 십진 `KB`/`MB` 한 줄(`저장 공간 정리 · 받아 둔 업데이트 파일 10.00 MB · 오래된 .idsig/.part 2건 3.15 KB`)로 보여 주고, 잔존이 있을 때만 **[오래된 파일 정리]** 원탭 버튼으로 지웁니다(대기 APK의 동반 파일·6시간 안의 `.part`·실제 디렉터리는 그대로, 심볼릭 링크는 링크 자체만 NOFOLLOW 삭제). 차단된 대기 APK의 **업데이트 팝업에 [파일 지우기] 바로가기**가 생겨 팝업을 닫고 카드와 같은 확인 창(파일명·십진 크기·SHA-256 앞부분)으로 이어집니다. **[기록 요약] 바로가기 배분**은 남은 자리가 1개면 더 최근 실패 쪽이 먼저, 2개 이상이면 확인 → 다운로드 → 확인 … 교대 배분(`summaryFilterShortcuts`)으로 바뀌고, **실패 분류 줄**은 1건 이상인 분류만 적습니다(`summaryCategoryLine`, 0건 숨김 — [진단 공유]의 0건 포함 줄은 그대로). 다운로드 기록 카드에 **결과별 건수 한 줄**(`countsLine` — `성공 1 · 취소 1 · 실패 1 · HTTP 5xx ×1`)도 보입니다. 감사 수정 — 설치할 수 없는 대기 APK인데 `설치 권한이 필요합니다 / [설정 열기]`가 먼저 보이던 순서를 차단 상태 우선으로 바로잡았습니다. 새 권한 0개(권한 2개 유지)·단색 `#FFFFFF`/`#000000` 배경·선명한 크리스탈 유리 하단바·v3 전용 서명 그대로입니다.
 
@@ -72,8 +74,8 @@
 
 <div align="left">
 
-- 릴리스: <https://github.com/WaraGe/PayCal/releases/latest> — `PayCal-0.6.11.apk` 와 `PayCal-0.6.11.apk.sha256`
-- 릴리스 노트: [docs/releases/v0.6.11.md](docs/releases/v0.6.11.md)
+- 릴리스: <https://github.com/WaraGe/PayCal/releases/latest> — `PayCal-1.0.0.apk` 와 `PayCal-1.0.0.apk.sha256`
+- 릴리스 노트: [docs/releases/v1.0.0.md](docs/releases/v1.0.0.md)
 - SHA-256 확인 후 설치하세요. 서명: APK Signature Scheme v3 전용(minSdk 28).
 - 앱 안 `[근무지 · 설정] → 앱 업데이트`에서 새 버전을 확인할 수 있습니다(GitHub `WaraGe/PayCal`, SHA-256 검증 후 설치 화면).
 
@@ -162,7 +164,7 @@ Gemini OCR은 선택 사항입니다. 본인 API 키를 등록하고 전송을 �
 
 ```bash
 ./build.sh                 # → paycal-unsigned.apk (ANDROID_HOME 또는 /workspace/.cache/toolchain/sdk 사용)
-sh tests/run-tests.sh      # 데스크톱 JVM 단위 테스트 (3,599개 검사)
+sh tests/run-tests.sh      # 데스크톱 JVM 단위 테스트 (3,607개 검사)
 ```
 
 </div>
@@ -176,7 +178,7 @@ set -a; . /workspace/paycal-keystore/keystore.env; set +a
 apksigner sign --ks "$PAYCAL_KEYSTORE" --ks-type JKS --ks-key-alias "$PAYCAL_KEY_ALIAS" \
   --ks-pass env:PAYCAL_STORE_PASS --key-pass env:PAYCAL_KEY_PASS \
   --v1-signing-enabled false --v2-signing-enabled false --v3-signing-enabled true \
-  --min-sdk-version 28 --out PayCal-0.6.11.apk paycal-unsigned.apk
+  --min-sdk-version 28 --out PayCal-1.0.0.apk paycal-unsigned.apk
 ```
 
 </div>
@@ -240,10 +242,11 @@ src/dev/warage/paycal/
 res/                       values(-night) colors/styles, vector icons, 5종 mipmap 아이콘
 assets/tessdata/           번들 OCR 언어 데이터 kor·eng (tessdata_fast, Apache-2.0)
 libs/tesseract4android/   Tesseract4Android 4.9.0 classes.jar + arm64-v8a·armeabi-v7a JNI .so
-tests/                     PayCalTest.java + run-tests.sh (3,599개 검사)
+tests/                     PayCalTest.java + run-tests.sh (3,607개 검사)
 tools/make_icons.py        5종 아이콘 생성 스크립트(PIL)
 docs/SOURCES.md            공식 출처·공휴일 표·벤치마크 기록
 docs/OCR_DECISION.md       OCR 결정: v0.1.1 온디바이스 Tesseract 도입 근거·파일 해시·선택형 Gemini API 키 모드
+docs/releases/v1.0.0.md   v1.0.0 릴리스 노트 (최종 정식 메이저 릴리스 — 마지막 버그 감사: 부호 붙은 0(+0) 거부 MoneyInput·월 기본급 MAX_BASE_SALARY 클램프 PayCalculator·6개 언어 README 정리)
 docs/releases/v0.6.11.md   v0.6.11 릴리스 노트 (대기 APK 정보 한 줄·저장 공간 정리 UpdateStorage·차단 팝업 [파일 지우기]·요약 바로가기 최근 실패 우선·교대 배분·분류 줄 0건 숨김·countsLine 카드·심층 감사)
 docs/releases/v0.6.10.md   v0.6.10 릴리스 노트 (대기 APK minSdk·같은 versionCode 사전 안내·비활성 [설치할 수 없어요]·[파일 지우기]·분류 칩 다시 탭 전체 해제·포커스·TalkBack·심층 감사)
 docs/releases/v0.6.9.md    v0.6.9 릴리스 노트 (TLS 전용 분류 칩·그 밖의 실패 다음 행동·되돌리기 확인 창 재생성·countsLine·심층 감사)

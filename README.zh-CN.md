@@ -8,7 +8,9 @@
 
 在日历中记录排班，按工作地点估算韩国的工资、津贴、扣款和实发金额。
 
-当前版本：**v0.6.11**（`versionCode 71`）
+当前版本：**v1.0.0**（`versionCode 72`）
+
+**v1.0.0 最终稳定版**：不添加新功能的最终正式大版本 — 最后一次仔细审计全部代码、界面与逻辑并整理文档。审计中发现并修复了两个真实问题 — 金额输入框曾把带符号的 0（`+0`）当作有效的 0 元（现与数字输入框同规则，显示行内错误并阻止保存）；`PayCalculator` 直接使用月基本工资而未按存储上限（`MAX_BASE_SALARY`，10 亿韩元）截取，极端数值下合计溢出 long 导致税前·实发变成 0 元。核心工资、加班（1.5 倍）、夜间、节假日、年假津贴与退职金计算器，工作地归档/恢复，桌面小部件 5 秒撤销竞争，备份/恢复，更新记录 10 条、筛选芯片（含 `TLS`）、撤销、诊断报告、存储空间清理（`UpdateStorage`）、待安装 APK 拦截/删除与缓存都按边界值、空值和竞争重新检查。纯白/黑单色背景、鲜明的水晶玻璃、8·16·24dp 间距、48dp 触控、圆形 `ⓘ` 图标、日期·时间·数字直接编辑与错误拦截保持不变。无新权限（仍为 2 个）、仍为仅 v3 签名，六个语言的 README 与发行说明已更新为 v1.0.0。
 
 **v0.6.11 新功能**：待安装 APK 的信息变成**短短一行**，在 360dp·1.15× 字体下也不会折行 — 卡片显示 `APK: v0.6.11 · 代码 71 · SDK 28`（`pendingMetaInfoLine`，470dp → 卡片内 296dp 预算的 279dp），容量仍保留在发行的 `APK 大小` 行、[删除文件] 确认与下载详情中。**存储空间整理提示**（`UpdateStorage`）— 用十进 `KB`/`MB` 一行显示 `cache/updates` 里的已下载更新文件与旧 `.idsig`/`.part` 残留（`存储空间整理 · 已下载更新文件 10.00 MB · 旧 .idsig/.part 2 个 3.15 KB`），仅在存在残留时显示 **[清理旧文件]** 一键按钮（待安装 APK 的伴随文件、6 小时内的 `.part`、真实目录保持不动，符号链接只删除链接本身，NOFOLLOW）。被阻止的待安装 APK **在更新弹窗中获得 [删除文件] 快捷按钮**，关闭弹窗并打开与卡片相同的确认（文件名·十进大小·SHA-256 前段）。**[记录摘要] 快捷按钮分配**改为：只剩 1 个名额时更近的失败方优先，2 个以上时确认 → 下载 → 确认 … 交替（`summaryFilterShortcuts`）；**失败分类行**只写有 1 条以上记录的分类（`summaryCategoryLine`，0 条隐藏 — [共享诊断] 的含 0 行保持不变）。下载记录卡片也显示**按结果计数一行**（`countsLine` — `成功 1 · 取消 1 · 失败 1 · HTTP 5xx ×1`）。审计修正 — 对无法安装的待安装 APK，`需要安装权限 / [打开设置]` 提示会先出现，现已改为阻止状态优先。无新权限（仍为 2 个）、纯色 `#FFFFFF`/`#000000` 背景、清晰水晶玻璃底栏与 v3 专用签名不变。
 
@@ -72,8 +74,8 @@
 
 <div align="left">
 
-- Releases：<https://github.com/WaraGe/PayCal/releases/latest> — `PayCal-0.6.11.apk` 与 `PayCal-0.6.11.apk.sha256`
-- 发行说明：[docs/releases/v0.6.11.md](docs/releases/v0.6.11.md)
+- Releases：<https://github.com/WaraGe/PayCal/releases/latest> — `PayCal-1.0.0.apk` 与 `PayCal-1.0.0.apk.sha256`
+- 发行说明：[docs/releases/v1.0.0.md](docs/releases/v1.0.0.md)
 - 安装前请校验 SHA-256。签名：仅 APK Signature Scheme v3（minSdk 28）。
 
 </div>
@@ -149,7 +151,7 @@
 
 ```bash
 ./build.sh                 # → paycal-unsigned.apk（使用 ANDROID_HOME 或 /workspace/.cache/toolchain/sdk）
-sh tests/run-tests.sh      # 桌面 JVM 单元测试（3,599 项检查）
+sh tests/run-tests.sh      # 桌面 JVM 单元测试（3,607 项检查）
 ```
 
 </div>
@@ -163,7 +165,7 @@ set -a; . /workspace/paycal-keystore/keystore.env; set +a
 apksigner sign --ks "$PAYCAL_KEYSTORE" --ks-type JKS --ks-key-alias "$PAYCAL_KEY_ALIAS" \
   --ks-pass env:PAYCAL_STORE_PASS --key-pass env:PAYCAL_KEY_PASS \
   --v1-signing-enabled false --v2-signing-enabled false --v3-signing-enabled true \
-  --min-sdk-version 28 --out PayCal-0.6.11.apk paycal-unsigned.apk
+  --min-sdk-version 28 --out PayCal-1.0.0.apk paycal-unsigned.apk
 ```
 
 </div>

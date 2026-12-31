@@ -1,5 +1,33 @@
 # PayCal — Changelog
 
+## v1.0.0 — 2026-12-31
+
+`versionCode 72`. **최종 정식 메이저 릴리스 v1.0.0 — 새 기능 없이 전체 코드·UI·로직 마지막 꼼꼼한 버그 감사와 마감 다듬기, 6개 언어 README·문서 정리** — 핵심 급여·근무·연장(1.5배)·야간·휴일·연차수당·퇴직금 계산기, 근무지 보관/복원(`ShiftPlanner`·`PaydayCountdown`), 홈 화면 위젯(`undo` 경합), 백업/복원(`BackupValidator`·`RestoreDelta`), 업데이트·다운로드·설치·저장 공간 정리(`UpdateStorage`)·기록 10건·필터 칩(`TLS` 포함)·`[되돌리기]`·진단 보고서·대기 APK 차단/삭제·캐시 무효화를 경계값·NULL·경합·누수 관점에서 다시 점검했습니다. 이번 감사에서는 두 가지 실제 버그를 찾아 고쳤고, UI 규칙(순수 화이트/블랙 단색 배경·선명한 반투명 크리스탈 유리·8·16·24dp 여백·48dp 터치·8dp 간격·둥근 `ⓘ` 정보 아이콘 + 아코디언 헤더 전체 탭·날짜·시간·숫자 직접 편집·오류 차단·360dp 잘림)은 그대로 유지됩니다. 새 권한 0개(권한 2개 유지)·단색 배경·v3 전용 서명 그대로이며, 버전·문서·README 6개 언어를 `v1.0.0`으로 맞췄습니다.
+
+### 1. 발견·수정한 실제 버그
+
+1. **금액 입력칸(`MoneyInput.state`)이 `"+0"`·`"+000"`을 유효한 0원으로 받던 문제**: 숫자 입력칸(`NumberInput.parse`)은 v0.4.8부터 `"-0"`·`"+0"`을 모두 정수가 아닌 `INVALID`로 거부했는데, 금액 칸의 `rejectSignedZero`는 `-` 부호만 보고 있어 `+0`이 0원 이상 칸(월급·식대·입금액 등)에서 유효한 금액으로 통과했고 `[저장]`까지 진행될 수 있었습니다 → 부호(`+`/`-`)가 붙은 0은 모두 `STATE_INVALID` + 인라인 오류(`금액 값은 숫자로 입력해 주세요`)로 거부합니다. `"+5"`·`"0"`·`"000"`은 그대로 유효하고 `MoneyInput.step("+0", +1만)`은 0원에서 출발합니다. 테스트: `v100Audit`.
+2. **`PayCalculator`가 직접 받은 월 기본급(`Workplace.baseSalary`)을 저장 한도로 자르지 않던 문제**: `PayStore.decode`·`BackupValidator`·근무지 입력 폼은 월 기본급을 `MAX_BASE_SALARY`(10억 원)로 자르지만, 계산기는 `fixedAllowance`·`fixedMealNonTax`만 자르고 `baseSalary`는 그대로 더해, `baseSalary = Long.MAX_VALUE` + 고정수당 1억에서 합이 long을 넘어 **세전·실수령이 0원으로 떨어졌습니다**(`effectiveHourlyWage`의 환산 시급도 같은 이유로 0) → `clampedBaseSalary(w)`(0~`MAX_BASE_SALARY`)로 자른 뒤 기본급·환산 시급에 쓰고, `t.basePay`도 `t.baseSalary`를 씁니다. 정상 범위(예: 기본급 300만 + 고정수당 20만 = 320만)와 시급제 계산·공제는 그대로입니다. 테스트: `v100Audit`.
+
+### 2. 마지막 버그 감사 점검 범위 (변경 없음 확인)
+
+- **급여·근무 계산**: `PayCalculator`(기본급·연장 1.5배·야간·휴일 법정/추가수당형·특근·주휴수당·월급제 고정 시간 창 `RegularHours`·추가 지급/차감·비과세 식대 20만)·`PayCycle`(정산 기간·온전한 월~일 주차)·`PayPeriod`(전월 16일~당월 15일)·`Holiday`(2026·2027 공휴일·대체공휴일, 2027 설날 2/7·추석 9/15 재확인)·`Severance`(재직일수·최근 3개월·상여금·연차수당 3/12·퇴직소득세 8단계)·`NetTarget`·`GoalProgress`·`MonthCompare`·`WeeklyLimit`.
+- **근무지·기록**: `ShiftPlanner`(보관 근무지 대체 거부·중복 방지·「월~금」 복사)·`PaydayCountdown`(보관 근무지 제외·짧은 달 말일 보정)·`HomeCalendar`·`PayWidget`·`PayCalWidget`·`WidgetActionReceiver`(위젯 5초 되돌리기 경합·`pending_undo` 합치기·dirty 표시)·`BackupValidator`·`RestoreDelta`·`RestoreDelta` 지문 비교.
+- **업데이트·다운로드**: `UpdateHistory`·`DownloadHistory` 최근 10건 창·분류 6/7키(`TLS` 포함)·`[기록 요약]` 배분(`summaryFilterShortcuts`)·`summaryCategoryLine`·`countsLine`·`[되돌리기]` 보관/재생성(`undoDialogKind`)·진단 보고서 토큰 마스킹·`UpdateStorage`(NOFOLLOW·6시간 `.part` 보호·디렉터리 안전)·`InstallCheck`/`InstallArchiveCache`·대기 APK 차단(`pendingInstallBlock`)·삭제 확인 창·캐시 비우기(`pendingShaCache`·`pendingSignerCache`·`pendingMetaCache`·`pendingInstallCache`).
+- **입력 검증**: `NumberInput`·`MoneyInput`·`DateTimeInput`(13월·32일·평년 2/29·24시·25시·60분 차단) — 위 1번 외 이상 없음.
+- **UI 규칙**: 순수 `#FFFFFF`/`#000000` 캔버스(그라데이션 0%·오브 없음), 서리 블러 없는 선명한 반투명 크리스탈 유리 탭 바, 8·16·24dp 여백·48×48dp 터치·인접 버튼 8dp, 둥근 `ⓘ` 정보 아이콘(열면 `×`), 아코디언 헤더 전체 탭, 십진 `KB`/`MB`/`GB`/`TB` 표기만.
+
+### 3. 문서·README 6개 언어
+
+- `README.md`·`README.en.md`·`README.zh-CN.md`·`README.zh-TW.md`·`README.ja.md`·`README.th.md` — 현재 버전 `v1.0.0`(`versionCode 72`), **v1.0.0 최종 안정화** 안내 문단, 릴리스 링크 `PayCal-1.0.0.apk`·`docs/releases/v1.0.0.md`, 테스트 검사 수, 서명 명령 예시의 파일 이름을 갱신하고 `한국어 | English | 简体中文 | 繁體中文 | 日本語 | ไทย` 전환 링크를 유지했습니다.
+- `docs/releases/v1.0.0.md`(이 릴리스 노트)·`docs/SOURCES.md` 69절.
+
+### 4. 저장·검증
+
+- JVM 테스트: 기존 3,599 유지 + `v100Audit` 회귀 — **3,607/3,607 PASS**.
+- 매니페스트 `versionCode 72` / `versionName 1.0.0`, `AppUpdater.USER_AGENT` `PayCal/1.0.0`, `AppFacts.FEATURE_SUMMARY`, `docs/SOURCES.md` 69절, 6개 언어 README v1.0.0, `docs/releases/v1.0.0.md`.
+- 릴리스 자산 `PayCal-1.0.0.apk` · SHA-256 · 서명 v3 전용·권한 2개 — GitHub Releases `Latest` 실측은 `docs/releases/v1.0.0.md`에 기록합니다.
+
 ## v0.6.11 — 2026-12-30
 
 `versionCode 71`. **대기 APK 정보 한 줄 정리(`pendingMetaInfoLine` — 360dp·1.15× 폭 예산 279dp) + 저장 공간 정리 안내(`UpdateStorage` — 오래된 `.idsig`/`.part` 십진 `KB`/`MB`·NOFOLLOW 원탭 정리) + 차단된 대기 APK 업데이트 팝업 `[파일 지우기]` 바로가기(확인 창 연결) + `[기록 요약]` 바로가기 최근 실패 우선·교대 배분(`summaryFilterShortcuts`)·실패 분류 줄 0건 숨김(`summaryCategoryLine`) + 다운로드 결과별 건수 한 줄(`countsLine`) 카드 반영 + 감사 수정(설치할 수 없는 대기 APK에서 설치 권한 callout이 먼저 보이던 순서)** — 카드 대기 줄이 `대기 APK: v0.6.11 · 코드 71 · SDK 28` 한 줄(470dp → 279dp)로 짧아지고 용량은 릴리스 `APK 크기` 줄·`[파일 지우기]` 확인 창·다운로드 상세에 그대로 남습니다. `cache/updates`의 받아 둔 업데이트 파일과 오래된 `.idsig`/`.part` 잔존은 `저장 공간 정리 · 받아 둔 업데이트 파일 10.00 MB · 오래된 .idsig/.part 2건 3.15 KB` 한 줄로 보이고, 잔존이 있을 때만 `[오래된 파일 정리]` 원탭 버튼(대기 동반 파일·6시간 안의 `.part`·실제 디렉터리 보호·링크만 NOFOLLOW 삭제)이 붙습니다. 차단된 대기 APK는 업데이트 팝업에서 `[파일 지우기]`로 카드와 같은 확인 창을 거쳐 정리하고, `[기록 요약]` 바로가기는 1칸이면 더 최근 실패 쪽·2칸 이상이면 확인 → 다운로드 교대로 배분되며 실패 분류 줄은 1건 이상인 분류만 적습니다. 새 권한 0개(권한 2개 유지)·단색 배경·v3 전용 서명 그대로입니다.

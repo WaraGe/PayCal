@@ -392,8 +392,19 @@ public final class PayCalculator {
   public static long effectiveHourlyWage(Workplace w) {
     if (w == null) return 0;
     long wage = Math.max(0, w.hourlyWage);
-    if (w.isSalaried() && wage <= 0) return PayRules.salaryHourlyRate(w.baseSalary, w.fixedAllowance);
+    // v1.0.0 감사: 저장·복원·입력 폼과 같은 상한으로 먼저 자른다 — 직접 만든 Workplace의
+    // baseSalary·fixedAllowance가 상한을 넘으면 합이 long을 넘어 환산 시급이 0으로 떨어졌다.
+    if (w.isSalaried() && wage <= 0) {
+      return PayRules.salaryHourlyRate(clampedBaseSalary(w),
+          Math.max(0L, Math.min(PayStore.MAX_FIXED_ALLOWANCE, w.fixedAllowance)));
+    }
     return wage;
+  }
+
+  /** v1.0.0 감사: 월 기본급을 저장 한도(PayStore.MAX_BASE_SALARY, 10억 원)로 자른다. */
+  static long clampedBaseSalary(Workplace w) {
+    if (w == null) return 0L;
+    return Math.max(0L, Math.min(PayStore.MAX_BASE_SALARY, w.baseSalary));
   }
 
   // ---------------------------------------------------------------- main entry
@@ -751,7 +762,10 @@ public final class PayCalculator {
       // v0.2.3: 정규직(월급제) — payType이 월급제(또는 예전 데이터처럼 payType이 없고 baseSalary > 0)면 시급제 계산식은 그대로 두고 월급제로 계산한다.
       t.salaryMode = salaried;
       t.payType = w.effectivePayType();
-      t.baseSalary = salaried ? w.baseSalary : 0;
+      // v1.0.0 감사: 월 기본급을 저장 한도로 자른다 — 아래 fixedAllowance·fixedMealNonTax와 같은 방어다.
+      // (예전에는 직접 만든 Workplace의 baseSalary=Long.MAX_VALUE + 고정수당에서 합이 long을 넘어
+      // 세전·실수령이 0원으로 떨어졌다.) PayStore.decode·BackupValidator·입력 폼도 같은 한도를 쓴다.
+      t.baseSalary = salaried ? clampedBaseSalary(w) : 0;
       t.monthlyOffDays = salaried ? PayRules.normalizeOffDays(w.monthlyOffDays) : 0;
       // v0.2.4: 월 고정 과세 수당·월 고정 식대(월 200,000원까지 비과세, 초과분은 과세).
       // v0.3.0: 저장 한도(PayStore.MAX_FIXED_ALLOWANCE = 1억 원)로 바로 잘라 극단값(Long.MAX_VALUE)이
@@ -761,7 +775,7 @@ public final class PayCalculator {
       t.fixedMealNonTaxFree = PayRules.mealNonTaxFree(t.fixedMealNonTax);
       t.fixedMealTaxable = PayRules.mealTaxableExcess(t.fixedMealNonTax);
       if (salaried) t.hourlyWage = wage;
-      t.basePay = salaried ? w.baseSalary : Math.round(t.minutes * (double) wage / 60.0);
+      t.basePay = salaried ? t.baseSalary : Math.round(t.minutes * (double) wage / 60.0);
       // v0.2.4: 시급제 유급 휴가(연차 8h·반차 4h)는 유급 시간 × 시급. 월급제는 기본급에 포함.
       t.paidLeavePay = salaried ? 0L : Math.round(t.paidLeaveMinutes * (double) wage / 60.0);
       t.overtimeExtra = regMode
