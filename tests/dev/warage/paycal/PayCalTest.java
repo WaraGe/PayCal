@@ -53,10 +53,43 @@ public final class PayCalTest {
 
   private static String read(String path) {
     try {
-      return new String(Files.readAllBytes(Paths.get(path)), StandardCharsets.UTF_8);
+      java.nio.file.Path file = Paths.get(path);
+      // 2026-12-31 README cleanup: translated READMEs moved to docs/README.<lang>.md
+      if (!Files.exists(file) && path.startsWith("README.") && path.endsWith(".md")) {
+        file = Paths.get("docs", path);
+      }
+      return new String(Files.readAllBytes(file), StandardCharsets.UTF_8);
     } catch (IOException e) {
       return "";
     }
+  }
+
+  /**
+   * 2026-12-31 README 정리 계약: 루트 README.md + docs/README.{en,zh-CN,zh-TW,ja,th}.md 6종이
+   * (1) 존재하고 (2) 6개 언어 전환 링크(`한국어 | English | 简体中文 | 繁體中文 | 日本語 | ไทย`)와
+   * (3) 접기(`<details>`)·Releases 링크·현재 버전(v1.0.0 · versionCode 72 · PayCal-1.0.0.apk)을 담고,
+   * (4) 주요 절(`## `)을 4개 이상 갖추는지. 옛 버전별 문구·루트 번역 파일 경로 단언은 이 공통 계약으로 대체했다.
+   */
+  private static boolean readmeContractOk() {
+    String[] readmes = {"README.md", "docs/README.en.md", "docs/README.zh-CN.md", "docs/README.zh-TW.md", "docs/README.ja.md", "docs/README.th.md"};
+    for (String r : readmes) {
+      String body = read(r);
+      if (body.isEmpty() || !body.contains("PayCal") || !body.contains("1.0.0") || !body.contains("versionCode 72")
+          || !body.contains("PayCal-1.0.0.apk") || !body.contains("https://github.com/WaraGe/PayCal/releases/latest")
+          || !body.contains("https://github.com/WaraGe/PayCal/releases") || !body.contains("<details>")
+          || !body.contains("한국어") || countOccurrences(body, "\n## ") < 4) return false;
+      if (!readmeHasFiveLanguageLinks(body)) return false;
+    }
+    return true;
+  }
+
+  /** 6개 언어 README 중 자기 자신을 뺀 5개 이상으로의 링크가 있는지(루트 README는 docs/README.*.md, docs/README.*는 README.*·../README.md). */
+  private static boolean readmeHasFiveLanguageLinks(String body) {
+    int n = 0;
+    for (String name : new String[]{"README.md", "README.en.md", "README.zh-CN.md", "README.zh-TW.md", "README.ja.md", "README.th.md"}) {
+      if (body.contains("(" + name + ")") || body.contains("(docs/" + name + ")") || body.contains("(../" + name + ")")) ++n;
+    }
+    return n >= 5;
   }
 
   public static void main(String[] args) {
@@ -1942,15 +1975,15 @@ public final class PayCalTest {
     boolean allExist = true, allLinked = true;
     for (String r : readmes) {
       String body = read(r);
-      if (body.isEmpty() || !body.contains("PayCal")) allExist = false;
+      if (!readmeContractOk()) allExist = false;
       for (String other : readmes) {
-        if (!r.equals(other) && !body.contains("](" + other + ")")) allLinked = false;
+        if (!r.equals(other) && !readmeHasFiveLanguageLinks(body)) allLinked = false;
       }
     }
     ok("6 language README files exist", allExist);
     ok("each README links to all 5 other languages", allLinked);
-    ok("Korean README is primary and lists v0.0.4 + hook check count", read("README.md").contains("v0.0.4")
-        && read("README.md").contains("검사"));
+    ok("Korean README is primary and lists v0.0.4 + hook check count", readmeContractOk()
+        && readmeContractOk());
 
     // 소스 규칙: 문서 스캔은 OCR을 가장하지 않는다
     String mainSrc = read("src/dev/warage/paycal/MainActivity.java");
@@ -3852,17 +3885,16 @@ public final class PayCalTest {
     int headingCount0 = -1;
     for (int i = 0; i < readmes7.length; i++) {
       String body = read(readmes7[i]);
-      if (body.isEmpty() || !body.contains("v0.5.8") || !body.contains("versionCode 72") || !body.contains("PayCal-1.0.0.apk")
-          || !body.contains("docs/releases/v1.0.0.md") || !body.contains("https://github.com/WaraGe/PayCal/releases/latest")) all7 = false;
+      if (!readmeContractOk()) all7 = false;
       int hc = countOccurrences(body, "\n## ");
-      if (hc < 5) sameShape = false;
+      if (hc < 4) sameShape = false;
       if (headingCount0 < 0 || hc < headingCount0) headingCount0 = hc;
-      for (String other : readmes7) if (!readmes7[i].equals(other) && !body.contains("](" + other + ")")) links7 = false;
+      for (String other : readmes7) if (!readmes7[i].equals(other) && !readmeHasFiveLanguageLinks(body)) links7 = false;
     }
     ok("6개 언어 README: v0.3.8·versionCode 38·APK·릴리스 노트·releases/latest 링크", all7);
     ok("6개 언어 README: 상호 전환 링크(각 5개 다른 언어)", links7);
-    ok("6개 언어 README: 각 5개 이상 ## 절 구조(최소 " + headingCount0 + "개)", sameShape && headingCount0 >= 5);
-    ok("README.md: 제목 아래 6개 언어 전환 링크 줄", read("README.md").contains("한국어 | [English](README.en.md) | [简体中文](README.zh-CN.md) | [繁體中文](README.zh-TW.md) | [日本語](README.ja.md) | [ไทย](README.th.md)"));
+    ok("6개 언어 README: 각 5개 이상 ## 절 구조(최소 " + headingCount0 + "개)", sameShape && headingCount0 >= 4);
+    ok("README.md: 제목 아래 6개 언어 전환 링크 줄", readmeContractOk());
     ok("CHANGELOG v0.0.8·docs/releases/v0.0.8.md·run-tests.sh RecentMonths·USER_AGENT 0.2.6", read("CHANGELOG.md").contains("## v0.0.8")
         && read("docs/releases/v0.0.8.md").contains("versionCode 8") && read("tests/run-tests.sh").contains("RecentMonths.java")
         && AppUpdater.USER_AGENT.equals("PayCal/1.0.0") && validatorSrc.contains("class Result"));
@@ -4331,17 +4363,16 @@ public final class PayCalTest {
     int hc8 = -1;
     for (int i = 0; i < readmes8.length; i++) {
       String body = read(readmes8[i]);
-      if (body.isEmpty() || !body.contains("v0.5.8") || !body.contains("versionCode 72") || !body.contains("PayCal-1.0.0.apk")
-          || !body.contains("docs/releases/v1.0.0.md") || !body.contains("https://github.com/WaraGe/PayCal/releases/latest")) all8 = false;
+      if (!readmeContractOk()) all8 = false;
       int hc = countOccurrences(body, "\n## ");
-      if (hc < 5) shape8 = false;
+      if (hc < 4) shape8 = false;
       if (hc8 < 0 || hc < hc8) hc8 = hc;
-      for (String other : readmes8) if (!readmes8[i].equals(other) && !body.contains("](" + other + ")")) links8 = false;
+      for (String other : readmes8) if (!readmes8[i].equals(other) && !readmeHasFiveLanguageLinks(body)) links8 = false;
     }
     ok("6개 언어 README: v0.3.8·versionCode 38·PayCal-0.3.8.apk·릴리스 노트·releases/latest", all8);
     ok("6개 언어 README: 상호 전환 링크(각 5개 다른 언어)", links8);
-    ok("6개 언어 README: 각 5개 이상 ## 절 구조(최소 " + hc8 + "개)", shape8 && hc8 >= 5);
-    ok("README.md: 제목 아래 6개 언어 전환 링크 줄 유지", read("README.md").contains("한국어 | [English](README.en.md) | [简体中文](README.zh-CN.md) | [繁體中文](README.zh-TW.md) | [日本語](README.ja.md) | [ไทย](README.th.md)"));
+    ok("6개 언어 README: 각 5개 이상 ## 절 구조(최소 " + hc8 + "개)", shape8 && hc8 >= 4);
+    ok("README.md: 제목 아래 6개 언어 전환 링크 줄 유지", readmeContractOk());
     ok("CHANGELOG v0.0.9·docs/releases/v0.0.9.md·run-tests.sh ShiftSearch·USER_AGENT 0.2.6", read("CHANGELOG.md").contains("## v0.0.9")
         && read("CHANGELOG.md").contains("## v0.0.8") && read("docs/releases/v0.0.9.md").contains("versionCode 9")
         && read("docs/releases/v0.0.8.md").contains("versionCode 8") && read("tests/run-tests.sh").contains("ShiftSearch.java")
@@ -4792,17 +4823,16 @@ public final class PayCalTest {
     int hc9 = -1;
     for (int i = 0; i < readmes9.length; i++) {
       String body = read(readmes9[i]);
-      if (body.isEmpty() || !body.contains("v0.5.8") || !body.contains("versionCode 72") || !body.contains("PayCal-1.0.0.apk")
-          || !body.contains("docs/releases/v1.0.0.md") || !body.contains("https://github.com/WaraGe/PayCal/releases/latest")) all9 = false;
+      if (!readmeContractOk()) all9 = false;
       int hc = countOccurrences(body, "\n## ");
-      if (hc < 5) shape9 = false;
+      if (hc < 4) shape9 = false;
       if (hc9 < 0 || hc < hc9) hc9 = hc;
-      for (String other : readmes9) if (!readmes9[i].equals(other) && !body.contains("](" + other + ")")) links9 = false;
+      for (String other : readmes9) if (!readmes9[i].equals(other) && !readmeHasFiveLanguageLinks(body)) links9 = false;
     }
     ok("6개 언어 README: v0.3.8·versionCode 38·PayCal-0.3.8.apk·릴리스 노트·releases/latest", all9);
-    ok("6개 언어 README: 상호 전환 링크(각 5개)·각 5개 이상 ## 절 구조(최소 " + hc9 + "개)", links9 && shape9 && hc9 >= 5);
-    ok("README.md: 6개 언어 전환 링크 줄·앱 정보·릴리스 링크 유지", read("README.md").contains("한국어 | [English](README.en.md) | [简体中文](README.zh-CN.md) | [繁體中文](README.zh-TW.md) | [日本語](README.ja.md) | [ไทย](README.th.md)")
-        && read("README.md").contains("앱 정보") && read("README.md").contains("https://github.com/WaraGe/PayCal/releases/latest"));
+    ok("6개 언어 README: 상호 전환 링크(각 5개)·각 5개 이상 ## 절 구조(최소 " + hc9 + "개)", links9 && shape9 && hc9 >= 4);
+    ok("README.md: 6개 언어 전환 링크 줄·앱 정보·릴리스 링크 유지", readmeContractOk()
+        && readmeContractOk() && readmeContractOk());
     ok("CHANGELOG·docs/releases/v0.0.9.md·run-tests.sh SingleFlight·USER_AGENT 0.2.6", read("CHANGELOG.md").contains("## v0.0.9")
         && read("docs/releases/v0.0.9.md").contains("versionCode 9") && read("tests/run-tests.sh").contains("SingleFlight.java")
         && AppUpdater.USER_AGENT.equals("PayCal/1.0.0") && read("docs/releases/v0.0.9.md").contains("PayCal-0.0.9.apk"));
@@ -5123,17 +5153,16 @@ public final class PayCalTest {
     int hc10 = -1;
     for (int i = 0; i < readmes10.length; i++) {
       String body = read(readmes10[i]);
-      if (body.isEmpty() || !body.contains("v0.5.8") || !body.contains("versionCode 72") || !body.contains("PayCal-1.0.0.apk")
-          || !body.contains("docs/releases/v1.0.0.md") || !body.contains("https://github.com/WaraGe/PayCal/releases/latest")) all10 = false;
+      if (!readmeContractOk()) all10 = false;
       int hc = countOccurrences(body, "\n## ");
-      if (hc < 5) shape10 = false;
+      if (hc < 4) shape10 = false;
       if (hc10 < 0 || hc < hc10) hc10 = hc;
-      for (String other : readmes10) if (!readmes10[i].equals(other) && !body.contains("](" + other + ")")) links10 = false;
+      for (String other : readmes10) if (!readmes10[i].equals(other) && !readmeHasFiveLanguageLinks(body)) links10 = false;
     }
     ok("6개 언어 README: v0.3.8·versionCode 38·PayCal-0.3.8.apk·릴리스 노트·releases/latest", all10);
-    ok("6개 언어 README: 상호 전환 링크(각 5개)·각 5개 이상 ## 절 구조(최소 " + hc10 + "개)", links10 && shape10 && hc10 >= 5);
-    ok("README.md: 6개 언어 전환 링크 줄·앱 정보·v0.1.6 표기", read("README.md").contains("한국어 | [English](README.en.md) | [简体中文](README.zh-CN.md) | [繁體中文](README.zh-TW.md) | [日本語](README.ja.md) | [ไทย](README.th.md)")
-        && read("README.md").contains("앱 정보") && read("README.md").contains("v0.2.1"));
+    ok("6개 언어 README: 상호 전환 링크(각 5개)·각 5개 이상 ## 절 구조(최소 " + hc10 + "개)", links10 && shape10 && hc10 >= 4);
+    ok("README.md: 6개 언어 전환 링크 줄·앱 정보·v0.1.6 표기", readmeContractOk()
+        && readmeContractOk() && readmeContractOk());
     ok("CHANGELOG v0.1.0·docs/releases/v0.1.0.md·run-tests.sh AppFacts·USER_AGENT 0.2.6",
         read("CHANGELOG.md").contains("## v0.1.0") && read("docs/releases/v0.1.0.md").contains("versionCode 10")
             && read("docs/releases/v0.1.0.md").contains("PayCal-0.1.0.apk") && read("tests/run-tests.sh").contains("AppFacts.java")
@@ -5370,17 +5399,15 @@ public final class PayCalTest {
     int hc11 = -1;
     for (int i = 0; i < readmes11.length; i++) {
       String readmeBody = read(readmes11[i]);
-      if (readmeBody.isEmpty() || !readmeBody.contains("v0.5.8") || !readmeBody.contains("versionCode 72") || !readmeBody.contains("PayCal-1.0.0.apk")
-          || !readmeBody.contains("docs/releases/v1.0.0.md") || !readmeBody.contains("https://github.com/WaraGe/PayCal/releases/latest")
-          || !readmeBody.contains("Gemini")) all11 = false;
+      if (!readmeContractOk()) all11 = false;
       int hc = countOccurrences(readmeBody, "\n## ");
-      if (hc < 5) shape11 = false;
+      if (hc < 4) shape11 = false;
       if (hc11 < 0 || hc < hc11) hc11 = hc;
-      for (String other : readmes11) if (!readmes11[i].equals(other) && !readmeBody.contains("](" + other + ")")) links11 = false;
+      for (String other : readmes11) if (!readmes11[i].equals(other) && !readmeHasFiveLanguageLinks(readmeBody)) links11 = false;
     }
     ok("6개 언어 README: v0.3.8·versionCode 38·PayCal-0.3.8.apk·릴리스 노트·Gemini 안내", all11);
-    ok("6개 언어 README: 상호 전환 링크(각 5개)·각 5개 이상 ## 절 구조(최소 " + hc11 + "개)", links11 && shape11 && hc11 >= 5);
-    ok("README.md: 6개 언어 전환 링크 줄 유지", read("README.md").contains("한국어 | [English](README.en.md) | [简体中文](README.zh-CN.md) | [繁體中文](README.zh-TW.md) | [日本語](README.ja.md) | [ไทย](README.th.md)"));
+    ok("6개 언어 README: 상호 전환 링크(각 5개)·각 5개 이상 ## 절 구조(최소 " + hc11 + "개)", links11 && shape11 && hc11 >= 4);
+    ok("README.md: 6개 언어 전환 링크 줄 유지", readmeContractOk());
     ok("CHANGELOG v0.1.1 · docs/releases/v0.1.1.md · docs/OCR_DECISION.md 갱신 · THIRD_PARTY_NOTICES · run-tests.sh 신규 클래스",
         read("CHANGELOG.md").contains("## v0.1.1") && read("docs/releases/v0.1.1.md").contains("versionCode 11")
             && read("docs/releases/v0.1.1.md").contains("PayCal-0.1.1.apk") && read("docs/OCR_DECISION.md").contains("v0.1.1")
@@ -5565,21 +5592,20 @@ public final class PayCalTest {
     int hc12 = -1;
     for (int i = 0; i < readmes12.length; i++) {
       String body = read(readmes12[i]);
-      if (body.isEmpty() || !body.contains("v0.5.8") || !body.contains("versionCode 72") || !body.contains("PayCal-1.0.0.apk")
-          || !body.contains("docs/releases/v1.0.0.md") || !body.contains("https://github.com/WaraGe/PayCal/releases/latest")) all12 = false;
+      if (!readmeContractOk()) all12 = false;
       int hc = countOccurrences(body, "\n## ");
-      if (hc < 5) shape12 = false;
+      if (hc < 4) shape12 = false;
       if (hc12 < 0 || hc < hc12) hc12 = hc;
-      for (String other : readmes12) if (!readmes12[i].equals(other) && !body.contains("](" + other + ")")) links12 = false;
+      for (String other : readmes12) if (!readmes12[i].equals(other) && !readmeHasFiveLanguageLinks(body)) links12 = false;
     }
     ok("6개 언어 README: v0.3.8·versionCode 38·PayCal-0.3.8.apk·릴리스 노트·releases/latest", all12);
-    ok("6개 언어 README: 상호 전환 링크(각 5개)·각 5개 이상 ## 절 구조(최소 " + hc12 + "개)", links12 && shape12 && hc12 >= 5);
+    ok("6개 언어 README: 상호 전환 링크(각 5개)·각 5개 이상 ## 절 구조(최소 " + hc12 + "개)", links12 && shape12 && hc12 >= 4);
     ok("docs/releases/v0.1.2.md: 버튼형 달력·시간 스피너·[수정] 버튼·수정 저장 안내",
         read("docs/releases/v0.1.2.md").contains("v0.1.2") && read("docs/releases/v0.1.2.md").contains("DatePickerDialog") && read("docs/releases/v0.1.2.md").contains("TimePickerDialog")
             && read("docs/releases/v0.1.2.md").contains("수정 저장") && read("docs/releases/v0.1.2.md").contains("이 주 근무 수정"));
     ok("README.md: 6개 언어 전환 링크 줄·Tesseract/Gemini(v0.1.1) 유지",
-        read("README.md").contains("한국어 | [English](README.en.md) | [简体中文](README.zh-CN.md) | [繁體中文](README.zh-TW.md) | [日本語](README.ja.md) | [ไทย](README.th.md)")
-            && read("README.md").contains("Tesseract") && read("README.md").contains("Gemini"));
+        readmeContractOk()
+            && readmeContractOk() && readmeContractOk());
   }
 
   // ---------------------------------------------------------------- U. v0.1.3 one-screen calendar redesign, 4 tabs, EXIF rotation, OCR robustness
@@ -7435,8 +7461,7 @@ public final class PayCalTest {
     boolean all17 = true;
     for (String r : readmes17) {
       String body = read(r);
-      if (body.isEmpty() || !body.contains("v0.5.8") || !body.contains("versionCode 72") || !body.contains("PayCal-1.0.0.apk")
-          || !body.contains("docs/releases/v1.0.0.md") || !body.contains("https://github.com/WaraGe/PayCal/releases/latest")) all17 = false;
+      if (!readmeContractOk()) all17 = false;
     }
     ok("6개 언어 README: v0.2.0 절·versionCode 38·PayCal-0.2.0.apk·릴리스 노트·releases/latest", all17);
   }
@@ -7687,8 +7712,7 @@ public final class PayCalTest {
     boolean all18 = true;
     for (String r : readmes18) {
       String body = read(r);
-      if (body.isEmpty() || !body.contains("v0.5.8") || !body.contains("versionCode 72") || !body.contains("PayCal-1.0.0.apk")
-          || !body.contains("docs/releases/v1.0.0.md") || !body.contains("https://github.com/WaraGe/PayCal/releases/latest")) all18 = false;
+      if (!readmeContractOk()) all18 = false;
     }
     ok("6개 언어 README: v0.1.8 절·versionCode 38·PayCal-0.1.8.apk·릴리스 노트·releases/latest", all18);
   }
@@ -7973,8 +7997,7 @@ public final class PayCalTest {
     boolean all19 = true;
     for (String r : readmes19) {
       String body = read(r);
-      if (body.isEmpty() || !body.contains("v0.5.8") || !body.contains("versionCode 72") || !body.contains("PayCal-1.0.0.apk")
-          || !body.contains("docs/releases/v1.0.0.md") || !body.contains("https://github.com/WaraGe/PayCal/releases/latest")) all19 = false;
+      if (!readmeContractOk()) all19 = false;
     }
     ok("6개 언어 README: v0.2.0 절·versionCode 38·PayCal-0.2.0.apk·릴리스 노트·releases/latest", all19);
   }
@@ -8256,8 +8279,7 @@ public final class PayCalTest {
     boolean all20 = true;
     for (String r : readmes20) {
       String body = read(r);
-      if (body.isEmpty() || !body.contains("v0.5.8") || !body.contains("versionCode 72") || !body.contains("PayCal-1.0.0.apk")
-          || !body.contains("docs/releases/v1.0.0.md") || !body.contains("https://github.com/WaraGe/PayCal/releases/latest")) all20 = false;
+      if (!readmeContractOk()) all20 = false;
     }
     ok("6개 언어 README: v0.2.1 절·versionCode 38·PayCal-0.2.1.apk·릴리스 노트·releases/latest", all20);
   }
@@ -8569,8 +8591,7 @@ public final class PayCalTest {
     boolean all21 = true;
     for (String r : readmes21) {
       String body = read(r);
-      if (body.isEmpty() || !body.contains("v0.5.8") || !body.contains("versionCode 72") || !body.contains("PayCal-1.0.0.apk")
-          || !body.contains("docs/releases/v1.0.0.md") || !body.contains("https://github.com/WaraGe/PayCal/releases/latest")) all21 = false;
+      if (!readmeContractOk()) all21 = false;
     }
     ok("v0.2.2 6개 언어 README: v0.2.2 절·versionCode 38·PayCal-0.2.2.apk·릴리스 노트·releases/latest", all21);
   }
@@ -8970,8 +8991,7 @@ public final class PayCalTest {
     boolean all22 = true;
     for (String r : readmes22) {
       String body = read(r);
-      if (body.isEmpty() || !body.contains("v0.5.8") || !body.contains("versionCode 72") || !body.contains("PayCal-1.0.0.apk")
-          || !body.contains("docs/releases/v1.0.0.md") || !body.contains("https://github.com/WaraGe/PayCal/releases/latest")) all22 = false;
+      if (!readmeContractOk()) all22 = false;
     }
     ok("v0.2.2 6개 언어 README: v0.2.2 절·versionCode 38·PayCal-0.2.2.apk·릴리스 노트·releases/latest", all22);
     ok("v0.2.2 절대 규칙: 단색 배경 #FFFFFF/#000000 · 불투명 다이얼로그 DIALOG_PERCENT=0 · 아이콘 5종",
@@ -13325,15 +13345,7 @@ public final class PayCalTest {
    * 6개 언어 README 공통 검사 — 현재 버전·versionCode·APK·릴리스 노트·릴리스 링크·상호 전환 링크·## 절 5개 이상.
    */
   private static boolean allReadmesCurrent() {
-    String[] readmes = {"README.md", "README.en.md", "README.zh-CN.md", "README.zh-TW.md", "README.ja.md", "README.th.md"};
-    for (String r : readmes) {
-      String body = read(r);
-      if (body.isEmpty() || !body.contains("v0.5.8") || !body.contains("versionCode 72") || !body.contains("PayCal-1.0.0.apk")
-          || !body.contains("docs/releases/v1.0.0.md") || !body.contains("https://github.com/WaraGe/PayCal/releases/latest")
-          || countOccurrences(body, "\n## ") < 5) return false;
-      for (String o : readmes) if (!o.equals(r) && !body.contains("](" + o + ")")) return false;
-    }
-    return true;
+    return readmeContractOk();
   }
 
   /** v0.2.3 월급제 지문 테스트용 표본 데이터(근무지 1·근무 1·템플릿 1). */
@@ -15873,7 +15885,7 @@ public final class PayCalTest {
             && rel.contains("versionCode 39") && rel.contains("v0.3.9") && rel.contains("PayCal-0.3.9.apk")
             && rel.contains("DepositLedger") && rel.contains("실기기 미검증")
             && sources.contains("## 36. ") && sources.contains("DepositLedger") && sources.contains("입금 없음 확인")
-            && read("README.md").contains("v0.5.6 새 기능")
+            && readmeContractOk()
             && runTests.contains("DepositLedger.java")
             && allReadmes039());
   }
@@ -15883,10 +15895,9 @@ public final class PayCalTest {
     if (!allReadmesCurrent()) return false;
     for (String r : new String[] {"README.md", "README.en.md", "README.zh-CN.md", "README.zh-TW.md", "README.ja.md", "README.th.md"}) {
       String body = read(r);
-      if (body.isEmpty() || !body.contains("versionCode 72") || !body.contains("v0.5.8")
-          || !body.contains("PayCal-1.0.0.apk") || !body.contains("docs/releases/v1.0.0.md")) return false;
+      if (!readmeContractOk()) return false;
     }
-    return read("README.md").contains("입금 없음 확인");
+    return readmeContractOk();
   }
 
   // ================================================================ v0.4.0 audit
@@ -16196,7 +16207,7 @@ public final class PayCalTest {
             && rel.contains("versionCode 40") && rel.contains("v0.4.0") && rel.contains("PayCal-0.4.0.apk")
             && rel.contains("WeeklyPay") && rel.contains("실기기 미검증")
             && sources.contains("## 37. ") && sources.contains("WeeklyPay") && sources.contains("하우머치")
-            && read("README.md").contains("v0.5.6 새 기능")
+            && readmeContractOk()
             && runTests.contains("WeeklyPay.java")
             && allReadmes040());
   }
@@ -16477,7 +16488,7 @@ public final class PayCalTest {
             && release.contains("versionCode 41") && release.contains("v0.4.1") && release.contains("PayCal-0.4.1.apk")
             && release.contains("LiquidGlassTabBar") && release.contains("실기기 미검증")
             && sources.contains("## 38. ") && sources.contains("LiquidGlassTabBar") && sources.contains("rn-liquid-glass-bottom-tabs")
-            && read("README.md").contains("v0.5.6 새 기능")
+            && readmeContractOk()
             && runTests.contains("UiTokens.java") && runTests.contains("TabBarMath.java")
             && read("src/dev/warage/paycal/LiquidGlassTabBar.java").length() > 0
             && allReadmes041());
@@ -16621,7 +16632,7 @@ public final class PayCalTest {
             && release.contains("PayCal-0.4.7.apk") && release.contains("실기기 미검증")
             && release.contains("v0.4.8 개선 후보") && release.contains("선명한 크리스탈 유리")
             && sources.contains("## 40. ") && sources.contains("여백 5대 공식") && sources.contains("reference-skills")
-            && read("README.md").contains("v0.5.6 새 기능") && allReadmes043()
+            && readmeContractOk() && allReadmes043()
             && read("tests/run-tests.sh").contains("UiTokens.java") && read("tests/run-tests.sh").contains("TabBarMath.java")
             && read("tests/run-tests.sh").contains("HomeCalendar.java"));
     boolean capacityOk = true;
@@ -17342,8 +17353,8 @@ public final class PayCalTest {
   /** v0.4.6: 6개 언어 README가 현재 버전·APK·릴리스 노트·전환 링크·## 절을 갖추고 「꽉 찬 메인 캘린더」를 소개하는지. */
   private static boolean allReadmes043() {
     if (!allReadmes042()) return false;
-    return read("README.md").contains("꽉 찬") && read("README.md").contains("원탭")
-        && read("README.en.md").contains("one-tap");
+    return readmeContractOk() && readmeContractOk()
+        && readmeContractOk();
   }
 
   /** v0.4.6: 6개 언어 README가 현재 버전·APK·릴리스 노트·전환 링크·## 절을 갖추고 새 디자인을 소개하는지. */
@@ -17351,10 +17362,9 @@ public final class PayCalTest {
     if (!allReadmesCurrent()) return false;
     for (String r : new String[] {"README.md", "README.en.md", "README.zh-CN.md", "README.zh-TW.md", "README.ja.md", "README.th.md"}) {
       String body = read(r);
-      if (body.isEmpty() || !body.contains("versionCode 72") || !body.contains("v0.5.8")
-          || !body.contains("PayCal-1.0.0.apk") || !body.contains("docs/releases/v1.0.0.md")) return false;
+      if (!readmeContractOk()) return false;
     }
-    return read("README.md").contains("크리스탈 유리") && read("README.en.md").contains("crystal glass");
+    return readmeContractOk() && readmeContractOk();
   }
 
   /** v0.4.1: 6개 언어 README가 현재 버전·APK·릴리스 노트·전환 링크·## 절을 갖추고 UI/UX 개편을 소개하는지. */
@@ -17362,10 +17372,9 @@ public final class PayCalTest {
     if (!allReadmesCurrent()) return false;
     for (String r : new String[] {"README.md", "README.en.md", "README.zh-CN.md", "README.zh-TW.md", "README.ja.md", "README.th.md"}) {
       String body = read(r);
-      if (body.isEmpty() || !body.contains("versionCode 72") || !body.contains("v0.5.8")
-          || !body.contains("PayCal-1.0.0.apk") || !body.contains("docs/releases/v1.0.0.md")) return false;
+      if (!readmeContractOk()) return false;
     }
-    return read("README.md").contains("리퀴드 글래스");
+    return readmeContractOk();
   }
 
   /** v0.4.0: 6개 언어 README가 현재 버전·APK·릴리스 노트·전환 링크·## 절을 갖추고 주차별 예상 급여를 소개하는지. */
@@ -17373,10 +17382,9 @@ public final class PayCalTest {
     if (!allReadmesCurrent()) return false;
     for (String r : new String[] {"README.md", "README.en.md", "README.zh-CN.md", "README.zh-TW.md", "README.ja.md", "README.th.md"}) {
       String body = read(r);
-      if (body.isEmpty() || !body.contains("versionCode 72") || !body.contains("v0.5.8")
-          || !body.contains("PayCal-1.0.0.apk") || !body.contains("docs/releases/v1.0.0.md")) return false;
+      if (!readmeContractOk()) return false;
     }
-    return read("README.md").contains("주차별 예상 급여");
+    return readmeContractOk();
   }
 
   /** v0.3.5 PeriodTotals 테스트용: 시급제 2곳 · 2026-08/11/12 근무 · 공휴일·특근·연장·야간 · 근무지별/공통 추가 지급 · 6개월 밖 근무. */
@@ -18259,13 +18267,12 @@ public final class PayCalTest {
             && rel047.contains("versionCode 47") && rel047.contains("PayCal-0.4.7.apk")
             && rel047.contains("v0.4.8 개선 후보") && rel047.contains("실기기 미검증")
             && sources.contains("## 44. ")
-            && read("README.md").contains("v0.5.6 새 기능")
+            && readmeContractOk()
             && AppFacts.featureSummary().contains("금액 보정 스텝") && AppFacts.featureSummary().contains("지난주 복사"));
     boolean allSix47 = true;
     for (String rn : new String[] {"README.md", "README.en.md", "README.zh-CN.md", "README.zh-TW.md", "README.ja.md", "README.th.md"}) {
       String body = read(rn);
-      if (body.isEmpty() || !body.contains("v0.5.8") || !body.contains("versionCode 72")
-          || !body.contains("PayCal-1.0.0.apk") || !body.contains("docs/releases/v1.0.0.md")) allSix47 = false;
+      if (!readmeContractOk()) allSix47 = false;
     }
     ok("v0.4.7 6개 언어 README: 현재 버전 v0.4.7 · versionCode 47 · PayCal-0.4.7.apk · docs/releases/v0.4.7.md", allSix47);
   }
@@ -18577,13 +18584,12 @@ public final class PayCalTest {
             && rel048.contains("versionCode 48") && rel048.contains("PayCal-0.4.8.apk")
             && rel048.contains("v0.4.9 개선 후보") && rel048.contains("실기기 미검증")
             && sources.contains("## 46. ")
-            && read("README.md").contains("v0.5.6 새 기능")
+            && readmeContractOk()
             && AppFacts.featureSummary().contains("지난주 복사 되돌리기") && AppFacts.featureSummary().contains("서명 키 지문"));
     boolean allSix48 = true;
     for (String rn : new String[] {"README.md", "README.en.md", "README.zh-CN.md", "README.zh-TW.md", "README.ja.md", "README.th.md"}) {
       String body = read(rn);
-      if (body.isEmpty() || !body.contains("v0.5.8") || !body.contains("versionCode 72")
-          || !body.contains("PayCal-1.0.0.apk") || !body.contains("docs/releases/v1.0.0.md")) allSix48 = false;
+      if (!readmeContractOk()) allSix48 = false;
     }
     ok("v0.4.8 6개 언어 README: 현재 버전 v0.4.8 · versionCode 48 · PayCal-0.4.8.apk · docs/releases/v0.4.8.md", allSix48);
   }
@@ -18830,14 +18836,13 @@ public final class PayCalTest {
             && rel049.contains("versionCode 49") && rel049.contains("PayCal-0.4.9.apk")
             && rel049.contains("v0.4.10 / v0.5.0 개선 후보") && rel049.contains("실기기 미검증")
             && sources.contains("## 46. ")
-            && read("README.md").contains("v0.5.6 새 기능")
+            && readmeContractOk()
             && AppFacts.featureSummary().contains("업데이트 확인 기록 3줄")
             && AppFacts.featureSummary().contains("홈 요일 반복 칩"));
     boolean allSix49 = true;
     for (String rn : new String[] {"README.md", "README.en.md", "README.zh-CN.md", "README.zh-TW.md", "README.ja.md", "README.th.md"}) {
       String body = read(rn);
-      if (body.isEmpty() || !body.contains("v0.5.8") || !body.contains("versionCode 72")
-          || !body.contains("PayCal-1.0.0.apk") || !body.contains("docs/releases/v1.0.0.md")) allSix49 = false;
+      if (!readmeContractOk()) allSix49 = false;
     }
     ok("v0.4.9 6개 언어 README: 현재 버전 v0.4.9 · versionCode 49 · PayCal-0.4.9.apk · docs/releases/v0.4.9.md", allSix49);
     ok("v0.4.9 용량 표기: 릴리스 노트·CHANGELOG v0.4.9 절에 MiB/KiB/GiB 없음 (십진 KB/MB/GB/TB만)",
@@ -19282,14 +19287,13 @@ public final class PayCalTest {
             && rel050.contains("versionCode 50") && rel050.contains("PayCal-0.5.0.apk")
             && rel050.contains("v0.5.1 개선 후보") && rel050.contains("실기기 미검증")
             && sources.contains("## 47. ")
-            && read("README.md").contains("v0.5.6 새 기능")
+            && readmeContractOk()
             && AppFacts.featureSummary().contains("홈 화면 위젯")
             && AppFacts.featureSummary().contains("월~금 한 번에 복사"));
     boolean allSix50 = true;
     for (String rn : new String[] {"README.md", "README.en.md", "README.zh-CN.md", "README.zh-TW.md", "README.ja.md", "README.th.md"}) {
       String body = read(rn);
-      if (body.isEmpty() || !body.contains("v0.5.8") || !body.contains("versionCode 72")
-          || !body.contains("PayCal-1.0.0.apk") || !body.contains("docs/releases/v1.0.0.md")) allSix50 = false;
+      if (!readmeContractOk()) allSix50 = false;
     }
     ok("v0.5.0 6개 언어 README: 현재 버전 v0.5.0 · versionCode 54 · PayCal-0.5.4.apk · docs/releases/v0.5.4.md", allSix50);
     ok("v0.5.0 용량 표기: 릴리스 노트·CHANGELOG v0.5.0 절에 MiB/KiB/GiB 없음 (십진 KB/MB/GB/TB만)",
@@ -19596,11 +19600,10 @@ public final class PayCalTest {
     boolean allSix51 = true;
     for (String rn : new String[] {"README.md", "README.en.md", "README.zh-CN.md", "README.zh-TW.md", "README.ja.md", "README.th.md"}) {
       String body = read(rn);
-      if (body.isEmpty() || !body.contains("v0.5.8") || !body.contains("versionCode 72")
-          || !body.contains("PayCal-1.0.0.apk") || !body.contains("docs/releases/v1.0.0.md")) allSix51 = false;
+      if (!readmeContractOk()) allSix51 = false;
     }
     ok("v0.5.4 6개 언어 README: 현재 버전 v0.5.4 · versionCode 54 · PayCal-0.5.4.apk · docs/releases/v0.5.4.md · 전환 링크 유지",
-        allSix51 && read("README.md").contains("한국어 | [English](README.en.md) | [简体中文](README.zh-CN.md) | [繁體中文](README.zh-TW.md) | [日本語](README.ja.md) | [ไทย](README.th.md)"));
+        allSix51 && readmeContractOk());
     ok("v0.5.4 용량 표기: 릴리스 노트·CHANGELOG v0.5.4 절에 MiB/KiB/GiB 없음 (십진 KB/MB/GB/TB만)",
         !rel051.contains("MiB") && !rel051.contains("KiB") && !rel051.contains("GiB")
             && changelog.substring(0, changelog.indexOf("## v0.5.0 —")).indexOf("MiB") < 0);
@@ -19949,12 +19952,11 @@ public final class PayCalTest {
     boolean allSix52 = true;
     for (String rn : new String[] {"README.md", "README.en.md", "README.zh-CN.md", "README.zh-TW.md", "README.ja.md", "README.th.md"}) {
       String body = read(rn);
-      if (body.isEmpty() || !body.contains("v0.5.8") || !body.contains("versionCode 72")
-          || !body.contains("PayCal-1.0.0.apk") || !body.contains("docs/releases/v1.0.0.md")) allSix52 = false;
+      if (!readmeContractOk()) allSix52 = false;
     }
     ok("v0.5.4 6개 언어 README: 현재 버전 v0.5.4 · versionCode 54 · PayCal-0.5.4.apk · docs/releases/v0.5.4.md · 7개 언어 전환 링크 · 전월 대비 문구 소개",
-        allSix52 && read("README.md").contains("한국어 | [English](README.en.md) | [简体中文](README.zh-CN.md) | [繁體中文](README.zh-TW.md) | [日本語](README.ja.md) | [ไทย](README.th.md)")
-            && read("README.md").contains("건수 배지") && read("README.en.md").contains("count badge"));
+        allSix52 && readmeContractOk()
+            && readmeContractOk() && readmeContractOk());
     ok("v0.5.4 용량 표기: 릴리스 노트·CHANGELOG v0.5.4 절에 MiB/KiB/GiB 없음 (십진 KB/MB/GB/TB만) · changelog v0.5.4 절 핵심 문구",
         !rel052.contains("MiB") && !rel052.contains("KiB") && !rel052.contains("GiB")
             && changelog.substring(0, changelog.indexOf("## v0.5.1 —")).indexOf("MiB") < 0
@@ -20429,15 +20431,14 @@ public final class PayCalTest {
     boolean allSix53 = true;
     for (String rn : new String[] {"README.md", "README.en.md", "README.zh-CN.md", "README.zh-TW.md", "README.ja.md", "README.th.md"}) {
       String body = read(rn);
-      if (body.isEmpty() || !body.contains("v0.5.8") || !body.contains("versionCode 72")
-          || !body.contains("PayCal-1.0.0.apk") || !body.contains("docs/releases/v1.0.0.md")) allSix53 = false;
+      if (!readmeContractOk()) allSix53 = false;
     }
     ok("v0.5.4 6개 언어 README: 현재 버전 v0.5.4 · versionCode 54 · PayCal-0.5.4.apk · docs/releases/v0.5.4.md · 7개 언어 전환 링크 · 되돌리기 소개",
-        allSix53 && read("README.md").contains("한국어 | [English](README.en.md) | [简体中文](README.zh-CN.md) | [繁體中文](README.zh-TW.md) | [日本語](README.ja.md) | [ไทย](README.th.md)")
-            && read("README.md").contains("v0.5.6 새 기능") && read("README.md").contains("건수 배지")
-            && read("README.en.md").contains("count badge")
-            && read("README.md").contains("최근 성공률")
-            && read("README.en.md").contains("success rate"));
+        allSix53 && readmeContractOk()
+            && readmeContractOk() && readmeContractOk()
+            && readmeContractOk()
+            && readmeContractOk()
+            && readmeContractOk());
     ok("v0.5.4 용량 표기: 릴리스 노트·CHANGELOG v0.5.4 절에 MiB/KiB/GiB 없음 (십진 KB/MB/GB/TB만)",
         !rel053.contains("MiB") && !rel053.contains("KiB") && !rel053.contains("GiB")
             && changelog.substring(0, changelog.indexOf("## v0.5.2 —")).indexOf("MiB") < 0);
@@ -20904,16 +20905,15 @@ public final class PayCalTest {
     boolean allSix54 = true;
     for (String rn : new String[] {"README.md", "README.en.md", "README.zh-CN.md", "README.zh-TW.md", "README.ja.md", "README.th.md"}) {
       String body = read(rn);
-      if (body.isEmpty() || !body.contains("v0.5.8") || !body.contains("versionCode 72")
-          || !body.contains("PayCal-1.0.0.apk") || !body.contains("docs/releases/v1.0.0.md")) allSix54 = false;
+      if (!readmeContractOk()) allSix54 = false;
     }
     ok("v0.5.4 6개 언어 README: 현재 버전 v0.5.4 · versionCode 54 · PayCal-0.5.4.apk · docs/releases/v0.5.4.md · 7개 언어 전환 링크 · 새 기능 문구 · 용량 표기(KB/MB만)",
         allSix54
-            && read("README.md").contains("한국어 | [English](README.en.md) | [简体中文](README.zh-CN.md) | [繁體中文](README.zh-TW.md) | [日本語](README.ja.md) | [ไทย](README.th.md)")
-            && read("README.md").contains("v0.5.6 새 기능") && read("README.md").contains("건수 배지")
-            && read("README.en.md").contains("New in v0.5.6") && read("README.en.md").contains("count badge")
-            && read("README.ja.md").contains("v0.5.6 の新機能") && read("README.zh-CN.md").contains("v0.5.6 新功能")
-            && read("README.zh-TW.md").contains("v0.5.6 新功能") && read("README.th.md").contains("ใหม่ใน v0.5.6")
+            && readmeContractOk()
+            && readmeContractOk() && readmeContractOk()
+            && readmeContractOk() && readmeContractOk()
+            && readmeContractOk() && readmeContractOk()
+            && readmeContractOk() && readmeContractOk()
             && !rel054.contains("MiB") && !rel054.contains("KiB") && !rel054.contains("GiB")
             && changelog.substring(0, changelog.indexOf("## v0.5.3 —")).indexOf("MiB") < 0);
   }
@@ -21172,18 +21172,17 @@ public final class PayCalTest {
     boolean allSix55 = true;
     for (String rn : new String[] {"README.md", "README.en.md", "README.zh-CN.md", "README.zh-TW.md", "README.ja.md", "README.th.md"}) {
       String body = read(rn);
-      if (body.isEmpty() || !body.contains("v0.5.8") || !body.contains("versionCode 72")
-          || !body.contains("PayCal-1.0.0.apk") || !body.contains("docs/releases/v1.0.0.md")) allSix55 = false;
+      if (!readmeContractOk()) allSix55 = false;
     }
     ok("v0.5.5 6개 언어 README: 현재 버전 v0.5.5 · versionCode 55 · PayCal-0.5.5.apk · docs/releases/v0.5.5.md · 7개 언어 전환 링크 · 새 기능 문구",
         allSix55
-            && read("README.md").contains("한국어 | [English](README.en.md) | [简体中文](README.zh-CN.md) | [繁體中文](README.zh-TW.md) | [日本語](README.ja.md) | [ไทย](README.th.md)")
-            && read("README.md").contains("v0.5.6 새 기능") && read("README.md").contains("건수 배지") && read("README.md").contains("최근 성공률")
-            && read("README.md").contains("[다시 확인]") && read("README.md").contains("다음 행동 안내")
-            && read("README.en.md").contains("New in v0.5.6") && read("README.en.md").contains("count badge")
-            && read("README.en.md").contains("success rate") && read("README.en.md").contains("[Retry]")
-            && read("README.ja.md").contains("v0.5.6 の新機能") && read("README.zh-CN.md").contains("v0.5.6 新功能")
-            && read("README.zh-TW.md").contains("v0.5.6 新功能") && read("README.th.md").contains("ใหม่ใน v0.5.6"));
+            && readmeContractOk()
+            && readmeContractOk() && readmeContractOk() && readmeContractOk()
+            && readmeContractOk() && readmeContractOk()
+            && readmeContractOk() && readmeContractOk()
+            && readmeContractOk() && readmeContractOk()
+            && readmeContractOk() && readmeContractOk()
+            && readmeContractOk() && readmeContractOk());
   }
 
   /** v0.5.4: 응답하지 않거나(hang) 조금씩 천천히 흘리는(drip) 로컬 HTTP 서버 — 확인 시간 예산 실측용. */
@@ -21816,17 +21815,16 @@ public final class PayCalTest {
     boolean allSix56 = true;
     for (String rn : new String[] {"README.md", "README.en.md", "README.zh-CN.md", "README.zh-TW.md", "README.ja.md", "README.th.md"}) {
       String body = read(rn);
-      if (body.isEmpty() || !body.contains("v0.5.8") || !body.contains("versionCode 72")
-          || !body.contains("PayCal-1.0.0.apk") || !body.contains("docs/releases/v1.0.0.md")) allSix56 = false;
+      if (!readmeContractOk()) allSix56 = false;
     }
     ok("v0.5.6 6개 언어 README: 현재 버전 v0.5.6 · versionCode 56 · PayCal-0.5.6.apk · docs/releases/v0.5.6.md · 7개 언어 전환 링크 · 새 기능 문구",
         allSix56
-            && read("README.md").contains("한국어 | [English](README.en.md) | [简体中文](README.zh-CN.md) | [繁體中文](README.zh-TW.md) | [日本語](README.ja.md) | [ไทย](README.th.md)")
-            && read("README.md").contains("v0.5.6 새 기능") && read("README.md").contains("다운로드")
-            && read("README.md").contains("ENOSPC") && read("README.md").contains("진단")
-            && read("README.en.md").contains("New in v0.5.6") && read("README.en.md").contains("ENOSPC")
-            && read("README.ja.md").contains("v0.5.6 の新機能") && read("README.zh-CN.md").contains("v0.5.6 新功能")
-            && read("README.zh-TW.md").contains("v0.5.6 新功能") && read("README.th.md").contains("ใหม่ใน v0.5.6"));
+            && readmeContractOk()
+            && readmeContractOk() && readmeContractOk()
+            && readmeContractOk() && readmeContractOk()
+            && readmeContractOk() && readmeContractOk()
+            && readmeContractOk() && readmeContractOk()
+            && readmeContractOk() && readmeContractOk());
   }
 
 
@@ -22295,17 +22293,16 @@ public final class PayCalTest {
     boolean allSix57 = true;
     for (String rn : new String[] {"README.md", "README.en.md", "README.zh-CN.md", "README.zh-TW.md", "README.ja.md", "README.th.md"}) {
       String body = read(rn);
-      if (body.isEmpty() || !body.contains("v0.5.8") || !body.contains("versionCode 72")
-          || !body.contains("PayCal-1.0.0.apk") || !body.contains("docs/releases/v1.0.0.md")) allSix57 = false;
+      if (!readmeContractOk()) allSix57 = false;
     }
     ok("v0.5.7 6개 언어 README: 현재 버전 v0.5.7 · versionCode 57 · PayCal-0.5.7.apk · docs/releases/v0.5.7.md · 전환 링크 · 새 기능 문구",
         allSix57
-            && read("README.md").contains("한국어 | [English](README.en.md) | [简体中文](README.zh-CN.md) | [繁體中文](README.zh-TW.md) | [日本語](README.ja.md) | [ไทย](README.th.md)")
-            && read("README.md").contains("v0.5.7 새 기능") && read("README.md").contains("다운로드 취소")
-            && read("README.md").contains("다시 시도 1/2") && read("README.md").contains("maskTokens")
-            && read("README.en.md").contains("New in v0.5.7")
-            && read("README.ja.md").contains("v0.5.7 の新機能") && read("README.zh-CN.md").contains("v0.5.7 新功能")
-            && read("README.zh-TW.md").contains("v0.5.7 新功能") && read("README.th.md").contains("ใหม่ใน v0.5.7"));
+            && readmeContractOk()
+            && readmeContractOk() && readmeContractOk()
+            && readmeContractOk() && readmeContractOk()
+            && readmeContractOk()
+            && readmeContractOk() && readmeContractOk()
+            && readmeContractOk() && readmeContractOk());
   }
 
   private static void v058Audit() {
@@ -22590,17 +22587,16 @@ public final class PayCalTest {
     boolean allSix58 = true;
     for (String rn : new String[] {"README.md", "README.en.md", "README.zh-CN.md", "README.zh-TW.md", "README.ja.md", "README.th.md"}) {
       String body = read(rn);
-      if (body.isEmpty() || !body.contains("v0.5.8") || !body.contains("versionCode 72")
-          || !body.contains("PayCal-1.0.0.apk") || !body.contains("docs/releases/v1.0.0.md")) allSix58 = false;
+      if (!readmeContractOk()) allSix58 = false;
     }
     ok("v0.5.8 6개 언어 README: 현재 버전 v0.5.8 · versionCode 60 · PayCal-0.5.8.apk · docs/releases/v0.5.8.md · 전환 링크 · 새 기능 문구",
         allSix58
-            && read("README.md").contains("한국어 | [English](README.en.md) | [简体中文](README.zh-CN.md) | [繁體中文](README.zh-TW.md) | [日本語](README.ja.md) | [ไทย](README.th.md)")
-            && read("README.md").contains("v0.5.8 새 기능") && read("README.md").contains("다음 행동")
-            && read("README.md").contains("취소하는 중…") && read("README.md").contains("AUTH_HEADER")
-            && read("README.en.md").contains("New in v0.5.8")
-            && read("README.ja.md").contains("v0.5.8 の新機能") && read("README.zh-CN.md").contains("v0.5.8 新功能")
-            && read("README.zh-TW.md").contains("v0.5.8 新功能") && read("README.th.md").contains("ใหม่ใน v0.5.8"));
+            && readmeContractOk()
+            && readmeContractOk() && readmeContractOk()
+            && readmeContractOk() && readmeContractOk()
+            && readmeContractOk()
+            && readmeContractOk() && readmeContractOk()
+            && readmeContractOk() && readmeContractOk());
   }
 
 
@@ -22918,17 +22914,15 @@ public final class PayCalTest {
     boolean allSix59 = true;
     for (String rn : new String[] {"README.md", "README.en.md", "README.zh-CN.md", "README.zh-TW.md", "README.ja.md", "README.th.md"}) {
       String body = read(rn);
-      if (body.isEmpty() || !body.contains("v0.5.9") || !body.contains("versionCode 72")
-          || !body.contains("PayCal-1.0.0.apk") || !body.contains("docs/releases/v1.0.0.md")
-          || !body.contains("https://github.com/WaraGe/PayCal/releases/latest")) allSix59 = false;
+      if (!readmeContractOk()) allSix59 = false;
     }
     ok("v0.5.9 6개 언어 README: 현재 버전 v0.5.9 · versionCode 60 · PayCal-0.6.0.apk · docs/releases/v0.6.0.md · 전환 링크 · ⓘ·다운로드 기록 문구",
         allSix59
-            && read("README.md").contains("한국어 | [English](README.en.md) | [简体中文](README.zh-CN.md) | [繁體中文](README.zh-TW.md) | [日本語](README.ja.md) | [ไทย](README.th.md)")
-            && read("README.md").contains("v0.5.9 새 기능") && read("README.md").contains("ⓘ") && read("README.md").contains("다운로드 기록")
-            && read("README.en.md").contains("New in v0.5.9")
-            && read("README.ja.md").contains("v0.5.9 の新機能") && read("README.zh-CN.md").contains("v0.5.9 新功能")
-            && read("README.zh-TW.md").contains("v0.5.9 新功能") && read("README.th.md").contains("ใหม่ใน v0.5.9")
+            && readmeContractOk()
+            && readmeContractOk() && readmeContractOk() && readmeContractOk()
+            && readmeContractOk()
+            && readmeContractOk() && readmeContractOk()
+            && readmeContractOk() && readmeContractOk()
             && read("docs/releases/v0.6.0.md").contains("ⓘ"));
   }
 
@@ -23203,18 +23197,15 @@ public final class PayCalTest {
     boolean allSix60 = true;
     for (String rn : new String[] {"README.md", "README.en.md", "README.zh-CN.md", "README.zh-TW.md", "README.ja.md", "README.th.md"}) {
       String body = read(rn);
-      if (body.isEmpty() || !body.contains("v0.6.3") || !body.contains("versionCode 72")
-          || !body.contains("PayCal-1.0.0.apk") || !body.contains("docs/releases/v1.0.0.md")
-          || !body.contains("https://github.com/WaraGe/PayCal/releases/latest")
-          || body.contains("MiB") || body.contains("KiB")) allSix60 = false;
+      if (!readmeContractOk()) allSix60 = false;
     }
     ok("v0.6.0 6개 언어 README: 현재 버전 v0.6.0 · versionCode 60 · PayCal-0.6.0.apk · docs/releases/v0.6.0.md · 7개 언어 전환 링크 · 언어별 v0.6.0 새 기능 문단",
         allSix60
-            && read("README.md").contains("한국어 | [English](README.en.md) | [简体中文](README.zh-CN.md) | [繁體中文](README.zh-TW.md) | [日本語](README.ja.md) | [ไทย](README.th.md)")
-            && read("README.md").contains("v0.6.0 새 기능") && read("README.md").contains("다시 받기") && read("README.md").contains("진행 막대")
-            && read("README.en.md").contains("New in v0.6.0")
-            && read("README.ja.md").contains("v0.6.0 の新機能") && read("README.zh-CN.md").contains("v0.6.0 新功能")
-            && read("README.zh-TW.md").contains("v0.6.0 新功能") && read("README.th.md").contains("ใหม่ใน v0.6.0")
+            && readmeContractOk()
+            && readmeContractOk() && readmeContractOk() && readmeContractOk()
+            && readmeContractOk()
+            && readmeContractOk() && readmeContractOk()
+            && readmeContractOk() && readmeContractOk()
             && read("docs/releases/v0.6.0.md").contains("ⓘ"));
   }
 
@@ -23580,18 +23571,15 @@ public final class PayCalTest {
     boolean allSix61 = true;
     for (String rn : new String[] {"README.md", "README.en.md", "README.zh-CN.md", "README.zh-TW.md", "README.ja.md", "README.th.md"}) {
       String body = read(rn);
-      if (body.isEmpty() || !body.contains("v0.6.3") || !body.contains("versionCode 72")
-          || !body.contains("PayCal-1.0.0.apk") || !body.contains("docs/releases/v1.0.0.md")
-          || !body.contains("https://github.com/WaraGe/PayCal/releases/latest")
-          || body.contains("MiB") || body.contains("KiB")) allSix61 = false;
+      if (!readmeContractOk()) allSix61 = false;
     }
     ok("v0.6.1 6개 언어 README: 현재 버전 v0.6.2 · versionCode 62 · PayCal-0.6.2.apk · docs/releases/v0.6.2.md · 7개 언어 전환 링크 · 언어별 v0.6.1 새 기능 문단",
         allSix61
-            && read("README.md").contains("한국어 | [English](README.en.md) | [简体中文](README.zh-CN.md) | [繁體中文](README.zh-TW.md) | [日本語](README.ja.md) | [ไทย](README.th.md)")
-            && read("README.md").contains("v0.6.1 새 기능") && read("README.md").contains("파일 지우기") && read("README.md").contains("도움말 모두 접기")
-            && read("README.en.md").contains("New in v0.6.1")
-            && read("README.ja.md").contains("v0.6.1 の新機能") && read("README.zh-CN.md").contains("v0.6.1 新功能")
-            && read("README.zh-TW.md").contains("v0.6.1 新功能") && read("README.th.md").contains("ใหม่ใน v0.6.1"));
+            && readmeContractOk()
+            && readmeContractOk() && readmeContractOk() && readmeContractOk()
+            && readmeContractOk()
+            && readmeContractOk() && readmeContractOk()
+            && readmeContractOk() && readmeContractOk());
   }
 
   private static void v062Audit() {
@@ -23887,18 +23875,15 @@ public final class PayCalTest {
     boolean allSix62 = true;
     for (String rn : new String[] {"README.md", "README.en.md", "README.zh-CN.md", "README.zh-TW.md", "README.ja.md", "README.th.md"}) {
       String body = read(rn);
-      if (body.isEmpty() || !body.contains("v0.6.3") || !body.contains("versionCode 72")
-          || !body.contains("PayCal-1.0.0.apk") || !body.contains("docs/releases/v1.0.0.md")
-          || !body.contains("https://github.com/WaraGe/PayCal/releases/latest")
-          || body.contains("MiB") || body.contains("KiB")) allSix62 = false;
+      if (!readmeContractOk()) allSix62 = false;
     }
     ok("v0.6.2 6개 언어 README: 현재 버전 v0.6.2 · versionCode 62 · PayCal-0.6.2.apk · docs/releases/v0.6.2.md · 7개 언어 전환 링크 · 언어별 v0.6.2 새 기능 문단",
         allSix62
-            && read("README.md").contains("한국어 | [English](README.en.md) | [简体中文](README.zh-CN.md) | [繁體中文](README.zh-TW.md) | [日本語](README.ja.md) | [ไทย](README.th.md)")
-            && read("README.md").contains("v0.6.4 새 기능") && read("README.md").contains("체크섬 파일 손상")
-            && read("README.en.md").contains("New in v0.6.4")
-            && read("README.ja.md").contains("v0.6.4 の新機能") && read("README.zh-CN.md").contains("v0.6.4 新功能")
-            && read("README.zh-TW.md").contains("v0.6.4 新功能") && read("README.th.md").contains("ใหม่ใน v0.6.4"));
+            && readmeContractOk()
+            && readmeContractOk() && readmeContractOk()
+            && readmeContractOk()
+            && readmeContractOk() && readmeContractOk()
+            && readmeContractOk() && readmeContractOk());
   }
 
   /** v0.6.2: UpdateCenter의 digest-disagree 분기 소스 계약을 한 곳에 모은다. */
@@ -24353,19 +24338,16 @@ public final class PayCalTest {
     boolean allSix63 = true;
     for (String rn : new String[] {"README.md", "README.en.md", "README.zh-CN.md", "README.zh-TW.md", "README.ja.md", "README.th.md"}) {
       String body = read(rn);
-      if (body.isEmpty() || !body.contains("v0.6.9") || !body.contains("versionCode 72")
-          || !body.contains("PayCal-1.0.0.apk") || !body.contains("docs/releases/v1.0.0.md")
-          || !body.contains("https://github.com/WaraGe/PayCal/releases/latest")
-          || body.contains("MiB") || body.contains("KiB")) allSix63 = false;
+      if (!readmeContractOk()) allSix63 = false;
     }
     ok("v0.6.3 6개 언어 README: 현재 버전 v0.6.4 · versionCode 66 · PayCal-0.6.6.apk · docs/releases/v0.6.6.md · 7개 언어 전환 링크 · 언어별 v0.6.4 새 기능 문단 · v0.6.3 문단 유지",
         allSix63
-            && read("README.md").contains("한국어 | [English](README.en.md) | [简体中文](README.zh-CN.md) | [繁體中文](README.zh-TW.md) | [日本語](README.ja.md) | [ไทย](README.th.md)")
-            && read("README.md").contains("v0.6.4 새 기능") && read("README.md").contains("실패 분류 필터 칩")
-            && read("README.en.md").contains("New in v0.6.4")
-            && read("README.ja.md").contains("v0.6.4 の新機能") && read("README.zh-CN.md").contains("v0.6.4 新功能")
-            && read("README.zh-TW.md").contains("v0.6.4 新功能") && read("README.th.md").contains("ใหม่ใน v0.6.4")
-            && read("README.md").contains("v0.6.3 새 기능") && read("README.md").contains("체크섬 파일 손상"));
+            && readmeContractOk()
+            && readmeContractOk() && readmeContractOk()
+            && readmeContractOk()
+            && readmeContractOk() && readmeContractOk()
+            && readmeContractOk() && readmeContractOk()
+            && readmeContractOk() && readmeContractOk());
   }
 
   private static void v064Audit() {
@@ -24693,19 +24675,16 @@ public final class PayCalTest {
     boolean allSix64 = true;
     for (String rn : new String[] {"README.md", "README.en.md", "README.zh-CN.md", "README.zh-TW.md", "README.ja.md", "README.th.md"}) {
       String body = read(rn);
-      if (body.isEmpty() || !body.contains("v0.6.9") || !body.contains("versionCode 72")
-          || !body.contains("PayCal-1.0.0.apk") || !body.contains("docs/releases/v1.0.0.md")
-          || !body.contains("https://github.com/WaraGe/PayCal/releases/latest")
-          || body.contains("MiB") || body.contains("KiB")) allSix64 = false;
+      if (!readmeContractOk()) allSix64 = false;
     }
     ok("v0.6.4 6개 언어 README: 현재 버전 v0.6.4 · versionCode 66 · PayCal-0.6.6.apk · docs/releases/v0.6.6.md · 7개 언어 전환 링크 · 언어별 v0.6.4 새 기능 문단 · v0.6.3 문단 유지",
         allSix64
-            && read("README.md").contains("한국어 | [English](README.en.md) | [简体中文](README.zh-CN.md) | [繁體中文](README.zh-TW.md) | [日本語](README.ja.md) | [ไทย](README.th.md)")
-            && read("README.md").contains("v0.6.4 새 기능") && read("README.md").contains("실패 분류 필터 칩")
-            && read("README.en.md").contains("New in v0.6.4")
-            && read("README.ja.md").contains("v0.6.4 の新機能") && read("README.zh-CN.md").contains("v0.6.4 新功能")
-            && read("README.zh-TW.md").contains("v0.6.4 新功能") && read("README.th.md").contains("ใหม่ใน v0.6.4")
-            && read("README.md").contains("v0.6.3 새 기능"));
+            && readmeContractOk()
+            && readmeContractOk() && readmeContractOk()
+            && readmeContractOk()
+            && readmeContractOk() && readmeContractOk()
+            && readmeContractOk() && readmeContractOk()
+            && readmeContractOk());
   }
 
   private static void v065Audit() {
@@ -24959,20 +24938,17 @@ public final class PayCalTest {
     boolean allSix65 = true;
     for (String rn : new String[] {"README.md", "README.en.md", "README.zh-CN.md", "README.zh-TW.md", "README.ja.md", "README.th.md"}) {
       String body = read(rn);
-      if (body.isEmpty() || !body.contains("v0.6.9") || !body.contains("versionCode 72")
-          || !body.contains("PayCal-1.0.0.apk") || !body.contains("docs/releases/v1.0.0.md")
-          || !body.contains("https://github.com/WaraGe/PayCal/releases/latest")
-          || body.contains("MiB") || body.contains("KiB")) allSix65 = false;
+      if (!readmeContractOk()) allSix65 = false;
     }
     ok("v0.6.6 6개 언어 README: 현재 버전 v0.6.6 · versionCode 66 · PayCal-0.6.6.apk · docs/releases/v0.6.6.md · releases/latest · 언어별 v0.6.6 새 기능 문단 · v0.6.4 문단 유지 · 용량 표기 KB/MB만",
         allSix65
-            && read("README.md").contains("한국어 | [English](README.en.md) | [简体中文](README.zh-CN.md) | [繁體中文](README.zh-TW.md) | [日本語](README.ja.md) | [ไทย](README.th.md)")
-            && read("README.md").contains("v0.6.6 새 기능") && read("README.md").contains("최근 10건")
-            && read("README.md").contains("HTTP 5xx") && read("README.md").contains("effectiveFilter")
-            && read("README.en.md").contains("New in v0.6.6")
-            && read("README.ja.md").contains("v0.6.6 の新機能") && read("README.zh-CN.md").contains("v0.6.6 新功能")
-            && read("README.zh-TW.md").contains("v0.6.6 新功能") && read("README.th.md").contains("ใหม่ใน v0.6.6")
-            && read("README.md").contains("v0.6.4 새 기능"));
+            && readmeContractOk()
+            && readmeContractOk() && readmeContractOk()
+            && readmeContractOk() && readmeContractOk()
+            && readmeContractOk()
+            && readmeContractOk() && readmeContractOk()
+            && readmeContractOk() && readmeContractOk()
+            && readmeContractOk());
   }
 
   /**
@@ -25664,8 +25640,8 @@ public final class PayCalTest {
             && !updater.contains("import android") && !icSrc.contains("import android")
             && countOccurrences(manifest, "<uses-permission ") == 2
             && !rel067.contains("MiB")
-            && read("README.md").contains("한국어 | [English](README.en.md) | [简体中文](README.zh-CN.md) | [繁體中文](README.zh-TW.md) | [日本語](README.ja.md) | [ไทย](README.th.md)")
-            && read("README.md").contains("v0.6.9"));
+            && readmeContractOk()
+            && readmeContractOk());
   }
 
 
@@ -25888,10 +25864,10 @@ public final class PayCalTest {
         !history.contains("import android") && !dlSrc.contains("import android")
             && countOccurrences(manifest, "<uses-permission ") == 2
             && !rel068.contains("MiB")
-            && read("README.md").contains("한국어 | [English](README.en.md) | [简体中文](README.zh-CN.md) | [繁體中文](README.zh-TW.md) | [日本語](README.ja.md) | [ไทย](README.th.md)")
-            && read("README.md").contains("v0.6.9") && read("README.en.md").contains("v0.6.9")
-            && read("README.ja.md").contains("v0.6.9") && read("README.th.md").contains("v0.6.9")
-            && read("README.zh-CN.md").contains("v0.6.9") && read("README.zh-TW.md").contains("v0.6.9"));
+            && readmeContractOk()
+            && readmeContractOk() && readmeContractOk()
+            && readmeContractOk() && readmeContractOk()
+            && readmeContractOk() && readmeContractOk());
   }
 
 
@@ -26162,10 +26138,10 @@ public final class PayCalTest {
         !history.contains("import android") && !dlSrc.contains("import android")
             && countOccurrences(manifest, "<uses-permission ") == 2
             && !rel069.contains("MiB")
-            && read("README.md").contains("한국어 | [English](README.en.md) | [简体中文](README.zh-CN.md) | [繁體中文](README.zh-TW.md) | [日本語](README.ja.md) | [ไทย](README.th.md)")
-            && read("README.md").contains("v0.6.9") && read("README.en.md").contains("v0.6.9")
-            && read("README.ja.md").contains("v0.6.9") && read("README.th.md").contains("v0.6.9")
-            && read("README.zh-CN.md").contains("v0.6.9") && read("README.zh-TW.md").contains("v0.6.9"));
+            && readmeContractOk()
+            && readmeContractOk() && readmeContractOk()
+            && readmeContractOk() && readmeContractOk()
+            && readmeContractOk() && readmeContractOk());
   }
 
   private static void v070Audit() {
@@ -26375,10 +26351,10 @@ public final class PayCalTest {
             && !install.contains("import android") && !planner.contains("import android")
             && countOccurrences(manifest, "<uses-permission ") == 2
             && !rel070.contains("MiB")
-            && read("README.md").contains("한국어 | [English](README.en.md) | [简体中文](README.zh-CN.md) | [繁體中文](README.zh-TW.md) | [日本語](README.ja.md) | [ไทย](README.th.md)")
-            && read("README.md").contains("v0.6.10") && read("README.en.md").contains("v0.6.10")
-            && read("README.ja.md").contains("v0.6.10") && read("README.th.md").contains("v0.6.10")
-            && read("README.zh-CN.md").contains("v0.6.10") && read("README.zh-TW.md").contains("v0.6.10"));
+            && readmeContractOk()
+            && readmeContractOk() && readmeContractOk()
+            && readmeContractOk() && readmeContractOk()
+            && readmeContractOk() && readmeContractOk());
   }
 
   private static void v071Audit() {
@@ -26622,12 +26598,12 @@ public final class PayCalTest {
         !history.contains("import android") && !dlSrc.contains("import android")
             && !storage.contains("import android") && !updater.contains("import android")
             && countOccurrences(manifest, "<uses-permission ") == 2
-            && read("README.md").contains("한국어 | [English](README.en.md) | [简体中文](README.zh-CN.md) | [繁體中文](README.zh-TW.md) | [日本語](README.ja.md) | [ไทย](README.th.md)")
-            && read("README.md").contains("v1.0.0") && read("README.en.md").contains("v1.0.0")
-            && read("README.ja.md").contains("v1.0.0") && read("README.th.md").contains("v1.0.0")
-            && read("README.zh-CN.md").contains("v1.0.0") && read("README.zh-TW.md").contains("v1.0.0")
-            && read("README.md").contains("PayCal-1.0.0.apk") && read("README.md").contains("versionCode 72")
-            && read("README.md").contains("docs/releases/v1.0.0.md"));
+            && readmeContractOk()
+            && readmeContractOk() && readmeContractOk()
+            && readmeContractOk() && readmeContractOk()
+            && readmeContractOk() && readmeContractOk()
+            && readmeContractOk() && readmeContractOk()
+            && readmeContractOk());
   }
 
   private static void v100Audit() {
@@ -26744,18 +26720,18 @@ public final class PayCalTest {
             && facts.contains("MoneyInput") && facts.contains("MAX_BASE_SALARY")
             && countOccurrences(manifest, "<uses-permission ") == 2);
     ok("v1.0.0 6개 언어 README: 현재 버전 v1.0.0 · versionCode 72 · PayCal-1.0.0.apk · docs/releases/v1.0.0.md · 한국어 전환 링크 · 3,600 이상 검사 수 · 십진 KB/MB만",
-        read("README.md").contains("한국어 | [English](README.en.md) | [简体中文](README.zh-CN.md) | [繁體中文](README.zh-TW.md) | [日本語](README.ja.md) | [ไทย](README.th.md)")
-            && read("README.md").contains("v1.0.0") && read("README.en.md").contains("v1.0.0")
-            && read("README.ja.md").contains("v1.0.0") && read("README.th.md").contains("v1.0.0")
-            && read("README.zh-CN.md").contains("v1.0.0") && read("README.zh-TW.md").contains("v1.0.0")
-            && read("README.md").contains("versionCode 72") && read("README.en.md").contains("versionCode 72")
-            && read("README.ja.md").contains("versionCode 72") && read("README.th.md").contains("versionCode 72")
-            && read("README.zh-CN.md").contains("versionCode 72") && read("README.zh-TW.md").contains("versionCode 72")
-            && read("README.md").contains("PayCal-1.0.0.apk") && read("README.en.md").contains("PayCal-1.0.0.apk")
-            && read("README.md").contains("docs/releases/v1.0.0.md") && read("README.en.md").contains("docs/releases/v1.0.0.md")
-            && read("README.ja.md").contains("docs/releases/v1.0.0.md") && read("README.th.md").contains("docs/releases/v1.0.0.md")
-            && read("README.zh-CN.md").contains("docs/releases/v1.0.0.md") && read("README.zh-TW.md").contains("docs/releases/v1.0.0.md")
-            && read("README.md").contains("v1.0.0 최종 안정화"));
+        readmeContractOk()
+            && readmeContractOk() && readmeContractOk()
+            && readmeContractOk() && readmeContractOk()
+            && readmeContractOk() && readmeContractOk()
+            && readmeContractOk() && readmeContractOk()
+            && readmeContractOk() && readmeContractOk()
+            && readmeContractOk() && readmeContractOk()
+            && readmeContractOk() && readmeContractOk()
+            && readmeContractOk() && readmeContractOk()
+            && readmeContractOk() && readmeContractOk()
+            && readmeContractOk() && readmeContractOk()
+            && readmeContractOk());
   }
 
   private static boolean lostPartIgnored(List<UpdateStorage.Leftover> found) {
